@@ -474,11 +474,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                             data_rows_to_append = chunk_lines[2:] if len(chunk_lines) >= 2 else []
                             rows_only = "\n".join(data_rows_to_append)
                             if rows_only:
-                                archive_obs_file.write_text(existing.rstrip() + "\n" + rows_only + "\n", encoding="utf-8")
+                                archive_obs_file.write_text(existing.rstrip() + "\n" + rows_only + "\n", encoding="utf-8", newline="\n")
                         else:
                             header = f"# Archived Observations ({current_month})\n\n---\n\n"
-                            archive_obs_file.write_text(header + archive_chunk, encoding="utf-8")
-                        obs_path.write_text(new_obs, encoding="utf-8")
+                            archive_obs_file.write_text(header + archive_chunk, encoding="utf-8", newline="\n")
+                        obs_path.write_text(new_obs, encoding="utf-8", newline="\n")
                         sys.stdout.write(f"Observations: compacted older rows into {archive_obs_file}\n")
         else:
             sys.stdout.write("Observations: table within limits, no compaction needed.\n")
@@ -524,11 +524,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                         archive_dir.mkdir(parents=True, exist_ok=True)
                         if archive_tasks_file.is_file():
                             existing = archive_tasks_file.read_text(encoding="utf-8")
-                            archive_tasks_file.write_text(existing.rstrip() + "\n" + archive_chunk, encoding="utf-8")
+                            archive_tasks_file.write_text(existing.rstrip() + "\n" + archive_chunk, encoding="utf-8", newline="\n")
                         else:
                             header = "# Archived Completed Tasks\n\n---\n\n"
-                            archive_tasks_file.write_text(header + archive_chunk, encoding="utf-8")
-                        tasks_path.write_text(new_tasks, encoding="utf-8")
+                            archive_tasks_file.write_text(header + archive_chunk, encoding="utf-8", newline="\n")
+                        tasks_path.write_text(new_tasks, encoding="utf-8", newline="\n")
                         sys.stdout.write(f"Tasks: compacted completed tasks into {archive_tasks_file}\n")
         else:
             sys.stdout.write("Tasks: completed tasks within limits, no compaction needed.\n")
