@@ -10,6 +10,7 @@ Before starting work, every agent MUST review the active task list and, if neces
    `- [ ] [agent-id @ YYYY-MM-DD HH:MM] Task description`
 2. **Delegation (Out-of-Scope Handoff):** If a subtask exceeds the current agent's boundaries, it is logged in "Delegated Subtasks" with the target role (`agent-<role>`).
 3. **Step Completion:** Upon completing a task, change the status to `- [x]` and optionally append a 1-line summary result.
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-11-30] Step 129 (Steward closeout): transient-subagents wave committed by lanes (a)-(e) — policy (20910c9), registry+passports (c205aea), LF memory fix (338d6c1), knowledge (62ab64e), discussion doc (4fa47ae), template-copy resync (1f994f8), ADR #23 scope items (4)/(5) closed per owner decision (2f5c9cd on main); tasks compaction applied (archive rotation 8 rows); battery 714/714 verified on identical content before tasks edit; pyflakes 0, sync 0 drift, identity 0, triage 0 telemetry-silent
 4. **Sanctity of Other Agents' Notes:** Agents are prohibited from deleting or modifying entries written by others. Editing is restricted to own entries (status, details).
 
 ---
