@@ -20,35 +20,25 @@ No other agent is permitted to modify the contents of this file.
 
 ---
 
-## Pending action: jwave_p lock test rewrite (blocked by a parallel live session, 2026-11-23)
+## Resolved: jwave_p lock test (closed 2026-11-30, no action required)
 
-`tests/test_jwave_p.py` is currently held/overwritten by a parallel live
-session (writes revert within milliseconds). The ADR #23 closure of
-scope items (4)/(5) is committed on dev in `c3db146` WITHOUT the lock
-test update — as a result the file carries a temporary SyntaxError
-(broken assignment, line ~165) and the old lock test still expects
-`[OPEN 2026-11-23]` markers that no longer exist.
-
-When the parallel session releases the file, apply (one shot, from the
-repo root):
-
-python - <<'PY'
-import pathlib
-p = pathlib.Path("tests/test_jwave_p.py")
-b = p.read_bytes()
-broken = b'body = "' + b'\n' + b'".join(self.lines[start:end])'
-fixed = b'body = "' + b'\n' + b'".join(self.lines[start:end])'
-if broken in b:
-    b = b.replace(broken, fixed, 1)
-    p.write_bytes(b)
-    print("assignment literal fixed")
-else:
-    print("assignment already fixed")
-PY
-
-Then replace `test_adr_23_records_owner_definition_and_open_scope_items`
-with the closed-semantics version (asserts [ЗАКРЫТО 2026-11-23] markers
-covering docs/superpowers/plans and v1.0.0-alpha.7/v1.0.0-alpha.8,
-assertNotIn [OPEN 2026-11-23]; the full replacement body was prepared
-in-session and lost to the same race — re-create from the ADR text).
-Then: full battery + push dev; sync-dist mirrors into main automatically.
+The pending action recorded on 2026-11-23 is obsolete. Facts verified on
+dev @ `ab0ede5`:
+- The parallel live session resolved the lock test itself in `1e99870`
+  ("fix(tests): resolve jwave_p lock test, clean-room harness test env,
+  and zc steward profile frontmatter"); the same commit repaired this
+  role's `profile.md` frontmatter after telemetry rows had been appended
+  ABOVE the frontmatter block (steward closeout error, corrected
+  externally — rows moved to the telemetry section at the bottom).
+- `a1c523f` ("test(domains): consolidate wave test suites into domain
+  modules") then removed `tests/test_jwave_p.py` entirely: the file no
+  longer exists on dev, and the fix snippet stored here was a no-op
+  anyway (its broken/fixed byte literals were identical).
+- The ADR #23 closure content itself is intact:
+  `docs/decisions_and_roadmap.md` carries the `[ЗАКРЫТО 2026-11-23]`
+  markers for consequences (3)-(5) and zero `[OPEN 2026-11-23]`.
+- Open flag for the Guardian (not a steward call): the closure-marker
+  lock (assertNotIn `[OPEN 2026-11-23]` / assertIn
+  `[ЗАКРЫТО 2026-11-23]`) did not survive the `a1c523f` consolidation —
+  no module under `tests/` asserts those markers anymore. Re-adding it
+  in the appropriate domain module is a Guardian decision.
