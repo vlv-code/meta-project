@@ -931,5 +931,68 @@ class TestWaveZ32ManifestAndInstaller(HooksTestBase):
         self.assertNotIn("hooks", data)
 
 
+# ---------------------------------------------------------------------------
+# TestSessionStartSubagentBanner (owner decision 2026-11-30, issue #3):
+# the session-start banner reports the resolved transient-subagent policy.
+# ---------------------------------------------------------------------------
+_ABSENT = object()
+
+
+class TestSessionStartSubagentBanner(HooksTestBase):
+    """Part G: 'Transient Subagents:' line in the session-start context."""
+
+    def _write_registry(self, subagents=_ABSENT):
+        (self.root / "AGENTS.md").write_text(
+            "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
+        )
+        scenario = {
+            "profile": "active_development",
+            "deployment_mode": "shared_repo",
+            "collaboration_model": "solo",
+            "verification_policy": "self_check",
+            "delegation_level": "controlled",
+        }
+        if subagents is not _ABSENT:
+            scenario["subagents"] = subagents
+        meta_json = {
+            "schema_version": "1.1.0",
+            "project_id": "test-subagent-policy",
+            "scenario": scenario,
+            "installations": {
+                "ag-main": {"harness_id": "antigravity", "status": "active"}
+            },
+        }
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps(meta_json), encoding="utf-8"
+        )
+
+    def _context(self, out: str) -> str:
+        data = json.loads(out)
+        return data["hookSpecificOutput"]["additionalContext"]
+
+    def test_enabled_fixture_shows_enabled_line(self):
+        self._write_registry("enabled")
+        rc, out, err = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "session-start"], {}
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = self._context(out)
+        self.assertIn("Transient Subagents: enabled (declared in the scenario)", ctx)
+        self.assertLessEqual(len(ctx), 4000)
+
+    def test_not_declared_fixture_shows_default_disabled_line(self):
+        self._write_registry(_ABSENT)
+        rc, out, err = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "session-start"], {}
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = self._context(out)
+        self.assertIn(
+            "Transient Subagents: disabled (not declared in the scenario; default)",
+            ctx,
+        )
+        self.assertLessEqual(len(ctx), 4000)
+
+
 if __name__ == "__main__":
     unittest.main()

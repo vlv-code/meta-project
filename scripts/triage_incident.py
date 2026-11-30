@@ -10,7 +10,9 @@ Enforces evidence-first triage mechanics in tasks.md and artifact inspection:
   - promote         : fail-closed gate requiring recorded `evidence:` before
                       promoting `- [?] PROBE` to `- [ ] FIX` and emitting a Handoff Packet
   - check-tasks     : deterministic classification into verified_facts,
-                      unverified_hypotheses, and thrashing_ids
+                      unverified_hypotheses, and thrashing_ids; also detects
+                      telemetry-silent roles (roles whose profile has completed
+                      task steps dated after the profile's last telemetry row)
   - artifact        : exact size_bytes, sha256, mtime_utc and IDENTICAL_BYTES/DIFFERS compare
 """
 
@@ -55,6 +57,13 @@ _CLAIM_MARKER_RE = re.compile(
 _REVISIONS_SUB_RE = re.compile(r"^\s+-\s+revisions:\s*(\d+)\s*$")
 _HYPOTHESIS_SUB_RE = re.compile(r"^\s+-\s+hypothesis(?:\s*\[\d+\])?:\s*(.+)$")
 _EVIDENCE_SUB_RE = re.compile(r"^\s+-\s+evidence(?:\s*\[[^\]]*\])?:\s*(.+)$")
+# Owner decision 2026-11-30 (issue #3): a telemetry row of a role profile is
+# a table row whose first cell starts with an ISO date. The cell is written
+# both as "YYYY-MM-DD" and as "YYYY-MM-DD HH:MM" (71 of 167 rows of this
+# repository's passports), so only the date prefix is captured.
+_TELEMETRY_ROW_RE = re.compile(r"^\|\s*(\d{4}-\d{2}-\d{2})[^|]*\|")
+# Author stamp of a completed step line: "[<actor_id> @ YYYY-MM-DD HH:MM]".
+_STEP_STAMP_RE = re.compile(r"^\[([^@\]]+) @ (\d{4}-\d{2}-\d{2}) \d{2}:\d{2}\]")
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
 _FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
 
@@ -788,6 +797,119 @@ def cmd_promote(args: argparse.Namespace) -> int:
     return 0
 
 
+def detect_telemetry_silence(
+    tasks_path: Union[str, os.PathLike[str]], repo_root: Optional[Union[str, os.PathLike[str]]]
+) -> List[Dict[str, Any]]:
+    """Detect telemetry-silent roles (owner decision 2026-11-30, issue #3).
+
+    A role is telemetry-silent when tasks.md contains completed (`[x]`) step
+    lines authored by the role's binding actor_id and dated AFTER the role
+    profile's last telemetry row (table rows whose first cell starts with
+    `YYYY-MM-DD`, optionally followed by a time; compared by day); when the
+    profile carries no dated row at all, every completed step counts.
+
+    The registry is read from ``<repo_root>/.agents/meta-project.json``; when
+    ``repo_root`` is None it is derived from ``tasks_path``
+    (``.agents/project_knowledge/tasks.md`` -> ``parents[2]``). Without a
+    registry the answer is ``[]`` (fail-closed silence of the detector
+    itself, never an exception).
+
+    Returns one dict per flagged role/binding with the keys: ``role``,
+    ``installation``, ``actor_id``, ``profile_path``, ``last_telemetry_date``,
+    ``completed_steps_after``, ``latest_step_date``, ``latest_step_line``
+    (1-based line number in tasks.md).
+    """
+    tasks_file = Path(tasks_path)
+    if not tasks_file.is_file():
+        return []
+    if repo_root is not None:
+        root = Path(repo_root)
+    else:
+        # Derive the repo root from the canonical tasks.md location:
+        # <root>/.agents/project_knowledge/tasks.md -> parents[2].
+        try:
+            root = tasks_file.resolve().parents[2]
+        except IndexError:
+            return []
+    registry_path = root / ".agents" / "meta-project.json"
+    if not registry_path.is_file():
+        return []
+    try:
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return []
+    if not isinstance(registry, dict):
+        return []
+    roles = registry.get("roles")
+    if not isinstance(roles, dict):
+        return []
+
+    # Completed steps per actor: reuse the module's top-task line parser.
+    completed: Dict[str, List[Any]] = {}
+    try:
+        lines = tasks_file.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    for line_no, line in enumerate(lines, start=1):
+        top = _TOP_TASK_RE.match(line)
+        if not top or top.group(1) not in ("x", "X"):
+            continue
+        stamp = _STEP_STAMP_RE.match(top.group(2))
+        if not stamp:
+            continue
+        actor = stamp.group(1).strip()
+        completed.setdefault(actor, []).append((stamp.group(2), line_no))
+
+    flagged: List[Dict[str, Any]] = []
+    for role_id, role_data in roles.items():
+        if not isinstance(role_data, dict):
+            continue
+        bindings = role_data.get("bindings")
+        if not isinstance(bindings, dict):
+            continue
+        for inst_id, binding in bindings.items():
+            if not isinstance(binding, dict):
+                continue
+            actor_id = binding.get("actor_id")
+            profile_rel = binding.get("profile_path")
+            if not actor_id or not profile_rel:
+                continue
+            profile_file = root / str(profile_rel)
+            if not profile_file.is_file():
+                continue
+            steps = completed.get(actor_id, [])
+            if not steps:
+                continue
+            try:
+                profile_text = profile_file.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            telemetry_dates = [
+                m.group(1)
+                for m in (_TELEMETRY_ROW_RE.match(pl) for pl in profile_text.splitlines())
+                if m
+            ]
+            last_telemetry_date = max(telemetry_dates) if telemetry_dates else None
+            if last_telemetry_date is None:
+                steps_after = list(steps)
+            else:
+                steps_after = [s for s in steps if s[0] > last_telemetry_date]
+            if not steps_after:
+                continue
+            latest_date, latest_line = max(steps_after, key=lambda t: (t[0], t[1]))
+            flagged.append({
+                "role": role_id,
+                "installation": inst_id,
+                "actor_id": actor_id,
+                "profile_path": str(profile_rel),
+                "last_telemetry_date": last_telemetry_date,
+                "completed_steps_after": len(steps_after),
+                "latest_step_date": latest_date,
+                "latest_step_line": latest_line,
+            })
+    return flagged
+
+
 def cmd_check_tasks(args: argparse.Namespace) -> int:
     repo_root = Path(args.repo_root).resolve() if args.repo_root else None
     tasks_path = _resolve_safe_path(
@@ -831,15 +953,18 @@ def cmd_check_tasks(args: argparse.Namespace) -> int:
             thrashing_set.add(eid)
 
     thrashing_ids = sorted(thrashing_set)
+    telemetry_silence = detect_telemetry_silence(tasks_path, repo_root)
     payload = {
         "tasks_file": str(tasks_path).replace("\\", "/"),
         "verified_facts": verified_facts,
         "unverified_hypotheses": unverified_hypotheses,
         "thrashing_ids": thrashing_ids,
+        "telemetry_silence": telemetry_silence,
         "summary": {
             "verified_count": len(verified_facts),
             "unverified_count": len(unverified_hypotheses),
             "thrashing_count": len(thrashing_ids),
+            "telemetry_silent_roles": len(telemetry_silence),
         },
     }
 
@@ -850,6 +975,14 @@ def cmd_check_tasks(args: argparse.Namespace) -> int:
         print(f"  Verified facts        : {len(verified_facts)}")
         print(f"  Unverified hypotheses : {len(unverified_hypotheses)}")
         print(f"  Thrashing IDs         : {thrashing_ids}")
+        print(f"  Telemetry-silent roles  : {len(telemetry_silence)}")
+        for item in telemetry_silence:
+            print(
+                f"    - {item['role']} @ {item['installation']}: "
+                f"{item['completed_steps_after']} completed step(s) after "
+                f"telemetry {item['last_telemetry_date'] or 'none'} "
+                f"(latest at tasks.md line {item['latest_step_line']})"
+            )
 
     if args.strict and (unverified_hypotheses or thrashing_ids):
         raise TriageError(

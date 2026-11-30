@@ -659,5 +659,192 @@ class TestLaneK1ManifestAndSkillContract(unittest.TestCase):
         self.assertEqual(MIRROR_SKILL_PATH.read_bytes(), SKILL_PATH.read_bytes())
 
 
+# ---------------------------------------------------------------------------
+# TestTelemetrySilence (owner decision 2026-11-30, issue #3): roles that
+# completed task steps after their profile's last telemetry row are flagged.
+# ---------------------------------------------------------------------------
+class TestTelemetrySilence(TempWorkspaceTestCase):
+    """Part H: detect_telemetry_silence + check-tasks wiring."""
+
+    ROLE_A = "agent-alpha"
+    ROLE_B = "agent-beta"
+    ACTOR_A = "acme/app::antigravity::ag-main::agent-alpha"
+    ACTOR_B = "acme/app::zcode::zc-main::agent-beta"
+
+    def _write_fixture(self) -> Path:
+        """Two roles: A has a step after its last telemetry row; B does not."""
+        root = self.tasks_path.parent
+        pk = root / ".agents" / "project_knowledge"
+        pk.mkdir(parents=True, exist_ok=True)
+
+        registry = {
+            "schema_version": "1.1.0",
+            "project_id": "acme/app",
+            "installations": {
+                "ag-main": {"harness_id": "antigravity", "status": "active"},
+                "zc-main": {"harness_id": "zcode", "status": "active"},
+            },
+            "roles": {
+                self.ROLE_A: {
+                    "bindings": {
+                        "ag-main": {
+                            "actor_id": self.ACTOR_A,
+                            "status": "active",
+                            "profile_path": f".agents/team/{self.ROLE_A}/profile.md",
+                        }
+                    }
+                },
+                self.ROLE_B: {
+                    "bindings": {
+                        "zc-main": {
+                            "actor_id": self.ACTOR_B,
+                            "status": "active",
+                            "profile_path": f".agents/team/{self.ROLE_B}/profile.md",
+                        }
+                    }
+                },
+            },
+        }
+        (root / ".agents" / "meta-project.json").write_text(
+            json.dumps(registry, indent=2), encoding="utf-8"
+        )
+
+        for role_id, actor, last_row in (
+            (self.ROLE_A, self.ACTOR_A, "2026-11-14"),
+            (self.ROLE_B, self.ACTOR_B, "2026-11-30"),
+        ):
+            profile_dir = root / ".agents" / "team" / role_id
+            profile_dir.mkdir(parents=True, exist_ok=True)
+            profile_dir.joinpath("profile.md").write_text(
+                "---\n"
+                f'name: "{role_id}"\n'
+                f'role_id: "{role_id}"\n'
+                "---\n"
+                f"# Agent Role Passport: {role_id}\n"
+                "## 5. Role Invocation Log (Telemetry)\n"
+                "| Date | Initiator | Actor ID | Task / Invocation | Status / Result |\n"
+                "| :--- | :--- | :--- | :--- | :--- |\n"
+                f"| {last_row} | System / User | {actor} | Role initialization | Role activated |\n",
+                encoding="utf-8",
+            )
+
+        tasks = (
+            "# Current and Active Project Tasks\n"
+            "\n"
+            "## Execution Plan and Checklist\n"
+            f"- [x] [{self.ACTOR_A} @ 2026-11-12 09:00] Alpha early step (before last telemetry)\n"
+            f"- [x] [{self.ACTOR_A} @ 2026-11-26 10:00] Alpha step after last telemetry\n"
+            f"- [x] [{self.ACTOR_B} @ 2026-11-28 09:00] Beta step before its last telemetry row\n"
+        )
+        tasks_path = pk / "tasks.md"
+        tasks_path.write_text(tasks, encoding="utf-8")
+        return tasks_path
+
+    def test_two_roles_only_stale_one_flagged_with_count_one(self):
+        from scripts import triage_incident
+
+        tasks_path = self._write_fixture()
+        flagged = triage_incident.detect_telemetry_silence(tasks_path, self.root)
+        self.assertEqual(len(flagged), 1, f"exactly role A must be flagged; got {flagged}")
+        entry = flagged[0]
+        self.assertEqual(entry["role"], self.ROLE_A)
+        self.assertEqual(entry["installation"], "ag-main")
+        self.assertEqual(entry["actor_id"], self.ACTOR_A)
+        self.assertEqual(entry["profile_path"], f".agents/team/{self.ROLE_A}/profile.md")
+        self.assertEqual(entry["last_telemetry_date"], "2026-11-14")
+        self.assertEqual(entry["completed_steps_after"], 1)
+        self.assertEqual(entry["latest_step_date"], "2026-11-26")
+        self.assertEqual(entry["latest_step_line"], 5)
+
+    def test_repo_root_derived_from_tasks_path_when_none(self):
+        from scripts import triage_incident
+
+        tasks_path = self._write_fixture()
+        flagged = triage_incident.detect_telemetry_silence(tasks_path, None)
+        self.assertEqual(len(flagged), 1, f"derivation from tasks.md parents must work; got {flagged}")
+        self.assertEqual(flagged[0]["role"], self.ROLE_A)
+
+    def test_no_registry_returns_empty_list(self):
+        from scripts import triage_incident
+
+        tasks_path = self._write_fixture()
+        (self.root / ".agents" / "meta-project.json").unlink()
+        self.assertEqual(
+            triage_incident.detect_telemetry_silence(tasks_path, self.root), []
+        )
+        self.assertEqual(triage_incident.detect_telemetry_silence(tasks_path, None), [])
+
+    def _overwrite_profile(self, role_id: str, actor: str, date_cells: list) -> None:
+        profile = self.root / ".agents" / "team" / role_id / "profile.md"
+        profile.write_text(
+            "---\n"
+            f'name: "{role_id}"\n'
+            f'role_id: "{role_id}"\n'
+            "---\n"
+            f"# Agent Role Passport: {role_id}\n"
+            "## 5. Role Invocation Log (Telemetry)\n"
+            "| Date | Initiator | Actor ID | Task / Invocation | Status / Result |\n"
+            "| :--- | :--- | :--- | :--- | :--- |\n"
+            + "".join(f"| {cell} | User | {actor} | step | SUCCESS |\n" for cell in date_cells),
+            encoding="utf-8",
+        )
+
+    def test_telemetry_row_with_time_in_date_cell_is_counted(self):
+        """Live passports write the Date cell as `YYYY-MM-DD` and as
+        `YYYY-MM-DD HH:MM` (71 of 167 rows in this repository on 2026-11-30);
+        the template example row is date-only. A timed row is telemetry of
+        that day and must close a step completed on the same day."""
+        from scripts import triage_incident
+
+        tasks_path = self._write_fixture()
+        self._overwrite_profile(self.ROLE_A, self.ACTOR_A, ["2026-11-14", "2026-11-26 01:25"])
+        flagged = triage_incident.detect_telemetry_silence(tasks_path, self.root)
+        self.assertEqual(flagged, [], f"a timed telemetry row must count; got {flagged}")
+
+    def test_timed_telemetry_row_keeps_its_date_when_later_steps_exist(self):
+        from scripts import triage_incident
+
+        tasks_path = self._write_fixture()
+        self._overwrite_profile(self.ROLE_A, self.ACTOR_A, ["2026-11-25 18:25"])
+        flagged = triage_incident.detect_telemetry_silence(tasks_path, self.root)
+        self.assertEqual(len(flagged), 1, flagged)
+        self.assertEqual(flagged[0]["last_telemetry_date"], "2026-11-25")
+        self.assertEqual(flagged[0]["completed_steps_after"], 1)
+        self.assertEqual(flagged[0]["latest_step_date"], "2026-11-26")
+
+    def test_check_tasks_reports_telemetry_silence_rc_unchanged(self):
+        tasks_path = self._write_fixture()
+
+        res = _run_triage([
+            "check-tasks",
+            "--tasks", str(tasks_path),
+            "--repo-root", str(self.root),
+            "--json",
+        ])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(len(data["telemetry_silence"]), 1)
+        self.assertEqual(data["telemetry_silence"][0]["role"], self.ROLE_A)
+        self.assertEqual(data["summary"]["telemetry_silent_roles"], 1)
+
+        strict = _run_triage([
+            "check-tasks",
+            "--tasks", str(tasks_path),
+            "--repo-root", str(self.root),
+            "--json",
+            "--strict",
+        ])
+        self.assertEqual(strict.returncode, 0, "--strict must stay quiet without hypotheses")
+
+        text = _run_triage([
+            "check-tasks",
+            "--tasks", str(tasks_path),
+            "--repo-root", str(self.root),
+        ])
+        self.assertEqual(text.returncode, 0, text.stderr)
+        self.assertIn("  Telemetry-silent roles  : 1", text.stdout)
+        self.assertIn(self.ROLE_A, text.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

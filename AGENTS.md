@@ -118,6 +118,7 @@ When modifying project goals, North Stars, external dependencies, or component c
 - **short** — unambiguous local task: action → needed check → result (Read-Only Exploration Mode above is the canonical short route).
 - **normal** — several related changes with known contracts.
 - **extended** — migrations, ambiguous defects, architecture, protected components.
+- **Transient subagents** — a role's private assistants, allowed only when the scenario declares `subagents: enabled`; work moves between roles by the structured Handoff Packet only (see the `manage-meta-project` skill, Phase 2 "Dispatcher Runtime Binding").
 
 ## 7. Project Agent Team & Multi-Harness Identity (.agents/team/)
 Authoritative role bindings and installation identities are defined in `.agents/meta-project.json`.

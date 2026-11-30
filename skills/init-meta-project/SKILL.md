@@ -73,11 +73,12 @@ Guidance (verbatim contract): missing mandatory resource 'resources/<name>' — 
 
 ### Phase 2: Scenario Agreement and Decision Capture (Alignment Phase)
 
-Agree the scenario across 4 dimensions (present options, capture decisions):
+Agree the scenario across 5 dimensions (present options, capture decisions):
 1. **profile:** `active_development` | `maintenance` | `research` | `audit` | `documentation`.
 2. **deployment_mode:** `shared_repo` (committed to Git for team sync and CI gates) | `local_overlay` (`.git/info/exclude`, experimental — NOT yet test-verified; present as such) | `hybrid` (passport committed, agent notes/reports local).
 3. **collaboration_model:** `solo` | `duo` (Tier 0 Micro-Mini Duo) | `triad` (Canonical Compact Trio) | `specialized_swarm` (declared but NOT implemented in `resolve_team_topology` — offer triad-now-or-defer explicitly). Multi-harness: identify primary and planned harnesses by identifiers agreed with the user for THIS project (configuration, not fixed constants).
 4. **execution rules:** `verification_policy`: `strict_independent` | `duo_peer_review` | `self_check`; `delegation_level`: `strictly_manual` | `controlled` | `autonomous`; constraints: zero-dependency core, platform limits, sensitive paths.
+5. **transient subagents:** `enabled` | `disabled` — ask whether the project will use transient subagents at all (some owners decline on principle, e.g. token cost) and record the answer as `subagents` in the scenario block. Not declared means disabled. This is about a role's private assistants only: a multi-role team keeps working through handoff packages either way.
 
 #### Core Invariants of Scenario Agreement:
 - **Repeat Run Invariant:** `HEALTHY_REGISTERED` with a scenario already recorded in `.agents/meta-project.json` → do NOT re-interview the user; reuse the existing scenario.

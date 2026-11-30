@@ -26,16 +26,19 @@ from typing import Any, Dict, List, Optional, Tuple
 try:
     from scripts.verify_identity import (
         VALID_DISPATCHER_BINDINGS,
+        resolve_subagent_policy,
         validate_identity_registry,
     )
 except ImportError:  # direct script execution: python scripts/inspect_meta_project.py
     try:
         from verify_identity import (
             VALID_DISPATCHER_BINDINGS,
+            resolve_subagent_policy,
             validate_identity_registry,
         )
     except ImportError:
         validate_identity_registry = None
+        resolve_subagent_policy = None
         VALID_DISPATCHER_BINDINGS = ("standalone", "orchestrator-hosted")
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
@@ -597,6 +600,18 @@ def inspect_repository(
         # {} when the registry is missing or corrupted. The --facts-digest
         # payload is deliberately NOT extended (its key set is locked).
         "orchestration": resolve_orchestration(installations, target_installation),
+        # Owner decision 2026-11-30 (issue #3): resolved transient-subagent
+        # policy. Resolved from the parsed registry only; None when the
+        # registry is missing/corrupted or the validator is unavailable.
+        "subagents": (
+            resolve_subagent_policy(registry_data)
+            if (
+                resolve_subagent_policy is not None
+                and registry_data is not None
+                and not registry_corrupted
+            )
+            else None
+        ),
         "latest_init_report": latest_init_report,
         "installations": installations,
         "cross_harness_divergence": divergence_info["divergence_detected"],
@@ -643,6 +658,19 @@ def format_human_report(report: Dict[str, Any]) -> str:
     else:
         binding_text = "standalone (default: not declared in the registry)"
     lines.append(f"Dispatcher Binding:  {binding_text}")
+
+    # Owner decision 2026-11-30 (issue #3): resolved transient-subagent
+    # policy of the project scenario (fail-closed: not declared -> disabled).
+    sub_policy = report.get("subagents")
+    if sub_policy is None:
+        sub_text = "unresolved (no registry context)"
+    elif sub_policy.get("policy") == "enabled":
+        sub_text = "enabled (declared in the scenario)"
+    elif sub_policy.get("source") == "registry":
+        sub_text = "disabled (declared in the scenario)"
+    else:
+        sub_text = "disabled (not declared in the scenario; default)"
+    lines.append(f"Transient Subagents:  {sub_text}")
 
     if len(report.get("installations", {})) >= 2:
         if report.get("cross_harness_divergence"):

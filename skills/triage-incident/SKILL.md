@@ -31,6 +31,7 @@ Autonomous triage protocol preventing premature dispatch, speculative task churn
    ```bash
    python scripts/triage_incident.py check-tasks --tasks .agents/project_knowledge/tasks.md --json
    ```
+   The same command also reports telemetry-silent roles — roles with completed task steps dated after their profile's last telemetry row — so unrecorded task closeouts surface during triage.
 2. Verify specialization (`Toolchain Handoff Tripwire`): if the failure lies in a foreign/external toolchain outside your role's Connected Skills Stack, restrict your work to `mode: investigate` (`Probe Bundle`: symptom + 1-step discriminator probes + refuting conditions — NEVER speculative fix code/prompts).
 3. Register the diagnostic probe FIRST (never `- [ ] FIX`):
    ```bash

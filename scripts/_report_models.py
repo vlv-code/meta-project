@@ -132,6 +132,10 @@ VALID_VERIFICATION_POLICIES = {
 }
 VALID_DELEGATION_LEVELS = {"strictly_manual", "controlled", "autonomous"}
 
+# Owner decision 2026-11-30 (GitHub issue #3): the init report's scenario
+# records the same transient-subagent opt-in the registry validates.
+VALID_SUBAGENT_POLICIES = ("enabled", "disabled")
+
 
 def generate_run_id(prefix: str = "") -> str:
     """Generate deterministic UTC timestamp + short UUID run identifier."""
@@ -410,6 +414,12 @@ def validate_report(
             if profile and profile not in VALID_SCENARIO_PROFILES:
                 errors.append(
                     f"Invalid scenario profile: '{profile}'. Allowed: {sorted(list(VALID_SCENARIO_PROFILES))}"
+                )
+            subagents = scenario.get("subagents")
+            if subagents is not None and subagents not in VALID_SUBAGENT_POLICIES:
+                errors.append(
+                    f"Invalid scenario subagents: '{subagents}'. "
+                    f"Allowed: {sorted(list(VALID_SUBAGENT_POLICIES))}"
                 )
             # A completed report must carry a real agreement (audit §5): no
             # empty scenarios, no unresolved mandatory questions, no failed

@@ -38,6 +38,12 @@ VALID_VERIFICATION_POLICIES = {
 }
 VALID_DELEGATION_LEVELS = {"strictly_manual", "controlled", "autonomous"}
 
+# Owner decision 2026-11-30 (GitHub issue #3): transient subagents are a
+# project-level opt-in declared once in the scenario block and a role-private
+# tool afterwards. Fail-closed: absent key / explicit null = not declared =
+# disabled.
+VALID_SUBAGENT_POLICIES = ("enabled", "disabled")
+
 # Supported registry schema major.minor pairs (patch component is ignored:
 # patch releases are backwards compatible).
 SUPPORTED_REGISTRY_SCHEMA_VERSIONS = ("1.0", "1.1")
@@ -195,6 +201,12 @@ def validate_scenario_section(scenario: Any) -> List[str]:
             f"Invalid scenario delegation_level '{deleg}'. Allowed: {sorted(list(VALID_DELEGATION_LEVELS))}"
         )
 
+    subagents = scenario.get("subagents")
+    if subagents is not None and subagents not in VALID_SUBAGENT_POLICIES:
+        errors.append(
+            f"Invalid scenario subagents '{subagents}'. Allowed: {sorted(list(VALID_SUBAGENT_POLICIES))}"
+        )
+
     constraints = scenario.get("constraints")
     if constraints is not None and not isinstance(constraints, list):
         errors.append("Scenario 'constraints' must be a list")
@@ -205,6 +217,25 @@ def validate_scenario_section(scenario: Any) -> List[str]:
 
     return errors
 
+
+def resolve_subagent_policy(registry: Any) -> Dict[str, str]:
+    """Resolved transient-subagent policy: enabled only when the scenario
+    declares subagents = 'enabled'; anything else is disabled (fail-closed).
+
+    Returns:
+        {"policy": "enabled", "source": "registry"} when the scenario
+        declares "enabled";
+        {"policy": "disabled", "source": "registry"} when the scenario
+        declares "disabled";
+        {"policy": "disabled", "source": "default"} otherwise (absent key,
+        explicit null, missing scenario, non-dict scenario, None registry).
+    """
+    scenario: Any = None
+    if isinstance(registry, dict):
+        scenario = registry.get("scenario")
+    if isinstance(scenario, dict) and scenario.get("subagents") in VALID_SUBAGENT_POLICIES:
+        return {"policy": str(scenario["subagents"]), "source": "registry"}
+    return {"policy": "disabled", "source": "default"}
 
 
 def parse_yaml_frontmatter(content: str) -> Dict[str, str]:
