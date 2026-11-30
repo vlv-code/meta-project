@@ -2560,5 +2560,55 @@ class TestZ1AFingerprintsNormalization(TempDirTestCase):
         self.assertEqual(normalize_input_fingerprints([]), {})
 
 
+# ---------------------------------------------------------------------------
+# TestSubagentPolicyInInitReport (owner decision 2026-11-30, issue #3):
+# the init report's scenario block must refuse an invalid `subagents` value.
+# ---------------------------------------------------------------------------
+class TestSubagentPolicyInInitReport(unittest.TestCase):
+    """Part A4: init report scenario carries the `subagents` policy enum."""
+
+    @staticmethod
+    def _report(subagents):
+        scenario = {
+            "profile": "active_development",
+            "collaboration_model": "triad",
+            "verification_policy": "strict_independent",
+            "unresolved_questions": [],
+        }
+        if subagents is not ABSENT:
+            scenario["subagents"] = subagents
+        return {
+            "schema_version": "1.1.0",
+            "report_type": "init",
+            "project_id": PROJECT_ID,
+            "installation_id": INSTALLATION,
+            "harness_id": HARNESS,
+            "actor_id": ACTOR,
+            "run_id": "init-run-subagents-1",
+            "status": "awaiting_decision",
+            "git_state": {"is_clean": True, "commit_sha": "unknown", "branch": "dev"},
+            "scenario": scenario,
+            "next_step_readiness": {"ready": True},
+        }
+
+    def test_valid_values_and_absence_pass(self):
+        for value in ("enabled", "disabled", None, ABSENT):
+            with self.subTest(value=value):
+                errors = validate_report(self._report(value), expected_type="init")
+                self.assertEqual(errors, [], f"subagents={value!r} must be accepted; got {errors}")
+
+    def test_invalid_value_refused_and_named(self):
+        for value in ("yes", "ENABLED", "", 1, True, ["enabled"]):
+            with self.subTest(value=value):
+                errors = validate_report(self._report(value), expected_type="init")
+                self.assertTrue(
+                    errors, f"subagents={value!r} must be refused"
+                )
+                self.assertTrue(
+                    any("subagents" in err for err in errors),
+                    f"error must name the field; got: {errors}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

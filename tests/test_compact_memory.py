@@ -3,9 +3,11 @@ Unit tests for scripts/compact_memory.py (Context Rot Shield & Memory Compactor)
 Verifies observation table rotation, task completion archiving, dry-run mode, and archive file creation.
 """
 
+import ast
 import contextlib
 from datetime import datetime
 import io
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -364,6 +366,26 @@ class TestCompactMemoryCLI(unittest.TestCase):
         self.assertIn("comp6", new_obs)
         self.assertNotIn("comp1", new_obs)
 
+    @unittest.skipUnless(os.linesep == "\r\n", "text-mode CRLF translation exists only on Windows")
+    def test_apply_run_keeps_lf_line_endings(self):
+        """Knowledge slices are LF by contract (`.gitattributes`, eol=lf). An
+        apply-mode run on Windows used to rewrite the live files with CRLF
+        (observed 2026-11-30 on tasks.md after an out-of-band compaction)."""
+        code = compact_memory.main([
+            "--observations", str(self.obs_file),
+            "--tasks", str(self.tasks_file),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "4",
+            "--keep-observations", "2",
+            "--max-completed-tasks", "3",
+            "--keep-completed-tasks", "1"
+        ])
+        self.assertEqual(code, 0)
+        written = [self.obs_file, self.tasks_file, *sorted(self.archive_dir.glob("*.md"))]
+        self.assertEqual(len(written), 4, "both primary files and both archives must be rewritten")
+        for path in written:
+            self.assertNotIn(b"\r\n", path.read_bytes(), f"{path.name} must keep LF line endings")
+
     def test_compaction_preserves_rows_with_date_and_dash_substrings(self):
         """Verify that rows containing 'Date' or '---' in text are not discarded when appending to existing archive."""
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -395,6 +417,9 @@ class TestCompactMemoryCLI(unittest.TestCase):
 
             ret = compact_memory.main([
                 "--observations", str(obs_file),
+                # Pinned on purpose: the default --tasks is the live
+                # .agents/project_knowledge/tasks.md relative to the CWD.
+                "--tasks", str(tmp_path / "tasks.md"),
                 "--archive-dir", str(archive_dir),
                 "--max-observations", "20",
                 "--keep-observations", "10",
@@ -520,5 +545,123 @@ class TestCheckpointNeverCompacted(unittest.TestCase):
         self.assertFalse(archive_dir.exists())
 
 
+class TestCompactMemoryCallSiteHygiene(unittest.TestCase):
+    """Regression (2026-11-30): ``main()`` defaults ``--tasks`` and ``--observations``
+    to the live ``.agents/project_knowledge/*.md`` paths relative to the CWD. An
+    apply-mode test call that omits one of them compacts the real repository file
+    while archiving the rotated rows into a temp dir that is deleted afterwards —
+    7 closed steps (115-121) were silently rotated out of tasks.md this way. Every
+    test call site must either pass ``--dry-run`` or pin both input paths."""
+
+    TESTS_DIR = Path(__file__).resolve().parent
+    INPUT_FLAGS = frozenset({"--tasks", "--observations"})
+
+    @staticmethod
+    def _tokens(node):
+        """String-literal tokens of an argument list; ``None`` when it cannot be
+        resolved statically (a spread, a bare name or a non-list expression)."""
+        if not isinstance(node, ast.List):
+            return None
+        tokens = set()
+        for elt in node.elts:
+            if isinstance(elt, (ast.Starred, ast.Name)):
+                return None
+            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                tokens.add(elt.value)
+        return tokens
+
+    @staticmethod
+    def _is_compact_main(func_node):
+        """`compact_memory.main(...)` / `compact_main(...)`; a bare `compact_main`
+        alias must carry both markers, since there is no attribute to check."""
+        if isinstance(func_node, ast.Attribute) and func_node.attr == "main" and isinstance(func_node.value, ast.Name):
+            name = func_node.value.id.lower()
+            return "compact" in name
+        if isinstance(func_node, ast.Name):
+            lowered = func_node.id.lower()
+            return "compact" in lowered and "main" in lowered
+        return False
+
+    def _is_safe(self, tokens):
+        return "--dry-run" in tokens or not (self.INPUT_FLAGS - tokens)
+
+    def _offenders(self, sources=None):
+        """`(filename, source)` pairs; defaults to every module of the test suite."""
+        offenders = []
+        pairs = sources if sources is not None else (
+            (p.name, p.read_text(encoding="utf-8")) for p in sorted(self.TESTS_DIR.glob("test_*.py"))
+        )
+        for name, source in pairs:
+            tree = ast.parse(source, filename=name)
+            parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Call) and node.args and self._is_compact_main(node.func)):
+                    continue
+                candidates = [self._tokens(node.args[0])]
+                if candidates == [None] and isinstance(node.args[0], ast.Name):
+                    # `compact_main(argv)`: resolve every assignment to that name
+                    # inside the enclosing scope; all of them must be safe.
+                    scope = parents.get(node)
+                    while scope is not None and not isinstance(scope, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef)):
+                        scope = parents.get(scope)
+                    if scope is not None:
+                        candidates = [
+                            self._tokens(assign.value)
+                            for assign in ast.walk(scope)
+                            if isinstance(assign, ast.Assign)
+                            and len(assign.targets) == 1
+                            and isinstance(assign.targets[0], ast.Name)
+                            and assign.targets[0].id == node.args[0].id
+                        ] or [None]
+                if not candidates or any(c is None for c in candidates):
+                    offenders.append(f"{name}:{node.lineno} unresolved argv")
+                elif not all(self._is_safe(c) for c in candidates):
+                    missing = sorted(set().union(*(self.INPUT_FLAGS - c for c in candidates)))
+                    offenders.append(f"{name}:{node.lineno} apply-mode call missing {missing}")
+        return offenders
+
+    def test_no_apply_mode_call_falls_back_to_cli_default_paths(self):
+        self.assertEqual(self._offenders(), [])
+
+    def _scan(self, body):
+        return self._offenders([("sample.py", "def t(self):\n" + body)])
+
+    def test_detector_flags_an_unpinned_apply_mode_call(self):
+        self.assertEqual(
+            self._scan("    compact_memory.main(['--observations', str(o), '--archive-dir', str(a)])\n"),
+            ["sample.py:2 apply-mode call missing ['--tasks']"],
+        )
+
+    def test_detector_flags_a_call_that_only_pins_tasks(self):
+        self.assertEqual(
+            self._scan("    compact_main(['--tasks', str(t)])\n"),
+            ["sample.py:2 apply-mode call missing ['--observations']"],
+        )
+
+    def test_detector_accepts_a_pinned_apply_mode_call_via_variable(self):
+        body = (
+            "    argv = ['--observations', str(o), '--tasks', str(t), '--archive-dir', str(a)]\n"
+            "    compact_main(argv)\n"
+        )
+        self.assertEqual(self._scan(body), [])
+
+    def test_detector_flags_an_argv_it_cannot_resolve(self):
+        self.assertEqual(
+            self._scan("    compact_main(build_args())\n"),
+            ["sample.py:2 unresolved argv"],
+        )
+
+    def test_detector_accepts_a_dry_run_on_default_paths(self):
+        self.assertEqual(self._scan("    compact_memory.main(['--dry-run'])\n"), [])
+
+    def test_detector_ignores_unrelated_main_calls(self):
+        body = (
+            "    other.main(['--observations', str(o)])\n"
+            "    compact_tasks(content)\n"
+        )
+        self.assertEqual(self._scan(body), [])
+
+
 if __name__ == "__main__":
     unittest.main()
+

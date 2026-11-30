@@ -559,8 +559,13 @@ class TestDispatcherRuntimeBinding(unittest.TestCase):
             self.assertIn(token, intro_line)
 
     def test_transient_subagents_stay_allowed(self):
+        # Superseded (owner decision 2026-11-30, issue #3): transient
+        # subagents are each role's private assistants, gated by the
+        # scenario policy `subagents: enabled`, under every binding.
         self.assertIn(
-            "Transient subagents (rule 7) stay allowed under every binding",
+            "Transient subagents (rule 7) are each role's private assistants "
+            "and are allowed only when the scenario declares "
+            "`subagents: enabled`, under every binding",
             self.text,
         )
 
@@ -600,11 +605,17 @@ class TestBindingClausesInPhases(unittest.TestCase):
         self.assertIn("manual step", target[0])
 
     def test_rule2_points_hosted_dispatch_to_delegation_level(self):
+        # Superseded (owner decision 2026-11-30, issue #3): delegation_level
+        # decides only prior approval for the dispatcher's own plan; work for
+        # another role never launches as a transient subagent.
         phase7 = _phase(self.text, "### Phase 7:", None)
         self.assertIsNotNone(phase7, "Phase 7 slice not found")
         self.assertIn(
-            "Under the `orchestrator-hosted` dispatcher binding, "
-            "role-to-role dispatch follows the agreed `delegation_level`",
+            "work for another role always travels by the handoff package",
+            phase7,
+        )
+        self.assertIn(
+            "never launched as a transient subagent",
             phase7,
         )
 
@@ -820,6 +831,135 @@ class TestDecisionRtlContracts(unittest.TestCase):
             re.search(r"Decision[- ]RTL", sync_skill),
             "Missing Decision-RTL audit step in skills/sync-architecture/SKILL.md",
         )
+
+
+# ---------------------------------------------------------------------------
+# TestSubagentPolicyContracts (owner decision 2026-11-30, GitHub issue #3):
+# transient subagents are an explicit project opt-in (`subagents: enabled`)
+# and a role-private tool; work moves between roles by the Handoff Packet.
+# ---------------------------------------------------------------------------
+class TestSubagentPolicyContracts(unittest.TestCase):
+    """Parts B, C, D, E: templates, passports, and skills carry the policy."""
+
+    # -- Part B: role templates ----------------------------------------------
+
+    def test_profile_template_item5_declares_role_private_policy(self):
+        text = _read("templates/team/profile.md")
+        self.assertIn("5. **Parallel Subagent Delegation (`dispatching-parallel-agents`):**", text)
+        for token in (
+            "subagents: enabled",
+            "private assistants",
+            "structured Handoff Packet only",
+            "how many assistants",
+        ):
+            self.assertIn(token, text, f"missing {token!r} in templates/team/profile.md")
+        # The old opening phrase must be gone.
+        self.assertNotIn(
+            "Primary agents handling batch, parallel, or multi-directory workloads",
+            text,
+        )
+
+    def test_system_prompt_template_item4_declares_role_private_policy(self):
+        text = _read("templates/team/system_prompt.md")
+        self.assertIn("4. **Parallel Subagent Delegation (`dispatching-parallel-agents`):**", text)
+        for token in (
+            "subagents: enabled",
+            "private assistants",
+            "structured Handoff Packet only",
+            "how many assistants",
+        ):
+            self.assertIn(token, text, f"missing {token!r} in templates/team/system_prompt.md")
+        # The old opening phrase must be gone.
+        self.assertNotIn(
+            "invoke `dispatching-parallel-agents` to delegate independent slices",
+            text,
+        )
+
+    # -- Part C: passport bullets ---------------------------------------------
+
+    def test_passports_carry_transient_subagents_bullet_after_extended_route(self):
+        for rel in ("AGENTS.md", "templates/AGENTS.md"):
+            text = _read(rel)
+            bullet_idx = text.find("- **Transient subagents** —")
+            self.assertGreaterEqual(
+                bullet_idx, 0, f"Transient subagents bullet missing in {rel}"
+            )
+            self.assertIn("`subagents: enabled`", text)
+            self.assertIn("structured Handoff Packet only", text)
+            routes_idx = text.find(
+                "- **extended** — migrations, ambiguous defects, architecture, "
+                "protected components."
+            )
+            self.assertGreaterEqual(routes_idx, 0, f"extended route missing in {rel}")
+            self.assertGreater(bullet_idx, routes_idx, f"bullet must follow the routes in {rel}")
+            extended_end = text.find("\n", routes_idx) + 1
+            between = text[extended_end:bullet_idx]
+            self.assertEqual(
+                between.strip(), "",
+                f"bullet must come directly after the extended route in {rel}; "
+                f"found in between: {between!r}",
+            )
+
+    # -- Part D: manage skill ---------------------------------------------------
+
+    def test_hosted_row_never_launches_foreign_work_as_subagent(self):
+        text = SKILL.read_text(encoding="utf-8")
+        hosted_idx = text.find("| `orchestrator-hosted` |")
+        self.assertGreaterEqual(hosted_idx, 0, "orchestrator-hosted row missing")
+        hosted_line = text.splitlines()[text[:hosted_idx].count("\n")]
+        self.assertTrue(hosted_line, "orchestrator-hosted row missing")
+        for token in (
+            "the orchestrator's subagents serve the dispatcher's own duties "
+            "and never execute another role's work",
+            "handoff package (rule 2)",
+            "strictly_manual",
+            "controlled",
+            "autonomous",
+        ):
+            self.assertIn(token, hosted_line, f"missing {token!r} in hosted row")
+        # The old per-level dispatch wording is gone from the row.
+        self.assertNotIn("then the orchestrator dispatches", hosted_line)
+        self.assertNotIn("the orchestrator dispatches directly", hosted_line)
+
+    def test_execution_routing_cheap_subagent_gated_by_scenario(self):
+        text = SKILL.read_text(encoding="utf-8")
+        cheap_idx = text.find("| **cheap subagent** |")
+        self.assertGreaterEqual(cheap_idx, 0, "cheap subagent row missing")
+        cheap_line = text.splitlines()[text[:cheap_idx].count("\n")]
+        self.assertIn(
+            "Only when the scenario declares `subagents: enabled`", cheap_line
+        )
+        self.assertIn("at the owning role's discretion", cheap_line)
+
+    def test_phase7_rule7_declares_role_private_assistants(self):
+        phase7 = _phase(SKILL.read_text(encoding="utf-8"), "### Phase 7:", None)
+        self.assertIsNotNone(phase7, "Phase 7 slice not found")
+        for token in (
+            "Parallel Subagent Delegation (`dispatching-parallel-agents`)",
+            "private assistants",
+            "subagents: enabled",
+            "(not declared means disabled)",
+            "zone lines that apply to those files",
+            "how many assistants",
+        ):
+            self.assertIn(token, phase7, f"missing {token!r} in Phase 7")
+
+    # -- Part E: init skill Phase 2 ----------------------------------------------
+
+    def test_init_skill_phase2_declares_subagent_dimension(self):
+        text = INIT_SKILL_PATH.read_text(encoding="utf-8")
+        phase2 = _phase(text, "### Phase 2:", "#### Core Invariants of Scenario Agreement")
+        self.assertIsNotNone(phase2, "Phase 2 slice not found")
+        self.assertIn("across 5 dimensions", phase2)
+        self.assertNotIn("across 4 dimensions", text)
+        for token in (
+            "**transient subagents:**",
+            "`enabled` | `disabled`",
+            "Not declared means disabled",
+        ):
+            self.assertIn(token, phase2, f"missing {token!r} in init Phase 2")
+        # Repeat Run Invariant stays untouched.
+        self.assertIn("Repeat Run Invariant", text)
 
 
 if __name__ == '__main__':

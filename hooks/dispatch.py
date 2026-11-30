@@ -222,6 +222,18 @@ def _handle_session_start(
         )
         context_parts.append(f"Meta-Project Environment: State={state} | Project={proj_id} | Installation={inst_id}")
 
+        # Owner decision 2026-11-30 (issue #3): resolved transient-subagent
+        # policy (fail-closed: not declared -> disabled).
+        sub_policy = report.get("subagents")
+        if isinstance(sub_policy, dict):
+            if sub_policy.get("policy") == "enabled":
+                sub_text = "enabled (declared in the scenario)"
+            elif sub_policy.get("source") == "registry":
+                sub_text = "disabled (declared in the scenario)"
+            else:
+                sub_text = "disabled (not declared in the scenario; default)"
+            context_parts.append(f"Transient Subagents: {sub_text}")
+
         # Active slices
         slices = [s for s, h in digest.get("slices", {}).items() if h is not None]
         context_parts.append(f"Active Knowledge Slices: {', '.join(slices) if slices else 'none'}")

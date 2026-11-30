@@ -1725,5 +1725,111 @@ class TestCapabilitiesHooksOption2B(unittest.TestCase):
         self.assertEqual(caps["hooks"]["detail"], "Git pre-commit + harness hooks active (claude-code, cursor)")
 
 
+# ---------------------------------------------------------------------------
+# TestSubagentReporting (owner decision 2026-11-30, issue #3): the inspector
+# resolves the transient-subagent policy through resolve_subagent_policy.
+# ---------------------------------------------------------------------------
+class TestSubagentReporting(unittest.TestCase):
+    """Part F: report key "subagents" and the human 'Transient Subagents:' line."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="subagent_reporting_")
+        self.root = Path(self.temp_dir).resolve()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _fixture(self, scenario=_ABSENT):
+        _make_fixture(self.root, _ABSENT)
+        registry_path = self.root / ".agents" / "meta-project.json"
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        if scenario is not _ABSENT:
+            registry["scenario"] = scenario
+        registry_path.write_text(json.dumps(registry, indent=2), encoding="utf-8")
+
+    def _fixture_without_registry(self):
+        _make_fixture(self.root, _ABSENT)
+        (self.root / ".agents" / "meta-project.json").unlink()
+
+    def _subagents_line(self, report):
+        lines = format_human_report(report).splitlines()
+        matches = [line for line in lines if line.startswith("Transient Subagents:")]
+        self.assertTrue(
+            matches,
+            "human report must contain a 'Transient Subagents:' line; got:\n"
+            + "\n".join(lines),
+        )
+        return matches[0]
+
+    def _binding_line_index(self, report):
+        lines = format_human_report(report).splitlines()
+        for idx, line in enumerate(lines):
+            if line.startswith("Dispatcher Binding:"):
+                return idx
+        self.fail("Dispatcher Binding line missing from human report")
+
+    def test_enabled_declared(self):
+        self._fixture({
+            "profile": "active_development",
+            "collaboration_model": "solo",
+            "verification_policy": "self_check",
+            "subagents": "enabled",
+        })
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertIn("subagents", report)
+        self.assertEqual(report["subagents"], {"policy": "enabled", "source": "registry"})
+        sub_line = self._subagents_line(report)
+        self.assertIn("enabled (declared in the scenario)", sub_line)
+        lines = format_human_report(report).splitlines()
+        self.assertEqual(
+            lines.index(sub_line), self._binding_line_index(report) + 1,
+            "Transient Subagents line must sit directly after Dispatcher Binding",
+        )
+
+    def test_disabled_declared_in_registry(self):
+        self._fixture({
+            "profile": "active_development",
+            "collaboration_model": "solo",
+            "verification_policy": "self_check",
+            "subagents": "disabled",
+        })
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(report["subagents"], {"policy": "disabled", "source": "registry"})
+        self.assertIn("disabled (declared in the scenario)", self._subagents_line(report))
+
+    def test_not_declared_defaults_to_disabled(self):
+        self._fixture(_ABSENT)
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(report["subagents"], {"policy": "disabled", "source": "default"})
+        self.assertIn(
+            "disabled (not declared in the scenario; default)",
+            self._subagents_line(report),
+        )
+
+    def test_explicit_null_scenario_means_not_declared(self):
+        self._fixture({"profile": "active_development", "subagents": None})
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(report["subagents"], {"policy": "disabled", "source": "default"})
+        self.assertIn(
+            "disabled (not declared in the scenario; default)",
+            self._subagents_line(report),
+        )
+
+    def test_none_without_registry(self):
+        self._fixture_without_registry()
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertIn("subagents", report)
+        self.assertIsNone(report["subagents"])
+        self.assertIn("unresolved (no registry context)", self._subagents_line(report))
+
+    def test_none_when_registry_corrupted(self):
+        self._fixture(_ABSENT)
+        registry_path = self.root / ".agents" / "meta-project.json"
+        registry_path.write_text("{not json at all", encoding="utf-8")
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertIsNone(report["subagents"])
+        self.assertIn("unresolved (no registry context)", self._subagents_line(report))
+
+
 if __name__ == "__main__":
     unittest.main()

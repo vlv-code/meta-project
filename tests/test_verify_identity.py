@@ -764,5 +764,81 @@ class TestOrchestrationBlockValidation(unittest.TestCase):
         )
 
 
+# ---------------------------------------------------------------------------
+# TestSubagentPolicy (owner decision 2026-11-30, GitHub issue #3):
+# `subagents` is a project-level opt-in declared in the scenario block;
+# fail-closed — anything not declared "enabled" resolves to disabled.
+# ---------------------------------------------------------------------------
+class TestSubagentPolicy(unittest.TestCase):
+    """Part A: scenario `subagents` policy validation and resolver."""
+
+    # -- scenario section validation ----------------------------------------
+
+    def test_scenario_without_subagents_key_stays_valid(self):
+        errors = verify_identity.validate_scenario_section(
+            {"profile": "active_development", "delegation_level": "controlled"}
+        )
+        self.assertEqual(errors, [])
+
+    def test_enabled_disabled_and_null_are_valid(self):
+        for value in ("enabled", "disabled", None):
+            with self.subTest(value=value):
+                errors = verify_identity.validate_scenario_section(
+                    {"profile": "active_development", "subagents": value}
+                )
+                self.assertEqual(
+                    errors, [], f"subagents={value!r} must be valid"
+                )
+
+    def test_invalid_subagents_values_refused_and_message_names_field(self):
+        for value in ("yes", "ENABLED", "", 1, True, ["enabled"]):
+            with self.subTest(value=value):
+                errors = verify_identity.validate_scenario_section(
+                    {"profile": "active_development", "subagents": value}
+                )
+                self.assertTrue(
+                    errors, f"subagents={value!r} must be refused"
+                )
+                self.assertTrue(
+                    any("subagents" in err for err in errors),
+                    f"error message must name the field; got: {errors}",
+                )
+
+    # -- resolver outcomes ---------------------------------------------------
+
+    def test_resolver_enabled_when_declared_enabled(self):
+        self.assertEqual(
+            verify_identity.resolve_subagent_policy(
+                {"scenario": {"subagents": "enabled"}}
+            ),
+            {"policy": "enabled", "source": "registry"},
+        )
+
+    def test_resolver_disabled_when_declared_disabled(self):
+        self.assertEqual(
+            verify_identity.resolve_subagent_policy(
+                {"scenario": {"subagents": "disabled"}}
+            ),
+            {"policy": "disabled", "source": "registry"},
+        )
+
+    def test_resolver_fail_closed_to_default_when_not_declared(self):
+        cases = (
+            {},
+            {"scenario": {}},
+            {"scenario": {"subagents": None}},
+            {"scenario": {"profile": "active_development"}},
+            {"scenario": "not-a-dict"},
+            None,
+        )
+        for registry in cases:
+            with self.subTest(registry=registry):
+                self.assertEqual(
+                    verify_identity.resolve_subagent_policy(registry),
+                    {"policy": "disabled", "source": "default"},
+                    f"registry={registry!r} must resolve disabled/default",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
