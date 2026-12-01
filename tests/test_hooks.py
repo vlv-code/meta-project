@@ -994,5 +994,95 @@ class TestSessionStartSubagentBanner(HooksTestBase):
         self.assertLessEqual(len(ctx), 4000)
 
 
+# ---------------------------------------------------------------------------
+# TestSessionStartHandoffRelayBanner (owner decision 2026-12-01, Wave R):
+# the session-start banner reports pending handoff-relay packets when (and
+# only when) the scenario declares handoff_relay: enabled. Zero writes.
+# ---------------------------------------------------------------------------
+class TestSessionStartScriptModeHostDetection(HooksTestBase):
+    """Part 2: script-mode dispatch must still detect the zcode host."""
+
+    HARNESS_MARKERS = (
+        "ANTIGRAVITY_AGENT",
+        "ANTIGRAVITY_APP_DATA_DIR",
+        "AGY_BROWSER_WS_URL",
+        "ZCODE_PROJECT_DIR",
+        "ZCODE_SESSION_ID",
+        "ZCODE_AGENT",
+        "ZCODE_WORKSPACE",
+        "CURSOR_AGENT",
+        "CURSOR_TRACE",
+        "CURSOR_VERSION",
+        "CLAUDE_CODE",
+        "CLAUDE_PROJECT_DIR",
+        "CODEX_AGENT",
+    )
+
+    def _register_zcode_repo(self):
+        (self.root / "AGENTS.md").write_text(
+            "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
+        )
+        meta_json = {
+            "schema_version": "1.1.0",
+            "project_id": "test-script-mode",
+            "installations": {
+                "zc-main": {"harness_id": "zcode", "status": "active"}
+            },
+            "roles": {
+                "agent-dev-lead": {
+                    "description": "Lead Developer",
+                    "bindings": {
+                        "zc-main": {
+                            "actor_id": "test-script-mode::zcode::zc-main::agent-dev-lead",
+                            "status": "active",
+                            "profile_path": ".agents/team/agent-dev-lead-zc/profile.md",
+                        }
+                    },
+                }
+            },
+        }
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps(meta_json), encoding="utf-8"
+        )
+        profile_dir = self.agents_dir / "team" / "agent-dev-lead-zc"
+        profile_dir.mkdir(parents=True)
+        (profile_dir / "profile.md").write_text(
+            "---\nrole: agent-dev-lead\n---\n# Lead Developer\n", encoding="utf-8"
+        )
+
+    def _run_script_mode(self):
+        env = {k: v for k, v in os.environ.items() if k not in self.HARNESS_MARKERS}
+        env.pop("PYTHONPATH", None)
+        env["ZCODE_PROJECT_DIR"] = str(self.root)
+        env["ZCODE_SESSION_ID"] = "zcode-session-script-mode"
+        cmd = [
+            sys.executable,
+            "-X",
+            "utf8",
+            str(REPO_ROOT / "hooks" / "dispatch.py"),
+            "--harness",
+            "claude-code",
+            "--event",
+            "session-start",
+        ]
+        proc = subprocess.run(
+            cmd,
+            input="{}",
+            capture_output=True,
+            text=True,
+            cwd=str(self.root),
+            env=env,
+        )
+        return proc
+
+    def test_script_mode_claude_flag_with_zcode_env_resolves_installation(self):
+        self._register_zcode_repo()
+        proc = self._run_script_mode()
+        self.assertEqual(proc.returncode, 0, f"SessionStart failed: {proc.stderr}")
+        data = json.loads(proc.stdout)
+        ctx = data["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Installation=zc-main", ctx)
+
+
 if __name__ == "__main__":
     unittest.main()
