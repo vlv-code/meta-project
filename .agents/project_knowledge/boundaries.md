@@ -15,7 +15,7 @@ Files and directories that the agent can modify autonomously to accomplish the c
 ---
 
 ## Yellow Zone (Modification with Mandatory Verification)
-Areas requiring elevated caution and mandatory local test execution (`python -m unittest discover -s tests -p "test_*.py" -v`):
+Areas requiring elevated caution and mandatory local test execution (the full battery: `python tests/run_parallel.py`, about 2 minutes; equivalent to the serial `python -m unittest discover -s tests -p "test_*.py" -v`):
 - `AGENTS.md` — root project passport (requires careful verification and opportunistic refresh).
 - `tests/**` (auxiliary project tests). **Test emasculation protection invariant:** weakening `assert` checks or adjusting golden data to match broken code is strictly prohibited.
 - `skills/**` — procedural skills (`SKILL.md`) and their logic.
