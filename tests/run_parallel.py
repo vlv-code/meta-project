@@ -269,6 +269,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    # Bytecode cache writes are disabled for the whole battery: on a cold
+    # checkout the first import of a scripts/* module writes
+    # scripts/__pycache__/*.pyc INSIDE the repository, which the write
+    # guard rightly refuses (tests must write to a temp directory). The
+    # parent stops writing .pyc directly; workers inherit the env flag
+    # through ProcessPoolExecutor.
+    sys.dont_write_bytecode = True
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
     if args.no_write_guard:
         # Propagate the switch to worker processes, which inherit this env.
         os.environ["META_PROJECT_TEST_WRITE_GUARD"] = "0"
