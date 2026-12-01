@@ -125,6 +125,10 @@ VALID_DELEGATION_LEVELS = {"strictly_manual", "controlled", "autonomous"}
 # disabled.
 VALID_SUBAGENT_POLICIES = ("enabled", "disabled")
 
+# Owner decision 2026-12-01: the handoff relay skill is opt-in per project.
+# Fail-closed: absent key / explicit null = not declared = disabled.
+VALID_HANDOFF_RELAY_POLICIES = ("enabled", "disabled")
+
 
 def _error_envelope(
     code: str,

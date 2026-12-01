@@ -2610,5 +2610,50 @@ class TestSubagentPolicyInInitReport(unittest.TestCase):
                 )
 
 
+class TestHandoffRelayPolicyInInitReport(unittest.TestCase):
+    """Init report scenario carries the `handoff_relay` policy enum (same
+    contract as `subagents`; owner decision 2026-12-01)."""
+
+    @staticmethod
+    def _report(handoff_relay):
+        scenario = {
+            "profile": "active_development",
+            "collaboration_model": "triad",
+            "verification_policy": "strict_independent",
+            "unresolved_questions": [],
+        }
+        if handoff_relay is not ABSENT:
+            scenario["handoff_relay"] = handoff_relay
+        return {
+            "schema_version": "1.1.0",
+            "report_type": "init",
+            "project_id": PROJECT_ID,
+            "installation_id": INSTALLATION,
+            "harness_id": HARNESS,
+            "actor_id": ACTOR,
+            "run_id": "init-run-handoff-relay-1",
+            "status": "awaiting_decision",
+            "git_state": {"is_clean": True, "commit_sha": "unknown", "branch": "dev"},
+            "scenario": scenario,
+            "next_step_readiness": {"ready": True},
+        }
+
+    def test_valid_values_and_absence_pass(self):
+        for value in ("enabled", "disabled", None, ABSENT):
+            with self.subTest(value=value):
+                errors = validate_report(self._report(value), expected_type="init")
+                self.assertEqual(errors, [], f"handoff_relay={value!r} must be accepted; got {errors}")
+
+    def test_invalid_value_refused_and_named(self):
+        for value in ("yes", "ENABLED", "", 1, True, ["enabled"]):
+            with self.subTest(value=value):
+                errors = validate_report(self._report(value), expected_type="init")
+                self.assertTrue(errors, f"handoff_relay={value!r} must be refused")
+                self.assertTrue(
+                    any("handoff_relay" in err for err in errors),
+                    f"error must name the field; got: {errors}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

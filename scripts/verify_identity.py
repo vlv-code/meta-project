@@ -22,6 +22,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         VALID_DEPLOYMENT_MODES,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
+        VALID_HANDOFF_RELAY_POLICIES,
         VALID_VERIFICATION_POLICIES,
         _error_envelope,
         detect_host_harness,
@@ -33,6 +34,7 @@ except ImportError:  # direct script execution: python scripts/verify_identity.p
         VALID_DEPLOYMENT_MODES,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
+        VALID_HANDOFF_RELAY_POLICIES,
         VALID_VERIFICATION_POLICIES,
         _error_envelope,
         detect_host_harness,
@@ -203,6 +205,12 @@ def validate_scenario_section(scenario: Any) -> List[str]:
             f"Invalid scenario subagents '{subagents}'. Allowed: {sorted(list(VALID_SUBAGENT_POLICIES))}"
         )
 
+    handoff_relay = scenario.get("handoff_relay")
+    if handoff_relay is not None and handoff_relay not in VALID_HANDOFF_RELAY_POLICIES:
+        errors.append(
+            f"Invalid scenario handoff_relay '{handoff_relay}'. Allowed: {sorted(list(VALID_HANDOFF_RELAY_POLICIES))}"
+        )
+
     constraints = scenario.get("constraints")
     if constraints is not None and not isinstance(constraints, list):
         errors.append("Scenario 'constraints' must be a list")
@@ -231,6 +239,20 @@ def resolve_subagent_policy(registry: Any) -> Dict[str, str]:
         scenario = registry.get("scenario")
     if isinstance(scenario, dict) and scenario.get("subagents") in VALID_SUBAGENT_POLICIES:
         return {"policy": str(scenario["subagents"]), "source": "registry"}
+    return {"policy": "disabled", "source": "default"}
+
+
+def resolve_handoff_relay_policy(registry: Any) -> Dict[str, str]:
+    """Resolved handoff-relay policy of the `relay-handoff` skill (owner
+    decision 2026-12-01): enabled only when the scenario declares
+    handoff_relay = 'enabled'; anything else is disabled (fail-closed).
+    Same outcome shape as ``resolve_subagent_policy``.
+    """
+    scenario: Any = None
+    if isinstance(registry, dict):
+        scenario = registry.get("scenario")
+    if isinstance(scenario, dict) and scenario.get("handoff_relay") in VALID_HANDOFF_RELAY_POLICIES:
+        return {"policy": str(scenario["handoff_relay"]), "source": "registry"}
     return {"policy": "disabled", "source": "default"}
 
 

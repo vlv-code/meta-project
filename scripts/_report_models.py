@@ -25,6 +25,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         VALID_DEPLOYMENT_MODES,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
+        VALID_HANDOFF_RELAY_POLICIES,
         VALID_VERIFICATION_POLICIES,
     )
 except ImportError:  # direct script execution: python scripts/_report_models.py
@@ -34,6 +35,7 @@ except ImportError:  # direct script execution: python scripts/_report_models.py
         VALID_DEPLOYMENT_MODES,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
+        VALID_HANDOFF_RELAY_POLICIES,
         VALID_VERIFICATION_POLICIES,
     )
 
@@ -45,6 +47,7 @@ __all__ = [
     "VALID_COLLABORATION_MODELS",
     "VALID_DELEGATION_LEVELS",
     "VALID_DEPLOYMENT_MODES",
+    "VALID_HANDOFF_RELAY_POLICIES",
     "VALID_SCENARIO_PROFILES",
     "VALID_SUBAGENT_POLICIES",
     "VALID_VERIFICATION_POLICIES",
@@ -433,6 +436,12 @@ def validate_report(
                 errors.append(
                     f"Invalid scenario subagents: '{subagents}'. "
                     f"Allowed: {sorted(list(VALID_SUBAGENT_POLICIES))}"
+                )
+            handoff_relay = scenario.get("handoff_relay")
+            if handoff_relay is not None and handoff_relay not in VALID_HANDOFF_RELAY_POLICIES:
+                errors.append(
+                    f"Invalid scenario handoff_relay: '{handoff_relay}'. "
+                    f"Allowed: {sorted(list(VALID_HANDOFF_RELAY_POLICIES))}"
                 )
             # A completed report must carry a real agreement (audit §5): no
             # empty scenarios, no unresolved mandatory questions, no failed

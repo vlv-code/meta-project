@@ -277,6 +277,52 @@ def _handle_session_start(
                 sub_text = "disabled (not declared in the scenario; default)"
             context_parts.append(f"Transient Subagents: {sub_text}")
 
+        # Owner decision 2026-12-01 (Wave R): pending handoff-relay packets,
+        # reported only when the scenario enables the relay (fail-closed:
+        # absent/unreadable registry or resolver -> nothing added). Counting
+        # is strictly read-only: *.json in .agents/handoffs/<role>/inbox/,
+        # zero writes, no lock files.
+        try:
+            registry_file = repo_root / ".agents" / "meta-project.json"
+            registry = None
+            if registry_file.is_file():
+                try:
+                    registry = json.loads(registry_file.read_text(encoding="utf-8"))
+                except Exception:
+                    registry = None
+            identity_module = _load_shared("verify_identity", repo_root)
+            resolver = (
+                getattr(identity_module, "resolve_handoff_relay_policy", None)
+                if identity_module is not None
+                else None
+            )
+            if (
+                isinstance(registry, dict)
+                and callable(resolver)
+                and resolver(registry).get("policy") == "enabled"
+            ):
+                per_role: Dict[str, int] = {}
+                handoffs_dir = repo_root / ".agents" / "handoffs"
+                if handoffs_dir.is_dir():
+                    for role_dir in handoffs_dir.iterdir():
+                        inbox_dir = role_dir / "inbox"
+                        if not role_dir.is_dir() or not inbox_dir.is_dir():
+                            continue
+                        count = sum(1 for p in inbox_dir.glob("*.json") if p.is_file())
+                        if count > 0:
+                            per_role[role_dir.name] = count
+                if per_role:
+                    total = sum(per_role.values())
+                    breakdown = ", ".join(
+                        f"{role} ({cnt})" for role, cnt in sorted(per_role.items())
+                    )
+                    context_parts.append(
+                        f"Handoff relay: {total} packet(s) pending — {breakdown}; "
+                        "read with: python scripts/handoff_channel.py list --role <your role>"
+                    )
+        except Exception:
+            pass
+
         # Active slices
         slices = [s for s, h in digest.get("slices", {}).items() if h is not None]
         context_parts.append(f"Active Knowledge Slices: {', '.join(slices) if slices else 'none'}")

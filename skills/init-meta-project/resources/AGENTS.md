@@ -53,6 +53,7 @@ Before taking any action, the agent MUST consult the corresponding knowledge sli
 - `record-observation` — atomic logging of findings and quirks into `observations.md`.
 - `sync-architecture` — updating the component map and data flows in `architecture.md`.
 - `triage-incident` — split-runtime epistemic triage, probe discipline, and evidence-gated handoff.
+- `relay-handoff` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly on a harness with a channel (Claude Code), at the next session start elsewhere.
 
 ### Skill Responsibility Boundaries (invariant):
 | Skill | Owns | Must NOT do |
