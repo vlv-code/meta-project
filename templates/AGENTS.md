@@ -82,6 +82,8 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
   `python scripts/compact_memory.py --dry-run`
 - **Atomic Observation Logging:**
   `python scripts/record_obs.py --category <cat> --path <path> --issue <text> --solution <text>`
+- **Ledger Step Recording (task row + checkpoint + own telemetry row; fail-closed actor check):**
+  `python scripts/record_step.py --actor-id <actor_id> (--open|--done|--close <N>) --title <text> [--goal <t> --next <t>] [--summary <t>]`
 - **Initialization & Management Report Audit:**
   `python scripts/manage_reports.py verify --report <path>`
 - **Epistemic Incident Triage:**

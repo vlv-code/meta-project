@@ -113,6 +113,16 @@
       ]
     },
     {
+      "path": "scripts/record_step.py",
+      "kind": "script",
+      "requires": [
+        "scripts/record_obs.py",
+        "scripts/triage_incident.py",
+        "scripts/verify_identity.py",
+        "scripts/_common.py"
+      ]
+    },
+    {
       "path": "hooks/dispatch.py",
       "kind": "script",
       "requires": [
