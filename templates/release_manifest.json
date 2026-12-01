@@ -43,7 +43,9 @@
     {
       "path": "scripts/_report_models.py",
       "kind": "script",
-      "requires": []
+      "requires": [
+        "scripts/_common.py"
+      ]
     },
     {
       "path": "scripts/_report_intake.py",
@@ -109,6 +111,16 @@
       "path": "scripts/triage_incident.py",
       "kind": "script",
       "requires": [
+        "scripts/_common.py"
+      ]
+    },
+    {
+      "path": "scripts/record_step.py",
+      "kind": "script",
+      "requires": [
+        "scripts/record_obs.py",
+        "scripts/triage_incident.py",
+        "scripts/verify_identity.py",
         "scripts/_common.py"
       ]
     },

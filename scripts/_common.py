@@ -93,6 +93,39 @@ def detect_host_harness(env: Optional[Dict[str, str]] = None) -> Optional[str]:
     return None
 
 
+# ---------------------------------------------------------------------------
+# Scenario validation tables — SINGLE SOURCE OF TRUTH.
+#
+# The six canonical scenario tables (profiles, deployment modes,
+# collaboration models, verification policies, delegation levels, subagent
+# policies). They used to be defined twice — in scripts/verify_identity.py
+# AND scripts/_report_models.py — a latent drift exactly like the stale
+# second host-harness table Wave J had to remove (see above). IMPORT them;
+# never redefine a second copy:
+
+VALID_SCENARIO_PROFILES = {
+    "active_development",
+    "maintenance",
+    "research",
+    "audit",
+    "documentation",
+}
+VALID_DEPLOYMENT_MODES = {"shared_repo", "local_overlay", "hybrid"}
+VALID_COLLABORATION_MODELS = {"solo", "duo", "triad", "quad", "specialized_swarm"}
+VALID_VERIFICATION_POLICIES = {
+    "self_check",
+    "duo_peer_review",
+    "strict_independent",
+}
+VALID_DELEGATION_LEVELS = {"strictly_manual", "controlled", "autonomous"}
+
+# Owner decision 2026-11-30 (GitHub issue #3): transient subagents are a
+# project-level opt-in declared once in the scenario block and a role-private
+# tool afterwards. Fail-closed: absent key / explicit null = not declared =
+# disabled.
+VALID_SUBAGENT_POLICIES = ("enabled", "disabled")
+
+
 def _error_envelope(
     code: str,
     file: str,

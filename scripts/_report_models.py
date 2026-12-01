@@ -17,6 +17,39 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+try:  # shared helpers (ADR #22): package-style import (tests: from
+    # scripts._report_models import ...)
+    from scripts._common import (
+        VALID_COLLABORATION_MODELS,
+        VALID_DELEGATION_LEVELS,
+        VALID_DEPLOYMENT_MODES,
+        VALID_SCENARIO_PROFILES,
+        VALID_SUBAGENT_POLICIES,
+        VALID_VERIFICATION_POLICIES,
+    )
+except ImportError:  # direct script execution: python scripts/_report_models.py
+    from _common import (
+        VALID_COLLABORATION_MODELS,
+        VALID_DELEGATION_LEVELS,
+        VALID_DEPLOYMENT_MODES,
+        VALID_SCENARIO_PROFILES,
+        VALID_SUBAGENT_POLICIES,
+        VALID_VERIFICATION_POLICIES,
+    )
+
+# Re-export marker (ADR #22 single source of truth): the six scenario
+# validation tables live ONLY in scripts/_common.py; manage_reports.py and
+# _report_intake.py import them through this module, so they are re-exported
+# (not redefined) here.
+__all__ = [
+    "VALID_COLLABORATION_MODELS",
+    "VALID_DELEGATION_LEVELS",
+    "VALID_DEPLOYMENT_MODES",
+    "VALID_SCENARIO_PROFILES",
+    "VALID_SUBAGENT_POLICIES",
+    "VALID_VERIFICATION_POLICIES",
+]
+
 # Wave F M10: the exact supported schema enumeration. The previous
 # major-prefix acceptance ("1.*") let unsupported versions such as
 # "1.9.9" through validation.
@@ -115,26 +148,6 @@ def normalize_input_fingerprints(
 
 
 normalize_fingerprints = normalize_input_fingerprints
-
-VALID_SCENARIO_PROFILES = {
-    "active_development",
-    "maintenance",
-    "research",
-    "audit",
-    "documentation",
-}
-VALID_DEPLOYMENT_MODES = {"shared_repo", "local_overlay", "hybrid"}
-VALID_COLLABORATION_MODELS = {"solo", "duo", "triad", "quad", "specialized_swarm"}
-VALID_VERIFICATION_POLICIES = {
-    "self_check",
-    "duo_peer_review",
-    "strict_independent",
-}
-VALID_DELEGATION_LEVELS = {"strictly_manual", "controlled", "autonomous"}
-
-# Owner decision 2026-11-30 (GitHub issue #3): the init report's scenario
-# records the same transient-subagent opt-in the registry validates.
-VALID_SUBAGENT_POLICIES = ("enabled", "disabled")
 
 
 def generate_run_id(prefix: str = "") -> str:

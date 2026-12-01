@@ -16,33 +16,29 @@ from typing import Any, Dict, List, Optional, Tuple
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.verify_identity import ...)
-    from scripts._common import _error_envelope, detect_host_harness
+    from scripts._common import (
+        VALID_COLLABORATION_MODELS,
+        VALID_DELEGATION_LEVELS,
+        VALID_DEPLOYMENT_MODES,
+        VALID_SCENARIO_PROFILES,
+        VALID_SUBAGENT_POLICIES,
+        VALID_VERIFICATION_POLICIES,
+        _error_envelope,
+        detect_host_harness,
+    )
 except ImportError:  # direct script execution: python scripts/verify_identity.py
-    from _common import _error_envelope, detect_host_harness
+    from _common import (
+        VALID_COLLABORATION_MODELS,
+        VALID_DELEGATION_LEVELS,
+        VALID_DEPLOYMENT_MODES,
+        VALID_SCENARIO_PROFILES,
+        VALID_SUBAGENT_POLICIES,
+        VALID_VERIFICATION_POLICIES,
+        _error_envelope,
+        detect_host_harness,
+    )
 
 DEFAULT_REGISTRY_REL = Path(".agents/meta-project.json")
-
-VALID_SCENARIO_PROFILES = {
-    "active_development",
-    "maintenance",
-    "research",
-    "audit",
-    "documentation",
-}
-VALID_DEPLOYMENT_MODES = {"shared_repo", "local_overlay", "hybrid"}
-VALID_COLLABORATION_MODELS = {"solo", "duo", "triad", "quad", "specialized_swarm"}
-VALID_VERIFICATION_POLICIES = {
-    "self_check",
-    "duo_peer_review",
-    "strict_independent",
-}
-VALID_DELEGATION_LEVELS = {"strictly_manual", "controlled", "autonomous"}
-
-# Owner decision 2026-11-30 (GitHub issue #3): transient subagents are a
-# project-level opt-in declared once in the scenario block and a role-private
-# tool afterwards. Fail-closed: absent key / explicit null = not declared =
-# disabled.
-VALID_SUBAGENT_POLICIES = ("enabled", "disabled")
 
 # Supported registry schema major.minor pairs (patch component is ignored:
 # patch releases are backwards compatible).

@@ -84,10 +84,14 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
   `python scripts/check_boundaries.py --boundaries .agents/project_knowledge/boundaries.md --audit-tree`
 - **Working Tree Diff Verification:**
   `python scripts/check_boundaries.py --boundaries .agents/project_knowledge/boundaries.md --diff HEAD --allow-red-zone`
+- **Full Test Battery (this repository):**
+  `python tests/run_parallel.py` — same 197 test classes as the serial `unittest discover`, about 2 minutes instead of 12.
 - **Memory Compaction Check:**
   `python scripts/compact_memory.py --dry-run`
 - **Atomic Observation Logging:**
   `python scripts/record_obs.py --category <cat> --path <path> --issue <text> --solution <text>`
+- **Ledger Step Recording (task row + checkpoint + own telemetry row; fail-closed actor check):**
+  `python scripts/record_step.py --actor-id <actor_id> (--open|--done|--close <N>) --title <text> [--goal <t> --next <t>] [--summary <t>]`
 - **Initialization & Management Report Audit:**
   `python scripts/manage_reports.py verify --report <path>`
 - **Epistemic Incident Triage:**

@@ -7,15 +7,21 @@ Features:
 - LPT (Longest Processing Time) class scheduling: executes heavier classes first.
 - Real-time progress indicators, timing summaries, and failure isolation.
 - Exit code parity: 0 for all passed/skipped, 1 on any failure or error.
+- Test-suite write guard (tests/_write_guard.py) in every worker process plus
+  a git-status tree snapshot before/after the run; any mutation of the real
+  repository tree is reported and exits with code 3. Disable with
+  --no-write-guard or META_PROJECT_TEST_WRITE_GUARD=0.
 """
 
 from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import importlib
 import io
 import os
+import subprocess
 import sys
 import time
 import unittest
@@ -29,6 +35,91 @@ TESTS_DIR = REPO_ROOT / "tests"
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
+TREE_MUTATION_HEADER = "[TREE-MUTATION] The test suite modified the real repository tree:"
+DELETED_MARKER = "<deleted>"
+
+
+def _write_guard_enabled(flag_disabled: bool = False) -> bool:
+    """True unless disabled via --no-write-guard or META_PROJECT_TEST_WRITE_GUARD=0."""
+    if flag_disabled:
+        return False
+    return os.environ.get("META_PROJECT_TEST_WRITE_GUARD", "1") != "0"
+
+
+def _inside_git_worktree(repo_root: Path) -> bool:
+    """True when repo_root sits inside a git work tree (git missing -> False)."""
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and proc.stdout.strip() == "true"
+
+
+def _hash_repo_path(repo_root: Path, rel_path: str) -> str:
+    """sha256 hex of a repo file's bytes, or <deleted> when it is missing."""
+    full = os.path.join(str(repo_root), *rel_path.split("/"))
+    try:
+        with open(full, "rb") as fh:
+            return hashlib.sha256(fh.read()).hexdigest()
+    except OSError:
+        return DELETED_MARKER
+
+
+def _tree_snapshot(repo_root: Path) -> Dict[str, str]:
+    """Map every path git status reports to the sha256 of its bytes.
+
+    Runs ``git status --porcelain=v1 -z --untracked-files=all`` with
+    cwd=repo_root; both sides of a rename are mapped. When git is missing or
+    the command fails, returns {} so the check is skipped silently.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+            cwd=str(repo_root),
+            capture_output=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    if proc.returncode != 0:
+        return {}
+    snapshot: Dict[str, str] = {}
+    fields = proc.stdout.split(b"\0")
+    idx = 0
+    while idx < len(fields):
+        raw = fields[idx]
+        idx += 1
+        if not raw:
+            continue
+        entry = os.fsdecode(raw)
+        if len(entry) < 4:  # "XY " + at least one path character
+            continue
+        status = entry[:2]
+        path = entry[3:]
+        snapshot[path] = _hash_repo_path(repo_root, path)
+        # In -z format, rename/copy entries carry the original path as an
+        # extra NUL-terminated field right after the destination path.
+        if status[:1] in ("R", "C") and idx < len(fields):
+            orig = os.fsdecode(fields[idx])
+            idx += 1
+            if orig:
+                snapshot[orig] = _hash_repo_path(repo_root, orig)
+    return snapshot
+
+
+def _snapshot_diff(before: Dict[str, str], after: Dict[str, str]) -> Dict[str, List[str]]:
+    """Sorted added/removed/changed path lists between two tree snapshots."""
+    added = sorted(set(after) - set(before))
+    removed = sorted(set(before) - set(after))
+    changed = sorted(p for p in set(before) & set(after) if before[p] != after[p])
+    return {"added": added, "removed": removed, "changed": changed}
+
 
 def _run_test_case_class(
     test_module_name: str,
@@ -37,6 +128,12 @@ def _run_test_case_class(
 ) -> Dict[str, Any]:
     """Worker task: execute all tests in a single TestCase class."""
     start_time = time.perf_counter()
+    if _write_guard_enabled():
+        # Must be installed BEFORE the test module is imported, exactly once
+        # per worker process (install() itself is idempotent).
+        import _write_guard
+
+        _write_guard.install(REPO_ROOT)
     stdout_buf = io.StringIO()
     stderr_buf = io.StringIO()
 
@@ -161,7 +258,33 @@ def main(argv: Optional[List[str]] = None) -> int:
         action="store_true",
         help="Verbose output",
     )
+    parser.add_argument(
+        "--no-write-guard",
+        action="store_true",
+        help=(
+            "Disable the test-suite write guard and the repository "
+            "tree-mutation snapshot check (same as "
+            "META_PROJECT_TEST_WRITE_GUARD=0)"
+        ),
+    )
     args = parser.parse_args(argv)
+
+    # Bytecode cache writes are disabled for the whole battery: on a cold
+    # checkout the first import of a scripts/* module writes
+    # scripts/__pycache__/*.pyc INSIDE the repository, which the write
+    # guard rightly refuses (tests must write to a temp directory). The
+    # parent stops writing .pyc directly; workers inherit the env flag
+    # through ProcessPoolExecutor.
+    sys.dont_write_bytecode = True
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
+    if args.no_write_guard:
+        # Propagate the switch to worker processes, which inherit this env.
+        os.environ["META_PROJECT_TEST_WRITE_GUARD"] = "0"
+    guard_enabled = _write_guard_enabled(args.no_write_guard)
+    before_snapshot: Optional[Dict[str, str]] = None
+    if guard_enabled and _inside_git_worktree(REPO_ROOT):
+        before_snapshot = _tree_snapshot(REPO_ROOT)
 
     print(
         f"==> Discovering test suites in '{TESTS_DIR}' (pattern: '{args.pattern}')..."
@@ -283,10 +406,22 @@ def main(argv: Optional[List[str]] = None) -> int:
     is_success = len(total_failures) == 0 and len(total_errors) == 0
     if is_success:
         print("[OK] All tests passed.")
-        return 0
     else:
         print("[FAIL] Test battery finished with errors.")
-        return 1
+
+    if guard_enabled and before_snapshot is not None:
+        after_snapshot = _tree_snapshot(REPO_ROOT)
+        diff = _snapshot_diff(before_snapshot, after_snapshot)
+        if diff["added"] or diff["removed"] or diff["changed"]:
+            print()
+            print(TREE_MUTATION_HEADER)
+            for kind in ("added", "removed", "changed"):
+                print(f"{kind}:")
+                for path in diff[kind]:
+                    print(f"  {path}")
+            return 3
+
+    return 0 if is_success else 1
 
 
 if __name__ == "__main__":

@@ -1,15 +1,12 @@
 {
   "schema_version": "1.0.0",
   "kind": "red_zone_sanction",
-  "base_sha": "31090f39445319252b2a230c6e0304b20ea2b985",
+  "base_sha": "f22b56630f628cb1a8db7fc236a9b8d9a0efc79d",
   "authorized_by": "vlv-code",
   "paths": [
-    ".agents/plugins/marketplace.json",
+    ".github/workflows/ci.yml",
     ".agents/project_knowledge/boundaries.md",
-    ".cursor-plugin/marketplace.json",
-    ".cursor-plugin/plugin.json",
-    ".github/red-zone-sanction.json",
-    "gemini-extension.json"
+    ".github/red-zone-sanction.json"
   ],
-  "reason": "Wave Z2 Lane Z2-C: vendor marketplace packaging manifests and hooks boundary reservation sanctioned by repository owner."
+  "reason": "Automation wave 1 (Step 130): enable CI on dev pushes and prescribe the parallel battery in boundaries.md; sanctioned by repository owner vlv-code (2026-12-01)."
 }

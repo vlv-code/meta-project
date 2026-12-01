@@ -5,6 +5,7 @@ Consolidated from test_fwave_c.py and test_ewave_e.py.
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import json
@@ -24,6 +25,7 @@ MANIFEST_PATH = REPO_ROOT / "templates" / "release_manifest.json"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 COMMON_RELPATH = "scripts/_common.py"
 
+from scripts import _common, _report_models, verify_identity
 from scripts.check_boundaries import main as gate_main
 from scripts.compact_memory import main as compact_main
 from scripts.inspect_meta_project import main as inspect_main
@@ -521,6 +523,141 @@ class TestCompactMemoryEnvelope(TempRootTestCase):
             self, err.getvalue(), "STALE_INPUT", "observations.md"
         )
         self.assertFalse(archive_dir.exists(), "failed compaction must not archive")
+
+
+# ---------------------------------------------------------------------------
+# scripts/_common.py — SINGLE SOURCE for the six scenario validation tables
+# ---------------------------------------------------------------------------
+
+# The six scenario validation tables that used to be defined twice (in
+# scripts/verify_identity.py AND scripts/_report_models.py). After the
+# single-sourcing they live ONLY in scripts/_common.py; both consumer
+# modules re-export the very same objects.
+SCENARIO_TABLE_NAMES = (
+    "VALID_SCENARIO_PROFILES",
+    "VALID_DEPLOYMENT_MODES",
+    "VALID_COLLABORATION_MODELS",
+    "VALID_VERIFICATION_POLICIES",
+    "VALID_DELEGATION_LEVELS",
+    "VALID_SUBAGENT_POLICIES",
+)
+
+# Values pinned exactly (sorted tuples) so no copy can drift silently.
+SCENARIO_TABLE_VALUES = {
+    "VALID_SCENARIO_PROFILES": (
+        "active_development",
+        "audit",
+        "documentation",
+        "maintenance",
+        "research",
+    ),
+    "VALID_DEPLOYMENT_MODES": ("hybrid", "local_overlay", "shared_repo"),
+    "VALID_COLLABORATION_MODELS": (
+        "duo",
+        "quad",
+        "solo",
+        "specialized_swarm",
+        "triad",
+    ),
+    "VALID_VERIFICATION_POLICIES": (
+        "duo_peer_review",
+        "self_check",
+        "strict_independent",
+    ),
+    "VALID_DELEGATION_LEVELS": (
+        "autonomous",
+        "controlled",
+        "strictly_manual",
+    ),
+    "VALID_SUBAGENT_POLICIES": ("disabled", "enabled"),
+}
+
+_CONSUMER_RELPATHS = ("scripts/verify_identity.py", "scripts/_report_models.py")
+
+
+class TestScenarioTablesSingleSource(unittest.TestCase):
+    """The six scenario validation tables are defined ONCE in _common.py.
+
+    scripts/verify_identity.py and scripts/_report_models.py must re-export
+    the very same objects (identity, not merely equal copies), must not
+    carry a local top-level definition (ast-checked), and the delivery
+    graph must declare the new
+    ``scripts/_report_models.py -> scripts/_common.py`` requires edge.
+    """
+
+    def test_tables_are_the_same_object_in_both_consumers(self):
+        for name in SCENARIO_TABLE_NAMES:
+            canonical = getattr(_common, name)
+            for rel in _CONSUMER_RELPATHS:
+                module = {
+                    "scripts/verify_identity.py": verify_identity,
+                    "scripts/_report_models.py": _report_models,
+                }[rel]
+                self.assertIs(
+                    getattr(module, name),
+                    canonical,
+                    f"{module.__name__}.{name} must be the same object as "
+                    f"scripts._common.{name} (import, never redefine)",
+                )
+
+    def test_values_pinned_exactly(self):
+        for name, expected in SCENARIO_TABLE_VALUES.items():
+            observed = tuple(sorted(getattr(_common, name)))
+            self.assertEqual(
+                observed,
+                expected,
+                f"scripts._common.{name} drifted from the pinned values",
+            )
+            for rel in _CONSUMER_RELPATHS:
+                module = {
+                    "scripts/verify_identity.py": verify_identity,
+                    "scripts/_report_models.py": _report_models,
+                }[rel]
+                self.assertEqual(
+                    tuple(sorted(getattr(module, name))),
+                    expected,
+                    f"{module.__name__}.{name} drifted from the pinned values",
+                )
+
+    def test_no_local_redefinition_in_consumers(self):
+        offenders = {}
+        for rel in _CONSUMER_RELPATHS:
+            path = REPO_ROOT / rel
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in tree.body:  # top-level statements only
+                targets = []
+                if isinstance(node, ast.Assign):
+                    targets = node.targets
+                elif isinstance(node, ast.AnnAssign):
+                    targets = [node.target]
+                for target in targets:
+                    if (
+                        isinstance(target, ast.Name)
+                        and target.id in SCENARIO_TABLE_NAMES
+                    ):
+                        offenders.setdefault(rel, []).append(target.id)
+        self.assertEqual(
+            offenders,
+            {},
+            "scenario tables must be imported from scripts/_common.py, "
+            f"not redefined at module top level: {offenders}",
+        )
+
+    def test_manifest_declares_report_models_requires_common(self):
+        by_path = {str(c.get("path", "")): c for c in _manifest_components()}
+        entry = by_path.get("scripts/_report_models.py")
+        self.assertIsNotNone(
+            entry,
+            "scripts/_report_models.py missing from canonical manifest "
+            "components",
+        )
+        self.assertIn(
+            COMMON_RELPATH,
+            list(entry.get("requires") or []),
+            "scripts/_report_models.py imports _common now, so its manifest "
+            "requires must list scripts/_common.py",
+        )
+
 
 if __name__ == '__main__':
     unittest.main()
