@@ -36,6 +36,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: validator + `resolve_subagent_policy`; init-report scenario check and template key; role templates, `AGENTS.md`, manage and init skills; inspector report key + session-start line; `check-tasks` telemetry-silence check (timed-row regex fixed); 14 live passports rolled out; 2 pre-existing defects fixed on the way (a unit test compacted the live tasks.md; CRLF writes in `compact_memory.py`) — see observations 2026-11-30
   - open: nothing inside this step; follow-ups outside it — `PreToolUse` launch deny for `Agent`/`Task` (second worker), ZCode plugin cache still at 1.0.0-beta.1
   - next: atomic conventional commits on dev — executor: `vlv-code/meta-project::antigravity::ag-main::agent-github-steward`
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-01 11:32] Step 130: Automation wave 1 (record_step CLI, single-source scenario tables, suite-wide write guard, parallel battery as the default)
+  - goal: remove hand-typed ledger rows and duplicated validation tables, make the battery fast by prescription, and stop any test from writing into the real tree
+  - decided: owner go-ahead 2026-12-01 on the five-item list; flash workers, step by step
+  - done: scripts/record_step.py (34 tests) with manifest entry and passport lines; six VALID tables single-sourced in scripts/_common.py; tests/_write_guard.py plus the run_parallel tree snapshot (10 tests); battery line in the root AGENTS.md
+  - open: CI trigger on dev and the battery command in boundaries.md are Red Zone and routed to the Steward with a sanction; independent acceptance pending
+  - next: independent acceptance of the working tree — executor: vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian
 
 ---
 
