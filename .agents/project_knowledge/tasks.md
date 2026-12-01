@@ -36,13 +36,19 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: nothing inside this step; follow-ups outside it — `PreToolUse` launch deny for `Agent`/`Task` (second worker), ZCode plugin cache still at 1.0.0-beta.1
   - next: atomic conventional commits on dev — executor: `vlv-code/meta-project::antigravity::ag-main::agent-github-steward`
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-11-30 21:50] Step 129 (Steward closeout): transient-subagents wave committed by lanes (a)-(e) — policy (20910c9), registry+passports (c205aea), LF memory fix (338d6c1), knowledge (62ab64e), discussion doc (4fa47ae), template-copy resync (1f994f8), ADR #23 scope items (4)/(5) closed per owner decision (2f5c9cd on main); tasks compaction applied (archive rotation 8 rows); battery 714/714 verified on identical content before tasks edit; pyflakes 0, sync 0 drift, identity 0, triage 0 telemetry-silent
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-01 11:32] Step 130: Automation wave 1 (record_step CLI, single-source scenario tables, suite-wide write guard, parallel battery as the default)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-01 11:32] Step 130: Automation wave 1 (record_step CLI, single-source scenario tables, suite-wide write guard, parallel battery as the default)
   - goal: remove hand-typed ledger rows and duplicated validation tables, make the battery fast by prescription, and stop any test from writing into the real tree
   - decided: owner go-ahead 2026-12-01 on the five-item list; flash workers, step by step
   - done: scripts/record_step.py (34 tests) with manifest entry and passport lines; six VALID tables single-sourced in scripts/_common.py; tests/_write_guard.py plus the run_parallel tree snapshot (10 tests); battery line in the root AGENTS.md
-  - open: CI trigger on dev and the battery command in boundaries.md are Red Zone and routed to the Steward with a sanction; independent acceptance pending
-  - next: independent acceptance of the working tree — executor: vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian
+  - open: nothing inside this step; follow-ups live in the discussion log section 9
+  - next: none — closed late because the row was never flipped when the wave was committed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-01 12:52] Step 131: automation wave 1 commit service and sanctioned CI-on-dev delivery
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-01 18:09] Step 132: Wave R: relay-handoff, an optional skill for delivering a Handoff Packet into another role session (claude-channel provider, hook-inbox fallback)
+  - goal: let a role hand work to another role session without the user copy-pasting the packet; one universal algorithm on the Claude channel model with a provider slot for other harnesses
+  - decided: owner decision 2026-12-01: optional skill, off until the scenario declares handoff_relay enabled; Claude Code channels are the reference provider; flash workers R1 (tool) and R2 (skill, hook, packaging)
+  - done: scenario key handoff_relay with resolver and init-report validation; scripts/handoff_channel.py (send, list, read, ack, serve, doctor; 25 tests); skills/relay-handoff with references/channel-protocol.md; hook banner line and the plugin-mode host-detection fix in hooks/dispatch.py; manifest, passport and README lines; init hygiene entry
+  - open: follow-ups outside this step: enable handoff_relay in this repository (owner word), live check of the Claude channel on a machine with Claude Code, .gitignore entry for .agents/handoffs/ (Red Zone, Steward)
+  - next: atomic conventional commits on dev — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
 
 ---
 
