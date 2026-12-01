@@ -144,6 +144,17 @@ What must be defined deterministically:
 - Dependency: the signal exists only while `tasks.md` is current -> 4.2 is the enabler.
 - ZCode feasibility: trigger needs `PostToolUse` (supported, liveness unverified). Fallback that works today: run the same scan at `SessionStart` (live) and report "possible drift" in the banner.
 
+### 4.5 Cross-role messaging by hook (owner question 2026-12-01)
+Owner's example: the Steward commits; the Guardian automatically receives a message carrying the `tune-meta-project` skill.
+What a hook is: a shell command that the harness runs on an event inside ONE session. Its only native output is text returned to that same session (`additionalContext`, a permission decision, a `Stop` continuation). Reaching another agent's chat therefore needs a channel.
+Detector (harness-agnostic, preferred): git `post-commit` — fires for any commit by any harness or a human; a sibling of the pre-commit dispatcher `hooks/install.py` already installs. Alternatives: `PostToolUse` on a `git commit` tool call, or `Stop` when HEAD moved (harness-dependent; liveness unverified in ZCode).
+Channels:
+- (A) Handoff inbox (portable): the detector writes a small packet (from, to role, skill, commit range, time, approval state) to a local queue outside the tracked tree; the receiver's hook (`SessionStart`, `UserPromptSubmit` or `Stop`) injects pending packets addressed to its role as `additionalContext` and marks them delivered. Delivery happens the next time the target session is active — an idle chat is not woken up. Needs a role -> session mapping (identity channel, cf. 3.2).
+- (B) Native cross-session tools (ZCode; verified from the tool schemas 2026-12-01): `SendToSession(sessionId, prompt)` queues a prompt into an existing session, `CreateSession(project, prompt)` starts one. They are agent tools, not shell commands — no ZCode CLI entry point was found on the machine, so a hook cannot call them directly; it can only nudge its own agent ("you committed; send the handoff packet to session X"). Their contract: "Create or send work only when authorized by the user or an existing delegation." Other harnesses are unverified (Claude Code headless `claude -p` / agent teams — HYPOTHESIS from general knowledge; Antigravity — unknown).
+Policy interplay: manage rules 1–2 (User-Driven Passivity, User-Mediated Handoffs) and the scenario's `delegation_level` govern role-to-role dispatch. A hook may deliver a packet; whether the receiver acts on it without the user is exactly what `delegation_level` decides (`strictly_manual` — the packet is shown to the user; `controlled` — one approved delegation plan per batch; `autonomous` — direct).
+Value seen on 2026-11-30: a receiver-side hook can attach facts it gathered itself (reflog excerpt, commit SHAs) to the packet, so a handoff rests on evidence rather than on a narrative report.
+Open: queue location (local overlay vs committed), role -> session mapping, whether `UserPromptSubmit`/`Stop` fire in ZCode, policy default.
+
 ## 5. North Star coverage today
 
 | North Star | Mechanical today | Candidate |
@@ -172,3 +183,46 @@ What must be defined deterministically:
 
 ## 8. Log
 - 2026-11-30 — file created from the working discussion: baseline, verified findings (§2), idea catalogue (§3), owner ideas and the `tasks.md`-based drift diagnosis (§4). No implementation authorised.
+- 2026-12-01 — added §4.5 (cross-role messaging by hook: git `post-commit` detector, handoff inbox, ZCode `SendToSession`/`CreateSession` verified from the tool schemas, `delegation_level` interplay). Still discussion only.
+- 2026-12-01 — added §9 (automation and simplification candidates: repo measurements plus web findings). Still discussion only.
+
+## 9. Automation and simplification candidates (2026-12-01)
+Measured on the repository at `ab0ede5`:
+- 198 commits on dev, 33 of them (16%) with bookkeeping subjects (record Step, telemetry, docs(tasks), git hygiene).
+- Step rows, checkpoints and telemetry rows are hand-typed by every role; on 2026-11-30 alone this produced a step row without a time, a missing step number and a false "telemetry silence" premise.
+- Handoff prompts are hand-written for every wave; no generator exists.
+- Six `VALID_*` tables are duplicated between `scripts/verify_identity.py` and `scripts/_report_models.py`.
+- `tests/run_parallel.py` exists, but the operational docs (boundaries.md, update and scan skills) still prescribe the serial battery: about 12 min serial versus about 2 min parallel.
+- No suite-wide guard against tests writing into the real tree (the audit-hook guard exists only in the inspector).
+- CI does not run on `dev` pushes: `ci.yml` triggers on push to main and on PRs, and main is only ever updated by the sync bot with `GITHUB_TOKEN`.
+- Framework tooling is 13,340 LOC; tests are 19,889 LOC.
+
+### 9.1 Automate
+| # | Candidate | Today -> proposal |
+|---|---|---|
+| 1 | Ledger writes | hand-typed rows -> `record_step` CLI: validated actor, automatic timestamp, one atomic write of the task row + checkpoint + own-profile telemetry row (the pattern of the `bd` CLI, stdlib only) |
+| 2 | Handoff packets | hand-written prompts -> a generator that collects the facts itself (diff stat, battery result, gate outputs, raw `git log` and reflog) |
+| 3 | Battery integrity | nothing -> suite-wide write guard (`sys.addaudithook`, reusing `enforce_read_only`) plus a tree hash before and after the run |
+| 4 | CI on dev | no runs -> `push: branches: [dev]` (Red Zone, one line) |
+| 5 | Passport rollout | ad-hoc edits -> a command that rolls changed template lines into the live passports |
+| 6 | Architecture map | hand-maintained bullets -> generated skeleton from the manifest and docstrings, narrative kept in marked regions |
+| 7 | Compaction safety | manual -> verification that rotated rows equal archived rows before and after apply |
+| 8 | Claude Code events | 5 events wired -> `TaskCompleted`, `SubagentStop` (assistant count), `PostCompact` (grounding), `SessionEnd` / `TeammateIdle` (closeout) are native there |
+
+### 9.2 Simplify
+| # | Candidate | Note |
+|---|---|---|
+| 1 | Parallel battery as the default | document `tests/run_parallel.py` wherever the serial command is prescribed |
+| 2 | Single source for `VALID_*` tables | move the six tables to `scripts/_common.py` (ADR #22 pattern; Wave J lesson about duplicated detectors) |
+| 3 | Policy text mapping | one formatter shared by the inspector and the hook |
+| 4 | Harness entry files | generate thin per-harness files (`CLAUDE.md` and the like) from `AGENTS.md` (the idea of rulesync; stdlib, opt-in) |
+| 5 | ZCode install target | drop the unsupported `PreCompact`, write the real config (item 0.2) |
+
+### 9.3 Web findings (verified against the source unless marked)
+- Cursor >= 3.15.6: commits from the Source Control panel silently skip all git hooks — the bundled git extension injects `core.hooksPath` pointing at the null device; confirmed by Cursor staff, still present in 3.17.21; workaround: commit from the terminal. A git pre-commit gate therefore cannot be the only layer. In this repository today it is not installed at all, CI does not fire on dev, and ZCode runs only the Edit/Write gate.
+- Claude Code hooks (official docs): 33 events; `additionalContext` is delivered on SessionStart, UserPromptSubmit, tool events and Stop; no documented cross-session injection; `onFailure: block` gives fail-closed gating.
+- Claude Code agent teams (experimental, disabled by default): shared task list (pending / in progress / completed, dependencies, file-locked claiming) plus per-agent inbox JSON files and direct messages; validates the inbox design of 4.5; token cost scales linearly, 3-5 teammates recommended; no automatic worktrees.
+- claude-code-action: an agent on the runner triggered by `@claude`, issue assignment or a schedule — a GitHub-level reviewer; external and it needs an API key, so opt-in only (Default Closed Tooling).
+- `core.hooksPath` plus a versioned `.githooks/` directory: the standard zero-dependency practice, but it conflicts with husky/lefthook and is defeated on Cursor UI commits — not a replacement for the installer.
+- Beads (`bd`): a CLI-first structured tracker that replaces markdown TODO lists; Go plus a database — adopt the pattern, not the dependency.
+- rulesync: a Node CLI that generates per-agent configuration from one source — adopt the idea natively.
