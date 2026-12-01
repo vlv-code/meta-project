@@ -540,6 +540,7 @@ SCENARIO_TABLE_NAMES = (
     "VALID_VERIFICATION_POLICIES",
     "VALID_DELEGATION_LEVELS",
     "VALID_SUBAGENT_POLICIES",
+    "VALID_HANDOFF_RELAY_POLICIES",
 )
 
 # Values pinned exactly (sorted tuples) so no copy can drift silently.
@@ -570,6 +571,7 @@ SCENARIO_TABLE_VALUES = {
         "strictly_manual",
     ),
     "VALID_SUBAGENT_POLICIES": ("disabled", "enabled"),
+    "VALID_HANDOFF_RELAY_POLICIES": ("disabled", "enabled"),
 }
 
 _CONSUMER_RELPATHS = ("scripts/verify_identity.py", "scripts/_report_models.py")

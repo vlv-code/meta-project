@@ -994,5 +994,243 @@ class TestSessionStartSubagentBanner(HooksTestBase):
         self.assertLessEqual(len(ctx), 4000)
 
 
+# ---------------------------------------------------------------------------
+# TestSessionStartHandoffRelayBanner (owner decision 2026-12-01, Wave R):
+# the session-start banner reports pending handoff-relay packets when (and
+# only when) the scenario declares handoff_relay: enabled. Zero writes.
+# ---------------------------------------------------------------------------
+class TestSessionStartHandoffRelayBanner(HooksTestBase):
+    """Wave R: pending handoff-relay packets line in the session-start context."""
+
+    def _write_registry(self, handoff_relay=_ABSENT):
+        (self.root / "AGENTS.md").write_text(
+            "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
+        )
+        scenario = {
+            "profile": "active_development",
+            "deployment_mode": "shared_repo",
+            "collaboration_model": "solo",
+            "verification_policy": "self_check",
+            "delegation_level": "controlled",
+        }
+        if handoff_relay is not _ABSENT:
+            scenario["handoff_relay"] = handoff_relay
+        meta_json = {
+            "schema_version": "1.1.0",
+            "project_id": "test-handoff-relay",
+            "scenario": scenario,
+            "installations": {
+                "ag-main": {"harness_id": "antigravity", "status": "active"}
+            },
+        }
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps(meta_json), encoding="utf-8"
+        )
+
+    def _write_packets(self):
+        inbox_lead = self.root / ".agents" / "handoffs" / "agent-dev-lead" / "inbox"
+        inbox_intake = (
+            self.root / ".agents" / "handoffs" / "agent-intake-dispatcher" / "inbox"
+        )
+        inbox_guardian = (
+            self.root / ".agents" / "handoffs" / "agent-quality-guardian" / "inbox"
+        )
+        inbox_lead.mkdir(parents=True)
+        inbox_intake.mkdir(parents=True)
+        inbox_guardian.mkdir(parents=True)
+        # Minimal hand-written packet files: their content does not matter
+        # for the hook, only their presence as *.json in inbox/.
+        (inbox_lead / "20261201T090000Z-h-aaaaaaaaaaaa.json").write_text(
+            '{"packet_id": "h-aaaaaaaaaaaa"}', encoding="utf-8"
+        )
+        (inbox_lead / "20261201T090100Z-h-bbbbbbbbbbbb.json").write_text(
+            '{"packet_id": "h-bbbbbbbbbbbb"}', encoding="utf-8"
+        )
+        (inbox_intake / "20261201T090200Z-h-cccccccccccc.json").write_text(
+            '{"packet_id": "h-cccccccccccc"}', encoding="utf-8"
+        )
+        # Adversarial: a non-JSON file in an inbox must NOT be counted.
+        (inbox_lead / "notes.txt").write_text("not a packet", encoding="utf-8")
+        # agent-quality-guardian keeps an EMPTY inbox: it must not be listed.
+
+    def _context(self, out: str) -> str:
+        data = json.loads(out)
+        return data["hookSpecificOutput"]["additionalContext"]
+
+    def _handoffs_tree(self) -> list[str]:
+        handoffs = self.root / ".agents" / "handoffs"
+        return sorted(
+            p.relative_to(self.root).as_posix() for p in handoffs.rglob("*")
+        )
+
+    def test_relay_absent_no_line_despite_packets(self):
+        self._write_registry(_ABSENT)
+        self._write_packets()
+        rc, out, err = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "session-start"], {}
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = self._context(out)
+        self.assertNotIn("Handoff relay", ctx)
+
+    def test_relay_disabled_no_line_despite_packets(self):
+        self._write_registry("disabled")
+        self._write_packets()
+        rc, out, err = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "session-start"], {}
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = self._context(out)
+        self.assertNotIn("Handoff relay", ctx)
+
+    def test_relay_enabled_exact_line(self):
+        self._write_registry("enabled")
+        self._write_packets()
+        tree_before = self._handoffs_tree()
+        rc, out, err = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "session-start"], {}
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = self._context(out)
+        expected = (
+            "Handoff relay: 3 packet(s) pending — agent-dev-lead (2), "
+            "agent-intake-dispatcher (1); read with: python scripts/handoff_channel.py "
+            "list --role <your role>"
+        )
+        self.assertIn(expected, ctx)
+        # Roles with empty inboxes and non-JSON files must not surface.
+        self.assertNotIn("agent-quality-guardian", ctx)
+        self.assertNotIn("notes.txt", ctx)
+        # Budget and zero-write invariants.
+        self.assertLessEqual(len(ctx), 4000)
+        self.assertEqual(self._handoffs_tree(), tree_before, "Hook must not write into .agents/handoffs/")
+
+    def test_relay_enabled_no_handoffs_dir_no_line(self):
+        self._write_registry("enabled")
+        rc, out, err = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "session-start"], {}
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = self._context(out)
+        self.assertNotIn("Handoff relay", ctx)
+        self.assertFalse((self.root / ".agents" / "handoffs").exists())
+
+    def test_relay_enabled_empty_inboxes_no_line(self):
+        self._write_registry("enabled")
+        inbox = self.root / ".agents" / "handoffs" / "agent-dev-lead" / "inbox"
+        inbox.mkdir(parents=True)
+        rc, out, err = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "session-start"], {}
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = self._context(out)
+        self.assertNotIn("Handoff relay", ctx)
+
+    def test_registry_unreadable_no_line_rc0(self):
+        self._write_registry("enabled")
+        self._write_packets()
+        (self.agents_dir / "meta-project.json").write_text(
+            "CORRUPTED_NOT_JSON{", encoding="utf-8"
+        )
+        rc, out, err = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "session-start"], {}
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = self._context(out)
+        self.assertNotIn("Handoff relay", ctx)
+
+
+# ---------------------------------------------------------------------------
+# TestSessionStartScriptModeHostDetection (Wave R, verified defect): when the
+# dispatcher is executed AS A SCRIPT (how the plugin runs it), the module-level
+# `from scripts._common import detect_host_harness` fails silently and host
+# detection is lost; a ZCode session driven through the plugin's
+# --harness claude-code then reports Installation=unbound.
+# ---------------------------------------------------------------------------
+class TestSessionStartScriptModeHostDetection(HooksTestBase):
+    """Part 2: script-mode dispatch must still detect the zcode host."""
+
+    HARNESS_MARKERS = (
+        "ANTIGRAVITY_AGENT",
+        "ANTIGRAVITY_APP_DATA_DIR",
+        "AGY_BROWSER_WS_URL",
+        "ZCODE_PROJECT_DIR",
+        "ZCODE_SESSION_ID",
+        "ZCODE_AGENT",
+        "ZCODE_WORKSPACE",
+        "CURSOR_AGENT",
+        "CURSOR_TRACE",
+        "CURSOR_VERSION",
+        "CLAUDE_CODE",
+        "CLAUDE_PROJECT_DIR",
+        "CODEX_AGENT",
+    )
+
+    def _register_zcode_repo(self):
+        (self.root / "AGENTS.md").write_text(
+            "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
+        )
+        meta_json = {
+            "schema_version": "1.1.0",
+            "project_id": "test-script-mode",
+            "installations": {
+                "zc-main": {"harness_id": "zcode", "status": "active"}
+            },
+            "roles": {
+                "agent-dev-lead": {
+                    "description": "Lead Developer",
+                    "bindings": {
+                        "zc-main": {
+                            "actor_id": "test-script-mode::zcode::zc-main::agent-dev-lead",
+                            "status": "active",
+                            "profile_path": ".agents/team/agent-dev-lead-zc/profile.md",
+                        }
+                    },
+                }
+            },
+        }
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps(meta_json), encoding="utf-8"
+        )
+        profile_dir = self.agents_dir / "team" / "agent-dev-lead-zc"
+        profile_dir.mkdir(parents=True)
+        (profile_dir / "profile.md").write_text(
+            "---\nrole: agent-dev-lead\n---\n# Lead Developer\n", encoding="utf-8"
+        )
+
+    def _run_script_mode(self):
+        env = {k: v for k, v in os.environ.items() if k not in self.HARNESS_MARKERS}
+        env.pop("PYTHONPATH", None)
+        env["ZCODE_PROJECT_DIR"] = str(self.root)
+        env["ZCODE_SESSION_ID"] = "zcode-session-script-mode"
+        cmd = [
+            sys.executable,
+            "-X",
+            "utf8",
+            str(REPO_ROOT / "hooks" / "dispatch.py"),
+            "--harness",
+            "claude-code",
+            "--event",
+            "session-start",
+        ]
+        proc = subprocess.run(
+            cmd,
+            input="{}",
+            capture_output=True,
+            text=True,
+            cwd=str(self.root),
+            env=env,
+        )
+        return proc
+
+    def test_script_mode_claude_flag_with_zcode_env_resolves_installation(self):
+        self._register_zcode_repo()
+        proc = self._run_script_mode()
+        self.assertEqual(proc.returncode, 0, f"SessionStart failed: {proc.stderr}")
+        data = json.loads(proc.stdout)
+        ctx = data["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Installation=zc-main", ctx)
+
+
 if __name__ == "__main__":
     unittest.main()

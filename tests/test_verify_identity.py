@@ -840,5 +840,69 @@ class TestSubagentPolicy(unittest.TestCase):
                 )
 
 
+class TestHandoffRelayPolicy(unittest.TestCase):
+    """Scenario `handoff_relay` policy (owner decision 2026-12-01): the relay
+    skill is opt-in per project — absent means disabled, fail-closed."""
+
+    def test_scenario_without_handoff_relay_key_stays_valid(self):
+        errors = verify_identity.validate_scenario_section(
+            {"profile": "active_development", "delegation_level": "controlled"}
+        )
+        self.assertEqual(errors, [])
+
+    def test_enabled_disabled_and_null_are_valid(self):
+        for value in ("enabled", "disabled", None):
+            with self.subTest(value=value):
+                errors = verify_identity.validate_scenario_section(
+                    {"profile": "active_development", "handoff_relay": value}
+                )
+                self.assertEqual(errors, [], f"handoff_relay={value!r} must be valid")
+
+    def test_invalid_handoff_relay_values_refused_and_message_names_field(self):
+        for value in ("yes", "ENABLED", "", 1, True, ["enabled"]):
+            with self.subTest(value=value):
+                errors = verify_identity.validate_scenario_section(
+                    {"profile": "active_development", "handoff_relay": value}
+                )
+                self.assertTrue(errors, f"handoff_relay={value!r} must be refused")
+                self.assertTrue(
+                    any("handoff_relay" in err for err in errors),
+                    f"error message must name the field; got: {errors}",
+                )
+
+    def test_resolver_enabled_when_declared_enabled(self):
+        self.assertEqual(
+            verify_identity.resolve_handoff_relay_policy(
+                {"scenario": {"handoff_relay": "enabled"}}
+            ),
+            {"policy": "enabled", "source": "registry"},
+        )
+
+    def test_resolver_disabled_when_declared_disabled(self):
+        self.assertEqual(
+            verify_identity.resolve_handoff_relay_policy(
+                {"scenario": {"handoff_relay": "disabled"}}
+            ),
+            {"policy": "disabled", "source": "registry"},
+        )
+
+    def test_resolver_fail_closed_to_default_when_not_declared(self):
+        cases = (
+            {},
+            {"scenario": {}},
+            {"scenario": {"handoff_relay": None}},
+            {"scenario": {"profile": "active_development"}},
+            {"scenario": "not-a-dict"},
+            None,
+        )
+        for registry in cases:
+            with self.subTest(registry=registry):
+                self.assertEqual(
+                    verify_identity.resolve_handoff_relay_policy(registry),
+                    {"policy": "disabled", "source": "default"},
+                    f"registry={registry!r} must resolve disabled/default",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

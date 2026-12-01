@@ -1,0 +1,1367 @@
+#!/usr/bin/env python3
+"""Domain and protocol tests for scripts/handoff_channel.py.
+
+Every test builds an isolated temp repository (never mutating the real repo),
+drives CLI subcommands via ``python -X utf8 scripts/handoff_channel.py``, and
+drives the ``serve`` MCP channel provider over real subprocess stdin/stdout
+pipes.
+
+Zero-dependency: Python 3.10+ stdlib only.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_PATH = REPO_ROOT / "scripts" / "handoff_channel.py"
+REGISTRY_REL = ".agents/meta-project.json"
+BOUNDARIES_REL = ".agents/project_knowledge/boundaries.md"
+
+PROJECT_ID = "acme/app"
+ACTOR_ALPHA = f"{PROJECT_ID}::claude-code::cc-main::agent-alpha"
+ACTOR_BETA = f"{PROJECT_ID}::claude-code::cc-main::agent-beta"
+UNKNOWN_ACTOR = f"{PROJECT_ID}::claude-code::cc-main::agent-ghost"
+
+PROFILE_ALPHA = ".agents/team/agent-alpha/profile.md"
+PROFILE_BETA = ".agents/team/agent-beta/profile.md"
+
+PACKET_ID_RE = re.compile(r"^h-[0-9a-f]{12}$")
+PACKET_FILE_RE = re.compile(r"^\d{8}T\d{6}Z-h-[0-9a-f]{12}\.json$")
+CREATED_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+EXPECTED_PACKET_KEYS = {
+    "schema_version",
+    "kind",
+    "packet_id",
+    "in_reply_to",
+    "from",
+    "to",
+    "skill",
+    "authority",
+    "plan_ref",
+    "subject",
+    "body",
+    "facts",
+    "created_at",
+}
+
+_ABSENT = object()
+
+
+def _write_text(path: Path, text: str) -> None:
+    """Write UTF-8 text with strict LF line endings."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def _profile_text(role_id: str, actor_id: str) -> str:
+    return (
+        "---\n"
+        f'name: "{role_id}"\n'
+        f'role_id: "{role_id}"\n'
+        'harness_id: "claude-code"\n'
+        'installation_id: "cc-main"\n'
+        f'actor_id: "{actor_id}"\n'
+        "---\n"
+        f"# Agent Role Passport: {role_id}\n"
+    )
+
+
+def _build_registry(
+    *,
+    handoff_relay: Any = "enabled",
+    delegation_level: Any = "controlled",
+    alpha_status: str = "active",
+    beta_status: str = "active",
+    inst_status: str = "active",
+    include_scenario: bool = True,
+) -> Dict[str, Any]:
+    reg: Dict[str, Any] = {
+        "schema_version": "1.1.0",
+        "project_id": PROJECT_ID,
+        "installations": {
+            "cc-main": {"harness_id": "claude-code", "status": inst_status},
+        },
+        "roles": {
+            "agent-alpha": {
+                "bindings": {
+                    "cc-main": {
+                        "actor_id": ACTOR_ALPHA,
+                        "status": alpha_status,
+                        "profile_path": PROFILE_ALPHA,
+                    }
+                }
+            },
+            "agent-beta": {
+                "bindings": {
+                    "cc-main": {
+                        "actor_id": ACTOR_BETA,
+                        "status": beta_status,
+                        "profile_path": PROFILE_BETA,
+                    }
+                }
+            },
+        },
+    }
+    if include_scenario:
+        scenario: Dict[str, Any] = {"profile": "active_development"}
+        if delegation_level is not _ABSENT:
+            scenario["delegation_level"] = delegation_level
+        if handoff_relay is not _ABSENT:
+            scenario["handoff_relay"] = handoff_relay
+        reg["scenario"] = scenario
+    return reg
+
+
+def _build_repo(
+    root: Path,
+    *,
+    handoff_relay: Any = "enabled",
+    delegation_level: Any = "controlled",
+    alpha_status: str = "active",
+    beta_status: str = "active",
+    inst_status: str = "active",
+    include_scenario: bool = True,
+    with_registry: bool = True,
+    skills: Optional[List[str]] = None,
+    agent_skills: Optional[List[str]] = None,
+) -> None:
+    if with_registry:
+        reg = _build_registry(
+            handoff_relay=handoff_relay,
+            delegation_level=delegation_level,
+            alpha_status=alpha_status,
+            beta_status=beta_status,
+            inst_status=inst_status,
+            include_scenario=include_scenario,
+        )
+        _write_text(root / REGISTRY_REL, json.dumps(reg, indent=2) + "\n")
+    _write_text(root / PROFILE_ALPHA, _profile_text("agent-alpha", ACTOR_ALPHA))
+    _write_text(root / PROFILE_BETA, _profile_text("agent-beta", ACTOR_BETA))
+    _write_text(
+        root / BOUNDARIES_REL,
+        "# Boundaries\n\n## Green Zone\n- `scripts/**`\n",
+    )
+    for name in skills or []:
+        _write_text(root / "skills" / name / "SKILL.md", f"# {name}\n")
+    for name in agent_skills or []:
+        _write_text(root / ".agents" / "skills" / name / "SKILL.md", f"# {name}\n")
+
+
+def _run_cli(
+    args: List[str],
+    *,
+    cwd: Path,
+    timeout: float = 15.0,
+) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-X", "utf8", str(SCRIPT_PATH), *args],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=timeout,
+    )
+
+
+class _ServeClient:
+    """Line-oriented JSON-RPC client driving `handoff_channel.py serve` over pipes."""
+
+    def __init__(
+        self,
+        cwd: Path,
+        role: str,
+        actor: str,
+        *,
+        poll_ms: int = 50,
+        repo_root: Optional[Path] = None,
+    ) -> None:
+        cmd = [
+            sys.executable,
+            "-X",
+            "utf8",
+            str(SCRIPT_PATH),
+            "serve",
+            "--role",
+            role,
+            "--from-actor",
+            actor,
+            "--poll-ms",
+            str(poll_ms),
+        ]
+        if repo_root is not None:
+            cmd += ["--repo-root", str(repo_root)]
+        self.proc = subprocess.Popen(
+            cmd,
+            cwd=str(cwd),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+        )
+        self._out_q: queue.Queue[Optional[str]] = queue.Queue()
+        self._err_lines: List[str] = []
+        self.raw_stdout_lines: List[str] = []
+        self._out_thread = threading.Thread(target=self._pump_stdout, daemon=True)
+        self._err_thread = threading.Thread(target=self._pump_stderr, daemon=True)
+        self._out_thread.start()
+        self._err_thread.start()
+
+    def _pump_stdout(self) -> None:
+        assert self.proc.stdout is not None
+        for line in self.proc.stdout:
+            self.raw_stdout_lines.append(line)
+            self._out_q.put(line)
+        self._out_q.put(None)
+
+    def _pump_stderr(self) -> None:
+        assert self.proc.stderr is not None
+        for line in self.proc.stderr:
+            self._err_lines.append(line)
+
+    @property
+    def stderr_text(self) -> str:
+        return "".join(self._err_lines)
+
+    def send_raw(self, raw_line: str) -> None:
+        assert self.proc.stdin is not None
+        self.proc.stdin.write(raw_line)
+        if not raw_line.endswith("\n"):
+            self.proc.stdin.write("\n")
+        self.proc.stdin.flush()
+
+    def send_json(self, payload: Dict[str, Any]) -> None:
+        self.send_raw(json.dumps(payload, ensure_ascii=False))
+
+    def recv_json(self, timeout: float = 5.0) -> Dict[str, Any]:
+        try:
+            line = self._out_q.get(timeout=timeout)
+        except queue.Empty as exc:
+            raise AssertionError(
+                f"Timed out waiting for JSON-RPC line; stderr={self.stderr_text!r}"
+            ) from exc
+        if line is None:
+            raise AssertionError(
+                f"Unexpected EOF on server stdout; rc={self.proc.poll()}, "
+                f"stderr={self.stderr_text!r}"
+            )
+        return json.loads(line)
+
+    def expect_quiet(self, duration: float = 0.25) -> None:
+        try:
+            line = self._out_q.get(timeout=duration)
+        except queue.Empty:
+            return
+        raise AssertionError(f"Expected no stdout message, got: {line!r}")
+
+    def close(self, timeout: float = 5.0) -> int:
+        if self.proc.stdin and not self.proc.stdin.closed:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass
+        try:
+            rc = self.proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            rc = self.proc.wait(timeout=timeout)
+        self._out_thread.join(timeout=2.0)
+        self._err_thread.join(timeout=2.0)
+        for stream in (self.proc.stdout, self.proc.stderr):
+            if stream and not stream.closed:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+        return rc
+
+
+class HandoffFixtureTest(unittest.TestCase):
+    """Base fixture with an isolated temporary repository."""
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.mkdtemp(prefix="handoff_channel_")
+        self.root = Path(self.temp_dir).resolve()
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _handoff_files(self) -> List[str]:
+        handoffs_dir = self.root / ".agents" / "handoffs"
+        if not handoffs_dir.exists():
+            return []
+        return sorted(
+            str(p.relative_to(self.root)).replace("\\", "/")
+            for p in handoffs_dir.rglob("*")
+            if p.is_file()
+        )
+
+    def _assert_no_handoffs(self) -> None:
+        self.assertEqual(
+            self._handoff_files(),
+            [],
+            "no files may be created under .agents/handoffs/ on refusal or read-only ops",
+        )
+
+    def _assert_delivered_soon(self, packet_json_path: str, timeout: float = 3.0) -> None:
+        """At-least-once order: the notification goes out first, the move from
+        inbox/ to delivered/ follows right behind it."""
+        src = Path(packet_json_path)
+        dest = src.parent.parent / "delivered" / src.name
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and not dest.is_file():
+            time.sleep(0.02)
+        self.assertFalse(src.exists(), f"{src.name} must leave the inbox")
+        self.assertTrue(dest.is_file(), f"{dest} must appear in delivered/")
+
+
+# ---------------------------------------------------------------------------
+# 1. Gate: relay absent / disabled / enabled + invalid registry
+# ---------------------------------------------------------------------------
+class TestRelayGate(HandoffFixtureTest):
+    def test_1a_relay_absent_refuses_every_command_zero_files(self) -> None:
+        _build_repo(self.root, handoff_relay=_ABSENT)
+        commands = [
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Hello",
+                "--body", "Body text",
+            ],
+            ["list", "--role", "agent-beta"],
+            ["read", "--role", "agent-beta", "--packet", "h-0123456789ab"],
+            ["ack", "--role", "agent-beta", "--packet", "h-0123456789ab"],
+            ["serve", "--role", "agent-beta", "--from-actor", ACTOR_BETA],
+        ]
+        for cmd in commands:
+            res = _run_cli(cmd, cwd=self.root)
+            self.assertEqual(
+                res.returncode, 2, f"cmd={cmd} stdout={res.stdout!r} stderr={res.stderr!r}"
+            )
+            self.assertTrue(
+                res.stderr.startswith("[HANDOFF_RELAY_REFUSED]"),
+                f"cmd={cmd} stderr={res.stderr!r}",
+            )
+            self.assertIn("handoff relay is not enabled in the scenario", res.stderr)
+            self.assertEqual(res.stdout, "", f"cmd={cmd} must emit nothing on stdout")
+        self._assert_no_handoffs()
+
+    def test_1b_relay_disabled_refuses_every_command_zero_files(self) -> None:
+        _build_repo(self.root, handoff_relay="disabled")
+        commands = [
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Hello",
+                "--body", "Body text",
+            ],
+            ["list", "--role", "agent-beta"],
+            ["read", "--role", "agent-beta", "--packet", "h-0123456789ab"],
+            ["ack", "--role", "agent-beta", "--packet", "h-0123456789ab"],
+            ["serve", "--role", "agent-beta", "--from-actor", ACTOR_BETA],
+        ]
+        for cmd in commands:
+            res = _run_cli(cmd, cwd=self.root)
+            self.assertEqual(res.returncode, 2, f"cmd={cmd} stderr={res.stderr!r}")
+            self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+            self.assertIn("handoff relay is not enabled in the scenario", res.stderr)
+        self._assert_no_handoffs()
+
+    def test_1c_relay_enabled_send_works(self) -> None:
+        _build_repo(self.root, handoff_relay="enabled")
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Run checks",
+                "--body", "Please run the test battery.",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn("[OK] Packet h-", res.stdout)
+        self.assertEqual(len(self._handoff_files()), 1)
+
+    def test_1d_missing_or_invalid_registry_refused(self) -> None:
+        _build_repo(self.root, with_registry=False)
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "S",
+                "--body", "B",
+                "--repo-root", str(self.root),
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+        _build_repo(self.root, handoff_relay="enabled")
+        reg_path = self.root / REGISTRY_REL
+        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        reg["schema_version"] = "9.9.0"
+        _write_text(reg_path, json.dumps(reg, indent=2) + "\n")
+        res2 = _run_cli(["list", "--role", "agent-beta"], cwd=self.root)
+        self.assertEqual(res2.returncode, 2, f"stderr={res2.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res2.stderr)
+        self._assert_no_handoffs()
+
+
+# ---------------------------------------------------------------------------
+# 2. Identity, Role, and Skill Refusals
+# ---------------------------------------------------------------------------
+class TestIdentityRoleSkillRefusals(HandoffFixtureTest):
+    def test_2a_unknown_actor_refused(self) -> None:
+        _build_repo(self.root)
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", UNKNOWN_ACTOR,
+                "--to-role", "agent-beta",
+                "--subject", "S",
+                "--body", "B",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+    def test_2b_inactive_binding_and_installation_refused(self) -> None:
+        _build_repo(self.root, alpha_status="disabled")
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "S",
+                "--body", "B",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+        _build_repo(self.root, inst_status="disabled")
+        res2 = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "S",
+                "--body", "B",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res2.returncode, 2, f"stderr={res2.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res2.stderr)
+        self._assert_no_handoffs()
+
+    def test_2c_unknown_and_traversal_to_role_refused(self) -> None:
+        _build_repo(self.root)
+        for bad_role in ("agent-unknown", "../x", "agent/beta", "AgentUpper", "-bad"):
+            res = _run_cli(
+                [
+                    "send",
+                    "--from-actor", ACTOR_ALPHA,
+                    f"--to-role={bad_role}",
+                    "--subject", "S",
+                    "--body", "B",
+                ],
+                cwd=self.root,
+            )
+            self.assertEqual(res.returncode, 2, f"bad_role={bad_role} stderr={res.stderr}")
+            self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        # Also test traversal on list
+        res_list = _run_cli(["list", "--role", "../x"], cwd=self.root)
+        self.assertEqual(res_list.returncode, 2, f"stderr={res_list.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res_list.stderr)
+        self._assert_no_handoffs()
+
+    def test_2d_unknown_and_traversal_skill_refused_valid_skills_accepted(self) -> None:
+        _build_repo(self.root, skills=["scan-meta-project"], agent_skills=["custom-skill"])
+        for bad_skill in ("nonexistent-skill", "../skills", "a/b", ""):
+            res = _run_cli(
+                [
+                    "send",
+                    "--from-actor", ACTOR_ALPHA,
+                    "--to-role", "agent-beta",
+                    "--skill", bad_skill,
+                    "--subject", "S",
+                    "--body", "B",
+                ],
+                cwd=self.root,
+            )
+            self.assertEqual(res.returncode, 2, f"bad_skill={bad_skill!r} stderr={res.stderr}")
+            self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+        # Both <repo>/skills/<name> and <repo>/.agents/skills/<name> are accepted
+        for ok_skill in ("scan-meta-project", "custom-skill"):
+            res = _run_cli(
+                [
+                    "send",
+                    "--from-actor", ACTOR_ALPHA,
+                    "--to-role", "agent-beta",
+                    "--skill", ok_skill,
+                    "--subject", f"Run {ok_skill}",
+                    "--body", "Body",
+                    "--json",
+                ],
+                cwd=self.root,
+            )
+            self.assertEqual(res.returncode, 0, f"ok_skill={ok_skill} stderr={res.stderr}")
+            payload = json.loads(res.stdout)
+            packet = json.loads(Path(payload["path"]).read_text(encoding="utf-8"))
+            self.assertEqual(packet["skill"], ok_skill)
+
+
+# ---------------------------------------------------------------------------
+# 3. send: schema, path, LF, --json, --dry-run, authority mapping
+# ---------------------------------------------------------------------------
+class TestSendContract(HandoffFixtureTest):
+    def test_3a_send_path_schema_lf_no_leftovers_and_json_output(self) -> None:
+        _build_repo(self.root, delegation_level="controlled", skills=["relay-handoff"])
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--skill", "relay-handoff",
+                "--subject", "Verify build",
+                "--body", "Run the full test suite.",
+                "--plan-ref", "docs/plan.md#step-3",
+                "--json",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        out = json.loads(res.stdout)
+        self.assertEqual(
+            set(out.keys()),
+            {"ok", "packet_id", "path", "authority", "to_role", "kind"},
+        )
+        self.assertIs(out["ok"], True)
+        self.assertRegex(out["packet_id"], PACKET_ID_RE)
+        self.assertEqual(out["authority"], "approved_plan")
+        self.assertEqual(out["to_role"], "agent-beta")
+        self.assertEqual(out["kind"], "handoff")
+
+        pkt_path = Path(out["path"])
+        self.assertTrue(pkt_path.is_file())
+        self.assertEqual(
+            pkt_path.parent,
+            self.root / ".agents" / "handoffs" / "agent-beta" / "inbox",
+        )
+        self.assertRegex(pkt_path.name, PACKET_FILE_RE)
+        self.assertTrue(pkt_path.name.endswith(f"-{out['packet_id']}.json"))
+
+        raw = pkt_path.read_bytes()
+        self.assertNotIn(b"\r", raw, "packet file must use LF line endings only")
+
+        packet = json.loads(raw.decode("utf-8"))
+        self.assertEqual(set(packet.keys()), EXPECTED_PACKET_KEYS)
+        self.assertEqual(packet["schema_version"], "1.0.0")
+        self.assertEqual(packet["kind"], "handoff")
+        self.assertEqual(packet["packet_id"], out["packet_id"])
+        self.assertIsNone(packet["in_reply_to"])
+        self.assertEqual(
+            packet["from"],
+            {
+                "role": "agent-alpha",
+                "actor_id": ACTOR_ALPHA,
+                "installation": "cc-main",
+            },
+        )
+        self.assertEqual(packet["to"], {"role": "agent-beta"})
+        self.assertEqual(packet["skill"], "relay-handoff")
+        self.assertEqual(packet["authority"], "approved_plan")
+        self.assertEqual(packet["plan_ref"], "docs/plan.md#step-3")
+        self.assertEqual(packet["subject"], "Verify build")
+        self.assertEqual(packet["body"], "Run the full test suite.")
+        self.assertEqual(packet["facts"], {})
+        self.assertRegex(packet["created_at"], CREATED_AT_RE)
+
+        # No temp leftovers or lock files anywhere
+        inbox_entries = list(pkt_path.parent.iterdir())
+        self.assertEqual([p.name for p in inbox_entries], [pkt_path.name])
+        self.assertEqual(list(self.root.rglob("*.lock")), [])
+
+    def test_3b_authority_mapping_for_all_delegation_levels(self) -> None:
+        cases = [
+            ("autonomous", None, "autonomous"),
+            ("autonomous", "plan.md", "autonomous"),
+            ("controlled", None, "notify_only"),
+            ("controlled", "plan.md#1", "approved_plan"),
+            ("strictly_manual", None, "notify_only"),
+            ("strictly_manual", "plan.md#1", "notify_only"),
+            (_ABSENT, "plan.md#1", "notify_only"),
+        ]
+        for deleg, plan_ref, expected_auth in cases:
+            sub_root = Path(tempfile.mkdtemp(prefix="handoff_auth_")).resolve()
+            try:
+                _build_repo(sub_root, delegation_level=deleg)
+                cmd = [
+                    "send",
+                    "--from-actor", ACTOR_ALPHA,
+                    "--to-role", "agent-beta",
+                    "--subject", "Auth test",
+                    "--body", "Body",
+                    "--json",
+                ]
+                if plan_ref is not None:
+                    cmd += ["--plan-ref", plan_ref]
+                res = _run_cli(cmd, cwd=sub_root)
+                self.assertEqual(res.returncode, 0, f"deleg={deleg} stderr={res.stderr}")
+                out = json.loads(res.stdout)
+                self.assertEqual(
+                    out["authority"],
+                    expected_auth,
+                    f"deleg={deleg} plan_ref={plan_ref}",
+                )
+                pkt = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+                self.assertEqual(pkt["authority"], expected_auth)
+                self.assertEqual(pkt["plan_ref"], plan_ref)
+            finally:
+                shutil.rmtree(sub_root, ignore_errors=True)
+
+    def test_3c_dry_run_prints_packet_and_path_without_writing(self) -> None:
+        _build_repo(self.root)
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Dry run check",
+                "--body", "Do not write this",
+                "--dry-run",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn("Dry run check", res.stdout)
+        self.assertIn("agent-beta", res.stdout)
+        self.assertIn('"schema_version": "1.0.0"', res.stdout)
+        self._assert_no_handoffs()
+        self.assertFalse((self.root / ".agents" / "handoffs").exists())
+
+    def test_3d_auto_detect_repo_root_from_subdirectory(self) -> None:
+        _build_repo(self.root)
+        nested = self.root / "subdir" / "deep"
+        nested.mkdir(parents=True)
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "From subdir",
+                "--body", "Auto-detected root",
+                "--json",
+            ],
+            cwd=nested,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        out = json.loads(res.stdout)
+        self.assertTrue(Path(out["path"]).is_file())
+
+
+# ---------------------------------------------------------------------------
+# 4. Input validation: body-file CRLF, body cap, subject breaks, facts
+# ---------------------------------------------------------------------------
+class TestSendInputValidation(HandoffFixtureTest):
+    def test_4a_body_file_crlf_normalized_to_lf(self) -> None:
+        _build_repo(self.root)
+        body_file = Path(self.temp_dir) / "body_crlf.md"
+        body_file.write_bytes(b"Line one\r\nLine two\r\nLine three\r\n")
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "CRLF body",
+                "--body-file", str(body_file),
+                "--json",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        pkt_path = Path(json.loads(res.stdout)["path"])
+        raw = pkt_path.read_bytes()
+        self.assertNotIn(b"\r", raw)
+        pkt = json.loads(raw.decode("utf-8"))
+        self.assertEqual(pkt["body"], "Line one\nLine two\nLine three\n")
+
+    def test_4b_body_over_cap_refused_and_at_cap_accepted(self) -> None:
+        _build_repo(self.root)
+        over_file = Path(self.temp_dir) / "over.txt"
+        over_file.write_text("a" * 16385, encoding="utf-8", newline="\n")
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Too big",
+                "--body-file", str(over_file),
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+        exact_file = Path(self.temp_dir) / "exact.txt"
+        exact_file.write_text("a" * 16384, encoding="utf-8", newline="\n")
+        res_ok = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Exact cap",
+                "--body-file", str(exact_file),
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res_ok.returncode, 0, f"stderr={res_ok.stderr}")
+
+    def test_4c_subject_line_break_and_length_refused(self) -> None:
+        _build_repo(self.root)
+        for bad_subject in ("Line1\nLine2", "Line1\rLine2", "", "x" * 201):
+            res = _run_cli(
+                [
+                    "send",
+                    "--from-actor", ACTOR_ALPHA,
+                    "--to-role", "agent-beta",
+                    "--subject", bad_subject,
+                    "--body", "Valid body",
+                ],
+                cwd=self.root,
+            )
+            self.assertEqual(res.returncode, 2, f"subject={bad_subject!r} stderr={res.stderr}")
+            self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+    def test_4d_facts_validation_and_scalar_coercion(self) -> None:
+        _build_repo(self.root)
+        for bad_facts in (
+            '{"nested": {"a": 1}}',
+            '{"arr": [1, 2]}',
+            '{"bad key": "val"}',
+            '["not-an-object"]',
+            "{not valid json",
+        ):
+            res = _run_cli(
+                [
+                    "send",
+                    "--from-actor", ACTOR_ALPHA,
+                    "--to-role", "agent-beta",
+                    "--subject", "Facts refusal",
+                    "--body", "Body",
+                    "--facts-json", bad_facts,
+                ],
+                cwd=self.root,
+            )
+            self.assertEqual(res.returncode, 2, f"facts={bad_facts!r} stderr={res.stderr}")
+            self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+        # Numeric and boolean scalars stored as strings
+        res_ok = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Facts scalars",
+                "--body", "Body",
+                "--facts-json", '{"count": 42, "ratio": 3.5, "ok": true, "sha": "6e28243"}',
+                "--json",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res_ok.returncode, 0, f"stderr={res_ok.stderr}")
+        pkt = json.loads(Path(json.loads(res_ok.stdout)["path"]).read_text(encoding="utf-8"))
+        self.assertEqual(
+            pkt["facts"],
+            {"count": "42", "ratio": "3.5", "ok": "true", "sha": "6e28243"},
+        )
+        for val in pkt["facts"].values():
+            self.assertIsInstance(val, str)
+
+        # Facts loaded from file path
+        facts_file = Path(self.temp_dir) / "facts.json"
+        _write_text(facts_file, '{"step.num": 7, "status": "green"}\n')
+        res_file = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Facts from file",
+                "--body", "Body",
+                "--facts-json", str(facts_file),
+                "--json",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res_file.returncode, 0, f"stderr={res_file.stderr}")
+        pkt2 = json.loads(Path(json.loads(res_file.stdout)["path"]).read_text(encoding="utf-8"))
+        self.assertEqual(pkt2["facts"], {"step.num": "7", "status": "green"})
+
+    def test_4e_body_and_body_file_mutually_exclusive(self) -> None:
+        _build_repo(self.root)
+        body_file = Path(self.temp_dir) / "b.txt"
+        _write_text(body_file, "from file\n")
+        res_both = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Both",
+                "--body", "inline",
+                "--body-file", str(body_file),
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res_both.returncode, 2, f"stderr={res_both.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res_both.stderr)
+
+        res_none = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Neither",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res_none.returncode, 2, f"stderr={res_none.stderr}")
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res_none.stderr)
+        self._assert_no_handoffs()
+
+
+# ---------------------------------------------------------------------------
+# 5. list / read / ack lifecycle
+# ---------------------------------------------------------------------------
+class TestListReadAckLifecycle(HandoffFixtureTest):
+    def test_5_list_read_ack_full_lifecycle(self) -> None:
+        _build_repo(self.root, skills=["scan-meta-project"])
+
+        # Empty inbox -> list returns 0, creates nothing
+        res_empty = _run_cli(["list", "--role", "agent-beta", "--json"], cwd=self.root)
+        self.assertEqual(res_empty.returncode, 0, res_empty.stderr)
+        self.assertEqual(json.loads(res_empty.stdout), [])
+        self._assert_no_handoffs()
+
+        # Send two packets
+        r1 = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--skill", "scan-meta-project",
+                "--subject", "First packet",
+                "--body", "First body content",
+                "--json",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(r1.returncode, 0, r1.stderr)
+        p1 = json.loads(r1.stdout)
+
+        r2 = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", "Second packet",
+                "--body", "Second body content",
+                "--json",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(r2.returncode, 0, r2.stderr)
+        p2 = json.loads(r2.stdout)
+
+        # Human list format
+        res_list = _run_cli(["list", "--role", "agent-beta"], cwd=self.root)
+        self.assertEqual(res_list.returncode, 0, res_list.stderr)
+        lines = [ln for ln in res_list.stdout.splitlines() if ln.strip()]
+        self.assertEqual(len(lines), 2)
+        self.assertIn(
+            f"{p1['packet_id']}  handoff  agent-alpha  scan-meta-project  notify_only  First packet",
+            lines,
+        )
+        self.assertIn(
+            f"{p2['packet_id']}  handoff  agent-alpha  -  notify_only  Second packet",
+            lines,
+        )
+
+        # JSON list
+        res_list_json = _run_cli(["list", "--role", "agent-beta", "--json"], cwd=self.root)
+        self.assertEqual(res_list_json.returncode, 0)
+        items = json.loads(res_list_json.stdout)
+        self.assertEqual(len(items), 2)
+        self.assertEqual({it["packet_id"] for it in items}, {p1["packet_id"], p2["packet_id"]})
+
+        # Read pending packet
+        res_read = _run_cli(
+            ["read", "--role", "agent-beta", "--packet", p1["packet_id"]],
+            cwd=self.root,
+        )
+        self.assertEqual(res_read.returncode, 0, res_read.stderr)
+        self.assertEqual(res_read.stdout.strip(), "First body content")
+
+        # Ack first packet -> moves from inbox/ to delivered/
+        res_ack = _run_cli(
+            ["ack", "--role", "agent-beta", "--packet", p1["packet_id"]],
+            cwd=self.root,
+        )
+        self.assertEqual(res_ack.returncode, 0, res_ack.stderr)
+        self.assertFalse(Path(p1["path"]).exists())
+        delivered_p1 = (
+            self.root / ".agents" / "handoffs" / "agent-beta" / "delivered" / Path(p1["path"]).name
+        )
+        self.assertTrue(delivered_p1.is_file())
+
+        # Ack twice -> rc 2
+        res_ack_twice = _run_cli(
+            ["ack", "--role", "agent-beta", "--packet", p1["packet_id"]],
+            cwd=self.root,
+        )
+        self.assertEqual(res_ack_twice.returncode, 2, res_ack_twice.stderr)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res_ack_twice.stderr)
+
+        # List without --include-delivered shows only p2; with --include-delivered shows p2 then p1 [delivered]
+        res_pending = _run_cli(["list", "--role", "agent-beta"], cwd=self.root)
+        self.assertEqual(len(res_pending.stdout.splitlines()), 1)
+        self.assertIn(p2["packet_id"], res_pending.stdout)
+
+        res_all = _run_cli(
+            ["list", "--role", "agent-beta", "--include-delivered"],
+            cwd=self.root,
+        )
+        all_lines = res_all.stdout.splitlines()
+        self.assertEqual(len(all_lines), 2)
+        self.assertIn(p2["packet_id"], all_lines[0])
+        self.assertNotIn("[delivered]", all_lines[0])
+        self.assertIn(p1["packet_id"], all_lines[1])
+        self.assertTrue(all_lines[1].endswith("  [delivered]"), all_lines[1])
+
+        # Read unknown packet -> rc 2
+        res_unknown = _run_cli(
+            ["read", "--role", "agent-beta", "--packet", "h-deadbeef0000"],
+            cwd=self.root,
+        )
+        self.assertEqual(res_unknown.returncode, 2, res_unknown.stderr)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res_unknown.stderr)
+
+
+# ---------------------------------------------------------------------------
+# 6, 7, 8. serve MCP channel provider through real pipes
+# ---------------------------------------------------------------------------
+class TestServeChannelProvider(HandoffFixtureTest):
+    def _send_packet(
+        self,
+        subject: str,
+        body: str,
+        *,
+        skill: Optional[str] = None,
+        plan_ref: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        cmd = [
+            "send",
+            "--from-actor", ACTOR_ALPHA,
+            "--to-role", "agent-beta",
+            "--subject", subject,
+            "--body", body,
+            "--json",
+        ]
+        if skill is not None:
+            cmd += ["--skill", skill]
+        if plan_ref is not None:
+            cmd += ["--plan-ref", plan_ref]
+        res = _run_cli(cmd, cwd=self.root)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return json.loads(res.stdout)
+
+    def test_6_serve_initialize_polling_order_and_truncation(self) -> None:
+        _build_repo(self.root, delegation_level="controlled", skills=["relay-handoff"])
+        # Write a packet BEFORE serve starts -> must NOT be pushed before initialized
+        p1 = self._send_packet(
+            "Pre-existing handoff",
+            "Body one",
+            skill="relay-handoff",
+            plan_ref="plan.md#1",
+        )
+
+        client = _ServeClient(self.root, "agent-beta", ACTOR_BETA, poll_ms=40)
+        try:
+            # 1. initialize
+            client.send_json(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {"protocolVersion": "2025-11-25"},
+                }
+            )
+            init_resp = client.recv_json()
+            self.assertEqual(init_resp["jsonrpc"], "2.0")
+            self.assertEqual(init_resp["id"], 1)
+            result = init_resp["result"]
+            self.assertEqual(result["protocolVersion"], "2025-11-25")
+            self.assertEqual(result["capabilities"]["experimental"]["claude/channel"], {})
+            self.assertNotIn(
+                "claude/channel/permission",
+                result["capabilities"]["experimental"],
+            )
+            self.assertIn("tools", result["capabilities"])
+            self.assertEqual(
+                result["serverInfo"],
+                {"name": "meta-project-handoff", "version": "1.0.0"},
+            )
+            instructions = result["instructions"]
+            self.assertIsInstance(instructions, str)
+            self.assertLessEqual(len(instructions), 800)
+            for token in (
+                "notifications/claude/channel",
+                "notify_only",
+                "approved_plan",
+                "autonomous",
+                "handoff_reply",
+            ):
+                self.assertIn(token, instructions)
+
+            # Packet present before notifications/initialized MUST NOT be pushed early
+            client.expect_quiet(duration=0.25)
+            self.assertTrue(Path(p1["path"]).is_file(), "packet must remain in inbox before initialized")
+
+            # 2. notifications/initialized -> triggers polling and delivers p1
+            client.send_json({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            notif1 = client.recv_json(timeout=3.0)
+            self.assertEqual(notif1["jsonrpc"], "2.0")
+            self.assertEqual(notif1["method"], "notifications/claude/channel")
+            params1 = notif1["params"]
+            self.assertTrue(params1["content"].startswith("Pre-existing handoff\n\nBody one"))
+            meta1 = params1["meta"]
+            self.assertEqual(meta1["packet_id"], p1["packet_id"])
+            self.assertEqual(meta1["kind"], "handoff")
+            self.assertEqual(meta1["from_role"], "agent-alpha")
+            self.assertEqual(meta1["from_actor"], ACTOR_ALPHA)
+            self.assertEqual(meta1["skill"], "relay-handoff")
+            self.assertEqual(meta1["authority"], "approved_plan")
+            self.assertEqual(meta1["to_role"], "agent-beta")
+            self.assertEqual(meta1["plan_ref"], "plan.md#1")
+            for k, v in meta1.items():
+                self.assertIsInstance(v, str, f"meta[{k}] must be a string")
+
+            self._assert_delivered_soon(p1["path"])
+
+            # 3. Second packet written later (no skill, long body > 12000 chars -> truncated)
+            time.sleep(0.05)
+            p2 = self._send_packet("Second handoff", "Z" * 13000)
+            notif2 = client.recv_json(timeout=3.0)
+            self.assertEqual(notif2["method"], "notifications/claude/channel")
+            self.assertEqual(notif2["params"]["meta"]["packet_id"], p2["packet_id"])
+            self.assertNotIn("skill", notif2["params"]["meta"])
+            self.assertNotIn("plan_ref", notif2["params"]["meta"])
+            content2 = notif2["params"]["content"]
+            self.assertTrue(content2.startswith("Second handoff\n\n"))
+            self.assertLessEqual(len(content2), 12000)
+            self.assertTrue(content2.endswith("... [truncated]"))
+            self._assert_delivered_soon(p2["path"])
+
+            rc = client.close()
+            self.assertEqual(rc, 0, f"stderr={client.stderr_text}")
+            for raw in client.raw_stdout_lines:
+                json.loads(raw)
+        finally:
+            if client.proc.poll() is None:
+                client.close()
+
+    def test_7_tools_list_and_tools_call_reply_and_errors(self) -> None:
+        _build_repo(self.root)
+        p1 = self._send_packet("Audit changes", "Check module X.")
+
+        client = _ServeClient(self.root, "agent-beta", ACTOR_BETA, poll_ms=40)
+        try:
+            client.send_json({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            init_resp = client.recv_json()
+            self.assertEqual(init_resp["result"]["protocolVersion"], "2025-06-18")
+
+            client.send_json({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            notif = client.recv_json(timeout=3.0)
+            self.assertEqual(notif["params"]["meta"]["packet_id"], p1["packet_id"])
+
+            # tools/list
+            client.send_json({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            tools_resp = client.recv_json()
+            tools = tools_resp["result"]["tools"]
+            self.assertEqual(len(tools), 1)
+            tool = tools[0]
+            self.assertEqual(tool["name"], "handoff_reply")
+            self.assertLessEqual(len(tool["description"]), 200)
+            schema = tool["inputSchema"]
+            self.assertEqual(schema["type"], "object")
+            self.assertEqual(schema["required"], ["packet_id", "text"])
+            self.assertIs(schema["additionalProperties"], False)
+            self.assertEqual(
+                set(schema["properties"].keys()),
+                {"packet_id", "text", "verdict"},
+            )
+            self.assertEqual(
+                schema["properties"]["verdict"]["enum"],
+                ["pass", "fail", "info"],
+            )
+
+            # tools/call: valid reply
+            client.send_json(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "handoff_reply",
+                        "arguments": {
+                            "packet_id": p1["packet_id"],
+                            "text": "All tests green.",
+                            "verdict": "pass",
+                        },
+                    },
+                }
+            )
+            call_resp = client.recv_json()
+            call_res = call_resp["result"]
+            self.assertIs(call_res["isError"], False)
+            self.assertIn("queued for agent-alpha:", call_res["content"][0]["text"])
+
+            alpha_inbox = self.root / ".agents" / "handoffs" / "agent-alpha" / "inbox"
+            reply_files = list(alpha_inbox.glob("*.json"))
+            self.assertEqual(len(reply_files), 1)
+            reply_raw = reply_files[0].read_bytes()
+            self.assertNotIn(b"\r", reply_raw)
+            reply = json.loads(reply_raw.decode("utf-8"))
+            self.assertEqual(reply["kind"], "reply")
+            self.assertEqual(reply["in_reply_to"], p1["packet_id"])
+            self.assertEqual(
+                reply["from"],
+                {
+                    "role": "agent-beta",
+                    "actor_id": ACTOR_BETA,
+                    "installation": "cc-main",
+                },
+            )
+            self.assertEqual(reply["to"], {"role": "agent-alpha"})
+            self.assertIsNone(reply["skill"])
+            self.assertEqual(reply["authority"], "notify_only")
+            self.assertEqual(reply["subject"], "Re: Audit changes")
+            self.assertEqual(reply["body"], "All tests green.")
+            self.assertEqual(reply["facts"], {"verdict": "pass"})
+
+            # tools/call: unknown packet_id -> isError: true
+            client.send_json(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "handoff_reply",
+                        "arguments": {
+                            "packet_id": "h-000000000000",
+                            "text": "No such packet",
+                        },
+                    },
+                }
+            )
+            err_call = client.recv_json()
+            self.assertIs(err_call["result"]["isError"], True)
+            self.assertIn("h-000000000000", err_call["result"]["content"][0]["text"])
+
+            # tools/call: unknown tool name -> JSON-RPC error -32602
+            client.send_json(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "tools/call",
+                    "params": {"name": "other_tool", "arguments": {}},
+                }
+            )
+            bad_tool = client.recv_json()
+            self.assertEqual(bad_tool["error"]["code"], -32602)
+
+            rc = client.close()
+            self.assertEqual(rc, 0)
+            for raw in client.raw_stdout_lines:
+                json.loads(raw)
+        finally:
+            if client.proc.poll() is None:
+                client.close()
+
+    def test_8_unknown_method_malformed_line_ping_and_valid_json_stdout(self) -> None:
+        _build_repo(self.root)
+        client = _ServeClient(self.root, "agent-beta", ACTOR_BETA, poll_ms=50)
+        try:
+            # Unknown method with id -> -32601
+            client.send_json({"jsonrpc": "2.0", "id": 10, "method": "no/such/method"})
+            resp_unknown = client.recv_json()
+            self.assertEqual(resp_unknown["id"], 10)
+            self.assertEqual(resp_unknown["error"]["code"], -32601)
+
+            # Other notification -> ignored
+            client.send_json({"jsonrpc": "2.0", "method": "notifications/cancelled"})
+
+            # Malformed line -> logged to stderr, server continues
+            client.send_raw("{this is not valid json")
+
+            # Ping after malformed line -> {}
+            client.send_json({"jsonrpc": "2.0", "id": 11, "method": "ping"})
+            resp_ping = client.recv_json()
+            self.assertEqual(resp_ping, {"jsonrpc": "2.0", "id": 11, "result": {}})
+
+            rc = client.close()
+            self.assertEqual(rc, 0)
+            self.assertTrue(len(client.raw_stdout_lines) >= 2)
+            for raw in client.raw_stdout_lines:
+                parsed = json.loads(raw)
+                self.assertEqual(parsed.get("jsonrpc"), "2.0")
+            self.assertTrue(
+                len(client.stderr_text.strip()) > 0,
+                "malformed line should be logged to stderr",
+            )
+        finally:
+            if client.proc.poll() is None:
+                client.close()
+
+
+# ---------------------------------------------------------------------------
+# 9. doctor
+# ---------------------------------------------------------------------------
+class TestDoctor(HandoffFixtureTest):
+    def test_9a_doctor_enabled_runs_self_test_and_creates_no_repo_files(self) -> None:
+        _build_repo(self.root, handoff_relay="enabled")
+        res = _run_cli(
+            ["doctor", "--from-actor", ACTOR_ALPHA],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn("enabled", res.stdout)
+        self.assertIn("registry", res.stdout)
+        self.assertIn("agent-alpha", res.stdout)
+        self.assertIn("scripts/handoff_channel.py", res.stdout)
+        self.assertIn("--channels", res.stdout)
+        self.assertIn("--dangerously-load-development-channels", res.stdout)
+        self.assertIn("research preview", res.stdout.lower())
+        self.assertIn("[OK] protocol self-test passed", res.stdout)
+        self._assert_no_handoffs()
+        self.assertFalse((self.root / ".agents" / "handoffs").exists())
+
+    def test_9b_doctor_disabled_and_absent_exits_0_and_creates_no_files(self) -> None:
+        for relay_val, expected_src in (("disabled", "registry"), (_ABSENT, "default")):
+            sub_root = Path(tempfile.mkdtemp(prefix="handoff_doc_")).resolve()
+            try:
+                _build_repo(sub_root, handoff_relay=relay_val)
+                res = _run_cli(
+                    ["doctor", "--from-actor", ACTOR_ALPHA],
+                    cwd=sub_root,
+                )
+                self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+                self.assertIn("disabled", res.stdout)
+                self.assertIn(expected_src, res.stdout)
+                self.assertFalse((sub_root / ".agents" / "handoffs").exists())
+            finally:
+                shutil.rmtree(sub_root, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# 10. Delivery order (dispatcher hardening, 2026-12-01): at-least-once
+# ---------------------------------------------------------------------------
+class TestDeliveryOrderHardening(HandoffFixtureTest):
+    """A packet is sent before it is marked delivered. A crash in between
+    re-sends it on the next start (the receiver de-duplicates by packet_id);
+    the reverse order could lose a packet silently."""
+
+    def _pending_packet_for_beta(self) -> Path:
+        _build_repo(self.root, handoff_relay="enabled")
+        res = _run_cli(
+            [
+                "send", "--from-actor", ACTOR_ALPHA, "--to-role", "agent-beta",
+                "--subject", "Review step 7", "--body", "Facts attached.",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
+        files = sorted(inbox.glob("*.json"))
+        self.assertEqual(len(files), 1)
+        return files[0]
+
+    def _server(self, out_stream: Any) -> Any:
+        from scripts import handoff_channel
+
+        registry = json.loads((self.root / REGISTRY_REL).read_text(encoding="utf-8"))
+        return handoff_channel.ChannelServer(
+            self.root, "agent-beta", ACTOR_BETA, "cc-main", registry,
+            io.StringIO(), out_stream, io.StringIO(), poll_ms=50,
+        )
+
+    def test_packet_is_still_pending_at_the_moment_it_is_sent(self) -> None:
+        packet_path = self._pending_packet_for_beta()
+        seen: List[bool] = []
+
+        class RecordingOut:
+            def write(self, data: str) -> int:
+                seen.append(packet_path.exists())
+                return len(data)
+
+            def flush(self) -> None:
+                pass
+
+        self._server(RecordingOut())._deliver_pending()
+        self.assertEqual(seen, [True], "the notification must be written while the packet is still pending")
+        self.assertFalse(packet_path.exists())
+        self.assertEqual(len(list((packet_path.parent.parent / "delivered").glob("*.json"))), 1)
+
+    def test_send_failure_leaves_the_packet_pending(self) -> None:
+        packet_path = self._pending_packet_for_beta()
+
+        class BrokenOut:
+            def write(self, data: str) -> int:
+                raise OSError("broken pipe")
+
+            def flush(self) -> None:
+                pass
+
+        server = self._server(BrokenOut())
+        server._deliver_pending()
+        self.assertTrue(packet_path.exists(), "a packet that was never sent must stay pending")
+        self.assertEqual(
+            list((packet_path.parent.parent / "delivered").glob("*.json")),
+            [],
+            "nothing may be marked delivered when the send failed",
+        )
+        self.assertTrue(server._stop_event.is_set(), "the poller must stop instead of spinning")
+
+
+if __name__ == "__main__":
+    unittest.main()

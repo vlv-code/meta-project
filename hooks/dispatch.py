@@ -31,6 +31,41 @@ except ImportError:
         detect_host_harness = None
 
 
+def _load_shared(name: str, repo_root: Optional[Path] = None):
+    """Import a ``scripts/<name>.py`` helper regardless of the launch mode.
+
+    When this file is executed as a script — how the plugin runs it — the
+    module-level ``from scripts._common import ...`` fast path above fails
+    silently: sys.path[0] is hooks/, so neither the ``scripts`` package nor
+    the bare ``_common`` module is importable at that moment and the imported
+    name stays None. The loader inserts the framework scripts directory (and
+    the repository's own scripts directory when known) into sys.path and
+    imports ``scripts.<name>`` with a plain-module fallback. Returns the
+    module, or None when both imports fail (callers must stay fail-closed).
+
+    Framework paths go in at the FRONT of sys.path so a target repository
+    that ships its own scripts/ directory (a registered meta-project) can
+    never shadow the framework helper modules.
+    """
+    framework_root = Path(__file__).resolve().parent.parent
+    for p_dir in [framework_root / "scripts", framework_root]:
+        if str(p_dir) not in sys.path:
+            sys.path.insert(0, str(p_dir))
+    if repo_root is not None:
+        for p_dir in [Path(repo_root) / "scripts", Path(repo_root)]:
+            if str(p_dir) not in sys.path:
+                sys.path.append(str(p_dir))
+    try:
+        from importlib import import_module
+
+        try:
+            return import_module(f"scripts.{name}")
+        except ImportError:
+            return import_module(name)
+    except Exception:
+        return None
+
+
 def _find_repo_root(cwd_hint: Optional[Path] = None) -> Optional[Path]:
     """Find meta-project repository root by searching upward for boundaries.md."""
     curr = (cwd_hint or Path.cwd()).resolve()
@@ -200,8 +235,16 @@ def _handle_session_start(
             import inspect_meta_project
 
         target_harness = harness
-        if detect_host_harness:
-            detected = detect_host_harness()
+        detect_fn = detect_host_harness
+        if detect_fn is None:
+            # Script/plugin mode: the module-level fast-path import failed,
+            # so host detection would be silently skipped. Resolve the helper
+            # through the robust loader before giving up (Wave R, Part 2).
+            common_module = _load_shared("_common", repo_root)
+            if common_module is not None:
+                detect_fn = getattr(common_module, "detect_host_harness", None)
+        if detect_fn:
+            detected = detect_fn()
             if detected:
                 if harness in ("claude-code", "zcode") and detected == "zcode":
                     target_harness = "zcode"
@@ -233,6 +276,52 @@ def _handle_session_start(
             else:
                 sub_text = "disabled (not declared in the scenario; default)"
             context_parts.append(f"Transient Subagents: {sub_text}")
+
+        # Owner decision 2026-12-01 (Wave R): pending handoff-relay packets,
+        # reported only when the scenario enables the relay (fail-closed:
+        # absent/unreadable registry or resolver -> nothing added). Counting
+        # is strictly read-only: *.json in .agents/handoffs/<role>/inbox/,
+        # zero writes, no lock files.
+        try:
+            registry_file = repo_root / ".agents" / "meta-project.json"
+            registry = None
+            if registry_file.is_file():
+                try:
+                    registry = json.loads(registry_file.read_text(encoding="utf-8"))
+                except Exception:
+                    registry = None
+            identity_module = _load_shared("verify_identity", repo_root)
+            resolver = (
+                getattr(identity_module, "resolve_handoff_relay_policy", None)
+                if identity_module is not None
+                else None
+            )
+            if (
+                isinstance(registry, dict)
+                and callable(resolver)
+                and resolver(registry).get("policy") == "enabled"
+            ):
+                per_role: Dict[str, int] = {}
+                handoffs_dir = repo_root / ".agents" / "handoffs"
+                if handoffs_dir.is_dir():
+                    for role_dir in handoffs_dir.iterdir():
+                        inbox_dir = role_dir / "inbox"
+                        if not role_dir.is_dir() or not inbox_dir.is_dir():
+                            continue
+                        count = sum(1 for p in inbox_dir.glob("*.json") if p.is_file())
+                        if count > 0:
+                            per_role[role_dir.name] = count
+                if per_role:
+                    total = sum(per_role.values())
+                    breakdown = ", ".join(
+                        f"{role} ({cnt})" for role, cnt in sorted(per_role.items())
+                    )
+                    context_parts.append(
+                        f"Handoff relay: {total} packet(s) pending — {breakdown}; "
+                        "read with: python scripts/handoff_channel.py list --role <your role>"
+                    )
+        except Exception:
+            pass
 
         # Active slices
         slices = [s for s, h in digest.get("slices", {}).items() if h is not None]

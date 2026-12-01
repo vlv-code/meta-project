@@ -125,6 +125,14 @@
       ]
     },
     {
+      "path": "scripts/handoff_channel.py",
+      "kind": "script",
+      "requires": [
+        "scripts/_common.py",
+        "scripts/verify_identity.py"
+      ]
+    },
+    {
       "path": "hooks/dispatch.py",
       "kind": "script",
       "requires": [
@@ -327,6 +335,21 @@
       "kind": "skill",
       "requires": [
         "scripts/triage_incident.py"
+      ]
+    },
+    {
+      "path": "skills/relay-handoff/SKILL.md",
+      "kind": "skill",
+      "requires": [
+        "scripts/handoff_channel.py",
+        "skills/relay-handoff/references/channel-protocol.md"
+      ]
+    },
+    {
+      "path": "skills/relay-handoff/references/channel-protocol.md",
+      "kind": "resource",
+      "requires": [
+        "skills/relay-handoff/SKILL.md"
       ]
     },
     {

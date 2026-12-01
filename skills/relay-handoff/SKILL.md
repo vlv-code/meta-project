@@ -1,0 +1,121 @@
+---
+name: relay-handoff
+license: MIT
+compatibility: "Requires Python 3.10+ and Git"
+description: >-
+  OPTIONAL skill (scenario handoff_relay: enabled): delivers a structured Handoff Packet
+  into another role's session — instantly via a channel provider (Claude Code channel
+  server), otherwise at the next session start via the session-start hook banner.
+  Triggers: "relay handoff", "deliver handoff packet", "send packet to <role>",
+  "передай пакет", "handoff relay".
+---
+
+# Relay Handoff: Packet Delivery Into Another Role's Session
+
+Optional skill that moves a structured Handoff Packet from the sender's session into the
+receiver's session without the user copy-pasting it. Packets are small JSON files in
+`<repo>/.agents/handoffs/<to_role>/inbox/`, delivered by a provider. One universal
+algorithm on the Claude channel model, with a slot for other harnesses as providers.
+
+**Opt-in gate:** the skill acts ONLY when the scenario in `.agents/meta-project.json`
+declares `handoff_relay: enabled`. Absent key, explicit null, `disabled`, or an unreadable
+registry all mean disabled: never send, and `scripts/handoff_channel.py` refuses to run.
+Enabling it is an owner decision recorded in the scenario block (with a Decision-RTL);
+no skill flips it on its own.
+
+---
+
+## When to invoke skill
+
+* The user asks to hand work to another role's session: "relay handoff", "deliver handoff
+  packet", "send packet to <role>", "передай пакет", "handoff relay".
+* A `triage-incident promote` or an approved plan produced a Handoff Packet and the user
+  wants it delivered into the receiver's live session instead of pasted by hand.
+* The session-start banner shows `Handoff relay: N packet(s) pending — <role> (<count>)`,
+  or a channel event delivered a packet into this session: switch to the receiving side
+  (Phase 5).
+
+---
+
+## Execution steps
+
+### Phase 0: Probe (read-only, before anything is sent)
+1. **Relay enabled and my actor admitted?** One command answers both and runs the
+   channel protocol self-test without touching the repository:
+   ```bash
+   python scripts/handoff_channel.py doctor --from-actor <qualified actor_id>
+   ```
+   It prints the relay policy (`enabled`/`disabled` and its source) and the role the actor
+   resolves to. `disabled`, an unknown or inactive actor, or a refusal means the relay is
+   off: stop and report, do not send.
+2. **Which delivery provider does the TARGET role's harness have?** Never guess the
+   harness from the registry for the target role — state the assumption and confirm with
+   the user when unsure. Provider by target context: `claude-channel` (Claude Code with
+   the channel server running — instant delivery into the open session), `hook-inbox`
+   (any harness with the session-start hook — delivery at the next session start),
+   otherwise none (fall back to the user-mediated handoff, manage rules 1-2).
+
+### Phase 1: Build the packet from facts, not memory
+Gather facts by commands: raw `git log --oneline <range>` and `git diff --stat` for what
+the sender did; battery summary lines (`python tests/run_parallel.py`) and concrete test
+ids for what the receiver must verify; the handoff boundary (what stays with the sender,
+what the receiver owns next); the recommended prompt for the receiver. The packet file is
+never written or edited by hand — the CLI assembles it (Phase 3).
+
+### Phase 2: Authority derives from delegation_level
+`scripts/handoff_channel.py send` derives `authority` from the scenario `delegation_level`:
+- `autonomous` -> `autonomous`: the receiver may execute without further confirmation.
+- `controlled` -> `approved_plan` only when the user approved a plan in this session
+  (pass `--plan-ref`); without an approved plan it degrades to `notify_only`.
+- `strictly_manual` (or anything else) -> `notify_only`: the receiver reports back, the
+  user drives.
+Never claim `approved_plan` without a plan the user actually approved. Authority is
+textual, not hook-enforced: the receiver still respects boundaries and user mediation.
+
+### Phase 3: Send
+```bash
+python scripts/handoff_channel.py send --from-actor <qualified actor_id> --to-role <role_id> \
+  [--skill <skill directory name>] --subject "<single line>" --body-file <body.md> \
+  [--facts-json <json object or path>] [--plan-ref "<approved plan reference>"] [--dry-run] [--json]
+```
+`--body "<text>"` replaces `--body-file` for a short packet; `--facts-json` carries the
+gathered facts as flat string values (commit ranges, battery summary). Run with `--dry-run`
+first to see the exact packet. The command writes
+`<repo>/.agents/handoffs/<to_role>/inbox/<created_utc YYYYMMDDTHHMMSSZ>-<packet_id>.json`
+(`packet_id` = `h-` + 12 hex) and prints the packet id and location. Nothing outside
+`.agents/handoffs/` is written; packets are local working state and are never committed.
+On any refusal (exit 2) nothing is written.
+
+### Phase 4: Delivery providers (one interface, many harnesses)
+A provider is any mechanism that moves an inbox packet into the receiver's context. The
+provider interface, in five lines: (1) detect capability — is the receiver's harness
+running this provider now; (2) deliver — push the packet into the session; (3) reply
+path — how the receiver answers; (4) after delivery/ack the packet moves to the sibling
+`delivered/` directory; (5) no capability -> the packet waits in the inbox for the hook
+banner. The Claude Code channel is the reference provider; a new harness becomes a new
+provider, never a new algorithm. Wire protocol and provider table:
+`references/channel-protocol.md`.
+
+### Phase 5: Receiving side
+- Instant (`claude-channel`): the packet arrives as a `notifications/claude/channel`
+  event wrapped in a `<channel source="...">` tag while the session is open.
+- Fallback (`hook-inbox`): the session-start banner line
+  `Handoff relay: N packet(s) pending — <role> (<count>); read with: python scripts/handoff_channel.py list --role <your role>`.
+- Work the queue: `list --role <my role>` (pending packets) ->
+  `read --role <my role> --packet <packet_id>` (full packet) ->
+  `ack --role <my role> --packet <packet_id>` (the file moves to `delivered/`).
+- Reply: through the channel server's `handoff_reply` tool when working over
+  `claude-channel` (it writes a `kind: reply` packet into the original sender's inbox);
+  otherwise a new `send` to the original sender's role, quoting the packet id.
+
+### Phase 6: Closeout
+Record the step as usual with `scripts/record_step.py --actor-id <actor_id>`
+(open/done/close), referencing the packet id. Never commit packets; never edit a packet
+file by hand — send a new packet or a reply instead.
+
+### Invariants
+- User-mediated by default: the relay shortens transport, it does not bypass manage
+  rules 1-2 (the user still owns cross-role authorization under `controlled`/`strictly_manual`).
+- Zero writes outside `.agents/handoffs/`.
+- Nothing is sent when the relay is disabled (fail-closed opt-in gate).
+- Packets are machine artifacts: never edited by hand, never committed.
