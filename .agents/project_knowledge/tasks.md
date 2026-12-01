@@ -49,6 +49,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: scenario key handoff_relay with resolver and init-report validation; scripts/handoff_channel.py (send, list, read, ack, serve, doctor; 25 tests); skills/relay-handoff with references/channel-protocol.md; hook banner line and the plugin-mode host-detection fix in hooks/dispatch.py; manifest, passport and README lines; init hygiene entry
   - open: follow-ups outside this step: enable handoff_relay in this repository (owner word), live check of the Claude channel on a machine with Claude Code, .gitignore entry for .agents/handoffs/ (Red Zone, Steward)
   - next: atomic conventional commits on dev — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-02 00:17] Step 133: Wave R relay-handoff commit service
 
 ---
 
