@@ -43,7 +43,9 @@
     {
       "path": "scripts/_report_models.py",
       "kind": "script",
-      "requires": []
+      "requires": [
+        "scripts/_common.py"
+      ]
     },
     {
       "path": "scripts/_report_intake.py",
