@@ -10,7 +10,6 @@ Before starting work, every agent MUST review the active task list and, if neces
    `- [ ] [agent-id @ YYYY-MM-DD HH:MM] Task description`
 2. **Delegation (Out-of-Scope Handoff):** If a subtask exceeds the current agent's boundaries, it is logged in "Delegated Subtasks" with the target role (`agent-<role>`).
 3. **Step Completion:** Upon completing a task, change the status to `- [x]` and optionally append a 1-line summary result.
-- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-11-30] Step 129 (Steward closeout): transient-subagents wave committed by lanes (a)-(e) — policy (20910c9), registry+passports (c205aea), LF memory fix (338d6c1), knowledge (62ab64e), discussion doc (4fa47ae), template-copy resync (1f994f8), ADR #23 scope items (4)/(5) closed per owner decision (2f5c9cd on main); tasks compaction applied (archive rotation 8 rows); battery 714/714 verified on identical content before tasks edit; pyflakes 0, sync 0 drift, identity 0, triage 0 telemetry-silent
 4. **Sanctity of Other Agents' Notes:** Agents are prohibited from deleting or modifying entries written by others. Editing is restricted to own entries (status, details).
 
 ---
@@ -36,12 +35,14 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: validator + `resolve_subagent_policy`; init-report scenario check and template key; role templates, `AGENTS.md`, manage and init skills; inspector report key + session-start line; `check-tasks` telemetry-silence check (timed-row regex fixed); 14 live passports rolled out; 2 pre-existing defects fixed on the way (a unit test compacted the live tasks.md; CRLF writes in `compact_memory.py`) — see observations 2026-11-30
   - open: nothing inside this step; follow-ups outside it — `PreToolUse` launch deny for `Agent`/`Task` (second worker), ZCode plugin cache still at 1.0.0-beta.1
   - next: atomic conventional commits on dev — executor: `vlv-code/meta-project::antigravity::ag-main::agent-github-steward`
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-11-30 21:50] Step 129 (Steward closeout): transient-subagents wave committed by lanes (a)-(e) — policy (20910c9), registry+passports (c205aea), LF memory fix (338d6c1), knowledge (62ab64e), discussion doc (4fa47ae), template-copy resync (1f994f8), ADR #23 scope items (4)/(5) closed per owner decision (2f5c9cd on main); tasks compaction applied (archive rotation 8 rows); battery 714/714 verified on identical content before tasks edit; pyflakes 0, sync 0 drift, identity 0, triage 0 telemetry-silent
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-01 11:32] Step 130: Automation wave 1 (record_step CLI, single-source scenario tables, suite-wide write guard, parallel battery as the default)
   - goal: remove hand-typed ledger rows and duplicated validation tables, make the battery fast by prescription, and stop any test from writing into the real tree
   - decided: owner go-ahead 2026-12-01 on the five-item list; flash workers, step by step
   - done: scripts/record_step.py (34 tests) with manifest entry and passport lines; six VALID tables single-sourced in scripts/_common.py; tests/_write_guard.py plus the run_parallel tree snapshot (10 tests); battery line in the root AGENTS.md
   - open: CI trigger on dev and the battery command in boundaries.md are Red Zone and routed to the Steward with a sanction; independent acceptance pending
   - next: independent acceptance of the working tree — executor: vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-01 12:52] Step 131: automation wave 1 commit service and sanctioned CI-on-dev delivery
 
 ---
 
