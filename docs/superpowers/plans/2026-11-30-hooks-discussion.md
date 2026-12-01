@@ -185,6 +185,8 @@ Open: queue location (local overlay vs committed), role -> session mapping, whet
 - 2026-11-30 — file created from the working discussion: baseline, verified findings (§2), idea catalogue (§3), owner ideas and the `tasks.md`-based drift diagnosis (§4). No implementation authorised.
 - 2026-12-01 — added §4.5 (cross-role messaging by hook: git `post-commit` detector, handoff inbox, ZCode `SendToSession`/`CreateSession` verified from the tool schemas, `delegation_level` interplay). Still discussion only.
 - 2026-12-01 — added §9 (automation and simplification candidates: repo measurements plus web findings). Still discussion only.
+- 2026-12-01 — added §10 (MCP as a second interface: specification 2026-07-28 facts, neighbours, mapping, costs) and the plugin-mode host-detection finding. Still discussion only.
+- 2026-12-01 — owner conclusion on §10: stay with plugin + hooks, no standing MCP layer. Added §11 (MCP towards the harness: Claude Code channels, headless, ZCode has no session API). Still discussion only.
 
 ## 9. Automation and simplification candidates (2026-12-01)
 Measured on the repository at `ab0ede5`:
@@ -226,3 +228,51 @@ Measured on the repository at `ab0ede5`:
 - `core.hooksPath` plus a versioned `.githooks/` directory: the standard zero-dependency practice, but it conflicts with husky/lefthook and is defeated on Cursor UI commits — not a replacement for the installer.
 - Beads (`bd`): a CLI-first structured tracker that replaces markdown TODO lists; Go plus a database — adopt the pattern, not the dependency.
 - rulesync: a Node CLI that generates per-agent configuration from one source — adopt the idea natively.
+
+## 10. MCP as a second interface (owner question 2026-12-01)
+Facts, specification 2026-07-28 (official architecture and tools pages):
+- Server primitives: Tools, Resources, Prompts. Client primitive: Elicitation (`elicitation/create`, also inside a tool call through `InputRequiredResult`). Roots, Sampling and Logging are deprecated as of 2026-07-28.
+- Stateless protocol with a mandatory `server/discover`; change notifications travel over opt-in `subscriptions/listen` streams; tools may return `structuredContent` with an `outputSchema`, `resource_link` items and embedded resources; `ttlMs` / `cacheScope` caching hints; a Tasks extension for long-running calls.
+- "There SHOULD always be a human in the loop with the ability to deny tool invocations"; clients must treat tool annotations as untrusted unless the server is trusted. Transports: stdio and Streamable HTTP.
+- A stdlib-only server is feasible: newline-delimited JSON-RPC 2.0 over stdio (several published no-SDK implementations).
+
+Neighbours:
+- Basic Memory: Markdown files are the source of truth, exposed through annotated MCP tools (read-only / destructive / idempotent hints), no vector database; grammar of entities, observations and relations.
+- Beads: CLI-first; `bd init` writes AGENTS.md guidance ("do not use markdown TODO lists") and installs hooks for Claude Code, Codex and Cursor; `bd prime` injects context; Dolt sync; a `beads-mcp` package exists.
+- Task Master: 36 MCP tools in tiers — "all" about 21,000 tokens, the 7 core tools about 5,000.
+- Serena: symbol-level retrieval and editing tools plus a memory system; "cross-file operations collapse into one atomic call".
+- Field consensus: static files for always-on rules, MCP for queryable knowledge and actions.
+
+What meta-project has today: 10 skills (prose procedures), 11 user-facing CLIs, hooks on 5 events with six harness-specific schemas, knowledge slices as Markdown, JSON reports. Agents read files and run CLIs; results are human text or `--json`.
+
+Mapping and proposals:
+- P1 read-only tools — `inspect`, `check_tasks`, `classify_path`, `identity`, `sync_check` — with structured output and `readOnlyHint`.
+- P2 write tools wrapping the same fail-closed code — `record_step`, `record_observation`, triage `probe` / `record-evidence` / `promote` — with destructive and idempotent hints.
+- P3 knowledge slices as resources with subscriptions: the read gate becomes event-driven (the harness is told when `tasks.md` or `architecture.md` changed).
+- P4 prompts: handoff packets (Guardian, Steward) and Decision-RTL generated from live facts instead of hand-written.
+- P5 elicitation for the init scenario agreement (five dimensions) and update-plan approval, where the harness supports it; conversation stays the fallback.
+- P6 slimmer skills: procedural steps become tool calls.
+
+Costs and limits:
+- Tool schemas are paid on every session (Task Master numbers above): keep 8–10 lean tools.
+- Spec churn (deprecations in 2026-07-28); harness support for resources, prompts and elicitation varies — in ZCode tools are verified live, the rest is unverified.
+- Hooks cannot be replaced: PreToolUse is a harness-level event, tools are model-invoked.
+- Default Closed Tooling: an opt-in component; a stdlib implementation must be validated per harness.
+
+Recommendation: start with a read-only stdio server dogfooded in ZCode and Claude Code, measure the size of `tools/list`, then prompts, then write tools.
+
+Side finding (2026-12-01): in plugin mode the dispatcher never detects the host harness. `hooks/dispatch.py` imports `_common.detect_host_harness` at module level (lines 25-31), before the handler puts `framework_root/scripts` on `sys.path` (line 189); in script mode the import fails silently (`detect_host_harness = None`), so with the manifest's `--harness claude-code` every ZCode session starts with `HEALTHY_NEW_HARNESS | Installation=unbound`. The tests import the module in package mode and stay green. Fix shape: resolve the helper inside the handler after the path setup, plus a subprocess test that runs the dispatcher in script mode.
+
+## 11. MCP towards the harness (owner question 2026-12-01)
+Owner's question: instead of exposing meta-project through MCP, reach the harness itself through MCP — sessions, messages, hook setup and verification. Two directions matter: harness -> meta-project (hooks, already built) and meta-project -> harness (the open gap of 4.5).
+
+Verified 2026-12-01:
+- Claude Code "channels": "A channel is an MCP server that pushes events into your running Claude Code session." The event arrives in the open session as a `<channel source="...">` event; replies go back through the channel's own `reply` tool; an optional permission-relay capability forwards permission prompts. Constraints: research preview (flags hidden, protocol may change); the session must be started with `--channels plugin:<name>@<marketplace>`; a custom server needs `--dangerously-load-development-channels` in `server:<name>` form; events only arrive while the session is open; official channel plugins need Bun.
+- Claude Code, other ways in: headless `claude -p` with `--resume` / `--session-id` / `--fork-session` / `--bg`, JSON or stream-json output; `--cloud` can queue a message into an existing cloud session with `-p`; `--permission-prompt-tool` lets an MCP tool answer permission prompts in non-interactive mode; Remote Control (`claude remote-control`) controls a session from claude.ai. The current docs do not describe Claude Code running as an MCP server.
+- ZCode: the official guides on disk (0.3.0) document no CLI, headless mode, remote control or session API; the user config holds plugins only (MCP servers and hooks arrive through plugins). The only meta-project -> harness path is the agent's native session tools (`SendToSession`, `CreateSession`), which neither a hook nor a CLI can call. Cursor, Gemini CLI, Copilot and Antigravity were not checked.
+
+What a narrow Claude Code adapter would add: instant handoff delivery into the receiving role's open session (the 4.5 inbox becomes a push), the verdict flowing back through the `reply` tool, policy answers through the permission relay, and headless role runs driven from a script (CLI, not MCP) under the scenario's `delegation_level`.
+
+Limits: one harness out of six; a research preview; a per-session opt-in flag; token cost of every auto-triggered run. The hooks direction stays the only universal one.
+
+Recommendation: no generic "MCP to the harness" layer. If handoff latency matters, build the channel server for Claude Code as an opt-in component and record harness capabilities (`channels`, `headless`, `session_tools`) in the inspector's capability matrix so roles know what their harness can do.
