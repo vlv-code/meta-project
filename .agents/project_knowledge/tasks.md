@@ -70,6 +70,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Verify Push 2 CI and sync-dist on main — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-github-steward @ 2026-12-02 10:04] Step 139: Publish patch pre-release v1.0.0-beta.3 on main branch
+  - goal: Bump version locks to 1.0.0-beta.3, mirror to main via sync-dist, tag v1.0.0-beta.3, and verify published GitHub Release
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Verify final telemetry push and clean tree — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
 
 ---
 
