@@ -1,12 +1,11 @@
 {
   "schema_version": "1.0.0",
   "kind": "red_zone_sanction",
-  "base_sha": "f22b56630f628cb1a8db7fc236a9b8d9a0efc79d",
+  "base_sha": "3640b5084e0ea8c2454f4b6454164ff91439d115",
   "authorized_by": "vlv-code",
   "paths": [
-    ".github/workflows/ci.yml",
     ".agents/project_knowledge/boundaries.md",
     ".github/red-zone-sanction.json"
   ],
-  "reason": "Automation wave 1 (Step 130): enable CI on dev pushes and prescribe the parallel battery in boundaries.md; sanctioned by repository owner vlv-code (2026-12-01)."
+  "reason": "Steps 134-138: map plugin-root hooks.json in boundaries.md before introducing hooks.json (pre-push base 3640b5084e0ea8c2454f4b6454164ff91439d115); sanctioned by repository owner vlv-code (2026-12-02)."
 }
