@@ -43,6 +43,7 @@ DIST_PATHS = [
     "docs",
     "gemini-extension.json",
     "hooks",
+    "hooks.json",
     "LICENSE",
     "plugin.json",
     "README.md",
