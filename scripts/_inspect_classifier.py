@@ -285,6 +285,7 @@ def evaluate_capability_matrix(
 
     # Detect harness hook adapters installed in repo_root referencing hooks/dispatch.py
     harness_configs = [
+        ("antigravity", repo_root / ".agents" / "hooks.json"),
         ("claude-code", repo_root / ".claude" / "settings.json"),
         ("cursor", repo_root / ".cursor" / "hooks.json"),
         ("gemini", repo_root / ".gemini" / "settings.json"),
