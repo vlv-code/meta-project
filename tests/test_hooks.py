@@ -1232,5 +1232,437 @@ class TestSessionStartScriptModeHostDetection(HooksTestBase):
         self.assertIn("Installation=zc-main", ctx)
 
 
+# ---------------------------------------------------------------------------
+# Antigravity Harness Support (hooks/dispatch.py, hooks/install.py, root hooks.json)
+# ---------------------------------------------------------------------------
+class TestAntigravityHooksDispatch(HooksTestBase):
+    """TDD suite for --harness antigravity camelCase payloads, rc=0, injectSteps, and circuit breaker."""
+
+    HARNESS_MARKERS = TestSessionStartScriptModeHostDetection.HARNESS_MARKERS
+
+    def _register_ag_repo(self):
+        (self.root / "AGENTS.md").write_text(
+            "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
+        )
+        meta_json = {
+            "schema_version": "1.1.0",
+            "project_id": "test-ag-project",
+            "installations": {
+                "ag-main": {"harness_id": "antigravity", "status": "active"}
+            },
+        }
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps(meta_json), encoding="utf-8"
+        )
+
+    def test_antigravity_session_start_inject_steps_and_host_detection(self):
+        self._register_ag_repo()
+        clean_env = {k: v for k, v in os.environ.items() if k not in self.HARNESS_MARKERS}
+        clean_env.pop("PYTHONPATH", None)
+        clean_env["ANTIGRAVITY_AGENT"] = "1"
+
+        # Test direct script execution (plugin mode) with --harness antigravity
+        cmd = [
+            sys.executable,
+            "-X",
+            "utf8",
+            str(REPO_ROOT / "hooks" / "dispatch.py"),
+            "--harness",
+            "antigravity",
+            "--event",
+            "session-start",
+        ]
+        proc = subprocess.run(
+            cmd,
+            input=json.dumps({"conversationId": "conv-ag-1", "cwd": str(self.root)}),
+            capture_output=True,
+            text=True,
+            cwd=str(self.root),
+            env=clean_env,
+        )
+        self.assertEqual(proc.returncode, 0, f"SessionStart failed: {proc.stderr}")
+        data = json.loads(proc.stdout)
+        self.assertIn("injectSteps", data)
+        ctx = data["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("State=HEALTHY_REGISTERED", ctx)
+        self.assertIn("Installation=ag-main", ctx)
+        self.assertLessEqual(len(ctx), 4000)
+
+        # Also when detected == antigravity even without explicit antigravity flag (legacy/bridge --harness claude-code)
+        cmd_bridge = [
+            sys.executable,
+            "-X",
+            "utf8",
+            str(REPO_ROOT / "hooks" / "dispatch.py"),
+            "--harness",
+            "claude-code",
+            "--event",
+            "session-start",
+        ]
+        proc_b = subprocess.run(
+            cmd_bridge,
+            input=json.dumps({"conversationId": "conv-ag-2", "cwd": str(self.root)}),
+            capture_output=True,
+            text=True,
+            cwd=str(self.root),
+            env=clean_env,
+        )
+        self.assertEqual(proc_b.returncode, 0, f"Bridge SessionStart failed: {proc_b.stderr}")
+        data_b = json.loads(proc_b.stdout)
+        ctx_b = data_b["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("State=HEALTHY_REGISTERED", ctx_b)
+        self.assertIn("Installation=ag-main", ctx_b)
+
+    def test_antigravity_session_start_outside_repo_returns_empty_json(self):
+        empty_dir = Path(tempfile.mkdtemp())
+        try:
+            rc, out, err = self._run_dispatch(
+                ["--harness", "antigravity", "--event", "session-start"],
+                {"conversationId": "conv-empty"},
+                cwd=empty_dir,
+            )
+            self.assertEqual(rc, 0, f"Expected rc=0 outside repo: {err}")
+            data = json.loads(out)
+            self.assertTrue(data == {} or data == {"injectSteps": []})
+        finally:
+            shutil.rmtree(empty_dir, ignore_errors=True)
+
+    def test_antigravity_pre_tool_use_camelcase_allow_deny_ask_rc0(self):
+        # 1. Green path allow via Path, TargetFile, AbsolutePath
+        for args_payload in [
+            {"Path": "README.md"},
+            {"TargetFile": "README.md"},
+            {"AbsolutePath": str(self.root / "README.md")},
+        ]:
+            payload = {
+                "conversationId": "conv-green",
+                "toolCall": {"id": "tc-1", "name": "write_file", "args": args_payload},
+            }
+            rc, out, err = self._run_dispatch(
+                ["--harness", "antigravity", "--event", "pre-tool-use"], payload
+            )
+            self.assertEqual(rc, 0, f"Expected rc=0 allow for {args_payload}: {err}")
+            data = json.loads(out)
+            self.assertEqual(data["decision"], "allow")
+
+        # 2. Red path deny MUST return rc=0 with decision="deny"
+        for tool_name, args_payload in [
+            ("edit_file", {"Path": "scripts/check_boundaries.py"}),
+            ("replace_file_content", {"TargetFile": ".agents/project_knowledge/boundaries.md"}),
+            ("write_to_file", {"TargetFile": "LICENSE"}),
+        ]:
+            payload = {
+                "conversationId": "conv-red",
+                "toolCall": {"id": "tc-2", "name": tool_name, "args": args_payload},
+            }
+            rc, out, err = self._run_dispatch(
+                ["--harness", "antigravity", "--event", "pre-tool-use"], payload
+            )
+            self.assertEqual(rc, 0, f"Antigravity MUST exit 0 on deny ({tool_name}): {err}")
+            data = json.loads(out)
+            self.assertEqual(data["decision"], "deny")
+            self.assertIn("Red Zone", data.get("reason", ""))
+
+        # 3. --red-policy ask returns rc=0 with decision="ask"
+        payload_ask = {
+            "conversationId": "conv-ask",
+            "toolCall": {"id": "tc-3", "name": "edit_file", "args": {"Path": "LICENSE"}},
+        }
+        rc_a, out_a, err_a = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "ask"],
+            payload_ask,
+        )
+        self.assertEqual(rc_a, 0, f"Ask failed: {err_a}")
+        data_a = json.loads(out_a)
+        self.assertEqual(data_a["decision"], "ask")
+        self.assertIn("Red Zone", data_a.get("reason", ""))
+
+    def test_antigravity_pre_tool_use_adr_15_read_tools(self):
+        for rtool in ("read_file", "view_file", "grep_search", "find_by_name", "list_dir"):
+            payload = {
+                "conversationId": "conv-read",
+                "toolCall": {
+                    "id": "tc-r",
+                    "name": rtool,
+                    "args": {"AbsolutePath": str(self.root / "scripts" / "check_boundaries.py")},
+                },
+            }
+            rc, out, err = self._run_dispatch(
+                ["--harness", "antigravity", "--event", "pre-tool-use"], payload
+            )
+            self.assertEqual(rc, 0, f"Read tool {rtool} failed: {err}")
+            data = json.loads(out)
+            self.assertEqual(data["decision"], "allow")
+
+    def test_antigravity_run_command_anti_bypass_guard(self):
+        # Deny git commit --no-verify and git push --force with rc=0
+        for cmd_str in (
+            "git commit --no-verify -m 'bypass'",
+            "git commit -n -m 'bypass'",
+            "git push --force origin main",
+            "git push -f",
+        ):
+            payload = {
+                "conversationId": "conv-bash",
+                "toolCall": {"id": "tc-b1", "name": "run_command", "args": {"CommandLine": cmd_str}},
+            }
+            rc, out, err = self._run_dispatch(
+                ["--harness", "antigravity", "--event", "pre-tool-use"], payload
+            )
+            self.assertEqual(rc, 0, f"Antigravity run_command must exit 0 on deny ({cmd_str}): {err}")
+            data = json.loads(out)
+            self.assertEqual(data["decision"], "deny")
+            self.assertTrue(data.get("reason"))
+
+        # Allow safe commands
+        for safe_cmd in ("git status", "git diff", "python -m unittest tests/test_hooks.py"):
+            payload = {
+                "conversationId": "conv-bash",
+                "toolCall": {"id": "tc-b2", "name": "run_command", "args": {"CommandLine": safe_cmd}},
+            }
+            rc, out, err = self._run_dispatch(
+                ["--harness", "antigravity", "--event", "pre-tool-use"], payload
+            )
+            self.assertEqual(rc, 0, f"Safe run_command failed ({safe_cmd}): {err}")
+            data = json.loads(out)
+            self.assertEqual(data["decision"], "allow")
+
+    def test_antigravity_post_tool_use_failure_and_pre_invocation_circuit_breaker(self):
+        conv_id = "conv-ag-cb-1"
+        fail_payload = {
+            "conversationId": conv_id,
+            "cwd": str(self.root),
+            "toolCall": {"id": "tc-f1", "name": "edit_file", "args": {"Path": "README.md"}},
+            "error": "Target not found in file",
+        }
+
+        # 1st failure -> post-tool-use returns {}, no hint on pre-invocation
+        rc1, out1, err1 = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "post-tool-use"], fail_payload
+        )
+        self.assertEqual(rc1, 0, err1)
+        self.assertEqual(json.loads(out1), {})
+
+        rc_pi1, out_pi1, err_pi1 = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-invocation"],
+            {"conversationId": conv_id, "cwd": str(self.root)},
+        )
+        self.assertEqual(rc_pi1, 0, err_pi1)
+        self.assertEqual(json.loads(out_pi1), {})
+
+        # 2nd failure -> post-tool-use still returns {} strictly, pre-invocation injects Circuit Breaker Hint once
+        rc2, out2, err2 = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "post-tool-use"], fail_payload
+        )
+        self.assertEqual(rc2, 0, err2)
+        self.assertEqual(json.loads(out2), {})
+
+        rc_pi2, out_pi2, err_pi2 = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-invocation"],
+            {"conversationId": conv_id, "cwd": str(self.root)},
+        )
+        self.assertEqual(rc_pi2, 0, err_pi2)
+        d_pi2 = json.loads(out_pi2)
+        self.assertIn("injectSteps", d_pi2)
+        msg = d_pi2["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("Circuit Breaker Hint", msg)
+        self.assertIn("edit_file", msg)
+
+        # 3rd pre-invocation without new failures -> deduplicated/cleared -> {}
+        rc_pi3, out_pi3, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-invocation"],
+            {"conversationId": conv_id, "cwd": str(self.root)},
+        )
+        self.assertEqual(rc_pi3, 0)
+        self.assertEqual(json.loads(out_pi3), {})
+
+        # Zero failure files inside repo
+        self.assertEqual(list(self.root.rglob("meta-project-failure*")), [])
+
+    def test_antigravity_read_gate_with_camelcase_conversation_id(self):
+        conv_id = "conv-ag-read-gate"
+        payload_write = {
+            "conversationId": conv_id,
+            "toolCall": {"id": "tc-w1", "name": "edit_file", "args": {"Path": "scripts/verify_identity.py"}},
+        }
+        # 1. Blocked before reading boundaries.md (rc=0, decision=deny)
+        rc1, out1, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--with-read-gate"],
+            payload_write,
+        )
+        self.assertEqual(rc1, 0)
+        d1 = json.loads(out1)
+        self.assertEqual(d1["decision"], "deny")
+        self.assertIn("boundaries.md", d1.get("reason", ""))
+
+        # 2. Simulate PostToolUse read_file on boundaries.md (no error)
+        payload_read = {
+            "conversationId": conv_id,
+            "toolCall": {
+                "id": "tc-r1",
+                "name": "read_file",
+                "args": {"AbsolutePath": str(self.root / ".agents" / "project_knowledge" / "boundaries.md")},
+            },
+        }
+        rc_r, out_r, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "post-tool-use", "--with-read-gate"],
+            payload_read,
+        )
+        self.assertEqual(rc_r, 0)
+        self.assertEqual(json.loads(out_r), {})
+
+        # 3. Write now allowed
+        rc2, out2, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--with-read-gate"],
+            payload_write,
+        )
+        self.assertEqual(rc2, 0)
+        self.assertEqual(json.loads(out2)["decision"], "allow")
+
+
+class TestAntigravityInstallLifecycle(HooksTestBase):
+    """TDD suite for hooks/install.py --harness antigravity (.agents/hooks.json)."""
+
+    def _run_install(self, args: list[str]) -> tuple[int, str, str]:
+        cmd = [sys.executable, str(REPO_ROOT / "hooks" / "install.py"), *args, "--repo-root", str(self.root)]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def test_install_verify_uninstall_antigravity(self):
+        rc, out, err = self._run_install(["install", "--harness", "antigravity", "--no-git-hook"])
+        self.assertEqual(rc, 0, f"Install antigravity failed: {err}")
+
+        cfg_path = self.root / ".agents" / "hooks.json"
+        self.assertTrue(cfg_path.is_file(), f"Missing {cfg_path}")
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        self.assertIn("meta-project-guard", data)
+        guard = data["meta-project-guard"]
+
+        # SessionStart and PreInvocation must be flat arrays without matcher/hooks wrapper
+        for flat_ev in ("SessionStart", "PreInvocation"):
+            self.assertIn(flat_ev, guard)
+            self.assertIsInstance(guard[flat_ev], list)
+            self.assertEqual(len(guard[flat_ev]), 1)
+            handler = guard[flat_ev][0]
+            self.assertEqual(handler.get("type"), "command")
+            self.assertNotIn("hooks", handler)
+            self.assertIn("../hooks/dispatch.py", handler.get("command", ""))
+            self.assertIn("--harness antigravity", handler.get("command", ""))
+
+        # PreToolUse and PostToolUse must be grouped (matcher + hooks)
+        self.assertIn("PreToolUse", guard)
+        matchers = [g.get("matcher") for g in guard["PreToolUse"]]
+        self.assertIn("edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content", matchers)
+        self.assertIn("run_command", matchers)
+        for grp in guard["PreToolUse"]:
+            self.assertIn("../hooks/dispatch.py", grp["hooks"][0]["command"])
+
+        self.assertIn("PostToolUse", guard)
+        self.assertEqual(guard["PostToolUse"][0]["matcher"], "*")
+        self.assertIn("../hooks/dispatch.py", guard["PostToolUse"][0]["hooks"][0]["command"])
+
+        # Idempotent reinstall must not duplicate entries
+        rc2, _, err2 = self._run_install(["install", "--harness", "antigravity", "--no-git-hook"])
+        self.assertEqual(rc2, 0, err2)
+        data2 = json.loads(cfg_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(data2["meta-project-guard"]["PreToolUse"]), 2)
+        self.assertEqual(len(data2["meta-project-guard"]["SessionStart"]), 1)
+
+        # Verify 5 live dry-run probes pass
+        rc_v, out_v, err_v = self._run_install(["verify", "--harness", "antigravity"])
+        self.assertEqual(rc_v, 0, f"Verify antigravity failed: {out_v}\n{err_v}")
+        self.assertIn("5 live dry-run probes", out_v)
+
+        # Uninstall removes meta-project-guard cleanly
+        rc_u, _, err_u = self._run_install(["uninstall", "--harness", "antigravity"])
+        self.assertEqual(rc_u, 0, err_u)
+        restored = json.loads(cfg_path.read_text(encoding="utf-8"))
+        self.assertNotIn("meta-project-guard", restored)
+
+    def test_install_antigravity_preserves_neighbor_groups(self):
+        hooks_path = self.root / ".agents" / "hooks.json"
+        existing = {
+            "user-lint": {
+                "PostToolUse": [
+                    {"matcher": "run_command", "hooks": [{"type": "command", "command": "./lint.sh"}]}
+                ]
+            }
+        }
+        hooks_path.write_text(json.dumps(existing), encoding="utf-8")
+
+        rc, _, err = self._run_install(["install", "--harness", "antigravity", "--no-git-hook"])
+        self.assertEqual(rc, 0, err)
+        installed = json.loads(hooks_path.read_text(encoding="utf-8"))
+        self.assertIn("user-lint", installed)
+        self.assertEqual(installed["user-lint"], existing["user-lint"])
+        self.assertIn("meta-project-guard", installed)
+
+        rc_u, _, err_u = self._run_install(["uninstall", "--harness", "antigravity"])
+        self.assertEqual(rc_u, 0, err_u)
+        restored = json.loads(hooks_path.read_text(encoding="utf-8"))
+        self.assertIn("user-lint", restored)
+        self.assertEqual(restored["user-lint"], existing["user-lint"])
+        self.assertNotIn("meta-project-guard", restored)
+
+    def test_install_all_includes_antigravity(self):
+        rc, _, err = self._run_install(["install", "--harness", "all", "--no-git-hook"])
+        self.assertEqual(rc, 0, f"install all failed: {err}")
+        self.assertTrue((self.root / ".agents" / "hooks.json").is_file())
+        rc_v, out_v, err_v = self._run_install(["verify", "--harness", "all"])
+        self.assertEqual(rc_v, 0, f"verify all failed: {out_v}\n{err_v}")
+        self.assertIn("Harness antigravity passed", out_v)
+
+
+class TestAntigravityRootHooksJson(unittest.TestCase):
+    """Contract test for plugin-root hooks.json (Antigravity native plugin schema)."""
+
+    def test_root_hooks_json_antigravity_schema(self):
+        root_hooks = REPO_ROOT / "hooks.json"
+        self.assertTrue(root_hooks.is_file(), f"Missing plugin-root {root_hooks}")
+        data = json.loads(root_hooks.read_text(encoding="utf-8"))
+        self.assertIsInstance(data, dict)
+        self.assertIn("meta-project-guard", data)
+        guard = data["meta-project-guard"]
+
+        # SessionStart: flat list without matcher or nested hooks
+        self.assertIn("SessionStart", guard)
+        self.assertIsInstance(guard["SessionStart"], list)
+        self.assertEqual(len(guard["SessionStart"]), 1)
+        ss = guard["SessionStart"][0]
+        self.assertEqual(ss.get("type"), "command")
+        self.assertNotIn("hooks", ss)
+        self.assertEqual(
+            ss.get("command"),
+            "python ./hooks/dispatch.py --harness antigravity --event session-start",
+        )
+
+        # PreToolUse: grouped list (Edit/Write + run_command)
+        self.assertIn("PreToolUse", guard)
+        pre = {g["matcher"]: g["hooks"][0]["command"] for g in guard["PreToolUse"]}
+        self.assertEqual(
+            pre.get("edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"),
+            "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use --red-policy deny",
+        )
+        self.assertEqual(
+            pre.get("run_command"),
+            "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use",
+        )
+
+        # PostToolUse + PreInvocation Circuit Breaker
+        self.assertIn("PostToolUse", guard)
+        self.assertEqual(guard["PostToolUse"][0]["matcher"], "*")
+        self.assertEqual(
+            guard["PostToolUse"][0]["hooks"][0]["command"],
+            "python ./hooks/dispatch.py --harness antigravity --event post-tool-use",
+        )
+        self.assertIn("PreInvocation", guard)
+        self.assertEqual(len(guard["PreInvocation"]), 1)
+        self.assertNotIn("hooks", guard["PreInvocation"][0])
+        self.assertEqual(
+            guard["PreInvocation"][0]["command"],
+            "python ./hooks/dispatch.py --harness antigravity --event pre-invocation",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

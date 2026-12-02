@@ -1724,6 +1724,33 @@ class TestCapabilitiesHooksOption2B(unittest.TestCase):
         self.assertEqual(caps["hooks"]["status"], "available")
         self.assertEqual(caps["hooks"]["detail"], "Git pre-commit + harness hooks active (claude-code, cursor)")
 
+    def test_hooks_available_with_antigravity_adapter_only(self):
+        from scripts.inspect_meta_project import inspect_repository
+
+        (self.agents_dir / "hooks.json").write_text(
+            json.dumps({
+                "meta-project-guard": {
+                    "PreToolUse": [
+                        {
+                            "matcher": "edit_file|write_file",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": "python ../hooks/dispatch.py --harness antigravity --event pre-tool-use",
+                                }
+                            ],
+                        }
+                    ]
+                }
+            }),
+            encoding="utf-8",
+        )
+
+        report = inspect_repository(self.root)
+        hooks_cap = report["capabilities"]["hooks"]
+        self.assertEqual(hooks_cap["status"], "available")
+        self.assertIn("antigravity", hooks_cap["detail"])
+
 
 # ---------------------------------------------------------------------------
 # TestSubagentReporting (owner decision 2026-11-30, issue #3): the inspector

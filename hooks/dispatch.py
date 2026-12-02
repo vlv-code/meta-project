@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Unified stdlib event dispatcher for Meta-Project thin hooks layer.
 
-Supported harnesses: claude-code, zcode, cursor, gemini, copilot, codex.
-Supported events: pre-tool-use, post-tool-use, session-start.
+Supported harnesses: claude-code, zcode, cursor, gemini, copilot, codex, antigravity.
+Supported events: pre-tool-use, post-tool-use, session-start, post-tool-use-failure, pre-compact, pre-invocation.
 
 Zero-dependency: Python 3.10+ stdlib only.
 """
@@ -78,16 +78,55 @@ def _find_repo_root(cwd_hint: Optional[Path] = None) -> Optional[Path]:
     return None
 
 
+def _extract_tool_name(payload: Dict[str, Any]) -> str:
+    """Extract tool name across snake_case and Antigravity camelCase (toolCall.name) payloads."""
+    tool_call = payload.get("toolCall")
+    if isinstance(tool_call, dict) and tool_call.get("name"):
+        return str(tool_call["name"]).strip()
+    return str(payload.get("tool_name", "")).strip()
+
+
+def _extract_tool_input(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Extract tool input dict across snake_case (tool_input) and Antigravity camelCase (toolCall.args)."""
+    tool_call = payload.get("toolCall")
+    if isinstance(tool_call, dict) and "args" in tool_call and tool_call["args"] is not None:
+        raw_input: Any = tool_call["args"]
+    else:
+        raw_input = payload.get("tool_input", {})
+
+    if isinstance(raw_input, str):
+        try:
+            parsed = json.loads(raw_input)
+            raw_input = parsed if isinstance(parsed, dict) else {"input": raw_input}
+        except Exception:
+            raw_input = {"input": raw_input}
+    return raw_input if isinstance(raw_input, dict) else {}
+
+
+def _extract_session_id(payload: Dict[str, Any]) -> Optional[str]:
+    """Extract session/conversation identifier across harnesses."""
+    sid = payload.get("session_id")
+    if sid is None or sid == "":
+        sid = payload.get("conversationId")
+    return str(sid) if sid else None
+
+
+def _failure_window_token(repo_root: Optional[Path], payload: Dict[str, Any]) -> str:
+    """Compute stable temp-cache token scoped to repo root and session/conversation."""
+    session_id = _extract_session_id(payload) or "default-session"
+    repo_token = (
+        hashlib.sha256(str(repo_root.resolve()).encode("utf-8")).hexdigest()[:12]
+        if repo_root is not None
+        else "norepo"
+    )
+    return hashlib.sha256(f"{repo_token}:{session_id}".encode("utf-8")).hexdigest()[:16]
+
+
 def _extract_paths_from_payload(payload: Dict[str, Any]) -> List[str]:
     """Extract candidate target file paths from hook payload."""
-    tool_name = str(payload.get("tool_name", "")).strip()
-    tool_input = payload.get("tool_input", {})
-    if isinstance(tool_input, str):
-        try:
-            tool_input = json.loads(tool_input)
-        except Exception:
-            tool_input = {"input": tool_input}
-    if not isinstance(tool_input, dict):
+    tool_name = _extract_tool_name(payload)
+    tool_input = _extract_tool_input(payload)
+    if not tool_input:
         return []
 
     extracted: List[str] = []
@@ -142,15 +181,40 @@ def _emit_response(
                     "additionalContext": context,
                 }
             }
+        elif harness_norm == "antigravity":
+            res = (
+                {"injectSteps": [{"systemMessage": {"systemMessage": context}}]}
+                if context
+                else {}
+            )
         elif harness_norm == "gemini":
             res = {"systemMessage": context}
         else:
             # cursor, copilot, codex
             res = {"additionalContext": context}
 
+    elif event_norm == "pre-invocation":
+        if not context:
+            res = {}
+        elif harness_norm == "antigravity":
+            res = {"injectSteps": [{"systemMessage": {"systemMessage": context}}]}
+        elif harness_norm in ("claude-code", "zcode"):
+            res = {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreInvocation",
+                    "additionalContext": context,
+                }
+            }
+        elif harness_norm == "gemini":
+            res = {"systemMessage": context}
+        else:
+            res = {"additionalContext": context}
+
     elif event_norm in ("post-tool-use-failure", "pre-compact"):
         if not context:
             res = {}
+        elif harness_norm == "antigravity":
+            res = {"injectSteps": [{"systemMessage": {"systemMessage": context}}]}
         elif harness_norm in ("claude-code", "zcode"):
             res = {
                 "hookSpecificOutput": {
@@ -177,6 +241,14 @@ def _emit_response(
             if decision in ("deny", "ask") and reason:
                 output["permissionDecisionReason"] = reason
             res = {"hookSpecificOutput": output}
+
+        elif harness_norm == "antigravity":
+            if decision == "allow":
+                res = {"decision": "allow"}
+            elif decision == "ask":
+                res = {"decision": "ask", "reason": reason}
+            else:
+                res = {"decision": "deny", "reason": reason}
 
         elif harness_norm == "gemini":
             if decision == "allow":
@@ -246,9 +318,15 @@ def _handle_session_start(
         if detect_fn:
             detected = detect_fn()
             if detected:
-                if harness in ("claude-code", "zcode") and detected == "zcode":
+                if harness == "antigravity":
+                    target_harness = "antigravity"
+                elif harness in ("claude-code", "zcode") and detected == "zcode":
                     target_harness = "zcode"
-                elif detected != "antigravity":
+                elif detected == "antigravity" and harness == "zcode" and (
+                    os.environ.get("ZCODE_PROJECT_DIR") or os.environ.get("ZCODE_SESSION_ID")
+                ):
+                    target_harness = "zcode"
+                else:
                     target_harness = detected
 
         with contextlib.redirect_stdout(io.StringIO()):
@@ -410,23 +488,77 @@ def _handle_session_start(
     sys.exit(0)
 
 
+def _record_tool_failure(
+    repo_root: Optional[Path],
+    payload: Dict[str, Any],
+    tool_name: str,
+    store_pending: bool = False,
+) -> Optional[str]:
+    """Track tool failure in a 5-minute tempdir sliding window; return Circuit Breaker Hint at >=2."""
+    token = _failure_window_token(repo_root, payload)
+    journal_path = Path(tempfile.gettempdir()) / f"meta-project-failures-{token}.json"
+
+    now = time.time()
+    failures: List[Dict[str, Any]] = []
+
+    if journal_path.is_file():
+        try:
+            raw = json.loads(journal_path.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                failures = [
+                    f for f in raw
+                    if isinstance(f, dict) and now - f.get("ts", 0) < 300
+                ][-63:]
+        except Exception:
+            failures = []
+
+    failures.append({"tool": tool_name, "ts": now})
+    try:
+        journal_path.write_text(json.dumps(failures), encoding="utf-8")
+    except Exception:
+        pass
+
+    same_tool_failures = sum(1 for f in failures if f.get("tool") == tool_name)
+    if same_tool_failures >= 2:
+        hint = (
+            f"[Circuit Breaker Hint] Repeated tool failure ({same_tool_failures}x) detected for '{tool_name}'. "
+            "Per Meta-Project North Stars: STOP iterative blind fixes, inspect error traces, "
+            "verify assumptions against boundaries/weak_spots, and consider triage-incident before retrying."
+        )
+        if store_pending:
+            hint_path = Path(tempfile.gettempdir()) / f"meta-project-failure-hint-{token}.txt"
+            try:
+                hint_path.write_text(hint, encoding="utf-8")
+            except Exception:
+                pass
+        return hint
+    return None
+
+
 def _handle_post_tool_use(
     repo_root: Optional[Path],
     harness: str,
     payload: Dict[str, Any],
     with_read_gate: bool,
 ) -> None:
-    """Handle post-tool-use event: record read files in temp journal if --with-read-gate."""
+    """Handle post-tool-use event: read journal (--with-read-gate) and Antigravity error tracking."""
+    tool_name = _extract_tool_name(payload).lower()
+
+    # Antigravity reports tool errors through PostToolUse with truthy payload["error"]
+    if harness.strip().lower() == "antigravity" and payload.get("error"):
+        _record_tool_failure(repo_root, payload, tool_name or "unknown-tool", store_pending=True)
+        _emit_response(harness, "post-tool-use", decision="allow")
+        sys.exit(0)
+
     if not with_read_gate or repo_root is None:
         _emit_response(harness, "post-tool-use", decision="allow")
         sys.exit(0)
 
-    session_id = payload.get("session_id")
+    session_id = _extract_session_id(payload)
     if not session_id:
         _emit_response(harness, "post-tool-use", decision="allow")
         sys.exit(0)
 
-    tool_name = str(payload.get("tool_name", "")).strip().lower()
     if tool_name in READ_TOOLS:
         paths = _extract_paths_from_payload(payload)
         if paths:
@@ -488,7 +620,7 @@ def _handle_pre_tool_use(
         _emit_response(harness, "pre-tool-use", decision="allow")
         sys.exit(0)
 
-    tool_name = str(payload.get("tool_name", "")).strip().lower()
+    tool_name = _extract_tool_name(payload).lower()
 
     # ADR #15 (Read Permissions vs Write Restrictions):
     # Read-only and non-mutating inspection tools are NEVER restricted by boundary gates,
@@ -500,22 +632,14 @@ def _handle_pre_tool_use(
 
     # Wave Z3.2: Narrow anti-bypass Bash guard
     if tool_name in ("bash", "shell", "run_command", "execute_command", "terminal"):
-        tool_input = payload.get("tool_input", {})
-        if isinstance(tool_input, str):
-            try:
-                tool_input = json.loads(tool_input)
-            except Exception:
-                tool_input = {"command": tool_input}
-        cmd_str = ""
-        if isinstance(tool_input, dict):
-            cmd_str = str(
-                tool_input.get("command")
-                or tool_input.get("CommandLine")
-                or tool_input.get("cmd")
-                or ""
-            ).strip()
-        elif isinstance(tool_input, str):
-            cmd_str = tool_input.strip()
+        tool_input = _extract_tool_input(payload)
+        cmd_str = str(
+            tool_input.get("command")
+            or tool_input.get("CommandLine")
+            or tool_input.get("cmd")
+            or tool_input.get("input")
+            or ""
+        ).strip()
 
         # Check override
         if os.environ.get("META_PROJECT_ALLOW_RED_ZONE") == "1":
@@ -537,7 +661,7 @@ def _handle_pre_tool_use(
 
         if deny_reason:
             _emit_response(harness, "pre-tool-use", decision="deny", reason=deny_reason)
-            sys.exit(0 if harness == "gemini" else 2)
+            sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
         _emit_response(harness, "pre-tool-use", decision="allow", reason="Safe shell command allowed")
         sys.exit(0)
@@ -576,7 +700,7 @@ def _handle_pre_tool_use(
     if not boundaries_file.is_file():
         # boundaries.md was unexpectedly missing inside repo -> fail closed
         _emit_response(harness, "pre-tool-use", decision="deny", reason="boundaries.md is missing or unreadable")
-        sys.exit(0 if harness == "gemini" else 2)
+        sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     try:
         boundaries_content = boundaries_file.read_text(encoding="utf-8")
@@ -584,7 +708,7 @@ def _handle_pre_tool_use(
             raise ValueError("boundaries.md is empty")
     except Exception as e:
         _emit_response(harness, "pre-tool-use", decision="deny", reason=f"Failed to read boundaries.md: {e}")
-        sys.exit(0 if harness == "gemini" else 2)
+        sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     # Ensure repo_root, repo_root/scripts, and framework root are in sys.path
     framework_root = Path(__file__).resolve().parent.parent
@@ -601,7 +725,7 @@ def _handle_pre_tool_use(
         zones = check_boundaries.parse_boundaries(boundaries_content)
     except Exception as e:
         _emit_response(harness, "pre-tool-use", decision="deny", reason=f"Failed to parse boundaries.md: {e}")
-        sys.exit(0 if harness == "gemini" else 2)
+        sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     # Classify all extracted paths. Most restrictive zone wins: black/red > yellow > green
     zone_priority = {"black": 4, "red": 3, "yellow": 2, "green": 1}
@@ -632,7 +756,7 @@ def _handle_pre_tool_use(
             sys.exit(0)
 
         # 2. Interactive ask policy on supported harnesses
-        if red_policy == "ask" and harness in ("claude-code", "zcode", "gemini"):
+        if red_policy == "ask" and harness in ("claude-code", "zcode", "gemini", "antigravity"):
             _emit_response(
                 harness,
                 "pre-tool-use",
@@ -648,11 +772,11 @@ def _handle_pre_tool_use(
             decision="deny",
             reason=f"Target file '{most_restrictive_path}' is in {most_restrictive_zone.title()} Zone ({most_restrictive_reason}). Modification denied.",
         )
-        sys.exit(0 if harness == "gemini" else 2)
+        sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     elif most_restrictive_zone == "yellow":
         if with_read_gate:
-            session_id = payload.get("session_id")
+            session_id = _extract_session_id(payload)
             if session_id:
                 token = hashlib.sha256((str(repo_root_res) + ":" + str(session_id)).encode("utf-8")).hexdigest()[:16]
                 journal_path = Path(tempfile.gettempdir()) / f"meta-project-reads-{token}.txt"
@@ -676,7 +800,7 @@ def _handle_pre_tool_use(
                         decision="deny",
                         reason="Modifying Yellow Zone files requires reading .agents/project_knowledge/boundaries.md first (--with-read-gate)",
                     )
-                    sys.exit(0 if harness == "gemini" else 2)
+                    sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
                 # Require weak_spots.md if relevant
                 weak_spots_file = repo_root / ".agents" / "project_knowledge" / "weak_spots.md"
@@ -694,7 +818,7 @@ def _handle_pre_tool_use(
                                     decision="deny",
                                     reason=f"Target '{most_restrictive_path}' is referenced in weak_spots.md; reading .agents/project_knowledge/weak_spots.md is required first (--with-read-gate)",
                                 )
-                                sys.exit(0 if harness == "gemini" else 2)
+                                sys.exit(0 if harness in ("gemini", "antigravity") else 2)
                     except Exception:
                         pass
 
@@ -713,49 +837,28 @@ def _handle_post_tool_use_failure(
     payload: Dict[str, Any],
 ) -> None:
     """Handle post-tool-use-failure with sliding window circuit breaker in tempdir."""
-    session_id = payload.get("session_id") or "default-session"
-    tool_name = str(payload.get("tool_name", "")).strip().lower() or "unknown-tool"
+    tool_name = _extract_tool_name(payload).lower() or "unknown-tool"
+    hint = _record_tool_failure(repo_root, payload, tool_name, store_pending=False)
+    _emit_response(harness, "post-tool-use-failure", decision="allow", context=hint or "")
+    sys.exit(0)
 
-    repo_token = (
-        hashlib.sha256(str(repo_root.resolve()).encode("utf-8")).hexdigest()[:12]
-        if repo_root is not None
-        else "norepo"
-    )
-    token = hashlib.sha256(f"{repo_token}:{session_id}".encode("utf-8")).hexdigest()[:16]
-    journal_path = Path(tempfile.gettempdir()) / f"meta-project-failures-{token}.json"
 
-    now = time.time()
-    failures: List[Dict[str, Any]] = []
-
-    if journal_path.is_file():
+def _handle_pre_invocation(
+    repo_root: Optional[Path],
+    harness: str,
+    payload: Dict[str, Any],
+) -> None:
+    """Handle pre-invocation event: inject and consume any pending Circuit Breaker Hint once."""
+    token = _failure_window_token(repo_root, payload)
+    hint_path = Path(tempfile.gettempdir()) / f"meta-project-failure-hint-{token}.txt"
+    hint = ""
+    if hint_path.is_file():
         try:
-            raw = json.loads(journal_path.read_text(encoding="utf-8"))
-            if isinstance(raw, list):
-                # Retain failures within 5-minute sliding window (300s), max 64 items
-                failures = [
-                    f for f in raw
-                    if isinstance(f, dict) and now - f.get("ts", 0) < 300
-                ][-63:]
+            hint = hint_path.read_text(encoding="utf-8").strip()
+            hint_path.unlink(missing_ok=True)
         except Exception:
-            failures = []
-
-    failures.append({"tool": tool_name, "ts": now})
-    try:
-        journal_path.write_text(json.dumps(failures), encoding="utf-8")
-    except Exception:
-        pass
-
-    # Count failures of the same tool in the current window
-    same_tool_failures = sum(1 for f in failures if f.get("tool") == tool_name)
-    if same_tool_failures >= 2:
-        hint = (
-            f"[Circuit Breaker Hint] Repeated tool failure ({same_tool_failures}x) detected for '{tool_name}'. "
-            "Per Meta-Project North Stars: STOP iterative blind fixes, inspect error traces, "
-            "verify assumptions against boundaries/weak_spots, and consider triage-incident before retrying."
-        )
-        _emit_response(harness, "post-tool-use-failure", decision="allow", context=hint)
-    else:
-        _emit_response(harness, "post-tool-use-failure", decision="allow", context="")
+            hint = ""
+    _emit_response(harness, "pre-invocation", decision="allow", context=hint)
     sys.exit(0)
 
 
@@ -839,7 +942,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument(
         "--harness",
         required=True,
-        choices=["claude-code", "zcode", "cursor", "gemini", "copilot", "codex"],
+        choices=["claude-code", "zcode", "cursor", "gemini", "copilot", "codex", "antigravity"],
         help="Target coding agent harness",
     )
     parser.add_argument(
@@ -851,6 +954,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             "session-start",
             "post-tool-use-failure",
             "pre-compact",
+            "pre-invocation",
         ],
         help="Hook event to handle",
     )
@@ -879,7 +983,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             repo_root = _find_repo_root(cwd_hint)
             if repo_root is not None:
                 _emit_response(args.harness, args.event, decision="deny", reason="Malformed JSON payload on stdin")
-                sys.exit(0 if args.harness == "gemini" else 2)
+                sys.exit(0 if args.harness in ("gemini", "antigravity") else 2)
             else:
                 _emit_response(args.harness, args.event, decision="allow", reason="")
                 sys.exit(0)
@@ -900,6 +1004,8 @@ def main(argv: Optional[List[str]] = None) -> None:
         _handle_post_tool_use_failure(repo_root, args.harness, payload)
     elif args.event == "pre-compact":
         _handle_pre_compact(repo_root, args.harness, payload)
+    elif args.event == "pre-invocation":
+        _handle_pre_invocation(repo_root, args.harness, payload)
 
 
 if __name__ == "__main__":
