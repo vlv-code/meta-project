@@ -16,6 +16,26 @@
 
 ---
 
+## [1.0.0-beta.3] - 2026-12-02
+
+### Added / Добавлено
+- **Поддержка Antigravity в тонком слое хуков (Steps 134–138)**:
+  - Добавлен харнесс `--harness antigravity` в `hooks/dispatch.py` и `hooks/install.py` (`.agents/hooks.json`), корневой манифест плагина `hooks.json` и синхронизация через `scripts/sync_dist_branch.py`.
+  - Добавлена детекция установленных хуков Antigravity в `scripts/_inspect_classifier.py` и документация всех 7 харнессов в `README.md` и `README.ru.md`.
+- **Волна R — опциональный навык `relay-handoff` (Steps 132–133)**:
+  - Добавлены `scripts/handoff_channel.py` (`send`/`list`/`read`/`ack`/`serve`/`doctor`), навык `skills/relay-handoff/` (провайдер каналов Claude + inbox-фоллбэк) и fail-closed гейт сценария `handoff_relay`.
+- **Волна автоматизации 1 (Steps 130–131)**:
+  - Добавлен CLI `scripts/record_step.py` для валидированной записи шагов в `tasks.md` и телеметрии в `profile.md`, единый источник таблиц валидации в `scripts/_common.py`, защита тестов от мутаций рабочего дерева (`tests/_write_guard.py`) и запуск `CI` на ветке `dev`.
+- **Политика транзиентных субагентов (Steps 127–129)**:
+  - Добавлен опциональный параметр сценария `scenario.subagents` (`enabled` / `disabled`): транзиентные субагенты ограничены ролью приватных ассистентов, а межролевые передачи выполняются исключительно через Handoff Packet.
+
+### Fixed / Исправлено
+- Исправлено определение хоста харнесса в режиме плагина (`_load_shared`) в `hooks/dispatch.py` (Wave R).
+- Обеспечена запись с окончаниями строк `LF` в `scripts/compact_memory.py` и распознавание таймстампов `YYYY-MM-DD HH:MM` в `scripts/triage_incident.py check-tasks`.
+- Восстановлен регрессионный замок маркеров закрытия ADR #23 (`TestAdr23ClosureMarkers`) в `tests/test_docs_invariants.py`.
+
+---
+
 ## [1.0.0-beta.2] - 2026-11-26
 
 ### Added / Добавлено
