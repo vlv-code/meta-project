@@ -305,6 +305,65 @@ class TestEnglishDecisionsAndRoadmapCanon(unittest.TestCase):
             "weak_spots.md must reference docs/decisions_and_roadmap.en.md",
         )
 
+class TestAdr23ClosureMarkers(unittest.TestCase):
+    """Guardian restoration (2026-12-01): the ADR #23 closure-marker lock was
+    lost in the a1c523f domain consolidation (its home, tests/test_jwave_p.py,
+    was removed entirely). The lock asserts the owner decision of 2026-11-23
+    stayed CLOSED: no `[OPEN 2026-11-23]` scope question remains in the ADR
+    #23 body, and the closures for the scaffolding scope (`docs/superpowers`
+    working documents) and the release-tag placement (`v1.0.0-alpha.7` on the
+    mirrored `main` commit) are recorded under `[ЗАКРЫТО 2026-11-23]`."""
+
+    @staticmethod
+    def _adr_body(number: str) -> str:
+        """Lines of the numbered ADR entry: from its heading to the next
+        numbered ADR heading or the next `##`/`###` section heading."""
+        roadmap = REPO_ROOT / "docs" / "decisions_and_roadmap.md"
+        lines = roadmap.read_text(encoding="utf-8").splitlines()
+        start = end = None
+        for i, line in enumerate(lines):
+            if re.match(rf"^{number}\. \*\*", line):
+                start = i
+                continue
+            if start is not None:
+                if re.match(r"^\d+\. \*\*", line) or re.match(r"^#{2,3} ", line):
+                    end = i
+                    break
+        if start is None or end is None:
+            raise AssertionError(f"ADR entry {number} bounds not found in the roadmap")
+        return "\n".join(lines[start:end])
+
+    def test_no_open_scope_question_remains(self):
+        body = self._adr_body("23")
+        # Bracket-free literal: a flip of "[ЗАКРЫТО 2026-11-23, ...]" to
+        # "[OPEN 2026-11-23, ...]" must also be caught (the closing bracket
+        # after the date would be replaced by the continuation text).
+        self.assertNotIn(
+            "[OPEN 2026-11-23",
+            body,
+            "scope questions must be closed by the owner decision, not left open",
+        )
+
+    def test_closures_record_scope_and_tag_placement(self):
+        body = self._adr_body("23")
+        closed = [line for line in body.splitlines() if "[ЗАКРЫТО 2026-11-23" in line]
+        self.assertTrue(
+            closed, "ADR #23 carries no [ЗАКРЫТО 2026-11-23] closure markers"
+        )
+        self.assertTrue(
+            any("docs/superpowers/plans" in line for line in closed),
+            "the scaffolding-scope closure is not recorded",
+        )
+        self.assertTrue(
+            any("v1.0.0-alpha.7" in line for line in closed),
+            "the release-tag placement closure is not recorded",
+        )
+
+    def test_owner_definition_present(self):
+        body = self._adr_body("23")
+        self.assertIn("*Определение владельца (2026-11-23):*", body)
+        self.assertIn("полное зеркалирование за исключением обвязки", body)
+
 
 if __name__ == "__main__":
     unittest.main()
