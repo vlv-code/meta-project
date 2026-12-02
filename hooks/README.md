@@ -23,6 +23,7 @@ The `hooks/` layer provides a **zero-dependency** (Python 3.10+ standard library
 | `gemini` | `.gemini/settings.json` | `SessionStart`, `BeforeTool`, `AfterTool` | `allow` / `deny` (`rc=0`) | Supported (`ask`) | `systemMessage` |
 | `copilot` | `.github/hooks/meta-project.json` | `sessionStart`, `preToolUse` | `allow` / `deny` (`rc=2`) | Fail-closed → `deny` | `additionalContext` |
 | `codex` | `.codex/hooks.json` | `SessionStart`, `PreToolUse` | `allow` / `block` (`rc=2`) | Fail-closed → `deny` | `additionalContext` |
+| `antigravity` | `.agents/hooks.json` (or plugin root `hooks.json`) | `SessionStart`, `PreToolUse` (`edit`/`write`/`run_command`), `PostToolUse`, `PreInvocation` | `allow` / `deny` (`rc=0`) | Supported (`ask`, `rc=0`) | `injectSteps[].systemMessage.systemMessage` |
 
 ---
 
@@ -33,11 +34,12 @@ The `hooks/` layer provides a **zero-dependency** (Python 3.10+ standard library
    - `git push --force`, `-f`, or `--force-with-lease` (prevents destructive remote rewrites).
    - Safe shell commands (`git status`, `git diff`, test runners, linters) execute unhindered.
    - Arbitrary shell mutations outside git remain caught by the git pre-commit hook and CI boundary gates (defense-in-depth).
-2. **Circuit Breaker Sliding Window:** `PostToolUseFailure` maintains a 5-minute sliding window cache in the OS temp directory (`%TEMP%` / `/tmp`). When the same tool fails >=2 times, an advisory circuit-breaker message advises stopping blind iterative changes and using `triage-incident`.
+2. **Circuit Breaker Sliding Window:** `PostToolUseFailure` maintains a 5-minute sliding window cache in the OS temp directory (`%TEMP%` / `/tmp`). When the same tool fails >=2 times, an advisory circuit-breaker message advises stopping blind iterative changes and using `triage-incident`. For `antigravity` (where `PostToolUseFailure` is absent and `PostToolUse` emits `{}`), `post-tool-use` records failures whenever `payload["error"]` is truthy and queues a one-shot hint delivered on the next `pre-invocation` (`injectSteps`).
 3. **Pre-Compact & Grounding:** `PreCompact` checks for unverified open diagnostic probes (`DIAG-*`) and memory table sizes before compaction. `SessionStart` provides Post-Compaction Grounding to distinguish verified facts from unverified hypotheses.
 4. **Codex CLI Trust:** Codex requires an interactive one-time `/hooks` command approval in its TUI before hooks in `.codex/hooks.json` are activated.
 5. **ZCode Verification:** Verified using synthetic dry-run probes against `.claude/settings.json` hook schemas; live execution should be confirmed inside an active ZCode Desktop session.
-6. **ADR #15 Read Permissions Invariant:** Read-only inspection tools (`Read`, `read_file`, `grep`, `glob`, `list_dir`) are never restricted by boundary gates even when targeting Red Zone files. This ensures agents can read boundaries and weak spots without deadlocking.
+6. **Antigravity Schema & `cwd` Contract:** Antigravity hooks always exit `0` and communicate decisions via `decision` (`allow`/`deny`/`ask`) on `PreToolUse` and `injectSteps` on `SessionStart`/`PreInvocation` (`PostToolUse` strictly returns `{}`). Commands run with `cwd` equal to the directory of `hooks.json`: repository-local `.agents/hooks.json` invokes `python ../hooks/dispatch.py`, while the plugin root `hooks.json` invokes `python ./hooks/dispatch.py`.
+7. **ADR #15 Read Permissions Invariant:** Read-only inspection tools (`Read`, `read_file`, `view_file`, `grep`, `glob`, `list_dir`) are never restricted by boundary gates even when targeting Red Zone files. This ensures agents can read boundaries and weak spots without deadlocking.
 
 ---
 

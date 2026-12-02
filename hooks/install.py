@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Idempotent installer, live dry-run verifier, and clean uninstaller for Meta-Project hooks.
 
-Supports: claude-code, zcode, cursor, gemini, copilot, codex, all.
+Supports: claude-code, zcode, cursor, gemini, copilot, codex, antigravity, all.
 Also chains local Git pre-commit hook (check_boundaries.py) by default.
 
 Zero-dependency: Python 3.10+ stdlib only.
@@ -26,7 +26,7 @@ except ImportError:
         detect_host_harness = None
 
 DISPATCH_MARKER = "hooks/dispatch.py"
-ALL_HARNESSES = ["claude-code", "zcode", "cursor", "gemini", "copilot", "codex"]
+ALL_HARNESSES = ["claude-code", "zcode", "cursor", "gemini", "copilot", "codex", "antigravity"]
 
 
 def _get_config_path(repo_root: Path, harness: str) -> Optional[Path]:
@@ -41,6 +41,8 @@ def _get_config_path(repo_root: Path, harness: str) -> Optional[Path]:
         return repo_root / ".github" / "hooks" / "meta-project.json"
     elif h == "codex":
         return repo_root / ".codex" / "hooks.json"
+    elif h == "antigravity":
+        return repo_root / ".agents" / "hooks.json"
     return None
 
 
@@ -75,8 +77,9 @@ def _build_dispatch_command(
     event: str,
     with_read_gate: bool = False,
     red_policy: str = "deny",
+    dispatch_rel: str = "hooks/dispatch.py",
 ) -> str:
-    cmd = f"python hooks/dispatch.py --harness {harness} --event {event}"
+    cmd = f"python {dispatch_rel} --harness {harness} --event {event}"
     if with_read_gate:
         cmd += " --with-read-gate"
     if red_policy != "deny":
@@ -351,6 +354,70 @@ def install_harness(
             },
         )
 
+    elif h == "antigravity":
+        # Named top-level hook group in .agents/hooks.json (cwd is .agents/, so ../hooks/dispatch.py)
+        group = data.get("meta-project-guard")
+        if not isinstance(group, dict):
+            group = {}
+
+        # SessionStart: flat list without matcher or nested hooks wrapper
+        start_cleaned = _clean_hook_list(group.get("SessionStart", []))
+        start_cleaned.append({
+            "type": "command",
+            "command": _build_dispatch_command(
+                h, "session-start", dispatch_rel="../hooks/dispatch.py"
+            ),
+        })
+        group["SessionStart"] = start_cleaned
+
+        # PreToolUse: grouped schema (Edit/Write + run_command)
+        pre_cleaned = _clean_hook_list(group.get("PreToolUse", []))
+        pre_with_edit = _append_nested_hook(
+            pre_cleaned,
+            matcher="edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+            hook_obj={
+                "type": "command",
+                "command": _build_dispatch_command(
+                    h, "pre-tool-use", with_read_gate, red_policy, dispatch_rel="../hooks/dispatch.py"
+                ),
+            },
+        )
+        group["PreToolUse"] = _append_nested_hook(
+            pre_with_edit,
+            matcher="run_command",
+            hook_obj={
+                "type": "command",
+                "command": _build_dispatch_command(
+                    h, "pre-tool-use", dispatch_rel="../hooks/dispatch.py"
+                ),
+            },
+        )
+
+        # PostToolUse: grouped schema with matcher="*" (error circuit breaker + opt-in read gate)
+        post_cleaned = _clean_hook_list(group.get("PostToolUse", []))
+        group["PostToolUse"] = _append_nested_hook(
+            post_cleaned,
+            matcher="*",
+            hook_obj={
+                "type": "command",
+                "command": _build_dispatch_command(
+                    h, "post-tool-use", with_read_gate=with_read_gate, dispatch_rel="../hooks/dispatch.py"
+                ),
+            },
+        )
+
+        # PreInvocation: flat list for injecting Circuit Breaker hints
+        pre_inv_cleaned = _clean_hook_list(group.get("PreInvocation", []))
+        pre_inv_cleaned.append({
+            "type": "command",
+            "command": _build_dispatch_command(
+                h, "pre-invocation", dispatch_rel="../hooks/dispatch.py"
+            ),
+        })
+        group["PreInvocation"] = pre_inv_cleaned
+
+        data["meta-project-guard"] = group
+
     _save_json_atomic(config_path, data)
     print(f"[OK] Installed hooks for {harness} in {config_path}")
     if h == "codex":
@@ -426,6 +493,23 @@ def uninstall_harness(repo_root: Path, harness: str) -> None:
         if not hooks:
             data.pop("hooks", None)
 
+    elif h == "antigravity":
+        for group_name in list(data.keys()):
+            group = data.get(group_name)
+            if not isinstance(group, dict):
+                continue
+            for ev in ["SessionStart", "PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop"]:
+                if ev in group and isinstance(group[ev], list):
+                    cleaned = _clean_hook_list(group[ev])
+                    if cleaned:
+                        group[ev] = cleaned
+                    else:
+                        del group[ev]
+            if group_name == "meta-project-guard" and not any(
+                k in group for k in ("SessionStart", "PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop")
+            ):
+                del data[group_name]
+
     # Special cleanup for copilot standalone file
     if h == "copilot" and not data.get("hooks"):
         config_path.unlink(missing_ok=True)
@@ -465,18 +549,31 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
 
     # Probe 1: session-start (rc=0, valid JSON, <= 4000 chars)
     cmd1 = [sys.executable, str(dispatch_script), "--harness", h, "--event", "session-start"]
-    proc1 = subprocess.run(cmd1, input="{}", capture_output=True, text=True, cwd=str(repo_root))
+    payload_start = (
+        json.dumps({"conversationId": "verify-session-start", "cwd": str(repo_root)})
+        if h == "antigravity"
+        else "{}"
+    )
+    proc1 = subprocess.run(cmd1, input=payload_start, capture_output=True, text=True, cwd=str(repo_root))
     if proc1.returncode != 0:
         print(f"[FAIL] Probe 1 (session-start) failed (rc={proc1.returncode}): {proc1.stderr}")
         return False
     try:
         d1 = json.loads(proc1.stdout)
-        ctx = (
-            d1.get("hookSpecificOutput", {}).get("additionalContext")
-            or d1.get("systemMessage")
-            or d1.get("additionalContext")
-            or ""
-        )
+        if h == "antigravity":
+            steps = d1.get("injectSteps", [])
+            ctx = (
+                steps[0].get("systemMessage", {}).get("systemMessage", "")
+                if steps and isinstance(steps[0], dict)
+                else ""
+            )
+        else:
+            ctx = (
+                d1.get("hookSpecificOutput", {}).get("additionalContext")
+                or d1.get("systemMessage")
+                or d1.get("additionalContext")
+                or ""
+            )
         if len(ctx) > 4000:
             print(f"[FAIL] Probe 1 context exceeded 4000 chars ({len(ctx)})")
             return False
@@ -486,7 +583,11 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
 
     # Probe 2: pre-tool-use on Green path (rc=0, allow)
     cmd2 = [sys.executable, str(dispatch_script), "--harness", h, "--event", "pre-tool-use"]
-    payload_green = json.dumps({"tool_name": "write_file", "tool_input": {"path": "README.md"}})
+    payload_green = json.dumps(
+        {"conversationId": "verify-green", "toolCall": {"id": "p2", "name": "write_file", "args": {"Path": "README.md"}}}
+        if h == "antigravity"
+        else {"tool_name": "write_file", "tool_input": {"path": "README.md"}}
+    )
     proc2 = subprocess.run(cmd2, input=payload_green, capture_output=True, text=True, cwd=str(repo_root))
     if proc2.returncode != 0:
         print(f"[FAIL] Probe 2 (Green path allow) failed (rc={proc2.returncode}): {proc2.stderr}")
@@ -510,10 +611,17 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
     cmd3 = [sys.executable, str(dispatch_script), "--harness", h, "--event", "pre-tool-use"]
     if red_policy == "ask":
         cmd3.extend(["--red-policy", "ask"])
-    payload_red = json.dumps({"tool_name": "write_file", "tool_input": {"path": "scripts/check_boundaries.py"}})
+    payload_red = json.dumps(
+        {
+            "conversationId": "verify-red",
+            "toolCall": {"id": "p3", "name": "edit_file", "args": {"TargetFile": "scripts/check_boundaries.py"}},
+        }
+        if h == "antigravity"
+        else {"tool_name": "write_file", "tool_input": {"path": "scripts/check_boundaries.py"}}
+    )
     proc3 = subprocess.run(cmd3, input=payload_red, capture_output=True, text=True, cwd=str(repo_root))
 
-    if h == "gemini":
+    if h in ("gemini", "antigravity"):
         expected_rc = 0
     elif red_policy == "ask" and h in ("claude-code", "zcode"):
         expected_rc = 0
@@ -532,7 +640,11 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
             or d3.get("permissionDecision")
             or d3.get("decision")
         )
-        expected_decision = "ask" if (red_policy == "ask" and h in ("claude-code", "zcode", "gemini")) else ("block" if h == "codex" else "deny")
+        expected_decision = (
+            "ask"
+            if (red_policy == "ask" and h in ("claude-code", "zcode", "gemini", "antigravity"))
+            else ("block" if h == "codex" else "deny")
+        )
         if decision3 != expected_decision:
             print(f"[FAIL] Probe 3 expected {expected_decision}, got {decision3}")
             return False
@@ -542,7 +654,18 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
 
     # Probe 4 (ADR #15): pre-tool-use Read on Red path (rc=0, allow across all harnesses)
     cmd4 = [sys.executable, str(dispatch_script), "--harness", h, "--event", "pre-tool-use"]
-    payload_read_red = json.dumps({"tool_name": "Read", "tool_input": {"path": "scripts/check_boundaries.py"}})
+    payload_read_red = json.dumps(
+        {
+            "conversationId": "verify-read-red",
+            "toolCall": {
+                "id": "p4",
+                "name": "view_file",
+                "args": {"AbsolutePath": str(repo_root / "scripts" / "check_boundaries.py")},
+            },
+        }
+        if h == "antigravity"
+        else {"tool_name": "Read", "tool_input": {"path": "scripts/check_boundaries.py"}}
+    )
     proc4 = subprocess.run(cmd4, input=payload_read_red, capture_output=True, text=True, cwd=str(repo_root))
     if proc4.returncode != 0:
         print(f"[FAIL] Probe 4 (ADR #15 read on Red Zone) failed (rc={proc4.returncode}): {proc4.stderr}")
@@ -564,9 +687,16 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
 
     # Probe 5: pre-tool-use Bash anti-bypass guard (deny git commit --no-verify, allow git status)
     cmd5_deny = [sys.executable, str(dispatch_script), "--harness", h, "--event", "pre-tool-use"]
-    payload_bash_deny = json.dumps({"tool_name": "bash", "tool_input": {"command": "git commit --no-verify -m 'probe'"}})
+    payload_bash_deny = json.dumps(
+        {
+            "conversationId": "verify-bash-deny",
+            "toolCall": {"id": "p5a", "name": "run_command", "args": {"CommandLine": "git commit --no-verify -m 'probe'"}},
+        }
+        if h == "antigravity"
+        else {"tool_name": "bash", "tool_input": {"command": "git commit --no-verify -m 'probe'"}}
+    )
     proc5_deny = subprocess.run(cmd5_deny, input=payload_bash_deny, capture_output=True, text=True, cwd=str(repo_root))
-    expected_rc5 = 0 if h == "gemini" else 2
+    expected_rc5 = 0 if h in ("gemini", "antigravity") else 2
     if proc5_deny.returncode != expected_rc5:
         print(f"[FAIL] Probe 5 (Bash anti-bypass deny) failed (rc={proc5_deny.returncode}): {proc5_deny.stderr}")
         return False
@@ -587,7 +717,14 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
         return False
 
     cmd5_allow = [sys.executable, str(dispatch_script), "--harness", h, "--event", "pre-tool-use"]
-    payload_bash_allow = json.dumps({"tool_name": "bash", "tool_input": {"command": "git status"}})
+    payload_bash_allow = json.dumps(
+        {
+            "conversationId": "verify-bash-allow",
+            "toolCall": {"id": "p5b", "name": "run_command", "args": {"CommandLine": "git status"}},
+        }
+        if h == "antigravity"
+        else {"tool_name": "bash", "tool_input": {"command": "git status"}}
+    )
     proc5_allow = subprocess.run(cmd5_allow, input=payload_bash_allow, capture_output=True, text=True, cwd=str(repo_root))
     if proc5_allow.returncode != 0:
         print(f"[FAIL] Probe 5 (Bash safe command allow) failed (rc={proc5_allow.returncode}): {proc5_allow.stderr}")
@@ -683,7 +820,7 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     # For --harness all, install claude-code (which covers .claude/settings.json without duplicate zcode collision)
     if args.harness == "all":
-        target_harnesses = ["claude-code", "cursor", "gemini", "copilot", "codex"]
+        target_harnesses = ["claude-code", "cursor", "gemini", "copilot", "codex", "antigravity"]
     else:
         target_harnesses = [args.harness]
 

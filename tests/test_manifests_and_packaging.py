@@ -584,10 +584,18 @@ class TestWaveZ3HooksManifestAndPackaging(unittest.TestCase):
         from scripts.sync_dist_branch import DIST_PATHS, _is_dist_allowed
 
         self.assertIn("hooks", DIST_PATHS)
+        self.assertIn("hooks.json", DIST_PATHS)
+        self.assertTrue(_is_dist_allowed("hooks.json"))
         self.assertTrue(_is_dist_allowed("hooks/dispatch.py"))
         self.assertTrue(_is_dist_allowed("hooks/install.py"))
         self.assertTrue(_is_dist_allowed("hooks/hooks.json"))
         self.assertTrue(_is_dist_allowed("hooks/README.md"))
+
+    def test_root_hooks_json_is_plugin_dist_only_not_in_release_manifest(self):
+        manifest_path = REPO_ROOT / "templates" / "release_manifest.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        paths = {c["path"] for c in data.get("components", [])}
+        self.assertNotIn("hooks.json", paths)
 
 
 if __name__ == '__main__':
