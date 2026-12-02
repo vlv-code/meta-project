@@ -50,6 +50,20 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: follow-ups outside this step: enable handoff_relay in this repository (owner word), live check of the Claude channel on a machine with Claude Code, .gitignore entry for .agents/handoffs/ (Red Zone, Steward)
   - next: atomic conventional commits on dev — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-02 00:17] Step 133: Wave R relay-handoff commit service
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-dev-lead @ 2026-12-02 00:49] Step 134: Antigravity harness support in thin hooks layer (dispatch, install, root hooks.json, sync_dist, README) via RED-first TDD
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian @ 2026-12-02 02:00] Step 135: Independent acceptance of Step 134 (--harness antigravity thin hooks)
+  - goal: Independent strict verification of Step 134 hooks/dispatch, hooks/install, root hooks.json, sync_dist_branch, and tests
+  - decided: n/a
+  - done: n/a
+  - open: Steward commit split (incl. Red Zone sanction for .agents/project_knowledge/boundaries.md and TestAdr23ClosureMarkers); follow-ups: _inspect_classifier.py capabilities.hooks check for .agents/hooks.json and README/test_hooks.py 7-harness wording
+  - next: Atomic commits, Red Zone sanction, and push/sync-dist — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-dev-lead @ 2026-12-02 02:13] Step 136: Antigravity hooks follow-ups: detect .agents/hooks.json in capabilities.hooks, update READMEs (346/346 parity) and architecture.md
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian @ 2026-12-02 02:20] Step 137: Independent acceptance of Step 136 (antigravity follow-ups) and full pre-steward tree
+  - goal: Verify _inspect_classifier .agents/hooks.json detection, README parity, architecture.md, and full tree before Steward commits
+  - decided: n/a
+  - done: n/a
+  - open: Steward atomic commit split + .github/red-zone-sanction.json for .agents/project_knowledge/boundaries.md, .github/red-zone-sanction.json, and hooks.json (unmapped at BASE_SHA)
+  - next: Atomic commits, Red Zone sanction issuance, push and sync-dist — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
 
 ---
 
