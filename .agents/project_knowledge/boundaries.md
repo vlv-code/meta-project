@@ -31,7 +31,7 @@ Areas requiring elevated caution and mandatory local test execution (the full ba
 - `.agents/plugins/**` — Codex CLI plugin marketplace manifest.
 - `.cursor-plugin/**` — Cursor Marketplace plugin manifests.
 - `gemini-extension.json` — Gemini CLI extension manifest.
-- `hooks/**` — thin harness hook adapters & installer (reserved for Wave Z3).
+- `hooks/**`, `hooks.json` — thin harness hook adapters, installer, and Antigravity plugin-root hook manifest.
 
 ---
 
