@@ -36,8 +36,8 @@ Standard two-pass algorithm for bootstrapping a fresh repository:
    - User Interface & Input: keyboard/router modules (platform constraints, FSM states, destructive-action confirmation).
 2. **Interactive Calibration Interview (Codified Two-Question Protocol):** exactly 2 focused questions:
    - **Question 1 (North Stars & Core Invariants):** *"Какие ключевые архитектурные инварианты, бизнес-правила и ограничения продакшена (North Stars) нельзя нарушать при любых доработках?"*
-   - **Question 2 (Red Zone & Sensitive Paths):** *"Какие специфические каталоги или модули (биллинг, БД, криптография, ключи, легаси) являются критическими и должны быть заблокированы в Red Zone?"*
-   - *Processing:* Q1 answers → Section 1 of `AGENTS.md`; Q2 answers → Red Zone of `boundaries.md`.
+   - **Question 2 (Red Zone & Sensitive Paths):** *"Какие специфические каталоги или модули (биллинг, БД, криптография, ключи, легаси) являются критическими и должны быть заблокированы в Red Zone? И какой режим хуков выбрать в шапке `boundaries.md` (`Red-Zone Policy: ask` по умолчанию для интерактивного подтверждения, `force_ask` для обязательного переспроса в Antigravity без кэша Always Allow, или `deny` для жёсткой блокировки)?"*
+   - *Processing:* Q1 answers → Section 1 of `AGENTS.md`; Q2 answers → Red Zone globs + `Red-Zone Policy: <ask|force_ask|deny>` header in `boundaries.md` (NEVER store `red_policy` in Yellow-Zone `.agents/meta-project.json`).
 3. **Calibrate project concepts:** synthesize findings into 2-3 concise architectural orientations.
 4. **Match stack skills from the agent shell registry:**
    - Python/uv/ruff → `python-pro`

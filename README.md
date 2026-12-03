@@ -179,6 +179,8 @@ Red: .env*, migrations/**, src/auth/** — only with explicit permission
 Anything unmapped is Red (Default Deny).
 ```
 
+Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zone Policy: ask | force_ask | deny` in `.agents/project_knowledge/boundaries.md` to override global plugin flags per repository (`force_ask` skips Antigravity's "Always Allow" cache; `deny` blocks hard; invalid or duplicate directives fail closed to `deny`). Full precedence and CLI flags are documented in [hooks/README.md](hooks/README.md).
+
 ---
 
 ## Meta-Project Components
@@ -214,8 +216,8 @@ Anything unmapped is Red (Default Deny).
 - **`hooks/`**:
   - `hooks/install.py` — Zero-dependency multi-harness hook installer (`install`/`verify`/`uninstall` for Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex, and local Git `pre-commit`).
   - `hooks/dispatch.py` — Zero-dependency event dispatcher mapping `pre-tool-use` (boundary gate + `Bash`/`run_command` anti-bypass guard), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation`, and `session-start` (<1500 tokens context injection) with strict stdout purity.
-  - `hooks/hooks.json` — Native plugin hooks manifest for Claude Code / ZCode registering `SessionStart`, `PreToolUse`, `PostToolUseFailure`, and `PreCompact`.
-  - `hooks.json` — Native Antigravity plugin-root hooks manifest (`meta-project-guard`: `SessionStart`, `PreToolUse`, `PostToolUse`, `PreInvocation`).
+  - `hooks/hooks.json` — Native plugin hooks manifest for Claude Code / ZCode registering `SessionStart`, `PreToolUse` (`--red-policy ask`), `PostToolUseFailure`, and `PreCompact`.
+  - `hooks.json` — Native Antigravity plugin-root hooks manifest (`meta-project-guard`: `SessionStart`, `PreToolUse` with `--red-policy ask`, `PostToolUse`, `PreInvocation`).
 - **`docs/`**:
   - `docs/decisions_and_roadmap.md` — Architecture Decision Records (canonical range ADR #14–#23, Polyglot Monorepo Incident, and Split-Runtime Silent-Failure Incident §10) and roadmap.
   - `docs/test_report_alpha_skill.md` — Empirical test report from test cycles (Tests 1–6) on a sample bot service.
