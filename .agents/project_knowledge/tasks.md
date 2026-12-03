@@ -76,6 +76,13 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Verify final telemetry push and clean tree — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-dev-lead @ 2026-12-03 15:11] Step 140: Interactive --red-policy ask default, force_ask, Red-Zone Policy override in boundaries.md, and docs/init sync
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian @ 2026-12-03 15:29] Step 141: Independent acceptance of Step 140 (Red-Zone Policy ask/force_ask default & boundaries directive)
+  - goal: Verify interactive --red-policy ask default, force_ask, boundaries.md Red-Zone Policy directive precedence, anti-bypass, manifests, docs, and tests
+  - decided: n/a
+  - done: n/a
+  - open: Steward commit split + .github/red-zone-sanction.json for scripts/check_boundaries.py, .agents/project_knowledge/boundaries.md, templates/project_knowledge/boundaries.md, skills/init-meta-project/resources/boundaries.md, .agents/skills/init-meta-project/resources/boundaries.md, and .github/red-zone-sanction.json
+  - next: Issue Red Zone sanction, atomic commits, push and sync-dist — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
 
 ---
 
