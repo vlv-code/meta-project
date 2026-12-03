@@ -16,6 +16,16 @@
 
 ---
 
+## [1.0.0-beta.4] - 2026-12-03
+
+### Added / Добавлено
+- **Интерактивная политика Red-Zone (`ask` по умолчанию, `force_ask`, директива `boundaries.md`) (Steps 140–142)**:
+  - В `scripts/check_boundaries.py` добавлен fail-closed парсер `parse_red_zone_policy` для директивы `Red-Zone Policy:` в `boundaries.md` с приоритетом `boundaries.md > CLI --red-policy > default ask` и игнорированием заголовочных строк.
+  - В `hooks/dispatch.py`, `hooks/install.py`, `hooks.json` и `hooks/hooks.json` политика `--red-policy` по умолчанию переключена на `ask`; добавлен режим `force_ask` (с проверкой поддержки в Antigravity) и поддержка переопределения через `boundaries.md`.
+  - Канонический шаблон `templates/project_knowledge/boundaries.md` и копии `init-meta-project/resources/boundaries.md` дополнены значениями по умолчанию для `Red-Zone Policy`, а `skills/init-meta-project` (`SKILL.md`, `references/scenarios.md`), `hooks/README.md`, `README.md` и `README.ru.md` обновлены калибровкой Q2 и приоритетом политик.
+
+---
+
 ## [1.0.0-beta.3] - 2026-12-02
 
 ### Added / Добавлено
