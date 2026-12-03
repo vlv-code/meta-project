@@ -1537,5 +1537,91 @@ class TestWaveIDeadCodeRemoved(unittest.TestCase):
         )
 
 
+class TestParseRedZonePolicy(unittest.TestCase):
+    """Contract and adversarial tests for check_boundaries.parse_red_zone_policy."""
+
+    def test_valid_values_and_html_comment(self):
+        for raw, expected in [
+            ("Red-Zone Policy: ask\n", "ask"),
+            ("red-zone policy:   FORCE_ASK  \n", "force_ask"),
+            ("Red-Zone Policy: deny\n", "deny"),
+            ("<!-- red-zone-policy: ask -->\n", "ask"),
+            ("<!-- RED-ZONE-POLICY: force_ask -->\n", "force_ask"),
+            ("<!-- red-zone-policy: deny -->\n", "deny"),
+        ]:
+            content = f"# Boundaries\n{raw}\n## Green Zone\n- `docs/**`\n"
+            self.assertEqual(check_boundaries.parse_red_zone_policy(content), expected, f"Failed for {raw!r}")
+
+    def test_absent_and_fenced_code_blocks_return_none(self):
+        content_absent = "# Boundaries\n\n## Green Zone\n- `docs/**`\n"
+        self.assertIsNone(check_boundaries.parse_red_zone_policy(content_absent))
+
+        content_fenced = (
+            "# Boundaries\n\n"
+            "```markdown\nRed-Zone Policy: deny\n<!-- red-zone-policy: force_ask -->\n```\n"
+            "~~~\nRed-Zone Policy: ask\n~~~\n"
+            "## Green Zone\n- `docs/**`\n"
+        )
+        self.assertIsNone(check_boundaries.parse_red_zone_policy(content_fenced))
+
+        # Fence example + real directive outside fence must NOT trigger duplicate fail-closed
+        content_mixed = (
+            "# Boundaries\n\n"
+            "Red-Zone Policy: ask\n\n"
+            "```text\nRed-Zone Policy: deny\n```\n"
+        )
+        self.assertEqual(check_boundaries.parse_red_zone_policy(content_mixed), "ask")
+
+    def test_invalid_or_empty_value_fails_closed_to_deny(self):
+        for bad in [
+            "Red-Zone Policy: allow\n",
+            "Red-Zone Policy: off\n",
+            "Red-Zone Policy: \n",
+            "Red-Zone Policy:\n",
+            "Red-Zone Policy: ask extra\n",
+            "<!-- red-zone-policy: allow -->\n",
+            "<!-- red-zone-policy: -->\n",
+        ]:
+            content = f"# Boundaries\n{bad}\n## Green Zone\n- `docs/**`\n"
+            self.assertEqual(
+                check_boundaries.parse_red_zone_policy(content),
+                "deny",
+                f"Expected fail-closed 'deny' for {bad!r}",
+            )
+
+    def test_duplicate_or_conflicting_directives_fail_closed_to_deny(self):
+        for dup in [
+            "Red-Zone Policy: ask\nRed-Zone Policy: deny\n",
+            "Red-Zone Policy: ask\nRed-Zone Policy: ask\n",
+            "Red-Zone Policy: ask\n<!-- red-zone-policy: ask -->\n",
+            "<!-- red-zone-policy: force_ask -->\n<!-- red-zone-policy: deny -->\n",
+        ]:
+            content = f"# Boundaries\n{dup}\n## Green Zone\n- `docs/**`\n"
+            self.assertEqual(
+                check_boundaries.parse_red_zone_policy(content),
+                "deny",
+                f"Expected fail-closed 'deny' on duplicate/conflicting directives: {dup!r}",
+            )
+
+    def test_parse_boundaries_ignores_red_zone_policy_lines_as_paths(self):
+        content = (
+            "# Boundaries\n"
+            "Red-Zone Policy: ask\n"
+            "<!-- red-zone-policy: ask -->\n\n"
+            "## Green Zone\n"
+            "- Red-Zone Policy: `ask`\n"
+            "- `docs/**`\n\n"
+            "## Yellow Zone\n"
+            "- `Red-Zone Policy: deny`\n"
+            "- `scripts/**`\n\n"
+            "## Red Zone\n"
+            "- `LICENSE`\n"
+        )
+        zones = check_boundaries.parse_boundaries(content)
+        self.assertEqual(zones["green"], ["docs/**"])
+        self.assertEqual(zones["yellow"], ["scripts/**"])
+        self.assertEqual(zones["red"], ["LICENSE"])
+
+
 if __name__ == "__main__":
     unittest.main()
