@@ -245,8 +245,8 @@ def _emit_response(
         elif harness_norm == "antigravity":
             if decision == "allow":
                 res = {"decision": "allow"}
-            elif decision == "ask":
-                res = {"decision": "ask", "reason": reason}
+            elif decision in ("ask", "force_ask"):
+                res = {"decision": decision, "reason": reason}
             else:
                 res = {"decision": "deny", "reason": reason}
 
@@ -723,9 +723,16 @@ def _handle_pre_tool_use(
             import check_boundaries
 
         zones = check_boundaries.parse_boundaries(boundaries_content)
+        project_policy = check_boundaries.parse_red_zone_policy(boundaries_content)
     except Exception as e:
         _emit_response(harness, "pre-tool-use", decision="deny", reason=f"Failed to parse boundaries.md: {e}")
         sys.exit(0 if harness in ("gemini", "antigravity") else 2)
+
+    # Priority contract: boundaries.md directive > CLI --red-policy > default ("ask").
+    # Settings inside Yellow Zone .agents/meta-project.json are intentionally ignored.
+    effective_policy = project_policy if project_policy is not None else (red_policy or "ask")
+    if effective_policy not in ("ask", "force_ask", "deny"):
+        effective_policy = "deny"
 
     # Classify all extracted paths. Most restrictive zone wins: black/red > yellow > green
     zone_priority = {"black": 4, "red": 3, "yellow": 2, "green": 1}
@@ -755,15 +762,24 @@ def _handle_pre_tool_use(
             )
             sys.exit(0)
 
-        # 2. Interactive ask policy on supported harnesses
-        if red_policy == "ask" and harness in ("claude-code", "zcode", "gemini", "antigravity"):
-            _emit_response(
-                harness,
-                "pre-tool-use",
-                decision="ask",
-                reason=f"Target file '{most_restrictive_path}' is in {most_restrictive_zone.title()} Zone ({most_restrictive_reason}). Confirm modification.",
-            )
-            sys.exit(0)
+        # 2. Interactive ask / force_ask policy on supported harnesses
+        if effective_policy in ("ask", "force_ask"):
+            if harness == "antigravity":
+                _emit_response(
+                    harness,
+                    "pre-tool-use",
+                    decision=effective_policy,
+                    reason=f"Target file '{most_restrictive_path}' is in {most_restrictive_zone.title()} Zone ({most_restrictive_reason}). Confirm modification.",
+                )
+                sys.exit(0)
+            if harness in ("claude-code", "zcode", "gemini"):
+                _emit_response(
+                    harness,
+                    "pre-tool-use",
+                    decision="ask",
+                    reason=f"Target file '{most_restrictive_path}' is in {most_restrictive_zone.title()} Zone ({most_restrictive_reason}). Confirm modification.",
+                )
+                sys.exit(0)
 
         # 3. Fail-closed deny
         _emit_response(
@@ -965,9 +981,9 @@ def main(argv: Optional[List[str]] = None) -> None:
     )
     parser.add_argument(
         "--red-policy",
-        choices=["deny", "ask"],
-        default="deny",
-        help="Policy for Red Zone actions (default: deny)",
+        choices=["ask", "force_ask", "deny"],
+        default="ask",
+        help="Policy for Red Zone actions (default: ask)",
     )
     args = parser.parse_args(argv)
 

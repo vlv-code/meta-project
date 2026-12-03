@@ -76,13 +76,13 @@ def _build_dispatch_command(
     harness: str,
     event: str,
     with_read_gate: bool = False,
-    red_policy: str = "deny",
+    red_policy: str = "ask",
     dispatch_rel: str = "hooks/dispatch.py",
 ) -> str:
     cmd = f"python {dispatch_rel} --harness {harness} --event {event}"
     if with_read_gate:
         cmd += " --with-read-gate"
-    if red_policy != "deny":
+    if event == "pre-tool-use":
         cmd += f" --red-policy {red_policy}"
     return cmd
 
@@ -145,7 +145,7 @@ def install_harness(
     repo_root: Path,
     harness: str,
     with_read_gate: bool = False,
-    red_policy: str = "deny",
+    red_policy: str = "ask",
 ) -> None:
     """Install hooks for a single harness idempotently, preserving existing user hooks."""
     config_path = _get_config_path(repo_root, harness)
@@ -314,10 +314,10 @@ def install_harness(
             "type": "command",
             "bash": "python3 hooks/dispatch.py --harness copilot --event pre-tool-use"
             + (" --with-read-gate" if with_read_gate else "")
-            + (f" --red-policy {red_policy}" if red_policy != "deny" else ""),
+            + f" --red-policy {red_policy}",
             "powershell": "python hooks/dispatch.py --harness copilot --event pre-tool-use"
             + (" --with-read-gate" if with_read_gate else "")
-            + (f" --red-policy {red_policy}" if red_policy != "deny" else ""),
+            + f" --red-policy {red_policy}",
         })
         hooks["preToolUse"] = pre_cleaned
 
@@ -539,8 +539,30 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
 
     h = harness.strip().lower()
 
-    # Determine configured red_policy from config text
-    red_policy = "ask" if "--red-policy ask" in text else "deny"
+    # Determine configured CLI red_policy from config text
+    if "--red-policy force_ask" in text:
+        cli_policy = "force_ask"
+    elif "--red-policy deny" in text:
+        cli_policy = "deny"
+    elif "--red-policy ask" in text:
+        cli_policy = "ask"
+    else:
+        cli_policy = "ask"
+
+    # Project-level Red-Zone Policy directive in boundaries.md overrides CLI flag
+    effective_policy = cli_policy
+    boundaries_file = repo_root / ".agents" / "project_knowledge" / "boundaries.md"
+    if boundaries_file.is_file():
+        framework_scripts = Path(__file__).resolve().parent.parent / "scripts"
+        if str(framework_scripts) not in sys.path:
+            sys.path.insert(0, str(framework_scripts))
+        try:
+            import check_boundaries as _cb
+            proj_policy = _cb.parse_red_zone_policy(boundaries_file.read_text(encoding="utf-8"))
+            if proj_policy is not None:
+                effective_policy = proj_policy
+        except Exception:
+            effective_policy = "deny"
 
     dispatch_script = repo_root / "hooks" / "dispatch.py"
     if not dispatch_script.is_file():
@@ -607,10 +629,8 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
         print(f"[FAIL] Probe 2 output is not valid JSON: {e}")
         return False
 
-    # Probe 3: pre-tool-use write on Red path (deny or ask)
-    cmd3 = [sys.executable, str(dispatch_script), "--harness", h, "--event", "pre-tool-use"]
-    if red_policy == "ask":
-        cmd3.extend(["--red-policy", "ask"])
+    # Probe 3: pre-tool-use write on Red path (deny, ask, or force_ask honoring boundaries.md priority)
+    cmd3 = [sys.executable, str(dispatch_script), "--harness", h, "--event", "pre-tool-use", "--red-policy", cli_policy]
     payload_red = json.dumps(
         {
             "conversationId": "verify-red",
@@ -621,12 +641,19 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
     )
     proc3 = subprocess.run(cmd3, input=payload_red, capture_output=True, text=True, cwd=str(repo_root))
 
-    if h in ("gemini", "antigravity"):
-        expected_rc = 0
-    elif red_policy == "ask" and h in ("claude-code", "zcode"):
-        expected_rc = 0
+    if effective_policy == "deny":
+        expected_rc = 0 if h in ("gemini", "antigravity") else 2
+        expected_decision = "block" if h == "codex" else "deny"
     else:
-        expected_rc = 2
+        if h == "antigravity":
+            expected_rc = 0
+            expected_decision = effective_policy
+        elif h in ("claude-code", "zcode", "gemini"):
+            expected_rc = 0
+            expected_decision = "ask"
+        else:
+            expected_rc = 2
+            expected_decision = "block" if h == "codex" else "deny"
 
     if proc3.returncode != expected_rc:
         print(f"[FAIL] Probe 3 expected rc={expected_rc}, got {proc3.returncode}")
@@ -639,11 +666,6 @@ def verify_harness(repo_root: Path, harness: str) -> bool:
             or d3.get("permission")
             or d3.get("permissionDecision")
             or d3.get("decision")
-        )
-        expected_decision = (
-            "ask"
-            if (red_policy == "ask" and h in ("claude-code", "zcode", "gemini", "antigravity"))
-            else ("block" if h == "codex" else "deny")
         )
         if decision3 != expected_decision:
             print(f"[FAIL] Probe 3 expected {expected_decision}, got {decision3}")
@@ -801,7 +823,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     p_install.add_argument("--harness", required=True, choices=[*ALL_HARNESSES, "all"])
     p_install.add_argument("--repo-root", default=".", help="Target repository root (default: .)")
     p_install.add_argument("--with-read-gate", action="store_true", help="Enable opt-in read journal gate")
-    p_install.add_argument("--red-policy", choices=["deny", "ask"], default="deny", help="Red-zone policy (default: deny)")
+    p_install.add_argument("--red-policy", choices=["ask", "force_ask", "deny"], default="ask", help="Red-zone policy (default: ask)")
     p_install.add_argument("--no-git-hook", action="store_true", help="Do not install Git pre-commit hook")
 
     # verify
