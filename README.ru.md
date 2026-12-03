@@ -179,6 +179,8 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
 Всё, что не сопоставлено с зоной, — Red (Default Deny).
 ```
 
+По умолчанию хуки используют интерактивный режим `ask` для изменений в Red Zone; для переопределения флагов плагина на уровне одного репозитория задайте `Red-Zone Policy: ask | force_ask | deny` в `.agents/project_knowledge/boundaries.md` (`force_ask` отключает кэш «Always Allow» в Antigravity; `deny` жёстко блокирует; ошибки и дубли откатываются в `deny`). Приоритет и CLI-флаги описаны в [hooks/README.md](hooks/README.md).
+
 ---
 
 ## Компоненты репозитория Meta-Project
@@ -214,8 +216,8 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
 - **`hooks/`**:
   - `hooks/install.py` — автономный установщик хуков харнессов (`install`/`verify`/`uninstall` для Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex и локального Git `pre-commit`).
   - `hooks/dispatch.py` — диспетчер событий без зависимостей для `pre-tool-use` (проверка зон + anti-bypass гард `Bash`/`run_command`), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation` и `session-start` (контекст <1500 токенов) с чистым stdout.
-  - `hooks/hooks.json` — нативный манифест хуков плагина для Claude Code / ZCode (`SessionStart`, `PreToolUse`, `PostToolUseFailure`, `PreCompact`).
-  - `hooks.json` — нативный корневой манифест плагина для Antigravity (`meta-project-guard`: `SessionStart`, `PreToolUse`, `PostToolUse`, `PreInvocation`).
+  - `hooks/hooks.json` — нативный манифест хуков плагина для Claude Code / ZCode (`SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUseFailure`, `PreCompact`).
+  - `hooks.json` — нативный корневой манифест плагина для Antigravity (`meta-project-guard`: `SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUse`, `PreInvocation`).
 - **`docs/`**:
   - `docs/decisions_and_roadmap.md` — журнал архитектурных решений (канонический диапазон ADR #14–#23, Polyglot Monorepo Incident и Split-Runtime Silent-Failure Incident §10) и перспективный роадмап.
   - `docs/test_report_alpha_skill.md` — эмпирический отчет по итогам серии тестирований (Тесты 1–6) на тестовом бот-сервисе.

@@ -102,7 +102,7 @@ If `references/scenarios.md` is absent (`[MISSING_RESOURCE] references/scenarios
   - Mandatory Core Inspection Checklist: database/storage, external APIs, runtime containerization, UI/inputs.
   - **Interactive Calibration Interview (Codified Two-Question Protocol):**
     - Question 1 (North Stars & Core Invariants): project invariants and production constraints.
-    - Question 2 (Red Zone & Sensitive Paths): directories and credentials placed in Red Zone.
+    - Question 2 (Red Zone & Sensitive Paths): directories/credentials placed in Red Zone, plus repository hook `Red-Zone Policy` (`ask` default for interactive confirmation | `force_ask` to bypass "Always Allow" cache in Antigravity | `deny` for strict autonomous/CI repos), written into the header of `.agents/project_knowledge/boundaries.md` (NEVER into Yellow-Zone `meta-project.json`).
   - Boundary calibration: Default Deny / 100% path coverage with Black Zone rule. Never drop mandatory security defaults: `src/auth/**`, `src/billing/**`, `src/payments/**`, `src/crypto/**`, `*.pem`, `*.key`, `config/secrets/**`, `.github/workflows/**`, `scripts/check_boundaries.py`.
   - Populate architecture card, tasks checklist, and root passport (READ: `resources/architecture.md`, `resources/tasks.md`, `resources/AGENTS.md`) via in-memory synthesis flush protocol.
   - Full 2-pass deep-dive instructions: `references/scenarios.md`.

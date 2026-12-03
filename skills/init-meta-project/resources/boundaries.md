@@ -2,6 +2,9 @@
 
 This document defines the agent's level of autonomy when modifying the repository using explicit file path glob patterns.
 
+Red-Zone Policy: ask
+> *Hook enforcement mode for Red/Black Zone edits (`ask` | `force_ask` | `deny`): `ask` prompts for interactive confirmation; `force_ask` always prompts in Antigravity without "Always Allow" caching; `deny` blocks hard. Overrides global plugin `--red-policy` per repository; edit here to customize, while invalid or duplicate directives fail closed to `deny`.*
+
 ---
 
 ## Green Zone (Autonomous Modification)

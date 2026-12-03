@@ -103,6 +103,63 @@ def glob_to_regex(pat: str) -> re.Pattern:
 # ANYWHERE in the candidate) silently dropped real path patterns such as
 # `docs/expected_behavior.md` (substring "expect") — parser honesty fix.
 CLI_COMMAND_VERBS = ("python", "pytest", "git", "pip", "npm", "mkdir", "cp", "mv")
+VALID_RED_ZONE_POLICIES = frozenset({"ask", "force_ask", "deny"})
+_FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
+_RED_ZONE_POLICY_HTML_RE = re.compile(r"<!--\s*red-zone-policy\s*:(.*?)-->", re.IGNORECASE)
+_RED_ZONE_POLICY_LINE_RE = re.compile(
+    r"^(?:[-*>]\s*)?(?:\*\*)?red-zone\s+policy(?:\*\*)?\s*:(.*)$", re.IGNORECASE
+)
+
+
+def _is_red_zone_policy_line(line_str: str) -> bool:
+    """True if line is a Red-Zone Policy directive (plain or inside HTML comment/backticks)."""
+    if _RED_ZONE_POLICY_HTML_RE.search(line_str):
+        return True
+    stripped = line_str.lstrip("-*> \t").replace("`", "").strip()
+    return bool(_RED_ZONE_POLICY_LINE_RE.match(stripped))
+
+
+def parse_red_zone_policy(content: str) -> Optional[str]:
+    """Parse repository-level Red-Zone Policy directive from boundaries.md.
+
+    Recognizes (outside Markdown fenced code blocks):
+    - ``Red-Zone Policy: <val>`` (case-insensitive key)
+    - ``<!-- red-zone-policy: <val> -->``
+
+    Valid values: ``ask``, ``force_ask``, ``deny`` (case-insensitive, trimmed).
+    Returns:
+    - Normalized lowercase policy string if exactly one valid directive exists.
+    - ``None`` if no directive is declared.
+    - ``"deny"`` (fail-closed) on any invalid/empty value or >1 directives.
+    """
+    in_fence = False
+    raw_values: List[str] = []
+
+    for line in content.splitlines():
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+
+        for html_match in _RED_ZONE_POLICY_HTML_RE.finditer(line):
+            raw_values.append(html_match.group(1).strip())
+
+        without_html = _RED_ZONE_POLICY_HTML_RE.sub("", line).strip()
+        if without_html:
+            line_match = _RED_ZONE_POLICY_LINE_RE.match(without_html)
+            if line_match:
+                raw_values.append(line_match.group(1).strip())
+
+    if not raw_values:
+        return None
+    if len(raw_values) > 1:
+        return "deny"
+
+    val = raw_values[0].strip().lower()
+    if val in VALID_RED_ZONE_POLICIES:
+        return val
+    return "deny"
 
 
 def _is_command_line(line_str: str) -> bool:
@@ -155,6 +212,8 @@ def parse_boundaries(content: str) -> Dict[str, List[str]]:
 
     for line in content.splitlines():
         line_str = line.strip()
+        if _is_red_zone_policy_line(line_str):
+            continue
 
         # Zone header detection
         if re.search(r"##\s*(?:Green\s*Zone|Зелен(?:ая|ое|ые)\s*зон(?:а|ы))", line_str, re.IGNORECASE):

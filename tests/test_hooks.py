@@ -190,11 +190,37 @@ class TestHooksDispatchPreToolUse(HooksTestBase):
             elif harness == "gemini":
                 self.assertEqual(data["decision"], "allow")
 
-    def test_red_path_denied_default_fail_closed(self):
+    def test_red_path_default_ask_and_explicit_deny_fail_closed(self):
         payload = {"tool_name": "write_file", "tool_input": {"path": "scripts/check_boundaries.py"}}
-        for harness in ["claude-code", "zcode", "cursor", "copilot", "codex"]:
+
+        # 1. Default (without --red-policy flag) -> ask on interactive harnesses, fail-closed deny/block on others
+        for harness in ["claude-code", "zcode", "gemini"]:
             rc, out, err = self._run_dispatch(["--harness", harness, "--event", "pre-tool-use"], payload)
-            self.assertEqual(rc, 2, f"Expected rc=2 for {harness}")
+            self.assertEqual(rc, 0, f"Expected default ask rc=0 for {harness}: {err}")
+            data = json.loads(out)
+            if harness in ("claude-code", "zcode"):
+                self.assertEqual(data["hookSpecificOutput"]["permissionDecision"], "ask")
+            else:
+                self.assertEqual(data["decision"], "ask")
+
+        for harness in ["cursor", "copilot", "codex"]:
+            rc, out, err = self._run_dispatch(["--harness", harness, "--event", "pre-tool-use"], payload)
+            self.assertEqual(rc, 2, f"Expected fail-closed rc=2 for {harness}: {err}")
+            data = json.loads(out)
+            if harness == "cursor":
+                self.assertEqual(data["permission"], "deny")
+            elif harness == "copilot":
+                self.assertEqual(data["permissionDecision"], "deny")
+            elif harness == "codex":
+                self.assertEqual(data["decision"], "block")
+
+        # 2. Explicit --red-policy deny -> hard deny on ALL harnesses
+        for harness in ["claude-code", "zcode", "cursor", "copilot", "codex"]:
+            rc, out, err = self._run_dispatch(
+                ["--harness", harness, "--event", "pre-tool-use", "--red-policy", "deny"],
+                payload,
+            )
+            self.assertEqual(rc, 2, f"Expected rc=2 for {harness} with explicit deny")
             data = json.loads(out)
             if harness in ("claude-code", "zcode"):
                 self.assertEqual(data["hookSpecificOutput"]["permissionDecision"], "deny")
@@ -207,11 +233,134 @@ class TestHooksDispatchPreToolUse(HooksTestBase):
                 self.assertEqual(data["decision"], "block")
 
         # Gemini returns rc=0 with decision="deny"
-        rc, out, err = self._run_dispatch(["--harness", "gemini", "--event", "pre-tool-use"], payload)
+        rc, out, err = self._run_dispatch(
+            ["--harness", "gemini", "--event", "pre-tool-use", "--red-policy", "deny"],
+            payload,
+        )
         self.assertEqual(rc, 0)
         data = json.loads(out)
         self.assertEqual(data["decision"], "deny")
         self.assertIn("Red Zone", data["reason"])
+
+    def test_red_policy_force_ask_across_harnesses(self):
+        payload = {"tool_name": "write_file", "tool_input": {"path": "LICENSE"}}
+
+        # Claude Code, ZCode, Gemini -> ask (rc=0)
+        for harness in ["claude-code", "zcode"]:
+            rc, out, _ = self._run_dispatch(
+                ["--harness", harness, "--event", "pre-tool-use", "--red-policy", "force_ask"],
+                payload,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "ask")
+
+        rc_g, out_g, _ = self._run_dispatch(
+            ["--harness", "gemini", "--event", "pre-tool-use", "--red-policy", "force_ask"],
+            payload,
+        )
+        self.assertEqual(rc_g, 0)
+        self.assertEqual(json.loads(out_g)["decision"], "ask")
+
+        # Antigravity -> exact decision="force_ask" with rc=0
+        ag_payload = {
+            "conversationId": "conv-force",
+            "toolCall": {"id": "tc-f", "name": "edit_file", "args": {"Path": "LICENSE"}},
+        }
+        rc_ag, out_ag, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "force_ask"],
+            ag_payload,
+        )
+        self.assertEqual(rc_ag, 0)
+        self.assertEqual(json.loads(out_ag)["decision"], "force_ask")
+
+        # Cursor, Copilot, Codex -> fail-closed deny/block (rc=2)
+        for harness in ["cursor", "copilot", "codex"]:
+            rc, out, _ = self._run_dispatch(
+                ["--harness", harness, "--event", "pre-tool-use", "--red-policy", "force_ask"],
+                payload,
+            )
+            self.assertEqual(rc, 2)
+            data = json.loads(out)
+            if harness == "codex":
+                self.assertEqual(data["decision"], "block")
+            elif harness == "cursor":
+                self.assertEqual(data["permission"], "deny")
+            else:
+                self.assertEqual(data["permissionDecision"], "deny")
+
+    def test_boundaries_directive_overrides_cli_and_ignores_meta_project_json(self):
+        base_boundaries = (self.pk_dir / "boundaries.md").read_text(encoding="utf-8")
+        ag_payload = {
+            "conversationId": "conv-prio",
+            "toolCall": {"id": "tc-p", "name": "edit_file", "args": {"Path": "LICENSE"}},
+        }
+        cc_payload = {"tool_name": "write_file", "tool_input": {"path": "LICENSE"}}
+
+        # 1. boundaries.md "Red-Zone Policy: deny" overrides CLI "--red-policy ask"
+        (self.pk_dir / "boundaries.md").write_text(
+            "Red-Zone Policy: deny\n\n" + base_boundaries, encoding="utf-8"
+        )
+        rc_ag, out_ag, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "ask"],
+            ag_payload,
+        )
+        self.assertEqual(rc_ag, 0)
+        self.assertEqual(json.loads(out_ag)["decision"], "deny")
+
+        rc_cc, out_cc, _ = self._run_dispatch(
+            ["--harness", "claude-code", "--event", "pre-tool-use", "--red-policy", "ask"],
+            cc_payload,
+        )
+        self.assertEqual(rc_cc, 2)
+        self.assertEqual(json.loads(out_cc)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+        # 2. Adversarial: meta-project.json in Yellow Zone MUST NOT override Red-Zone Policy: deny
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps({
+                "schema_version": "1.1.0",
+                "project_id": "test",
+                "red_policy": "ask",
+                "scenario": {"red_policy": "ask"},
+            }),
+            encoding="utf-8",
+        )
+        rc_adv, out_adv, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "ask"],
+            ag_payload,
+        )
+        self.assertEqual(rc_adv, 0)
+        self.assertEqual(json.loads(out_adv)["decision"], "deny")
+
+        # 3. META_PROJECT_ALLOW_RED_ZONE=1 still overrides Red-Zone Policy: deny
+        rc_ovr, out_ovr, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "ask"],
+            ag_payload,
+            env={"META_PROJECT_ALLOW_RED_ZONE": "1"},
+        )
+        self.assertEqual(rc_ovr, 0)
+        self.assertEqual(json.loads(out_ovr)["decision"], "allow")
+
+        # 4. boundaries.md "Red-Zone Policy: force_ask" overrides CLI "--red-policy ask"
+        (self.pk_dir / "boundaries.md").write_text(
+            "Red-Zone Policy: force_ask\n\n" + base_boundaries, encoding="utf-8"
+        )
+        rc_fa, out_fa, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "ask"],
+            ag_payload,
+        )
+        self.assertEqual(rc_fa, 0)
+        self.assertEqual(json.loads(out_fa)["decision"], "force_ask")
+
+        # 5. Invalid directive in boundaries.md ("allow") fails closed to deny even with --red-policy ask
+        (self.pk_dir / "boundaries.md").write_text(
+            "Red-Zone Policy: allow\n\n" + base_boundaries, encoding="utf-8"
+        )
+        rc_bad, out_bad, _ = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "ask"],
+            ag_payload,
+        )
+        self.assertEqual(rc_bad, 0)
+        self.assertEqual(json.loads(out_bad)["decision"], "deny")
 
     def test_red_policy_ask_interactive_on_supported_and_fail_closed_on_others(self):
         payload = {"tool_name": "write_file", "tool_input": {"path": "LICENSE"}}
@@ -895,8 +1044,10 @@ class TestWaveZ32ManifestAndInstaller(HooksTestBase):
         self.assertIn("Edit|Write|MultiEdit", matchers)
         self.assertIn("Bash", matchers)
 
-        # Quotes around dispatch command
+        # Quotes around dispatch command and default --red-policy ask
         self.assertIn('\\"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.py\\"', content)
+        edit_block = next(e for e in hooks["PreToolUse"] if e.get("matcher") == "Edit|Write|MultiEdit")
+        self.assertIn("--red-policy ask", edit_block["hooks"][0]["command"])
 
     def test_install_claude_includes_bash_failure_and_compact(self):
         rc, _, err = self._run_install(["install", "--harness", "claude-code", "--no-git-hook"])
@@ -1345,25 +1496,39 @@ class TestAntigravityHooksDispatch(HooksTestBase):
             data = json.loads(out)
             self.assertEqual(data["decision"], "allow")
 
-        # 2. Red path deny MUST return rc=0 with decision="deny"
+        # 2. Default (no --red-policy flag) -> ask on antigravity (rc=0)
         for tool_name, args_payload in [
             ("edit_file", {"Path": "scripts/check_boundaries.py"}),
             ("replace_file_content", {"TargetFile": ".agents/project_knowledge/boundaries.md"}),
             ("write_to_file", {"TargetFile": "LICENSE"}),
         ]:
             payload = {
-                "conversationId": "conv-red",
+                "conversationId": "conv-red-default",
                 "toolCall": {"id": "tc-2", "name": tool_name, "args": args_payload},
             }
             rc, out, err = self._run_dispatch(
                 ["--harness", "antigravity", "--event", "pre-tool-use"], payload
             )
-            self.assertEqual(rc, 0, f"Antigravity MUST exit 0 on deny ({tool_name}): {err}")
+            self.assertEqual(rc, 0, f"Antigravity MUST exit 0 on default ask ({tool_name}): {err}")
             data = json.loads(out)
-            self.assertEqual(data["decision"], "deny")
+            self.assertEqual(data["decision"], "ask")
             self.assertIn("Red Zone", data.get("reason", ""))
 
-        # 3. --red-policy ask returns rc=0 with decision="ask"
+        # Explicit --red-policy deny returns rc=0 with decision="deny"
+        payload_deny = {
+            "conversationId": "conv-red-deny",
+            "toolCall": {"id": "tc-2d", "name": "edit_file", "args": {"Path": "LICENSE"}},
+        }
+        rc_d, out_d, err_d = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "deny"],
+            payload_deny,
+        )
+        self.assertEqual(rc_d, 0, f"Deny failed: {err_d}")
+        data_d = json.loads(out_d)
+        self.assertEqual(data_d["decision"], "deny")
+        self.assertIn("Red Zone", data_d.get("reason", ""))
+
+        # 3. --red-policy ask and force_ask return rc=0 with matching decisions
         payload_ask = {
             "conversationId": "conv-ask",
             "toolCall": {"id": "tc-3", "name": "edit_file", "args": {"Path": "LICENSE"}},
@@ -1376,6 +1541,15 @@ class TestAntigravityHooksDispatch(HooksTestBase):
         data_a = json.loads(out_a)
         self.assertEqual(data_a["decision"], "ask")
         self.assertIn("Red Zone", data_a.get("reason", ""))
+
+        rc_fa, out_fa, err_fa = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use", "--red-policy", "force_ask"],
+            payload_ask,
+        )
+        self.assertEqual(rc_fa, 0, f"force_ask failed: {err_fa}")
+        data_fa = json.loads(out_fa)
+        self.assertEqual(data_fa["decision"], "force_ask")
+        self.assertIn("Red Zone", data_fa.get("reason", ""))
 
     def test_antigravity_pre_tool_use_adr_15_read_tools(self):
         for rtool in ("read_file", "view_file", "grep_search", "find_by_name", "list_dir"):
@@ -1641,7 +1815,7 @@ class TestAntigravityRootHooksJson(unittest.TestCase):
         pre = {g["matcher"]: g["hooks"][0]["command"] for g in guard["PreToolUse"]}
         self.assertEqual(
             pre.get("edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"),
-            "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use --red-policy deny",
+            "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use --red-policy ask",
         )
         self.assertEqual(
             pre.get("run_command"),
@@ -1662,6 +1836,47 @@ class TestAntigravityRootHooksJson(unittest.TestCase):
             guard["PreInvocation"][0]["command"],
             "python ./hooks/dispatch.py --harness antigravity --event pre-invocation",
         )
+
+
+class TestInstallRedPolicyDefaultAndVerifyOverride(HooksTestBase):
+    """TDD tests for install.py --red-policy ask default, force_ask, and boundaries.md override in verify."""
+
+    def _run_install(self, args: list[str]) -> tuple[int, str, str]:
+        cmd = [sys.executable, str(REPO_ROOT / "hooks" / "install.py"), *args, "--repo-root", str(self.root)]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def test_install_default_writes_explicit_red_policy_ask(self):
+        rc, _, err = self._run_install(["install", "--harness", "claude-code", "--no-git-hook"])
+        self.assertEqual(rc, 0, err)
+        cc_text = (self.root / ".claude" / "settings.json").read_text(encoding="utf-8")
+        self.assertIn("--red-policy ask", cc_text)
+
+        rc_ag, _, err_ag = self._run_install(["install", "--harness", "antigravity", "--no-git-hook"])
+        self.assertEqual(rc_ag, 0, err_ag)
+        ag_text = (self.root / ".agents" / "hooks.json").read_text(encoding="utf-8")
+        self.assertIn("--red-policy ask", ag_text)
+
+    def test_install_and_verify_force_ask_across_harnesses(self):
+        rc, _, err = self._run_install(["install", "--harness", "all", "--red-policy", "force_ask", "--no-git-hook"])
+        self.assertEqual(rc, 0, err)
+        ag_text = (self.root / ".agents" / "hooks.json").read_text(encoding="utf-8")
+        self.assertIn("--red-policy force_ask", ag_text)
+
+        rc_v, out_v, err_v = self._run_install(["verify", "--harness", "all"])
+        self.assertEqual(rc_v, 0, f"verify force_ask failed:\n{out_v}\n{err_v}")
+
+    def test_verify_honors_boundaries_directive_over_cli_flag(self):
+        # Install with default --red-policy ask
+        rc, _, err = self._run_install(["install", "--harness", "all", "--no-git-hook"])
+        self.assertEqual(rc, 0, err)
+
+        # Override in repo boundaries.md with deny
+        base = (self.pk_dir / "boundaries.md").read_text(encoding="utf-8")
+        (self.pk_dir / "boundaries.md").write_text("Red-Zone Policy: deny\n\n" + base, encoding="utf-8")
+
+        rc_v, out_v, err_v = self._run_install(["verify", "--harness", "all"])
+        self.assertEqual(rc_v, 0, f"verify with boundaries override failed:\n{out_v}\n{err_v}")
 
 
 if __name__ == "__main__":

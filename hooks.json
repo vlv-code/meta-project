@@ -12,7 +12,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use --red-policy deny"
+            "command": "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use --red-policy ask"
           }
         ]
       },
