@@ -159,6 +159,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Owner review of recorded decisions; fold into a hooks-wave or plan amendments only on green light
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-07 22:59] Step 156: Wave S evening independent acceptance (S4 zcode-session provider + S6 relaunch-team + D10)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-07 23:44] Step 157: Wave S evening commit-split (S4/S6, D10)
 
 
 
