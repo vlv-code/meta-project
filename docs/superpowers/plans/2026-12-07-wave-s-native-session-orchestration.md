@@ -1,0 +1,420 @@
+# Wave S — native-session orchestration
+
+**Date:** 2026-12-07
+**Author:** agent-dev-lead (zc-main)
+**Base:** dev @ c6b0f25 — Step 144–146 (zc-main dispatcher, audit-response locks) committed 2026-12-07 in `1836452` and `c6b0f25`
+**Status:** DRAFT, revision 3. **Decisions D1–D11: owner, 2026-12-07 — per the recommendations.** Probe S0 and S0b ran on 2026-12-07: P1–P4 and P6–P8 closed with live evidence (§1.3), including file edits by a launched chat (DIAG-1). Only the hook-process session identity (DIAG-2) remains open. **Lanes S1–S3 and S5 Tier 1 are implemented and green (§11); S4, S6, S7 and S5 Tier 2 are next.**
+**Owner decisions (discussion 2026-12-07):**
+- Standard behaviour stays as it is. If at init the current harness can create and drive chats, the user is asked once: **manual** (the user relays between role chats, as today) or **automatic** (the user gives requests to the dispatcher, the dispatcher works with the team).
+- Automatic → the choice is left for `manage-meta-project`, which then proposes the **quad** (dispatcher + triad) instead of the triad.
+- The agent running manage deploys every role itself: creates a chat, sends the system prompt, waits for the activation result, reports to the user. Afterwards the user sends tasks to the dispatcher.
+- Role chats are persistent; the user may replace them. Plus a small skill that recreates the role chats from the stored prompts without touching meta-project telemetry.
+- At manage, agree once which model each role runs on by default, out of the models actually available. Afterwards the user decides. A soft default, not a framework rule. The user is told that model ids land in the report.
+
+**Related:** Wave J — Dispatcher Runtime Binding (manage skill Phase 2); Wave R — `relay-handoff` (packet, provider interface); hooks discussion `2026-11-30-hooks-discussion.md` §4.5, §10, §11 and item 1.7.
+
+---
+
+## 0. Summary
+
+Today a meta-project team is a set of passports that the user brings to life: one chat per role, the system prompt pasted in by hand, handoff packets carried between chats by the user. Wave S adds an opt-in second mode for harnesses whose agent can create and drive other chats. At init the user chooses manual (unchanged) or automatic. In automatic mode manage defaults to the quad, agrees once which model each role runs on, then launches every role itself and reports. Afterwards the user talks to the dispatcher only; the dispatcher delivers handoff packets into the role chats and collects the results. A small relaunch skill recreates the chats when their context goes stale, without touching passports or telemetry.
+
+---
+
+## 1. Evidence base
+
+### 1.1 Verified facts (2026-12-07, real ZCode session on the dev machine)
+
+Tool contracts, read from the tool schemas of the session itself:
+
+- **Seven tools are required, not six.** `CreateSession.project` must replay a project object "exactly as that result returned it" from `ListProjects`. So the set is `ListProjects`, `ListModels`, `CreateSession`, `SendToSession`, `WaitSessions`, `ReadSession`, `InterruptSession`.
+- `CreateSession(project, prompt, model?)` creates a **root session** (a normal chat, not a subagent) and submits the first prompt. It "does not steal focus". `model` is an id from `ListModels` (`providerId/modelId`, optional `$<level>` reasoning level); omitted → the configured default.
+- `ListModels` returns the models configured on the host — eight rows here (GLM-5.4, GLM-5.3, GLM-5.3-Flash on three plans, and `qwen3.8_BF16`). A row marked `disabled` "cannot be used … resolve that with the user rather than picking around it silently". **No tool changes the model of an existing chat.**
+- `SendToSession(sessionId, prompt)` submits input to an existing chat; a busy target queues it; the target keeps its model, mode and permissions.
+- `WaitSessions(operations, mode, timeoutMs ≤ 300000)` waits for the exact create/send operations. "Accepted or queued means admitted, not completed." A `needs_attention` outcome is surfaced to the caller.
+- `ReadSession(sessionId, view = summary | messages, cursor, limit ≤ 200)` reads without executing.
+- Also present: `InterruptSession`, `ListSessions` (title substring only), `RenameSession`, `ForkSession`, `SetSessionArchived`, `OpenSession`, `CronCreate` (scheduling only on an explicit user request).
+- Rules written into every one of these tools: "create or send work only when authorized by the user or an existing delegation"; "**keep the target session's permissions; this tool never approves its later permission requests**"; "never infer identity from a title or a path".
+- **There is no delete.** A chat can only be archived.
+- `python scripts/verify_identity.py --check --actor <ACTOR_ID>` answers "Identity resolved and admitted: … -> role=…, installation=…, status=active" — the natural activation check for a role chat.
+
+What the framework already has:
+
+- `quad` is a valid `collaboration_model` and `resolve_team_topology("quad")` returns the four roles (`scripts/_report_intake.py`). The word `quad` appears in **no** skill text: the option is dead.
+- Dispatcher binding `standalone | orchestrator-hosted`: registry block `installations.<id>.orchestration` (`native_orchestrator`, `dispatcher_binding`), the validator `validate_orchestration_block`, the change kind `set_orchestration` in the manage report, the Section 7 roster annotation, one extra line in generated system prompts (manage skill Phase 2, 4, 5).
+- Role deployment as a machine flow: init report → manage report with `changes[]` → role folder (`profile.md`, `notes.md`, a ready `system_prompt.md`), registry bindings with `actor_id`, AGENTS.md Section 7, the Quick-Launch table.
+- The manage skill names the gap itself (Phase 6): "Profile Created ≠ Loaded by Harness … list that load as a manual step".
+- The profile template pre-writes the telemetry row `Role initialization | Role activated` at materialization time. It is paperwork, not a live fact.
+- `relay-handoff`: the packet format, the inbox store (`send`, `list`, `read`, `ack`, `serve`, `doctor`), the provider interface, authority derived from `delegation_level`.
+- Report fields that can carry the new facts. Init report: `environment.capabilities` (five capabilities today), `recommendations_for_manage` (`target_topology`, …), `next_step_readiness`. Manage report: `roles`, `bindings`, `effective_capabilities`, `remaining_manual_actions`.
+- `hooks/dispatch.py` already reads `session_id` / `conversationId` from the hook payload.
+- Budgets: the manage skill is 230 lines of a test-enforced 240; the init skill is 153 lines.
+- The relay is fail-closed off by default: in this repository `scenario.handoff_relay` is not declared, `handoff_channel.py doctor` reports "Handoff relay is disabled", and `send` refuses. Automatic mode needs it enabled (D10).
+- `.agents/handoffs/` is listed in the init skill's scaffold ignore block, so new repositories keep it out of Git. **No boundaries file maps `.agents/handoffs/**`** — neither the template nor this repository's. Under Default Deny the path is Red until mapped (D11).
+
+### 1.2 Hypotheses — closed only by the probe (lane S0)
+
+| # | Hypothesis | Decides |
+| :-- | :-- | :-- |
+| P1 | A created chat can run tools without the user approving prompts. | Whether "automatic" is automatic at all. Gate for S1–S6. |
+| P2 | A created chat gets the project passport, the plugin skills and the SessionStart banner. | Gate for S2, S3. |
+| P3 | Create → Wait → Read round-trips; the result shapes (`completed`, `needs_attention`, …). | The `launch` contract (S1). |
+| P4 | A created chat can itself call session tools without a prompt. | The guard tier (S5). |
+| P5 | A real ZCode hook payload carries `session_id`. | The hook-level guard (S5). |
+| P6 | `SendToSession` resumes an idle chat and queues on a busy one. | The dispatcher loop (S4). |
+| P7 | Activation latency and cost on a cheap model. | The wait budget (D5). |
+| P8 | `ReadSession` summary versus messages: which one carries a role's result. | Result extraction (S4). |
+
+### 1.3 Probe results (S0, 2026-12-07)
+
+Two scratch chats in the meta-project project on `GLM-5.3-Flash` at reasoning level `low`, read-only prompts by the owner's authorization, both archived afterwards. Sessions `sess_d54f8ff9` (A) and `sess_7b611263` (B). The working tree was byte-identical before and after, and chat A obeyed the read-only constraints exactly.
+
+| # | Result | Evidence |
+| :-- | :-- | :-- |
+| P1 | **Closed.** A created chat ran three shell commands and a tool search (chat A). A second chat created a file and edited it twice with `Write` and `Edit` in a scratch repository inside the workspace (S0b, DIAG-1). No permission prompt in either case; `WaitSessions` returned `completed`, no `needs_attention`. Green path only: Red-Zone edits stay gated by the hook. | Chat A report; chat `sess_306bcccd`: `write=ok edit=ok content=line one edited / line two`, confirmed on disk. |
+| P2 | Confirmed: banner, passport and plugin skills are all there. | `Meta-Project Environment: State=HEALTHY_REGISTERED \| Project=vlv-code/meta-project \| Installation=zc-main`; `# Project Passport: Meta-Project`; 18 `meta-project` skills listed. |
+| P3 | Confirmed; result shapes recorded. | `CreateSession` → `creation: created`, `firstInput: accepted`, `delivery: start_now`. `WaitSessions` → `status: completed` per operation. `ReadSession` summary → title, status, availableActions. |
+| P4 | Confirmed: a created chat can load the session tools itself. | Chat A line 7: schemas for `CreateSession`, `SendToSession`, `WaitSessions`, `ReadSession` came back. |
+| P5 | Partly open (DIAG-2). | `ZCODE_SESSION_ID` in the session environment equals the session id, in two sessions. The hook process itself was not observed. |
+| P6 | Confirmed. | Idle chat → `delivery: start_now`, reply `PROBE_A_RESUMED`. Busy chat → `delivery: queued`, processed after the task (`PROBE_B_QUEUED_OK`). |
+| P7 | Measured. | About 25 s for the 7-step probe, 61 s for 18 file reads. |
+| P8 | Answered: only `messages` carries text, and only user and assistant text. Tool turns are empty-text messages; no command output is visible to the launcher. | Chat A history: three empty assistant messages before the final text. |
+
+Two more facts from the run: a launched chat can read its own session id from the environment, and the automatic chat title is derived from the first line of the prompt ("Read-Only Probe of Meta-Project").
+
+S0b (DIAG-1) used a scratch git repository created inside the workspace for the probe and removed afterwards; the outer tree's tracked diff was identical before and after.
+
+---
+
+## 2. Target behaviour
+
+### 2.1 Manual mode — unchanged
+
+Default on every harness. Zero diff for every existing repository until the owner opts in. No new question when the capability is absent.
+
+### 2.2 Init (new)
+
+1. In the init session the agent checks whether **its own session** exposes host tools for creating and driving other chats (in ZCode: the seven tools of §1.1). This is an observation, never an inference from the harness name or environment — the rule Wave J set for the binding.
+2. If yes, the agent shows what it observed and offers two modes:
+   - **Manual** (`standalone`): the user carries packets between role chats, as today.
+   - **Automatic** (`orchestrator-hosted`): the user gives requests to the dispatcher; it works with the team itself.
+3. Automatic chosen → init records the choice and hands it to manage. It deploys no roles (unchanged). The default proposal for `collaboration_model` becomes `quad`; the user may still pick another.
+4. Manual chosen, or no capability → nothing changes, except that `quad` becomes a listed option in the scenario menu (it is already legal in the engine).
+5. Existing repositories are not re-interviewed (Repeat Run Invariant). They opt in through manage.
+
+### 2.3 Manage (changed, automatic mode only)
+
+- **Phase 4 — alignment.** The binding defaults to `orchestrator-hosted` when init recorded that choice. The topology defaults to `quad`. **One-time model agreement:** a "role → model" table built from the host's live model list with a proposal, which the user edits and confirms. One notice line: the report will contain the model ids (provider and plan names). Disabled models are named, never substituted silently.
+- **Phase 5 — materialization, then launch.** Materialization as today. Then, for every role (dispatcher included), the managing agent creates a chat on the agreed model, sends the role's stored `system_prompt.md` plus an activation block, waits, reads the verdict. All chats are created by the agent running manage.
+- **Phase 6 — report.** The manage report gains a `launch` section. The user gets a table (role, model, chat, status) and the dispatcher chat as the entry point. Chats that need the user are listed as manual actions.
+- **Manual mode.** Manage behaves exactly as today: the Quick-Launch table, the user opens the chats.
+
+### 2.4 Steady state (automatic mode)
+
+- **Entry point:** the dispatcher chat. The user may still talk to a role chat directly.
+- **Routing:** the dispatcher writes a handoff packet (`handoff_channel.py send`), delivers its text into the role chat (`SendToSession`), waits (`WaitSessions`, bounded), reads the result (`ReadSession`), sends "продолжай" with a reason when a role stopped early, and escalates `needs_attention` to the user. A packet one role addresses to another is relayed by the dispatcher, never sent role to role.
+- **Authority:** unchanged, from `delegation_level` (`controlled` → `approved_plan`, and only for a plan the user approved).
+
+### 2.5 Relaunch skill (new, small)
+
+Recreates the role chats launched on this installation: archives them, re-creates each from its stored `system_prompt.md` on the recorded model defaults, waits for activation, writes a manage report with an empty `changes[]`. Touches neither registry, passports, telemetry nor tasks. Only chats recorded as launched are touched — never by title.
+
+### 2.6 Always with the human
+
+Red-Zone confirmations (a permission request in a role chat cannot be approved by the dispatcher), pushes and releases, acceptance decisions, changing the model defaults.
+
+---
+
+## 3. Design
+
+### 3.1 Capability probe (agent-side)
+
+The inspector script cannot see tools: the capability belongs to the session. The probe is a skill instruction — "look for these tools in your own session and report what you found, with the tool names". The result goes into the init report. The registry keeps only the operator's declaration (`native_orchestrator: true`), written by manage.
+
+### 3.2 Init persistence
+
+| Fact | Field | Notes |
+| :-- | :-- | :-- |
+| Observed capability | `environment.capabilities.native_sessions` = `{"status": "available", "detail": "<harness>: <tool names>"}` | Absent capability → the key is omitted or `unavailable`. |
+| The user's choice | `recommendations_for_manage.dispatcher_binding` = `standalone` or `orchestrator-hosted` | New optional key. |
+| Topology | `recommendations_for_manage.target_topology` = `quad` | Existing key. |
+
+Validators accept the new keys; reports created before the wave stay valid.
+
+### 3.3 Manage: binding, quad, models
+
+- The binding is written through the existing `set_orchestration` path.
+- **Model defaults live in the manage report** (`launch.models`). Reports are already per installation and machine-readable through `manage_reports.py latest --type manage --json`. No registry change, no schema change, no validator rule — a soft default, as the owner put it. Not in the registry: model ids are host- and account-specific, and the registry is committed and shared.
+- If a default model is missing or disabled at launch or relaunch → ask the user. Never substitute.
+
+### 3.4 Launch procedure — one algorithm, three callers
+
+Resource file `skills/manage-meta-project/references/session-launch.md`. Callers: manage (first launch), the relaunch skill, and the dispatcher when a role chat was lost.
+
+**Preconditions (refuse otherwise):** binding `orchestrator-hosted` on this installation; the role has a binding and a `system_prompt.md`; a model default exists; no live chat is recorded for the role, or this is an explicit relaunch.
+
+**Per role:**
+
+1. `CreateSession(project, prompt = system_prompt.md + activation block, model)`.
+2. `RenameSession` to `[mp:<installation>] <Role title>` — findability only, never identity.
+3. `WaitSessions` on the returned operation, bounded retries (default 3 × 5 minutes).
+4. `ReadSession(view = messages)` and take the last assistant message that has text → the verdict line. The `summary` view carries no message text; tool turns are empty-text messages, so no command output is visible (§1.3, P8).
+5. Verdict is not `ACTIVATED` and the chat is idle → one `SendToSession("продолжай: <reason>")`, then wait again. Once.
+6. `needs_attention` → stop, record, list the chat for the user.
+
+**Rules:** never approve a permission for another chat; never infer identity from a title; record the session id and the verdict; one launch per role at a time.
+
+**Activation block** (appended to the prompt, stored once in the reference):
+
+```
+ACTIVATION (meta-project). Before any other work:
+1. Read AGENTS.md and the knowledge slices (ground-meta-project).
+2. Run: python scripts/verify_identity.py --check --actor <ACTOR_ID>
+   and confirm that it resolves to your own actor_id.
+3. Reply with exactly one line:
+   ACTIVATED | <actor_id> | identity=<N> errors | state=<STATE>
+   or ACTIVATION_FAILED | <reason>.
+4. Then wait for the first task. Do not start work. Do not write telemetry.
+```
+
+The fact of activation is the role's reply, recorded by the launcher in the manage report (`launch.roles.<role>.activation`). The pre-written profile row stays the deployment paperwork it always was (D3).
+
+The dispatcher's launch prompt additionally points to `relay-handoff` and to the loop reference of §3.6.
+
+### 3.5 Manage report `launch` section (contract)
+
+```json
+"launch": {
+  "binding": "orchestrator-hosted",
+  "models": {"agent-intake-dispatcher": "<model id>", "agent-dev-lead": "<model id>"},
+  "roles": {
+    "agent-dev-lead": {
+      "session_id": "sess_...",
+      "model": "<model id>",
+      "activation": "verified" | "needs_attention" | "failed" | "skipped",
+      "attempts": 1,
+      "detail": "<verdict line or reason>"
+    }
+  }
+}
+```
+
+An optional top-level key: absent in reports created before the wave and in manual mode. Session ids are host-local; a consumer verifies that the chat still exists before using it.
+
+### 3.6 `zcode-session` provider in `relay-handoff`
+
+- **Precondition.** Automatic mode implies `scenario.handoff_relay: enabled` (Wave R: off by default, fail-closed). Init records it together with the mode choice; an existing repository enables it as a one-key scenario change on the owner's word (D10).
+- **Provider table row.** `zcode-session` | ZCode with native session tools | instant, queued when busy | requires `orchestrator-hosted` on the installation and a live launched chat for the target role; the model is fixed at creation.
+- **New reference** `relay-handoff/references/dispatcher-loop.md`: the loop of §2.4, the wait budget, the escalation, the one-task-in-flight rule (never two roles editing the working tree at once), and result extraction (`summary` first).
+- **Delivery order stays at-least-once.** `send` stores the packet → `SendToSession` delivers its text → a new sender-side verb `handoff_channel.py delivered --role <to_role> --packet <id> --via zcode-session` moves the packet to `delivered/`. Today only the receiver's `ack` or the channel server can do that.
+- **`doctor`** reports the binding, the provider and the recorded chats.
+
+### 3.7 Guards
+
+- **Tier 1 (always).** A Red line in the role system-prompt template and in the dispatcher passport: session tools belong to the dispatcher, and to manage and relaunch during deployment. Locked by text-contract tests.
+- **Tier 2 (only if P4 and P5 hold).** `hooks/dispatch.py` pre-tool-use denies `CreateSession`, `SendToSession`, `InterruptSession`, `ForkSession` and `CronCreate` when the payload's `session_id` belongs to a recorded role chat other than the dispatcher. The record is a local file `.agents/handoffs/sessions.json` (role chats, the orchestrator, the launchers). The init skill's scaffold ignore block keeps `.agents/handoffs/` out of Git in new repositories. Sessions that are not recorded role chats are not restricted, so the user's own chats keep their tools. A created chat can load the session tools itself (§1.3, P4), so the restriction is needed. Session identity: `ZCODE_SESSION_ID` in the session environment equals the session id; whether the hook process sees the same value is DIAG-2 — the first step of this tier. It shares a lane with hooks-discussion item 1.7 (the subagent deny).
+
+### 3.8 Compatibility guarantees
+
+Manual mode is today's behaviour. The registry schema stays 1.1. The packet format is unchanged. Old reports stay valid. Every new contract is additive.
+
+---
+
+## 4. Decision-RTL (draft)
+
+- `Goal:` remove the user as the courier between role chats on harnesses that let an agent create and drive sessions.
+- `Affected North Stars:` Default Closed Tooling (opt-in, capability-gated, off by default); Default Deny Boundaries (the Red Zone stays human-gated; guard tiers); No Context Bloat (launch logic lives in references, the manage skill stays within 240 lines, passports gain at most a line); Structural Canonicity and Validation (templates and tests for every new contract); Evidence-First (the probe precedes the spec).
+- `Rationale:` reuse three things that exist — the Wave J binding, the Wave R packets, the manage machine flow — and add one launch algorithm with three callers. Model defaults are data in a report, not rules in a validator.
+- `Risks & Trade-offs:` a young harness surface whose contracts may change; permission prompts can make the mode semi-automatic (P1); quota for full sessions; concurrency in one working tree; authority is textual; committed reports carry model ids (provider and plan names).
+- `Verification Result & Impact:` planned in §6; to be filled at integration.
+
+---
+
+## 5. Lanes
+
+Sizes are agent time: S ≤ 2 h, M 2–4 h, L 4–6 h.
+
+| Lane | Scope | Size | Depends on |
+| :-- | :-- | :-- | :-- |
+| S0 | Probe on scratch chats, plus S0b (file edits) — **both done 2026-12-07** (§1.3) | S | — |
+| S1 | Report engine: new init and manage report fields | M | S0 |
+| S2 | Launch procedure and the manage skill | L | S0, S1 |
+| S3 | Init skill: probe, mode question, quad | S–M | S0, S1 |
+| S4 | `zcode-session` provider and the dispatcher loop | M–L | S0, D10 |
+| S5 | Guards, two tiers | S (Tier 1), +M (Tier 2) | S0 (P4, P5) |
+| S6 | Relaunch skill | M | S2, S4 |
+| S7 | Docs, knowledge, passports, manifests | S–M | all |
+| — | Independent acceptance (Guardian), commit service (Steward) | M | all |
+
+Rough total: 20–24 h of agent work; one to two calendar days with parallel lanes once the probe is done.
+
+**D10 and D11 are hard preconditions, not recommendations that can wait.** D10 gates S4, S6 and the live acceptance; D11 gates the first packet written in the pilot repository. The probe (S0) needs neither.
+
+### S0 — Probe (dev-lead; scratch chats only; needs the owner's go)
+
+1. Create scratch chat A in the meta-project project on a cheap model with a read-only prompt (inspector in `--read-only` mode; report the first line of the SessionStart context it sees; say whether session tools are visible in its own session, without calling them).
+2. `WaitSessions`, `ReadSession` in both views.
+3. `SendToSession(A, "продолжай: reply with a second line")`, wait, read — resume after idle.
+4. Create scratch chat B with a longer read-only task; send to it while busy — the queue.
+5. Capture which fields a real hook payload carries.
+6. Archive both chats.
+
+Output (2026-12-07): an evidence row in `observations.md`. DIAG-1 (file edits) was registered, then closed by S0b with recorded evidence; DIAG-2 (hook-process session identity) is still open. Results in §1.3. **Go for S1–S6 and S5 Tier 1.** S5 Tier 2 waits for DIAG-2.
+
+### S1 — Report engine (worker; dispatcher lane)
+
+`scripts/_report_models.py`, `scripts/_report_intake.py`: the init report accepts `environment.capabilities.native_sessions` and `recommendations_for_manage.dispatcher_binding`; the manage report accepts the optional `launch` of §3.5; `manage_reports.py latest --json` returns it.
+
+Tests, RED first: new reports valid; old reports still valid; `launch` with an unknown `activation`, a missing `session_id` or a non-object refused; `launch.binding` other than `orchestrator-hosted` refused; an empty or whitespace model id refused; `manage_reports.py latest --json` exposes the `launch` section of the newest report.
+
+### S2 — Launch procedure and the manage skill (worker; dispatcher lane)
+
+- New `skills/manage-meta-project/references/session-launch.md` (§3.4).
+- `SKILL.md`: Phase 2 mapping lists `quad`; Phase 4 (binding default, model agreement, the notice line); Phase 5 step 8 (launch); Phase 6 (`launch`, manual actions, entry point) — all within 240 lines.
+- Manifest: one new resource component; mirror sync; resource count 18 → 19.
+
+Tests: text contracts for each new phrase; the line budget; manifest and sync counts.
+
+### S3 — Init skill (worker)
+
+- Phase 1 step 3: the session-tool probe. Phase 2: dimension 6, the mode question; `quad` in dimension 3. Phase 4: the report fields and the handoff line. A note in `references/scenarios.md`.
+
+Tests: text contracts.
+
+### S4 — `zcode-session` provider and the dispatcher loop (worker)
+
+- `relay-handoff/SKILL.md`: the provider row and the relay precondition. New `references/dispatcher-loop.md` (§3.6).
+- `scripts/handoff_channel.py`: the `delivered` verb; `doctor` checks.
+- Manifest: one new resource component; resource count → 20.
+
+Tests: the verb moves the packet, refuses an unknown id, refuses an already delivered one, requires `--via`; doctor states for binding present or absent.
+
+### S5 — Guards (worker)
+
+- Tier 1: the Red line in `manage-meta-project/resources/system_prompt.md` (conditional: never for a role, per the loop reference for the dispatcher) and in the dispatcher passport; text-contract tests.
+- Tier 2, conditional: the hook deny, the local record, tests for payload with and without `session_id`, recorded role chat versus dispatcher versus unknown session.
+- Not part of this lane: mapping and ignoring `.agents/handoffs/**` in an existing repository are Red-Zone edits on the owner's word (S7, D11).
+
+### S6 — Relaunch skill (worker)
+
+- New `skills/relaunch-team/SKILL.md` (name: D7): when to invoke, confirmation of what will be archived, then the launch procedure and a manage report with an empty `changes[]`.
+- `AGENTS.md` Section 4 line (root and template), README EN and RU, manifest skill component; skill count 11 → 12.
+
+Tests: skill format (integrity), counts, inventory locks.
+
+### S7 — Docs, knowledge, passports
+
+- ADR #26 in `docs/decisions_and_roadmap.en.md`; `architecture.md`; `weak_spots.md` (one new OPEN: the harness session-tool surface is young, permission prompts, concurrency); `observations.md`.
+- One line each in `ground-meta-project` (ground after a relaunch) and `decommission-meta-project` (archive the role's launched chat).
+- **Pilot repository (Red-Zone edits, owner's word, D11):** map `.agents/handoffs/**` Green in `boundaries.md` (local working state) and add `.agents/handoffs/` to `.gitignore`. Until then the path is Red by Default Deny.
+
+### Acceptance (Guardian) and commit service (Steward)
+
+- RED replay per lane; counts disclosed; one live end-to-end run on a scratch repository (init automatic → manage launches one role on a cheap model → the dispatcher relays one packet); raw outputs.
+- Lane commits on dev; the release carries the wave to the other repositories.
+
+---
+
+## 6. Verification plan
+
+- **Per lane:** RED first, adversarial cases listed in §5.
+- **Global:** full parallel battery (843 today), pyflakes, 0 template drift, identity 0 errors, boundary gate conform.
+- **Inventory locks to bump (for the Guardian):** skill count 11 → 12; resource components 18 → 20; `test_references_resource_components_declared`; AGENTS.md Section 4 lines (root and template); README parity EN and RU.
+- **Live:** the S0 probe evidence (done, §1.3); S0b (DIAG-1) in a scratch repository before the end-to-end run.
+- **Pilot preconditions:** `handoff_channel.py doctor` reports the relay enabled, and the boundary gate maps `.agents/handoffs/**`.
+- **Not verifiable here:** other harnesses. Only ZCode is confirmed.
+
+---
+
+## 7. Risks
+
+| # | Risk | Mitigation |
+| :-- | :-- | :-- |
+| R1 | A created chat stalls on its first permission prompt (P1). | The probe goes first. Fallback: a documented semi-automatic mode (the dispatcher creates, the user approves), or a permission preset required by the alignment step. |
+| R2 | Quota: four or more full sessions on the owner's plan. | Cheap models for cheap roles (the model agreement exists for this); activation only reads. |
+| R3 | Two roles editing one working tree at once. | One task in flight, by rule in the loop reference; ledger and knowledge writes are lock-protected already. |
+| R4 | Authority confusion: a packet in a role chat looks like user input. | The packet carries `authority`; the Red Zone and pushes are never delegated. |
+| R5 | Identity taken from a chat title. | Never: the verdict line plus the actor admission check; `record_step` refuses unknown actors. |
+| R6 | Stale session ids in committed reports on another machine. | Verify the chat exists before use. |
+| R7 | A role chat creates or writes to chats (recursion). | S5. |
+| R8 | A default model disappears. | Ask; never substitute. |
+| R9 | The manage skill line budget. | Launch logic in a reference file. |
+| R10 | The relay is off by default: every packet refuses until the owner enables it. | D10; `doctor` states it. |
+
+---
+
+## 8. Open decisions for the owner
+
+| # | Decision | Recommendation |
+| :-- | :-- | :-- |
+| D1 | List `quad` in manual mode too? | Yes — it is already legal in the engine; today nobody is offered it. |
+| D2 | Where do the model defaults live? | The manage report (§3.3). Alternative: a local file, which adds a path to map in boundaries. |
+| D3 | What is the fact of activation? | The role's reply, recorded by the launcher. The earlier wording ("the role writes its telemetry row") would add ledger rows on every relaunch for little value. |
+| D4 | Guard tier. | Tier 1 now; Tier 2 only if P4 and P5 hold. |
+| D5 | The dispatcher's wait budget per task. | 5 waits × 5 minutes, then report and stop; the user says "проверь" to continue. Scheduling only on an explicit request. |
+| D6 | Does a push stay on the owner's word in automatic mode? | Yes. |
+| D7 | Relaunch skill name; does it re-ask models? | `relaunch-team`; reuse the defaults, ask only when a default is gone. |
+| D8 | Red-Zone Policy for automatic mode. | Keep `ask`; mention `deny` as the unattended alternative. |
+| D9 | Existing repositories keep `collaboration_model: triad` with a dispatcher on top? | Yes. Opting in needs only `set_orchestration` and a launch; no scenario change. |
+| D10 | Enable the handoff relay for an installation in automatic mode? | Yes — automatic mode implies `handoff_relay: enabled`. Init records it with the mode choice; an existing repository enables it as a one-key scenario change at opt-in. |
+| D11 | Map `.agents/handoffs/**` Green in the pilot repository's `boundaries.md` and ignore it in `.gitignore`? | Yes — both Red-Zone edits, needed before the first packet is written. |
+
+---
+
+## 9. Intake evaluation (dispatcher, 2026-12-07) and what changed in revision 1
+
+**Confirmed by the evaluator against the repository:** the seven tools, the dead `quad` option, the manage skill at 230 lines, 843 tests, resource 18 and skill 11 in the manifest, the wait budgets against `timeoutMs`.
+
+**Two gaps found — both folded in:**
+
+- The plan never said the relay must be on. `handoff_channel.py` is fail-closed and the relay is not declared here. → Precondition in §3.6, R10, **D10**.
+- `.agents/handoffs/**` is mapped in no boundaries file. → **D11**, a Red-Zone item in S7.
+
+**Answers accepted as the working order:**
+
+- Lanes: S0 → (S1 ∥ S3) → S2 → S4 → S5 → S6 → S7 → acceptance. No lane missing.
+- D2 (model defaults in the manage report) and D3 (activation is the role's reply) confirmed.
+- Guards: Tier 1 now, Tier 2 only if P4 and P5 hold. Unrecorded sessions stay unrestricted.
+- The verdict line is enough as the activation proof; `record_step` stays the hard identity gate.
+- Sizes adequate. Rollout: the scratch-repository run first, then this repository's zc-main installation.
+
+**Corrections to the evaluation (verified 2026-12-07):**
+
+- "The Step 144–146 tree is uncommitted" was no longer true when the plan was checked: the Steward committed and pushed it at 15:52. The plan's Base line was stale — fixed above.
+- "The scaffold does not ignore `.agents/handoffs/`" is wrong: the init skill's ignore block lists it. The real gap is the missing boundaries mapping.
+- `docs/**` is a Green zone in `boundaries.md`, not Yellow.
+
+---
+
+## 10. Out of scope
+
+- Other harnesses' equivalents (Claude Code channels and headless stay with the `claude-channel` provider).
+- `specialized_swarm`.
+- Scheduled (Cron) dispatch.
+- Several roles editing in parallel.
+- Changing the model of an existing chat.
+- Deleting chats.
+
+---
+
+## 11. Progress (2026-12-07)
+
+| Lane | State | What landed |
+| :--- | :--- | :--- |
+| S0, S0b | done | §1.3. DIAG-1 closed with recorded evidence. |
+| S1 | done | `scripts/_report_models.py`: the three validators and their enums, wired into `validate_report`; `VALID_DISPATCHER_BINDINGS` single-sourced in `scripts/_common.py`; `create_manage_report(launch=...)`; the CLI passes `launch` from `--data-file`, and `latest --json` now also returns the report body under `report`. |
+| S2 | done | `skills/manage-meta-project/references/session-launch.md`; Phase 2 lists the quad; Phase 4 gains the relay precondition and the one-time model agreement; Phase 5 step 8 launches; Phase 6 names `launch` and the entry point (233 of 240 lines); manifest resource component. |
+| S3 | done | Init skill: Phase 1 probes the session tools; Phase 2 has six dimensions and lists `quad`; Phase 4 item 5 records the capability and the choice. |
+| S5 Tier 1 | done | System prompt rule 5, "Session Tools Monopoly" (both copies, mirrors synced); the dispatcher entry of the role catalog states the monopoly. |
+| S4, S6, S7, S5 Tier 2 | next | `zcode-session` provider and dispatcher loop; relaunch skill; ADR and README; the hook-level guard waits for DIAG-2. |
+
+**Super sessions (for the Guardian):**
+
+- `tests/test_wave_s_reports.py` (26 tests) and `tests/test_wave_s_contracts.py` (15 tests) are new.
+- `tests/test_sync_and_resources.py`: resource components 18 → 19, the count test renamed to `..._nineteen`, the new reference added to the references list.
+- `tests/test_skills_and_templates_contracts.py`: the Phase 2 intro lock moved from 5 to 6 dimensions. The system-prompt rule numbers did not move: the new rule sits after "Parallel Subagent Delegation" so that rule 4 keeps its number.
+- Battery before the wave: 843 tests / 216 classes.
+
+**Two spec bugs, corrected after the S1 worker's report.** The worker disclosed two deviations it had made to satisfy the RED tests: it accepted a skipped launch role that still carried a session id, and treated a status sitting directly on `environment.capabilities` as an observed capability. Both traced back to the test fixtures (the capability was built without its `native_sessions` wrapper; the skipped case kept a session id). The fixtures were fixed, two adversarial cases were added, and the validators were tightened; in-memory mutants of the old leniencies are killed.
+
+**Verification (integrated tree, 2026-12-07):** parallel battery 884 tests / 225 classes / 0 failures / 0 errors / 2 environment skips, 87 s, no tree mutation (843 before the wave, +41); pyflakes clean; 0 template drift; identity 0 errors; boundary gate 24 files conform. Not yet done: independent acceptance, the live end-to-end run in a scratch repository, and every other harness.

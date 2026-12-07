@@ -98,16 +98,46 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-07 13:32] Step 144: Deploy Intake Dispatcher for zc-main (owner request)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-07 14:56] Step 145: Audit-response wave: sync 3 stale cross-harness tests, sync_dist_branch manifest decision, AGENTS.md meta-map refresh
   - goal: Close deep-audit findings: battery RED (3 dogfood tests stale after Step 144 topology), manifest gap (sync_dist_branch), AGENTS.md meta-map gaps (2 scripts) + stale 197-classes claim
-  - decided: n/a
-  - done: n/a
-  - open: n/a
-  - next: Dev Lead implements RED-first fixes; owner-side actions (plugin cache, main FF) reported separately
+  - decided: manifest question closed without edit — sync_dist_branch.py is dist-only (in scripts/, synced via DIST_PATHS which covers scripts/ and .github/; excluded from the release manifest as upstream-maintainer automation); later locked by Step 146 inventory lock via the DIST_ONLY_SCRIPTS exception
+  - done: 3 stale topology tests converted to live-registry derivation (battery 828/828 GREEN, independently rerun + bite-checked); AGENTS.md meta-map + stale class-count claim fixed; Step 145 closed via record_step
+  - open: none in-step; follow-ups live in the Step 146 open list (Steward commit split, owner plugin cache)
+  - next: none — completed 2026-12-07 by dispatcher (1 transient subagent executed the edits; dispatcher verified independently)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 15:30] Step 146: Audit-response follow-up: asymmetric rendering coverage, release-manifest inventory lock, CRLF call-site record
   - goal: Close the gaps left by the Step 145 audit response: synthetic coverage for the asymmetric cross-harness rendering, release-manifest script inventory lock with an explicit dist-only exception for sync_dist_branch.py, save_report CRLF call-site recorded in weak_spots
   - decided: n/a
   - done: n/a
   - open: Steward: atomic commit split (Step 146 hunks first, then Step 144+145 with the three synced tests in the same commit as the registry and roster) plus git fetch origin main:main; Dispatcher: unresolved placeholder in its own notes.md title and the self-contradictory Step 145 row; owner: plugin cache beta.3 to beta.4
   - next: Independent acceptance, then Steward commit service — executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 17:58] Step 147: Wave S work plan (native-session orchestration) drafted for dispatcher intake
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 18:14] Step 148: Wave S lane S0 — native-session probe on scratch chats
+  - goal: Close hypotheses P1-P8 of the Wave S plan with live evidence from two scratch chats in the meta-project project (cheap model, read-only prompts, archived afterwards); no role chat is touched
+  - decided: n/a
+  - done: n/a
+  - open: DIAG-1: can a launched chat edit files without a prompt (S0b in a scratch repository, owner's go); DIAG-2: does the hook process see the session identity; D10 relay enablement and D11 boundaries mapping are scenario or Red-Zone edits on the owner's word before the pilot
+  - next: S0b (DIAG-1) on the owner's go, then lanes S1 and S3 in parallel — executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] FIX [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 11:28] DIAG-1: Confirmed capability, not a defect: a chat created with CreateSession in this project runs shell commands, reads, and creates and edits files in its workspace with Write and Edit without any permission prompt, on a Green-zone path. Red-Zone edits remain gated by the meta-project hook by design and were not exercised. Closed 2026-12-07 as a capability confirmation: no code change (Wave S plan, section 1.3).
+  - revisions: 1
+  - hypothesis [1]: A chat created with CreateSession in this project can create and modify files with its editing tools without a permission prompt or needs_attention, i.e. it has the same permission mode as the creating session.
+  - discriminator [1]: In a scratch git repository outside the owner's working trees, create a chat with CreateSession whose prompt asks it to write one file, edit it and report both operations; WaitSessions must return completed without needs_attention and the file must exist with the edit.
+  - evidence [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 11:28]: cmd=`CreateSession in the meta-project project on GLM-5.3-Flash$low with a prompt to write docs/s0b-scratch-repo/notes.txt (Write), edit it twice (Edit), read it back; WaitSessions; on-disk check of the file; tree diff hash before and after` | observed=`WaitSessions status completed, no needs_attention. Session sess_306bcccd replied: PROBE_B2 write=ok edit=ok content=line one edited / line two. On disk: b'line one edited\nline two\n' — the only file in the scratch repository. Outer tracked diff hash identical before and after (67bf6d61cbd29a07); no file outside the scratch directory modified. Scratch repository removed, chat archived.`
+  - root_cause: Confirmed capability, not a defect: a chat created with CreateSession in this project runs shell commands, reads, and creates and edits files in its workspace with Write and Edit without any permission prompt, on a Green-zone path. Red-Zone edits remain gated by the meta-project hook by design and were not exercised.
+  - fix_scope: No code fix. Wave S plan revision 2, section 1.3: P1 closed; lanes S4, S6 and the live end-to-end run are unblocked.
+  - target_role: agent-dev-lead
+- [?] PROBE [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 11:21] DIAG-2: hooks/dispatch.py reads session_id or conversationId from the hook payload, and the agent shell exposes ZCODE_SESSION_ID equal to the session id (verified in two sessions on 2026-12-07), but neither source was observed inside the hook process of a real ZCode PreToolUse event.
+  - revisions: 1
+  - hypothesis [1]: The ZCode hook process receives the session identity both in the JSON payload and in its environment, equal to the id that CreateSession and ListSessions report, so a hook can deny session tools for recorded role chats.
+  - discriminator [1]: Add a one-line diagnostic dump of the payload keys and ZCODE_SESSION_ID to hooks/dispatch.py behind an environment switch, trigger one edit in a scratch chat, compare both values with the session id returned by CreateSession, then remove the diagnostic.
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 18:26] Step 149: Wave S — S0b probe (launched-chat edits, hypothesis closed) and lanes S1-S3, S5 Tier 1
+  - goal: Close the launched-chat edit hypothesis with a launched chat writing and editing a file in a scratch repository, then implement the non-gated lanes of the Wave S plan: S1 report fields, S2 launch procedure and manage skill, S3 init skill, S5 Tier 1 red line
+  - decided: n/a
+  - done: n/a
+  - open: the hook-process session-identity hypothesis (open diagnostic entry above) for S5 Tier 2; lanes S4 (zcode-session provider and dispatcher loop), S6 (relaunch skill), S7 (ADR and README); D10 relay enablement and D11 boundaries mapping and .gitignore before the pilot, on the owner's word; Steward: lane commits after independent acceptance
+  - next: Independent acceptance, then the Steward's lane commits; S4 and S6 on the owner's go — executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-07 19:03] Step 149: Wave U interaction-topologies plan drafted (hub vs relay) for owner evaluation
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-07 19:29] Step 150: Wave U plan finalized — all 8 owner decisions recorded (route/chain, hybrid intake suggestion)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-07 19:36] Step 151: Wave S independent acceptance (native session orchestration, lanes S1-S3+S5 Tier 1)
+
+
 
 ---
 
