@@ -95,6 +95,19 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Verify final telemetry push and clean tree — executor: vlv-code/meta-project::antigravity::ag-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-07 13:32] Step 144: Deploy Intake Dispatcher for zc-main (owner request)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-07 14:56] Step 145: Audit-response wave: sync 3 stale cross-harness tests, sync_dist_branch manifest decision, AGENTS.md meta-map refresh
+  - goal: Close deep-audit findings: battery RED (3 dogfood tests stale after Step 144 topology), manifest gap (sync_dist_branch), AGENTS.md meta-map gaps (2 scripts) + stale 197-classes claim
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Dev Lead implements RED-first fixes; owner-side actions (plugin cache, main FF) reported separately
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 15:30] Step 146: Audit-response follow-up: asymmetric rendering coverage, release-manifest inventory lock, CRLF call-site record
+  - goal: Close the gaps left by the Step 145 audit response: synthetic coverage for the asymmetric cross-harness rendering, release-manifest script inventory lock with an explicit dist-only exception for sync_dist_branch.py, save_report CRLF call-site recorded in weak_spots
+  - decided: n/a
+  - done: n/a
+  - open: Steward: atomic commit split (Step 146 hunks first, then Step 144+145 with the three synced tests in the same commit as the registry and roster) plus git fetch origin main:main; Dispatcher: unresolved placeholder in its own notes.md title and the self-contradictory Step 145 row; owner: plugin cache beta.3 to beta.4
+  - next: Independent acceptance, then Steward commit service — executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
 
 ---
 

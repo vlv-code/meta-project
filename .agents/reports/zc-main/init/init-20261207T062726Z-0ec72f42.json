@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "init",
+  "project_id": "vlv-code/meta-project",
+  "installation_id": "zc-main",
+  "harness_id": "zcode",
+  "actor_id": "vlv-code/meta-project::zcode::zc-main::agent-quality-guardian",
+  "run_id": "init-20261207T062726Z-0ec72f42",
+  "created_at": "2026-12-07T06:27:26Z",
+  "status": "completed",
+  "git_state": {
+    "commit_sha": "2113801685fa2347175030a190237d53811d24cc",
+    "branch": "dev",
+    "is_clean": false,
+    "modified_files": [
+      ".agents/meta-project.json",
+      ".agents/reports/zc-main/init/latest.json",
+      "AGENTS.md",
+      ".agents/reports/zc-main/init/init-20261207T062556Z-256954b7.json",
+      ".agents/team/agent-intake-dispatcher-zc/",
+      "scenario_zc.json"
+    ],
+    "git_state_error": null
+  },
+  "input_fingerprints": {
+    ".agents/meta-project.json": "9f7d0c02529ec3ea0c56b8a1016ef19f95342aa1cb6138e4c83ad37f06c1c883",
+    ".agents/project_knowledge/boundaries.md": "2f30ed715088cf075187a24ed856f667e5f6fb371d86e7eb6d55d2a4541a998e",
+    "AGENTS.md": "7348f47a144516cd70dc9b42f452d96eaca1527e9cae9dbbbfd582a135b64ee9"
+  },
+  "references": {
+    "registry": ".agents/meta-project.json",
+    "passport": "AGENTS.md",
+    "boundaries": ".agents/project_knowledge/boundaries.md"
+  },
+  "scenario": {
+    "profile": "active_development",
+    "deployment_mode": "shared_repo",
+    "collaboration_model": "triad",
+    "verification_policy": "strict_independent",
+    "delegation_level": "controlled",
+    "subagents": "enabled",
+    "constraints": [
+      "zero_dependency_core",
+      "fail_closed_boundaries"
+    ],
+    "unresolved_questions": []
+  },
+  "environment": {
+    "capabilities": {},
+    "constraints": []
+  },
+  "components": {
+    "created": [],
+    "modified": [],
+    "preserved": []
+  },
+  "checks": [],
+  "recommendations_for_manage": {
+    "suggested_roles": [],
+    "target_topology": "",
+    "rationale": ""
+  },
+  "blockers_and_unresolved": [],
+  "next_step_readiness": {
+    "ready_for_manage": true,
+    "details": "Initialization complete"
+  }
+}

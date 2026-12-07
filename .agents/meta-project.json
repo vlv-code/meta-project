@@ -81,6 +81,11 @@
           "actor_id": "vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher",
           "status": "active",
           "profile_path": ".agents/team/agent-intake-dispatcher/profile.md"
+        },
+        "zc-main": {
+          "actor_id": "vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher",
+          "status": "active",
+          "profile_path": ".agents/team/agent-intake-dispatcher-zc/profile.md"
         }
       }
     }

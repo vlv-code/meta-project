@@ -1325,25 +1325,47 @@ class TestCrossHarnessTopologyDivergence(unittest.TestCase):
         self.assertEqual(asym["missing_in"], ["zc-main"])
 
     def test_inspect_repository_includes_cross_harness_keys(self):
-        if not (REPO_ROOT / ".agents" / "meta-project.json").is_file():
+        registry_path = REPO_ROOT / ".agents" / "meta-project.json"
+        if not registry_path.is_file():
             self.skipTest("dogfood-branch contract: requires live .agents/meta-project.json")
         self.assertIsNotNone(inspect_repository, "inspect_repository not defined")
+        # Derive the expectation from the live registry instead of pinning a
+        # topology snapshot: compute the expected divergence from the active
+        # installations and role bindings, then require the report to match.
+        # (Step 144, 2026-12-07, made the Intake Dispatcher binding symmetric.)
+        registry_data = json.loads(registry_path.read_text(encoding="utf-8"))
+        expected = detect_cross_harness_divergence(
+            registry_data.get("installations", {}),
+            registry_data.get("roles", {}),
+        )
         rep = inspect_repository(REPO_ROOT)
         self.assertIn("cross_harness_divergence", rep)
         self.assertIn("asymmetric_roles", rep)
-        # In this repository, ag-main has 4 roles and zc-main has 3 roles
-        self.assertTrue(rep["cross_harness_divergence"])
-        asym_role_ids = [r["role_id"] for r in rep["asymmetric_roles"]]
-        self.assertIn("agent-intake-dispatcher", asym_role_ids)
+        self.assertEqual(rep["cross_harness_divergence"], expected["divergence_detected"])
+        self.assertEqual(rep["asymmetric_roles"], expected["asymmetric_roles"])
 
     def test_format_human_report_cross_harness_output(self):
-        if not (REPO_ROOT / ".agents" / "meta-project.json").is_file():
+        registry_path = REPO_ROOT / ".agents" / "meta-project.json"
+        if not registry_path.is_file():
             self.skipTest("dogfood-branch contract: requires live .agents/meta-project.json")
         self.assertIsNotNone(format_human_report, "format_human_report not defined")
         rep = inspect_repository(REPO_ROOT)
         output = format_human_report(rep)
-        self.assertIn("Cross-Harness Roles: asymmetric", output)
-        self.assertIn("agent-intake-dispatcher", output)
+        # Derive the expected rendering from the live registry (same derivation
+        # as test_inspect_repository_includes_cross_harness_keys) so both tests
+        # stay consistent across future topology changes.
+        registry_data = json.loads(registry_path.read_text(encoding="utf-8"))
+        expected = detect_cross_harness_divergence(
+            registry_data.get("installations", {}),
+            registry_data.get("roles", {}),
+        )
+        if expected["divergence_detected"]:
+            asym_str = ", ".join(
+                f"{r['role_id']}: {r['present_in']}" for r in expected["asymmetric_roles"]
+            )
+            self.assertIn(f"Cross-Harness Roles: asymmetric ({asym_str})", output)
+        else:
+            self.assertIn("Cross-Harness Roles: symmetric", output)
 
     def test_facts_digest_invariance(self):
         if not (REPO_ROOT / ".agents" / "meta-project.json").is_file():
@@ -1700,7 +1722,7 @@ class TestAgentsMdSection7Annotations(unittest.TestCase):
     def test_section_7_role_annotations(self):
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn(
-            "[Intake Dispatcher](.agents/team/agent-intake-dispatcher/profile.md) [ag-main]",
+            "[Intake Dispatcher](.agents/team/agent-intake-dispatcher/profile.md) [ag-main, zc-main]",
             agents_md,
         )
         self.assertIn(
