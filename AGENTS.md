@@ -20,7 +20,7 @@
 - Canonical Templates: `templates/` (`templates/AGENTS.md`, `templates/project_knowledge/`, `templates/team/`)
 - CI/CD & Ownership: `.github/workflows/ci.yml`, `.github/CODEOWNERS`
 - Integrity Tests: `tests/test_integrity.py`
-- Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`
+- Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`, `scripts/handoff_channel.py`, `scripts/sync_dist_branch.py`
 - Documentation and Decisions: `docs/decisions_and_roadmap.md`, `README.md`, `CHANGELOG.md`
 
 ## 3. Directive Meta-Knowledge Protocol
@@ -86,7 +86,7 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
 - **Working Tree Diff Verification:**
   `python scripts/check_boundaries.py --boundaries .agents/project_knowledge/boundaries.md --diff HEAD --allow-red-zone`
 - **Full Test Battery (this repository):**
-  `python tests/run_parallel.py` — same 197 test classes as the serial `unittest discover`, about 2 minutes instead of 12.
+  `python tests/run_parallel.py` — same test classes as the serial `unittest discover`, about 2 minutes instead of 12.
 - **Memory Compaction Check:**
   `python scripts/compact_memory.py --dry-run`
 - **Atomic Observation Logging:**
@@ -129,7 +129,7 @@ When modifying project goals, North Stars, external dependencies, or component c
 Authoritative role bindings and installation identities are defined in `.agents/meta-project.json`.
 - **Identity Determination Protocol:** In runtime execution, every active agent determines its qualified `actor_id` (`<project_id>::<harness_id>::<installation_id>::<role_id>`) from `.agents/meta-project.json` and verifies integrity via `scripts/verify_identity.py --check`.
 - **Invariance of Identity:** Reading another role's passport (`profile.md`) or private workspace (`notes.md`) does NOT alter the active actor's identity. If identity cannot be validated against `.agents/meta-project.json`, the agent must fail closed and report an unresolved identity.
-- [Intake Dispatcher](.agents/team/agent-intake-dispatcher/profile.md) [ag-main] — Task decomposition, user request intake analysis, prompt preparation, and routing across team roles (invoked by: "plan task", "decompose request", "intake", "route task", "prepare prompt for role")
+- [Intake Dispatcher](.agents/team/agent-intake-dispatcher/profile.md) [ag-main, zc-main] — Task decomposition, user request intake analysis, prompt preparation, and routing across team roles (invoked by: "plan task", "decompose request", "intake", "route task", "prepare prompt for role")
 - [Lead Developer](.agents/team/agent-dev-lead/profile.md) [ag-main, zc-main] — Rapid execution of core Python utilities, scripts, architectural refactoring, and feature implementation (invoked by: "implement feature", "write script", "develop component", "fix logic")
 - [Quality & Meta-Architecture Guardian](.agents/team/agent-quality-guardian/profile.md) [ag-main, zc-main] — Ecosystem integrity oversight, canonical passport audit, test suite execution, knowledge base consistency, and dead code/broken links auditing (invoked by: "verify meta-project structure", "run tests", "audit passport", "audit knowledge base", "check links", "check dead code")
 - [GitHub Steward & Release Captain](.agents/team/agent-github-steward/profile.md) [ag-main, zc-main] — Git hygiene, conventional commits, GitHub Actions CI/CD workflows, release readiness, and Code-to-README truth parity (invoked by: "git hygiene", "audit ci", "prepare release", "check readme parity", "conventional commit")
