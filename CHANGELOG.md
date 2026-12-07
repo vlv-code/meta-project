@@ -16,6 +16,17 @@
 
 ---
 
+## [1.0.0-beta.5] - 2026-12-07
+
+### Added / Добавлено
+- **Волна S — нативная оркестрация сессий (Steps 144–146, 149–157)**:
+  - Движок отчётов: `scripts/_report_models.py`, `scripts/manage_reports.py` и init/manage отчёты несут model defaults и session-launch данные; добавлен fail-closed ключ сценария `handoff_relay` (`enabled` / `disabled`; отсутствует = не объявлен = выключен).
+  - `skills/manage-meta-project/references/session-launch.md` — один алгоритм запуска с тремя вызывающими (runtime binding диспетчера, запуск из навыка, machine flow manage); `skills/init-meta-project`, шаблоны и `templates/release_manifest.json` обновлены (новые компоненты и reference-ресурс).
+  - Реле: провайдер `zcode-session` (отправитель сам доставляет пакет в чат роли и помечает delivered; порядок at-least-once send → push → mark; помечает доставку только отправитель пакета), референс `dispatcher-loop.md` и опциональный навык `relaunch-team` (только при привязке `orchestrator_hosted`).
+  - В репозитории фреймворка реле включено (решение D10): `scenario.handoff_relay = enabled`; путь `.agents/handoffs/**` остаётся Red по Default Deny до задачи D11.
+
+---
+
 ## [1.0.0-beta.4] - 2026-12-03
 
 ### Added / Добавлено
