@@ -1367,6 +1367,191 @@ class TestCrossHarnessTopologyDivergence(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# TestCrossHarnessTopologyRendering (Step 146): the 'Cross-Harness Roles:'
+# line pinned on a synthetic topology.
+# ---------------------------------------------------------------------------
+class TestCrossHarnessTopologyRendering(unittest.TestCase):
+    """End-to-end rendering (registry -> inspector -> human report) on a fixture.
+
+    The live-registry tests in TestCrossHarnessTopologyDivergence derive their
+    expectation from the live registry, so on a symmetric dogfood topology
+    (Step 144, 2026-12-07) their asymmetric branch never runs. A fixture keeps
+    both renderings exercised whatever the live topology is.
+    """
+
+    SECOND = "zc-main"
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="cross_harness_topology_")
+        self.root = Path(self.temp_dir).resolve()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _registry_path(self):
+        return self.root / ".agents" / "meta-project.json"
+
+    def _load_registry(self):
+        return json.loads(self._registry_path().read_text(encoding="utf-8"))
+
+    def _save_registry(self, registry):
+        self._registry_path().write_text(json.dumps(registry, indent=2), encoding="utf-8")
+
+    def _symmetric_fixture(self):
+        """Base fixture with the second installation active and the dev lead
+        bound to both installations: no role is asymmetric yet."""
+        _make_fixture(self.root, _ABSENT)
+        registry = self._load_registry()
+        registry["installations"][self.SECOND]["status"] = "active"
+        registry["roles"]["agent-dev-lead"]["bindings"][self.SECOND]["status"] = "active"
+        self._save_registry(registry)
+
+    def _add_role(self, registry, role_id, bound_to):
+        """Append a role with an active binding in every installation of
+        `bound_to`, each binding backed by a profile file."""
+        bindings = {}
+        for installation_id in bound_to:
+            harness_id = registry["installations"][installation_id]["harness_id"]
+            actor_id = f"{PROJECT_ID}::{harness_id}::{installation_id}::{role_id}"
+            bindings[installation_id] = {
+                "actor_id": actor_id,
+                "status": "active",
+                "profile_path": f".agents/team/{role_id}/profile.md",
+            }
+            profile_dir = self.root / ".agents" / "team" / role_id
+            profile_dir.mkdir(parents=True, exist_ok=True)
+            (profile_dir / "profile.md").write_text(
+                f"---\nrole_id: {role_id}\nharness_id: {harness_id}\n"
+                f"installation_id: {installation_id}\nactor_id: {actor_id}\n---\n",
+                encoding="utf-8",
+            )
+        registry["roles"][role_id] = {"description": role_id, "bindings": bindings}
+        self._save_registry(registry)
+
+    def _cross_harness_lines(self, report):
+        return [
+            line
+            for line in format_human_report(report).splitlines()
+            if line.startswith("Cross-Harness Roles:")
+        ]
+
+    def test_asymmetric_role_is_named_with_its_present_installations(self):
+        self._symmetric_fixture()
+        self._add_role(self._load_registry(), "agent-intake-dispatcher", [INSTALLATION])
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertTrue(report["cross_harness_divergence"])
+        self.assertEqual(
+            report["asymmetric_roles"],
+            [
+                {
+                    "role_id": "agent-intake-dispatcher",
+                    "present_in": [INSTALLATION],
+                    "missing_in": [self.SECOND],
+                }
+            ],
+        )
+        self.assertEqual(
+            self._cross_harness_lines(report),
+            [
+                "Cross-Harness Roles: asymmetric "
+                f"(agent-intake-dispatcher: ['{INSTALLATION}'])"
+            ],
+        )
+
+    def test_asymmetric_line_lists_every_role_in_role_id_order(self):
+        # Insertion order is the reverse of role_id order: the line must not
+        # depend on it.
+        self._symmetric_fixture()
+        registry = self._load_registry()
+        self._add_role(registry, "agent-intake-dispatcher", [INSTALLATION])
+        self._add_role(registry, "agent-archivist", [self.SECOND])
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(
+            [role["role_id"] for role in report["asymmetric_roles"]],
+            ["agent-archivist", "agent-intake-dispatcher"],
+        )
+        self.assertEqual(
+            self._cross_harness_lines(report),
+            [
+                "Cross-Harness Roles: asymmetric "
+                f"(agent-archivist: ['{self.SECOND}'], "
+                f"agent-intake-dispatcher: ['{INSTALLATION}'])"
+            ],
+        )
+
+    def test_symmetric_topology_renders_a_single_symmetric_line(self):
+        self._symmetric_fixture()
+        self._add_role(
+            self._load_registry(), "agent-intake-dispatcher", [INSTALLATION, self.SECOND]
+        )
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertFalse(report["cross_harness_divergence"])
+        self.assertEqual(report["asymmetric_roles"], [])
+        self.assertEqual(
+            self._cross_harness_lines(report), ["Cross-Harness Roles: symmetric"]
+        )
+        self.assertNotIn("asymmetric (", format_human_report(report))
+
+    def test_role_bound_nowhere_is_not_reported_asymmetric(self):
+        # Boundary: a role absent from every active installation has
+        # len(present_in) == 0 and must not be listed.
+        self._symmetric_fixture()
+        registry = self._load_registry()
+        registry["roles"]["agent-ghost"] = {"description": "ghost", "bindings": {}}
+        self._save_registry(registry)
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(report["asymmetric_roles"], [])
+        self.assertEqual(
+            self._cross_harness_lines(report), ["Cross-Harness Roles: symmetric"]
+        )
+
+    def test_single_installation_renders_no_cross_harness_line(self):
+        # Boundary: the line is gated on two installations in the report.
+        _make_fixture(self.root, _ABSENT)
+        registry = self._load_registry()
+        del registry["installations"][self.SECOND]
+        del registry["roles"]["agent-dev-lead"]["bindings"][self.SECOND]
+        self._save_registry(registry)
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(len(report["installations"]), 1)
+        self.assertFalse(report["cross_harness_divergence"])
+        self.assertEqual(self._cross_harness_lines(report), [])
+
+    def test_planned_binding_does_not_count_as_presence(self):
+        # Boundary: the second installation is active, but the dev lead's
+        # binding there is only planned -> the role is asymmetric.
+        _make_fixture(self.root, _ABSENT)
+        registry = self._load_registry()
+        registry["installations"][self.SECOND]["status"] = "active"
+        self._save_registry(registry)
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertTrue(report["cross_harness_divergence"])
+        self.assertEqual(
+            report["asymmetric_roles"],
+            [
+                {
+                    "role_id": "agent-dev-lead",
+                    "present_in": [INSTALLATION],
+                    "missing_in": [self.SECOND],
+                }
+            ],
+        )
+        self.assertEqual(
+            self._cross_harness_lines(report),
+            [f"Cross-Harness Roles: asymmetric (agent-dev-lead: ['{INSTALLATION}'])"],
+        )
+
+    def test_planned_installation_is_not_counted(self):
+        # Boundary: with the second installation still planned, a role bound
+        # only to the target installation is not asymmetric.
+        _make_fixture(self.root, _ABSENT)
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(len(report["installations"]), 2)
+        self.assertFalse(report["cross_harness_divergence"])
+        self.assertEqual(report["asymmetric_roles"], [])
+
+
+# ---------------------------------------------------------------------------
 # TestPerInstallationCollaborationModel (from tests/test_lwave_topology.py)
 # ---------------------------------------------------------------------------
 class TestPerInstallationCollaborationModel(unittest.TestCase):

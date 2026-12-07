@@ -43,6 +43,12 @@ WAVE_P_SKILLS = (
 EXPECTED_LICENSE = "MIT"
 EXPECTED_COMPAT_SUBSTR = "Python 3.10+"
 
+# Scripts mirrored to the dist branch but deliberately NOT declared as update
+# components: upstream maintainer automation with no role in a downstream
+# repository. An entry must exist in scripts/ and stay out of the manifest, or
+# TestScriptInventoryLock fails (Step 146, 2026-12-07).
+DIST_ONLY_SCRIPTS = frozenset({"scripts/sync_dist_branch.py"})
+
 _SEMVER_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)"
@@ -72,6 +78,30 @@ CLAUDE_PLUGIN_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 def _component_paths(components):
     """Paths as the engine sees them."""
     return [str(c.get("path", "")) for c in components if str(c.get("path", ""))]
+
+
+def _script_inventory_delta(components, tree_scripts, dist_only=frozenset()):
+    """Compare the manifest's script components under ``scripts/`` with the tree.
+
+    Returns ``(undeclared, declared_missing, wrong_kind)``: tree scripts that
+    are neither declared nor listed in ``dist_only``; declared scripts absent
+    from the tree; ``.py`` paths under ``scripts/`` declared with a kind other
+    than ``script``. Paths outside ``scripts/`` and non-Python resources under
+    it are none of this lock's business.
+    """
+    by_path = {str(c.get("path", "")): c for c in components}
+    under_scripts = {p for p in by_path if p.startswith("scripts/")}
+    declared = {
+        p for p in under_scripts if by_path[p].get("kind") == "script"
+    }
+    # Any component entry counts as "declared": a mislabelled one is reported
+    # once, as wrong_kind.
+    undeclared = sorted(set(tree_scripts) - under_scripts - set(dist_only))
+    declared_missing = sorted(declared - set(tree_scripts))
+    wrong_kind = sorted(
+        p for p in under_scripts if p.endswith(".py") and p not in declared
+    )
+    return undeclared, declared_missing, wrong_kind
 
 
 def _load_json(path: Path) -> object:
@@ -116,6 +146,128 @@ class CanonicalManifestContract(unittest.TestCase):
         self.assertEqual(
             missing, [], f"manifest component paths absent from repo tree: {missing}"
         )
+
+
+class TestScriptInventoryLock(unittest.TestCase):
+    """Release manifest vs ``scripts/``: no script may reach the tree undeclared.
+
+    The updater arrived without a manifest entry (D5) and so did
+    ``scripts/sync_dist_branch.py`` (audit 2026-12-07): nothing tied the
+    manifest's script set to the directory. The lock admits one kind of
+    exception only, an explicit ``DIST_ONLY_SCRIPTS`` entry.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.components = (
+            json.loads(MANIFEST_PATH.read_text(encoding="utf-8")).get("components") or []
+        )
+        cls.tree_scripts = sorted(
+            path.relative_to(REPO_ROOT).as_posix()
+            for path in (REPO_ROOT / "scripts").glob("*.py")
+        )
+
+    def _declared_scripts(self):
+        by_path = {str(c.get("path", "")): c for c in self.components}
+        return {
+            path
+            for path in by_path
+            if path.startswith("scripts/") and by_path[path].get("kind") == "script"
+        }
+
+    # -- live contract --------------------------------------------------------
+
+    def test_no_script_reaches_the_tree_undeclared(self):
+        undeclared, declared_missing, wrong_kind = _script_inventory_delta(
+            self.components, self.tree_scripts, DIST_ONLY_SCRIPTS
+        )
+        self.assertEqual(
+            undeclared,
+            [],
+            "scripts/ files are neither manifest components nor DIST_ONLY_SCRIPTS "
+            f"(declare them or record the exception): {undeclared}",
+        )
+        self.assertEqual(
+            declared_missing, [], f"manifest scripts absent from the tree: {declared_missing}"
+        )
+        self.assertEqual(
+            wrong_kind, [], f".py components under scripts/ not declared as scripts: {wrong_kind}"
+        )
+
+    def test_dist_only_scripts_are_exactly_the_undeclared_tree_files(self):
+        """The exception list may not go stale in either direction."""
+        for path in sorted(DIST_ONLY_SCRIPTS):
+            with self.subTest(path=path):
+                self.assertIn(
+                    path,
+                    self.tree_scripts,
+                    "dist-only script no longer exists in scripts/: drop the entry",
+                )
+                self.assertNotIn(
+                    path,
+                    self._declared_scripts(),
+                    "dist-only script is declared in the manifest: drop the entry",
+                )
+        undeclared_without_exception, _, _ = _script_inventory_delta(
+            self.components, self.tree_scripts
+        )
+        self.assertEqual(
+            sorted(DIST_ONLY_SCRIPTS),
+            undeclared_without_exception,
+            "DIST_ONLY_SCRIPTS must list exactly the tree scripts the manifest leaves out",
+        )
+
+    # -- the comparison itself (synthetic inputs) -----------------------------
+
+    def test_detector_reports_a_tree_script_missing_from_the_manifest(self):
+        delta = _script_inventory_delta(
+            [{"path": "scripts/a.py", "kind": "script"}],
+            ["scripts/a.py", "scripts/b.py"],
+        )
+        self.assertEqual(delta, (["scripts/b.py"], [], []))
+
+    def test_detector_reports_a_declared_script_absent_from_the_tree(self):
+        components = [
+            {"path": "scripts/a.py", "kind": "script"},
+            {"path": "scripts/b.py", "kind": "script"},
+        ]
+        delta = _script_inventory_delta(components, ["scripts/a.py"])
+        self.assertEqual(delta, ([], ["scripts/b.py"], []))
+
+    def test_detector_reports_a_script_declared_with_the_wrong_kind(self):
+        delta = _script_inventory_delta(
+            [{"path": "scripts/a.py", "kind": "resource"}], ["scripts/a.py"]
+        )
+        self.assertEqual(delta, ([], [], ["scripts/a.py"]))
+
+    def test_detector_exempts_only_the_listed_dist_only_script(self):
+        components = [{"path": "scripts/a.py", "kind": "script"}]
+        delta = _script_inventory_delta(
+            components,
+            ["scripts/a.py", "scripts/b.py", "scripts/c.py"],
+            {"scripts/b.py"},
+        )
+        self.assertEqual(delta, (["scripts/c.py"], [], []))
+
+    def test_detector_ignores_paths_outside_scripts_and_non_python_resources(self):
+        components = [
+            {"path": "hooks/dispatch.py", "kind": "script"},
+            {"path": "scripts/README.md", "kind": "resource"},
+            {"path": "templates/AGENTS.md", "kind": "template"},
+        ]
+        delta = _script_inventory_delta(components, [])
+        self.assertEqual(delta, ([], [], []))
+
+    def test_detector_reports_sorted_lists(self):
+        components = [
+            {"path": "scripts/z.py", "kind": "resource"},
+            {"path": "scripts/a.py", "kind": "resource"},
+        ]
+        undeclared, _, wrong_kind = _script_inventory_delta(
+            components, ["scripts/m.py", "scripts/b.py"]
+        )
+        self.assertEqual(undeclared, ["scripts/b.py", "scripts/m.py"])
+        self.assertEqual(wrong_kind, ["scripts/a.py", "scripts/z.py"])
 
 class WavePManifestTestBase(unittest.TestCase):
     """Shared skip-guarded manifest loading for Wave P contract tests."""
