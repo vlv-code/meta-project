@@ -21,7 +21,7 @@ One launch algorithm, three callers. It brings a role chat to life on this harne
 ## Per role
 
 1. Compose the prompt: the role's `system_prompt.md` verbatim, a blank line, then the activation block below with `<ACTOR_ID>` filled in. For the intake dispatcher append one line: `You are the entry point for this installation: the user sends requests here, and you route them by handoff packets through the zcode-session provider of relay-handoff.`
-2. `ListProjects`, then `CreateSession(project, prompt, model = <the role's default>)`.
+2. `ListProjects`, then `CreateSession(project, prompt, model = <the role's default>)`. A refusal such as `Model selection is missing or ambiguous` means the model id is not selectable on this host, even if `ListModels` lists it (observed 2026-12-07 for plan rows): record the role as `failed` with the refusal text and name the model to the user. Never pick another model for the role.
 3. `RenameSession` to `[mp:<installation_id>] <Role title>` — findability only; never infer identity from a title.
 4. `WaitSessions` on the returned operation: `timeoutMs` 300000, at most three rounds.
 5. `ReadSession(view = "messages")` and take the last assistant message that has text. A line that starts with `ACTIVATED |` is success; anything else is not. The `summary` view carries no message text, and tool output is never visible to the launcher — the verdict line is the contract.

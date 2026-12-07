@@ -129,6 +129,7 @@
       "kind": "script",
       "requires": [
         "scripts/_common.py",
+        "scripts/_report_intake.py",
         "scripts/verify_identity.py"
       ]
     },
@@ -349,7 +350,8 @@
       "kind": "skill",
       "requires": [
         "scripts/handoff_channel.py",
-        "skills/relay-handoff/references/channel-protocol.md"
+        "skills/relay-handoff/references/channel-protocol.md",
+        "skills/relay-handoff/references/dispatcher-loop.md"
       ]
     },
     {
@@ -357,6 +359,22 @@
       "kind": "resource",
       "requires": [
         "skills/relay-handoff/SKILL.md"
+      ]
+    },
+    {
+      "path": "skills/relay-handoff/references/dispatcher-loop.md",
+      "kind": "resource",
+      "requires": [
+        "skills/relay-handoff/SKILL.md"
+      ]
+    },
+    {
+      "path": "skills/relaunch-team/SKILL.md",
+      "kind": "skill",
+      "requires": [
+        "skills/manage-meta-project/references/session-launch.md",
+        "scripts/handoff_channel.py",
+        "scripts/manage_reports.py"
       ]
     },
     {

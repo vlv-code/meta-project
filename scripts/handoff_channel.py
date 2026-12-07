@@ -13,8 +13,13 @@ Commands:
     list    List pending (and optionally delivered) packets for a role.
     read    Print the body of a packet.
     ack     Move a pending packet from inbox/ to delivered/.
+    delivered  Sender-side: mark a packet the sender itself delivered.
     serve   Run the stdio JSON-RPC 2.0 channel provider for a role.
     doctor  Inspect relay policy, print registration snippet, and self-test.
+
+Wave S: ``delivered`` is the sender-side counterpart of ``ack`` for a provider
+that pushes the packet text into the receiver's session itself
+(``zcode-session``). A packet is sent before it is delivered (at-least-once).
 
 Fail-closed policy: every command except ``doctor`` requires a valid
 ``.agents/meta-project.json`` registry with ``scenario.handoff_relay`` set
@@ -42,7 +47,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, TextIO, Tuple
 
 try:  # shared helpers (ADR #22): package-style import
-    from scripts._common import _error_envelope
+    from scripts._common import VALID_DISPATCHER_BINDINGS, _error_envelope
+    from scripts._report_intake import find_latest_report
     from scripts.verify_identity import (
         evaluate_actor_admission,
         load_registry,
@@ -50,7 +56,8 @@ try:  # shared helpers (ADR #22): package-style import
         validate_identity_registry,
     )
 except ImportError:  # direct script execution: python scripts/handoff_channel.py
-    from _common import _error_envelope
+    from _common import VALID_DISPATCHER_BINDINGS, _error_envelope
+    from _report_intake import find_latest_report
     from verify_identity import (
         evaluate_actor_admission,
         load_registry,
@@ -68,6 +75,12 @@ REFUSED_CODE = "HANDOFF_RELAY_REFUSED"
 ROLE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 FACT_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 PACKET_ID_RE = re.compile(r"^h-[0-9a-f]{12}$")
+
+# Wave S: providers through which the SENDER itself pushes the packet text
+# into the receiver's session and then marks the packet delivered. The
+# receiver's ``ack`` and the Claude channel server are the other two ways a
+# packet reaches ``delivered/``.
+SENDER_DELIVERY_PROVIDERS = ("zcode-session",)
 
 MAX_SUBJECT_LEN = 200
 MAX_BODY_LEN = 16384
@@ -266,6 +279,50 @@ def _require_valid_role(
             "use a registered role id or add the role via manage-meta-project",
         )
     return role_id
+
+
+def _declared_dispatcher_binding(
+    registry: Dict[str, Any], installation_id: str
+) -> Tuple[str, str]:
+    """Wave S: the dispatcher binding declared on an installation, read the
+    way the inspector reads it (inspect_meta_project.resolve_orchestration).
+    Returns (binding, source): 'orchestrator-hosted' or 'standalone' with the
+    source 'registry' (declared) or 'default' (absent block, explicit null or
+    an unsupported value); ('invalid', 'invalid') when the block is not an
+    object."""
+    installations = registry.get("installations")
+    entry = installations.get(installation_id) if isinstance(installations, dict) else None
+    block = entry.get("orchestration") if isinstance(entry, dict) else None
+    if block is None:
+        return "standalone", "default"
+    if not isinstance(block, dict):
+        return "invalid", "invalid"
+    binding = block.get("dispatcher_binding")
+    if binding not in VALID_DISPATCHER_BINDINGS:
+        return "standalone", "default"
+    return binding, "registry"
+
+
+def _require_provider_allowed(
+    registry: Dict[str, Any], via: str, from_inst: str
+) -> None:
+    """A sender-side provider may mark a packet delivered only where its own
+    preconditions hold. ``zcode-session`` drives role chats, which exist only
+    under the ``orchestrator-hosted`` dispatcher binding."""
+    if via == "zcode-session":
+        binding, source = _declared_dispatcher_binding(registry, from_inst)
+        if binding != "orchestrator-hosted":
+            raise HandoffRelayRefusal(
+                REGISTRY_REF,
+                f"delivery provider '{via}' requires dispatcher binding "
+                "'orchestrator-hosted'",
+                f"installations.{from_inst}.orchestration.dispatcher_binding "
+                "== 'orchestrator-hosted'",
+                f"binding={binding} (source: {source})",
+                "the provider drives role chats that only manage launches "
+                "under that binding; use hook-inbox, or enable the binding "
+                "via manage-meta-project",
+            )
 
 
 def _validate_skill(repo_root: Path, skill: Optional[str]) -> Optional[str]:
@@ -806,6 +863,81 @@ def _cmd_ack(args: argparse.Namespace) -> int:
     dest_path = delivered_dir / src_path.name
     os.replace(src_path, dest_path)
     print(f"[OK] Packet {packet_id} acknowledged: {dest_path}")
+    return 0
+
+
+def _cmd_delivered(args: argparse.Namespace) -> int:
+    """Wave S: the sender marks its own packet delivered after a sender-side
+    provider pushed the text into the receiver's session. Same gates as
+    ``send``; the packet file moves unchanged."""
+    repo_root = _require_repo_root(args.repo_root)
+    registry = _load_and_validate_registry(repo_root)
+    _require_relay_enabled(registry)
+    actor_id = args.from_actor.strip()
+    _, _, from_inst = _require_admitted_actor(registry, actor_id)
+    role_id = _require_valid_role(registry, args.role, "--role")
+
+    via = (args.via or "").strip()
+    if via not in SENDER_DELIVERY_PROVIDERS:
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            "unsupported delivery provider for --via",
+            "one of: " + ", ".join(SENDER_DELIVERY_PROVIDERS),
+            f"--via={via!r}",
+            "name the provider that pushed the packet into the role's session",
+        )
+    _require_provider_allowed(registry, via, from_inst)
+
+    packet_id = (args.packet or "").strip()
+    inbox_dir, delivered_dir = _role_dirs(repo_root, role_id)
+    found_pending = _find_packet(inbox_dir, packet_id)
+    if found_pending is None:
+        found_delivered = _find_packet(delivered_dir, packet_id)
+        if found_delivered is not None:
+            raise HandoffRelayRefusal(
+                f"{HANDOFFS_REF}/{role_id}/delivered",
+                f"packet '{packet_id}' is not pending (already delivered)",
+                f"a pending packet '{packet_id}' in inbox/",
+                "packet is already in delivered/",
+                "no further delivery is needed",
+            )
+        raise HandoffRelayRefusal(
+            f"{HANDOFFS_REF}/{role_id}/inbox",
+            f"unknown packet '{packet_id}'",
+            f"a pending packet '{packet_id}' in inbox/",
+            "packet not found",
+            "run 'list' to see pending packet ids",
+        )
+    src_path, packet = found_pending
+    addressee = packet.get("to") if isinstance(packet.get("to"), dict) else {}
+    sender = packet.get("from") if isinstance(packet.get("from"), dict) else {}
+    if addressee.get("role") != role_id or sender.get("actor_id") != actor_id:
+        raise HandoffRelayRefusal(
+            f"{HANDOFFS_REF}/{role_id}",
+            "only the sender can mark a packet delivered",
+            f"a packet addressed to '{role_id}' and sent by '{actor_id}'",
+            f"addressed to '{addressee.get('role')}', sent by "
+            f"'{sender.get('actor_id')}'",
+            "the receiver acks its own packets; relay the original packet "
+            "unchanged or send a new one",
+        )
+    delivered_dir.mkdir(parents=True, exist_ok=True)
+    dest_path = delivered_dir / src_path.name
+    os.replace(src_path, dest_path)
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "packet_id": packet_id,
+                    "via": via,
+                    "path": str(dest_path),
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"[OK] Packet {packet_id} delivered via {via}: {dest_path}")
     return 0
 
 
@@ -1387,11 +1519,75 @@ def _run_protocol_self_test() -> None:
             srv_thread.join(timeout=3.0)
 
 
+def _recorded_chats_lines(repo_root: Path, installation_id: str) -> List[str]:
+    """Wave S: the role chats manage launched on an installation — the
+    ``launch.roles`` of its latest manage report. ``doctor`` only states them;
+    an unreadable report is reported, never raised."""
+    none = "Recorded chats: none"
+    try:
+        report_path, report = find_latest_report(repo_root, installation_id, "manage")
+    except (ValueError, OSError):
+        return [f"{none} (the manage report directory is unreadable)"]
+    if report_path is None:
+        return [f"{none} (no manage report for installation {installation_id})"]
+    if report is None:
+        return [f"{none} (the latest manage report is unreadable: {report_path})"]
+    # find_latest_report returns validated reports only: a present launch
+    # section has the closed shape of Wave S (dict roles, dict records).
+    launch = report.get("launch")
+    roles = launch.get("roles") if isinstance(launch, dict) else None
+    if not isinstance(roles, dict) or not roles:
+        return [f"{none} (the latest manage report records no launch)"]
+    lines = [f"Recorded chats (latest manage report, installation {installation_id}):"]
+    for role_id in sorted(roles, key=str):
+        record = roles[role_id]
+        session_id = record.get("session_id")
+        if session_id:
+            lines.append(f"  {role_id}  {session_id}  {record.get('activation')}")
+        else:
+            lines.append(f"  {role_id}  (no chat: {record.get('activation')})")
+    return lines
+
+
+def _native_provider_lines(
+    repo_root: Optional[Path],
+    registry: Optional[Dict[str, Any]],
+    located: Optional[Tuple[Dict[str, Any], str, str]],
+) -> List[str]:
+    """Wave S: what ``doctor`` states about native sessions — the dispatcher
+    binding of the actor's installation, the provider it enables, and the
+    chats manage launched on it. Read-only in every state."""
+    if located is None or registry is None:
+        context = "actor unresolved" if registry is not None else "no registry"
+        return [
+            f"Dispatcher binding: unknown ({context})",
+            f"Native session provider: none ({context})",
+            f"Recorded chats: none ({context})",
+        ]
+    _, _, inst_id = located
+    binding, source = _declared_dispatcher_binding(registry, inst_id)
+    if binding == "orchestrator-hosted":
+        provider = "zcode-session (delivers into a launched role chat)"
+    else:
+        provider = "none (the dispatcher binding is not orchestrator-hosted)"
+    lines = [
+        f"Dispatcher binding: {binding} (installation {inst_id}, source: {source})",
+        f"Native session provider: {provider}",
+    ]
+    if repo_root is None:
+        lines.append("Recorded chats: none (no repository)")
+    else:
+        lines.extend(_recorded_chats_lines(repo_root, inst_id))
+    return lines
+
+
 def _cmd_doctor(args: argparse.Namespace) -> int:
     repo_root = resolve_repo_root(args.repo_root)
     if repo_root is None:
         print("Repository root: not found (.agents/meta-project.json missing)")
         print("Relay policy: disabled (source: default)")
+        for line in _native_provider_lines(None, None, None):
+            print(line)
         return 0
 
     registry, load_error = load_registry(repo_root)
@@ -1399,6 +1595,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         print(f"Repository root: {repo_root}")
         print(f"Registry status: error ({load_error})")
         print("Relay policy: disabled (source: default)")
+        for line in _native_provider_lines(repo_root, None, None):
+            print(line)
         return 0
 
     policy_info = resolve_handoff_relay_policy(registry)
@@ -1438,6 +1636,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         f"(writable: {'yes' if writable else 'no'}, checked: {checked_ancestor})"
     )
     print(f"Actor: {actor_id} -> role: {role_id} ({admission_status})")
+    for line in _native_provider_lines(repo_root, registry, located):
+        print(line)
     print("Claude Code .mcp.json entry:")
     print(json.dumps(mcp_snippet, indent=2, ensure_ascii=False))
     print("Caveats:")
@@ -1512,6 +1712,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_ack.add_argument("--packet", required=True, help="Packet id (h-...)")
     p_ack.add_argument("--repo-root", default=None, help="Repository root path")
 
+    p_delivered = sub.add_parser(
+        "delivered",
+        help="Sender-side: move a packet the sender delivered to delivered/",
+    )
+    p_delivered.add_argument("--from-actor", required=True, help="Qualified sender actor_id")
+    p_delivered.add_argument("--role", required=True, help="Role id the packet is addressed to")
+    p_delivered.add_argument("--packet", required=True, help="Packet id (h-...)")
+    p_delivered.add_argument(
+        "--via",
+        required=True,
+        help="Sender-side provider that pushed the packet (zcode-session)",
+    )
+    p_delivered.add_argument("--repo-root", default=None, help="Repository root path")
+    p_delivered.add_argument("--json", action="store_true", help="Emit JSON output")
+
     p_serve = sub.add_parser(
         "serve", help="Run the stdio JSON-RPC 2.0 Claude Code channel provider"
     )
@@ -1551,6 +1766,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "list": _cmd_list,
         "read": _cmd_read,
         "ack": _cmd_ack,
+        "delivered": _cmd_delivered,
         "serve": _cmd_serve,
         "doctor": _cmd_doctor,
     }

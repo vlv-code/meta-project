@@ -44,7 +44,11 @@ reference delivery provider for handoff packets (`scripts/handoff_channel.py ser
 | Provider | Harness | Delivery latency | Requirements |
 | :--- | :--- | :--- | :--- |
 | `claude-channel` | Claude Code | Instant (into the open session) | Channel server (`serve`) registered via `.mcp.json`, session started with `--channels` (+ dev flag in the research preview), session open |
+| `zcode-session` | ZCode with native session tools | Instant when the chat is idle, queued when busy | `orchestrator-hosted` on the sender's installation, `scenario.handoff_relay: enabled`, a live launched chat for the target role; the sender marks delivery with `delivered --via zcode-session` (loop: `references/dispatcher-loop.md`) |
 | `hook-inbox` | Any harness with the session-start hook installed | Next session start | Meta-Project hooks installed; no server, no flags |
 
 A new harness becomes a new provider through the same five-line interface — never a new
-algorithm.
+algorithm. `claude-channel` and `hook-inbox` are receiver-side: the receiver's channel
+server moves the packet when it pushes it, and the receiver's `ack` is the other way to
+`delivered/`. `zcode-session` is the first provider where the sender pushes the text
+itself, so only there does the sender mark the packet delivered.
