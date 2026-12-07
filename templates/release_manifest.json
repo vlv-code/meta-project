@@ -277,6 +277,13 @@
       ]
     },
     {
+      "path": "skills/manage-meta-project/references/session-launch.md",
+      "kind": "resource",
+      "requires": [
+        "skills/manage-meta-project/SKILL.md"
+      ]
+    },
+    {
       "path": "skills/record-observation/SKILL.md",
       "kind": "skill",
       "requires": [

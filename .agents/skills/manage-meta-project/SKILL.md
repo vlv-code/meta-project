@@ -91,6 +91,7 @@ Team composition is determined by the agreed **`scenario`** and technology stack
 - **`documentation` or `research` profile:** deploy a **Solo Executor** (`agent-general-worker` or standalone role) with documentation/research stack skills — no unnecessary multi-agent handoff overhead.
 - **`maintenance` or compact repository (<3–5k lines, Tier 0):** deploy the **Micro-Mini Duo** (`agent-dev-lead` + `agent-quality-guardian` / `agent-inspector-guardian`) for streamlined 2-stage handoff (`Developer ➔ Inspector/Guardian`).
 - **`active_development` with `strict_independent` verification:** deploy the **Canonical Compact Trio** (`agent-dev-lead` + `agent-quality-guardian` + `agent-github-steward`) ensuring distinct separation of development, quality verification, and release/CI governance.
+- **`quad` agreed, or `orchestrator-hosted` chosen at init:** deploy the **Canonical Quad** — the Canonical Compact Trio plus `agent-intake-dispatcher`; `resolve_team_topology` returns the four roles.
 - **Microservices / Multi-stack / Enterprise (>50k lines or polyglot):** deploy a **Specialized Team** (3–6+ roles) tailored to isolated subsystems.
 
 #### 2. Action Differentiation (The 5 Operations)
@@ -158,7 +159,8 @@ Generate a concise advisory proposal for the user:
 3. **Archive candidates & deconfliction:** list inactive roles; if trigger overlaps exist, list triggers to be pruned via deconfliction delta.
 4. **Cross-harness alignment (if asymmetry detected):** offer explicit user choice: `keep-as-is` (asymmetric per-harness roles) vs `mirror-to-harness` (symmetric bindings across all active installations).
 5. **Approval prompt:** "Approve provisioning the following roles: [...]?"
-6. **Dispatcher binding** for target installation — `standalone` or `orchestrator-hosted` (default `standalone`).
+6. **Dispatcher binding** for target installation — `standalone` or `orchestrator-hosted` (default `standalone`); under `orchestrator-hosted` the scenario must declare `handoff_relay: enabled` (the relay is off by default).
+7. **Model agreement** (`orchestrator-hosted` only): agree the role-to-model defaults once — build the role → model table from the host's live model list, propose one default per role, let the user edit and confirm. A disabled model is named, never substituted silently. Tell the user that the manage report will contain the model ids (provider and plan names).
 
 ---
 
@@ -184,6 +186,7 @@ After user confirmation, perform the production write (READ each resource exactl
    | :--- | :--- | :--- | :--- |
    | `agent-qa-engineer` | Testing & verification | `.agents/team/agent-qa-engineer/system_prompt.md` | "run tests", "verify validation" |
    ```
+8. **Launch (under `orchestrator-hosted`):** all role chats are created by the agent running manage, each through the shared procedure in `references/session-launch.md`; record the outcome in the report's `launch` section. In manual mode the Quick-Launch table above remains the hand-off.
 
 ---
 
@@ -200,7 +203,7 @@ Upon applying changes, record the management execution report:
    ```
    The report is written atomically to `.agents/reports/<installation_id>/manage/<manage_run_id>.json`, linking back to the source `init_run_id`.
 2. **Crucial Invariants of Team Orchestration:**
-   - **Profile Created ≠ Loaded by Harness:** creating `.agents/team/<role_id>/profile.md` does not mean the role is actively loaded or recognized by the agent harness. Under `orchestrator-hosted`, the dispatcher passport takes effect only after it is loaded into the orchestrator — list that load as a manual step until it is verified.
+   - **Profile Created ≠ Loaded by Harness:** creating `.agents/team/<role_id>/profile.md` does not mean the role is actively loaded or recognized by the agent harness. Under `orchestrator-hosted`, the dispatcher passport takes effect only after it is loaded into the orchestrator — list that load as a manual step until it is verified. Under `orchestrator-hosted` the report's `launch` section is that verification, and its verified dispatcher chat is the user's entry point.
    - **Execution Role Invariance:** completing `manage-meta-project` does NOT change the active agent's qualified identity (`actor_id`). The agent retains its qualified role identity and reports completion without mutating its session identity.
    - Output a concise human summary displaying preserved, created, and adapted roles, bindings, and remaining manual steps.
 

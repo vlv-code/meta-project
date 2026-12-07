@@ -11,7 +11,7 @@ The catalog below is an **Open Competency Catalog**, not an immutable closed enu
 | Role | Deploy when (repository markers) | Stack skills | Red-zone defaults (never autonomous) |
 | :--- | :--- | :--- | :--- |
 | `agent-general-worker` | Any project — fundamental default role | `clean-code`, `code-reviewer`, `systematic-debugging` + stack skills | destructive actions; specialized domain modules without Handoff |
-| `agent-intake-dispatcher` | Any project with 2+ roles; executed by a role session or by the harness's native orchestrator (binding above) | `prompt-engineering`, `brainstorming`, `triage-incident` | direct modification of project source code; speculative fix prompts on unverified hypotheses |
+| `agent-intake-dispatcher` | Any project with 2+ roles; executed by a role session or by the harness's native orchestrator (binding above); the only role that creates or writes to role chats (session tools), by handoff packets under the agreed `delegation_level` | `prompt-engineering`, `brainstorming`, `triage-incident` | direct modification of project source code; speculative fix prompts on unverified hypotheses |
 | `agent-meta-guardian` | `meta-project` structure present | `clean-code`, `code-reviewer` | deleting the knowledge base without user confirmation |
 | `agent-consensus-judge` | Contested decisions | `architecture-decision-records`, `api-design-principles` | decisions without empirical evidence |
 | `agent-deep-auditor` | Mature codebase (>500 lines) | `systematic-debugging`, `code-reviewer` | destructive refactorings, autonomous file deletion |

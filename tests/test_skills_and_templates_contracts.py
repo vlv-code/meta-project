@@ -950,8 +950,8 @@ class TestSubagentPolicyContracts(unittest.TestCase):
         text = INIT_SKILL_PATH.read_text(encoding="utf-8")
         phase2 = _phase(text, "### Phase 2:", "#### Core Invariants of Scenario Agreement")
         self.assertIsNotNone(phase2, "Phase 2 slice not found")
-        self.assertIn("across 5 dimensions", phase2)
-        self.assertNotIn("across 4 dimensions", text)
+        self.assertIn("across 6 dimensions", phase2)  # 5 + dispatcher binding (Wave S)
+        self.assertNotIn("across 5 dimensions", text)
         for token in (
             "**transient subagents:**",
             "`enabled` | `disabled`",
