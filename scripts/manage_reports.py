@@ -702,6 +702,7 @@ def main() -> int:
                     "remaining_manual_actions"
                 ),
                 changes=extra_data.get("changes") or [],
+                launch=extra_data.get("launch"),
             )
 
             try:
@@ -936,6 +937,10 @@ def main() -> int:
                         "staleness_reasons": stale_info.get("reasons", []),
                         "current_commit": stale_info.get("current_commit"),
                         "report_commit": stale_info.get("report_commit"),
+                        # Wave S: carry the full report body so consumers
+                        # (e.g. the manage launch section) can read the
+                        # recorded decision data without a second read.
+                        "report": report_data,
                     }
                 )
             )

@@ -23,6 +23,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         VALID_COLLABORATION_MODELS,
         VALID_DELEGATION_LEVELS,
         VALID_DEPLOYMENT_MODES,
+        VALID_DISPATCHER_BINDINGS,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
         VALID_HANDOFF_RELAY_POLICIES,
@@ -33,6 +34,7 @@ except ImportError:  # direct script execution: python scripts/_report_models.py
         VALID_COLLABORATION_MODELS,
         VALID_DELEGATION_LEVELS,
         VALID_DEPLOYMENT_MODES,
+        VALID_DISPATCHER_BINDINGS,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
         VALID_HANDOFF_RELAY_POLICIES,
@@ -42,15 +44,21 @@ except ImportError:  # direct script execution: python scripts/_report_models.py
 # Re-export marker (ADR #22 single source of truth): the six scenario
 # validation tables live ONLY in scripts/_common.py; manage_reports.py and
 # _report_intake.py import them through this module, so they are re-exported
-# (not redefined) here.
+# (not redefined) here. Wave S also re-exports VALID_DISPATCHER_BINDINGS.
 __all__ = [
     "VALID_COLLABORATION_MODELS",
     "VALID_DELEGATION_LEVELS",
     "VALID_DEPLOYMENT_MODES",
+    "VALID_DISPATCHER_BINDINGS",
     "VALID_HANDOFF_RELAY_POLICIES",
+    "VALID_LAUNCH_ACTIVATIONS",
+    "VALID_NATIVE_SESSION_STATUSES",
     "VALID_SCENARIO_PROFILES",
     "VALID_SUBAGENT_POLICIES",
     "VALID_VERIFICATION_POLICIES",
+    "validate_dispatcher_binding_recommendation",
+    "validate_launch_section",
+    "validate_native_sessions_capability",
 ]
 
 # Wave F M10: the exact supported schema enumeration. The previous
@@ -64,11 +72,24 @@ VALID_TUNE_DECISIONS = {"proposed", "accepted", "rejected"}
 # Wave F M3: canonical staleness reason for an unverifiable git state.
 GIT_STATE_UNAVAILABLE_REASON = "git state unavailable"
 
+# Wave S: native-session orchestration contracts. environment.capabilities
+# is otherwise free-form; only the optional native_sessions capability is
+# policed here. The launch section of a manage report uses the closed key
+# sets below and reuses VALID_DISPATCHER_BINDINGS for launch.binding.
+VALID_NATIVE_SESSION_STATUSES = {"available", "unavailable", "untested"}
+VALID_LAUNCH_ACTIVATIONS = {"verified", "needs_attention", "failed", "skipped"}
+LAUNCH_FIELDS = ("binding", "models", "roles")
+LAUNCH_ROLE_FIELDS = ("session_id", "model", "activation", "attempts", "detail")
+MAX_MODEL_ID_LENGTH = 4096
+
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 # Wave F M2: a commit SHA handed to a git subprocess must be exactly a
 # 40-character hex digest; anything else (notably values starting with
 # "--") would be parsed as a git OPTION (argv injection).
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+# Wave S: launch role session ids ("sess_..." / "session_..." followed by
+# at least one safe character).
+_SESSION_ID_RE = re.compile(r"^(?:sess|session)_[A-Za-z0-9._-]+$")
 
 # Essential decision inputs fingerprinted into every report (audit §5
 # freshness). Reports and runtime logs are intentionally excluded.
@@ -342,6 +363,240 @@ def _validate_input_fingerprints(fingerprints: Any) -> List[str]:
     return problems
 
 
+def _is_valid_model_id(model: Any) -> bool:
+    """
+    Wave S: a model id is a non-empty str of at most MAX_MODEL_ID_LENGTH
+    characters with no surrounding whitespace.
+    """
+    return (
+        isinstance(model, str)
+        and 1 <= len(model) <= MAX_MODEL_ID_LENGTH
+        and model == model.strip()
+    )
+
+
+def validate_native_sessions_capability(capabilities: Any) -> List[str]:
+    """
+    Wave S: shape validation for environment.capabilities of an init
+    report. Only the optional native_sessions capability is policed — all
+    other capabilities are free-form and must pass unchecked. Returns a
+    list of human-readable error strings (empty when valid).
+    """
+    if not isinstance(capabilities, dict) or "native_sessions" not in capabilities:
+        return []
+    errors: List[str] = []
+    value = capabilities["native_sessions"]
+    if not isinstance(value, dict):
+        return [
+            "environment.capabilities.native_sessions must be an object "
+            f"with a 'status', got {value!r}"
+        ]
+    status = value.get("status")
+    if status not in VALID_NATIVE_SESSION_STATUSES:
+        errors.append(
+            f"environment.capabilities.native_sessions.status {status!r} "
+            f"is unsupported (allowed: {sorted(VALID_NATIVE_SESSION_STATUSES)})"
+        )
+    if status == "available":
+        detail = value.get("detail")
+        if not (isinstance(detail, str) and detail.strip()):
+            errors.append(
+                "environment.capabilities.native_sessions requires a "
+                "non-empty 'detail' when status is 'available'"
+            )
+    return errors
+
+
+def validate_dispatcher_binding_recommendation(
+    recommendations: Any,
+    capabilities: Any,
+) -> List[str]:
+    """
+    Wave S: recommendations_for_manage.dispatcher_binding of an init
+    report must be one of VALID_DISPATCHER_BINDINGS, and the value
+    'orchestrator-hosted' is legal only when the same report observed the
+    native_sessions capability (status 'available'). Returns a list of
+    human-readable error strings (empty when valid).
+    """
+    if not isinstance(recommendations, dict) or "dispatcher_binding" not in recommendations:
+        return []
+    binding = recommendations["dispatcher_binding"]
+    if binding not in VALID_DISPATCHER_BINDINGS:
+        return [
+            f"recommendations_for_manage.dispatcher_binding {binding!r} is "
+            f"unsupported (allowed: {list(VALID_DISPATCHER_BINDINGS)})"
+        ]
+    if binding == "orchestrator-hosted":
+        # The capability counts as observed only under its own key. A status
+        # sitting directly on environment.capabilities is not an observation.
+        native = (
+            capabilities.get("native_sessions")
+            if isinstance(capabilities, dict)
+            else None
+        )
+        if not (isinstance(native, dict) and native.get("status") == "available"):
+            return [
+                "recommendations_for_manage.dispatcher_binding "
+                "'orchestrator-hosted' requires the observed native_sessions "
+                "capability (status 'available') in the same init report"
+            ]
+    return []
+
+
+def validate_launch_section(
+    launch: Any,
+    bindings: Any,
+    installation_id: str,
+) -> List[str]:
+    """
+    Wave S: closed-shape validation of the optional manage-report `launch`
+    section (native session orchestration). Closed key sets at both levels,
+    binding fixed to 'orchestrator-hosted', models/roles covering the same
+    role ids, per-role launch records with the activation enum and the
+    session-id pattern, and every launched role bound on the report's
+    installation. Returns a list of human-readable error strings (empty
+    when valid).
+    """
+    if not isinstance(launch, dict):
+        return [f"launch must be an object, got {launch!r}"]
+
+    errors: List[str] = []
+    models: Any = launch.get("models")
+    roles: Any = launch.get("roles")
+    models_map: Dict[Any, Any] = models if isinstance(models, dict) else {}
+
+    unknown = sorted(set(launch) - set(LAUNCH_FIELDS))
+    for key in unknown:
+        errors.append(
+            f"launch carries unsupported field {key!r} "
+            f"(allowed: {', '.join(LAUNCH_FIELDS)})"
+        )
+
+    binding = launch.get("binding")
+    if binding != "orchestrator-hosted":
+        errors.append(
+            f"launch.binding must be exactly 'orchestrator-hosted', "
+            f"got {binding!r}"
+        )
+
+    if not (isinstance(models, dict) and models):
+        errors.append(
+            "launch.models must be a non-empty object mapping role id to "
+            f"model id, got {models!r}"
+        )
+    else:
+        for role_id, model in models.items():
+            if not (isinstance(role_id, str) and role_id):
+                errors.append(
+                    "launch.models keys must be non-empty role id strings, "
+                    f"got {role_id!r} (launch.models)"
+                )
+            if not _is_valid_model_id(model):
+                errors.append(
+                    f"launch.models[{role_id!r}] must be a model id of 1.."
+                    f"{MAX_MODEL_ID_LENGTH} characters without surrounding "
+                    f"whitespace, got {model!r}"
+                )
+
+    if not isinstance(roles, dict):
+        errors.append(
+            "launch.roles must be an object mapping role id to launch "
+            f"record, got {roles!r}"
+        )
+    elif isinstance(models, dict) and set(models) != set(roles):
+        errors.append(
+            "launch.models and launch.roles must cover the same role ids "
+            f"(launch.models: {sorted(map(str, models))}; "
+            f"launch.roles: {sorted(map(str, roles))})"
+        )
+
+    if isinstance(roles, dict):
+        for role_id, record in roles.items():
+            name = role_id if isinstance(role_id, str) else repr(role_id)
+            if not isinstance(record, dict):
+                errors.append(
+                    f"launch.roles[{name!r}] must be an object, got {record!r}"
+                )
+                continue
+            unknown_role = sorted(set(record) - set(LAUNCH_ROLE_FIELDS))
+            for key in unknown_role:
+                errors.append(
+                    f"launch.roles[{name!r}] carries unsupported field "
+                    f"{key!r} (allowed: {', '.join(LAUNCH_ROLE_FIELDS)})"
+                )
+            activation = record.get("activation")
+            if activation not in VALID_LAUNCH_ACTIVATIONS:
+                errors.append(
+                    f"launch.roles[{name!r}].activation {activation!r} is "
+                    f"unsupported (allowed: {sorted(VALID_LAUNCH_ACTIVATIONS)})"
+                )
+            session_id = record.get("session_id")
+            if activation == "skipped":
+                # No launch was attempted, so no chat exists.
+                session_ok = "session_id" not in record or session_id is None
+            else:
+                session_ok = isinstance(session_id, str) and bool(
+                    _SESSION_ID_RE.fullmatch(session_id)
+                )
+            if not session_ok:
+                errors.append(
+                    f"launch.roles[{name!r}].session_id must be a session id "
+                    f"matching {_SESSION_ID_RE.pattern} for every activation "
+                    f"but 'skipped', and must be absent or null when the "
+                    f"activation is 'skipped', got {session_id!r}"
+                )
+            model = record.get("model")
+            if not _is_valid_model_id(model) or model != models_map.get(role_id):
+                errors.append(
+                    f"launch.roles[{name!r}].model must be a valid model id "
+                    f"equal to launch.models[{name!r}] "
+                    f"({models_map.get(role_id)!r}), got {model!r}"
+                )
+            if "attempts" in record:
+                attempts = record["attempts"]
+                if (
+                    not isinstance(attempts, int)
+                    or isinstance(attempts, bool)
+                    or attempts < 0
+                ):
+                    errors.append(
+                        f"launch.roles[{name!r}].attempts must be a "
+                        f"non-negative integer, got {attempts!r}"
+                    )
+                elif activation != "skipped" and attempts == 0:
+                    errors.append(
+                        f"launch.roles[{name!r}].attempts must be >= 1 "
+                        f"unless activation is 'skipped', got {attempts!r}"
+                    )
+            elif activation != "skipped":
+                errors.append(
+                    f"launch.roles[{name!r}].attempts is required unless "
+                    f"activation is 'skipped'"
+                )
+            if "detail" in record and not isinstance(record["detail"], str):
+                errors.append(
+                    f"launch.roles[{name!r}].detail must be a string, "
+                    f"got {record['detail']!r}"
+                )
+
+    if isinstance(bindings, dict) and isinstance(roles, dict):
+        for role_id in roles:
+            name = role_id if isinstance(role_id, str) else repr(role_id)
+            installation_bindings = bindings.get(role_id)
+            entry = (
+                installation_bindings.get(installation_id)
+                if isinstance(installation_bindings, dict)
+                else None
+            )
+            if not isinstance(entry, dict):
+                errors.append(
+                    f"launch role {name!r} must carry a bindings entry for "
+                    f"installation {installation_id!r} in bindings"
+                )
+
+    return errors
+
+
 def validate_report(
     data: Dict[str, Any],
     expected_type: Optional[str] = None,
@@ -459,6 +714,21 @@ def validate_report(
                         "scenario questions"
                     )
 
+        # Wave S: optional native-sessions capability observation and
+        # dispatcher binding recommendation (additive; absent keys pass).
+        environment = data.get("environment")
+        capabilities = (
+            environment.get("capabilities")
+            if isinstance(environment, dict)
+            else None
+        )
+        errors.extend(validate_native_sessions_capability(capabilities))
+        errors.extend(
+            validate_dispatcher_binding_recommendation(
+                data.get("recommendations_for_manage"), capabilities
+            )
+        )
+
         if status == "completed" and isinstance(data.get("checks"), list):
             failed_required = [
                 c.get("name", "<unnamed>")
@@ -492,6 +762,16 @@ def validate_report(
         bindings = data.get("bindings")
         if not isinstance(bindings, dict):
             errors.append("Missing or invalid field 'bindings' in manage report")
+
+        # Wave S: optional launch section (native session orchestration).
+        if "launch" in data:
+            errors.extend(
+                validate_launch_section(
+                    data.get("launch"),
+                    data.get("bindings"),
+                    str(data.get("installation_id", "")),
+                )
+            )
 
     elif report_type == "update":
         versions = data.get("versions")

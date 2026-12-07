@@ -20,6 +20,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         VALID_COLLABORATION_MODELS,
         VALID_DELEGATION_LEVELS,
         VALID_DEPLOYMENT_MODES,
+        VALID_DISPATCHER_BINDINGS,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
         VALID_HANDOFF_RELAY_POLICIES,
@@ -32,6 +33,7 @@ except ImportError:  # direct script execution: python scripts/verify_identity.p
         VALID_COLLABORATION_MODELS,
         VALID_DELEGATION_LEVELS,
         VALID_DEPLOYMENT_MODES,
+        VALID_DISPATCHER_BINDINGS,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
         VALID_HANDOFF_RELAY_POLICIES,
@@ -56,7 +58,8 @@ VALID_BINDING_STATUSES = {"planned", "active", "disabled", "archived"}
 # dispatcher runtime binding). The declaration is ADDITIVE under registry
 # schema 1.1.0 — the schema version is NOT bumped. An absent block or an
 # explicit null means "not declared" (equivalent to standalone).
-VALID_DISPATCHER_BINDINGS = ("standalone", "orchestrator-hosted")
+# VALID_DISPATCHER_BINDINGS is imported from scripts._common (single source
+# of truth, shared with the Wave S init-report recommendation).
 ORCHESTRATION_FIELDS = ("native_orchestrator", "dispatcher_binding")
 
 
