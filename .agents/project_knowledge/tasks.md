@@ -123,10 +123,13 @@ Before starting work, every agent MUST review the active task list and, if neces
   - root_cause: Confirmed capability, not a defect: a chat created with CreateSession in this project runs shell commands, reads, and creates and edits files in its workspace with Write and Edit without any permission prompt, on a Green-zone path. Red-Zone edits remain gated by the meta-project hook by design and were not exercised.
   - fix_scope: No code fix. Wave S plan revision 2, section 1.3: P1 closed; lanes S4, S6 and the live end-to-end run are unblocked.
   - target_role: agent-dev-lead
-- [?] PROBE [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 11:21] DIAG-2: hooks/dispatch.py reads session_id or conversationId from the hook payload, and the agent shell exposes ZCODE_SESSION_ID equal to the session id (verified in two sessions on 2026-12-07), but neither source was observed inside the hook process of a real ZCode PreToolUse event.
-  - revisions: 1
+- [?] PROBE [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 15:08] DIAG-2: hooks/dispatch.py reads session_id or conversationId from the hook payload; on 2026-12-07 the session id was observed inside the hook process of a launched chat for PostToolUseFailure (journal token equal to the CreateSession id), but not yet for PreToolUse, the event a session-tool deny needs
+  - revisions: 2
   - hypothesis [1]: The ZCode hook process receives the session identity both in the JSON payload and in its environment, equal to the id that CreateSession and ListSessions report, so a hook can deny session tools for recorded role chats.
   - discriminator [1]: Add a one-line diagnostic dump of the payload keys and ZCODE_SESSION_ID to hooks/dispatch.py behind an environment switch, trigger one edit in a scratch chat, compare both values with the session id returned by CreateSession, then remove the diagnostic.
+  - evidence [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 15:08]: cmd=`Failure-journal oracle, no hook changed: CreateSession scratch chat sess_7523a5c8-a643-4d60-ab23-18aa3f90b1af on account:zai-individual-coding-plan/GLM-5.3-Flash$low printed ZCODE_SESSION_ID and CLAUDE_SESSION_ID from its shell and made one failing Read; then sha256(sha256(repo_root)[:12] + colon + the CreateSession id)[:16] was compared with the meta-project-failures-<token>.json names in the hook temp dir` | observed=`PARTIAL. Chat reply LINE1 and LINE2 both equal the CreateSession id sess_7523a5c8-a643-4d60-ab23-18aa3f90b1af; the journal meta-project-failures-145307866cbc2e77.json exists for exactly that id with the record tool=read at 2026-12-07 22:06:34 (journals 160 to 161); the same token match holds for the main session. So the PostToolUseFailure payload carries the session id that CreateSession reported. Not observed: no PreToolUse artifact exists for either session (no read-gate journal) and the hook-process environment value was not dumped.`
+  - hypothesis [2]: The PreToolUse payload that the ZCode hook runner hands to a hook in a launched chat carries the same session id that CreateSession returned, and the hook process environment carries CLAUDE_SESSION_ID with that value, so a pre-tool-use hook can key a deny on the recorded role chat
+  - discriminator [2]: Record one real PreToolUse payload: a configuration hook (workspace .zcode/config.json of a scratch project registered in ZCode, or a temporary user-level hook) that writes the payload keys and CLAUDE_SESSION_ID to a file; trigger one tool call in a scratch chat and compare both values with the CreateSession id. Owner action needed: an agent cannot register a project or edit the user-level hook config
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 18:26] Step 149: Wave S — S0b probe (launched-chat edits, hypothesis closed) and lanes S1-S3, S5 Tier 1
   - goal: Close the launched-chat edit hypothesis with a launched chat writing and editing a file in a scratch repository, then implement the non-gated lanes of the Wave S plan: S1 report fields, S2 launch procedure and manage skill, S3 init skill, S5 Tier 1 red line
   - decided: n/a
@@ -137,6 +140,25 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-07 19:29] Step 150: Wave U plan finalized — all 8 owner decisions recorded (route/chain, hybrid intake suggestion)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-07 19:36] Step 151: Wave S independent acceptance (native session orchestration, lanes S1-S3+S5 Tier 1)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-07 20:48] Step 152: Wave S commit-split delivery
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-07 20:59] Step 153: Consultation memo: hooks enforcement inventory + task discipline/ordering/TDD threads
+  - goal: Capture consultant analysis as food-for-thought per owner instruction (explicitly NOT folded into Wave S/U plans)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Owner review; threads feed a future hooks-wave or plan amendments
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 21:37] Step 154: Wave S — lane S4 (zcode-session provider, dispatcher loop), relay preconditions D10 and D11, the hook-identity probe and lane S6 (relaunch-team)
+  - goal: On the owner's word of 2026-12-07: finish lane S4 with tests first, apply the two relay preconditions (D10 relay enabled, D11 handoffs path mapped in the repository and the template) and run the hook-process session-identity probe, then build lane S6
+  - decided: n/a
+  - done: n/a
+  - open: D11: three red-zone edits wait for the owner (plugin update to 1.0.0-beta.4, META_PROJECT_ALLOW_RED_ZONE=1, or manual); hook-identity hypothesis revision 2: the PreToolUse payload and the hook-process environment need a configuration hook the owner must register; lanes S7 and S5 Tier 2; the live end-to-end run
+  - next: Guardian acceptance of lanes S4 and S6 with D10 and the probe evidence, then the Steward lane commits — executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-07 21:56] Step 155: Record owner decisions Q1-Q8 + test-execution-policy thread into food-for-thought memo
+  - goal: Owner answered all open questions in chat; capture decisions verbatim-faithful into memo section 8 and add the new owner idea (full test runs by necessity, per role, per plan) as thread 4
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Owner review of recorded decisions; fold into a hooks-wave or plan amendments only on green light
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-07 22:59] Step 156: Wave S evening independent acceptance (S4 zcode-session provider + S6 relaunch-team + D10)
 
 
 

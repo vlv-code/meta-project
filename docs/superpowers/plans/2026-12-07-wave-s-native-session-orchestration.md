@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-07
 **Author:** agent-dev-lead (zc-main)
-**Base:** dev @ c6b0f25 — Step 144–146 (zc-main dispatcher, audit-response locks) committed 2026-12-07 in `1836452` and `c6b0f25`
-**Status:** DRAFT, revision 3. **Decisions D1–D11: owner, 2026-12-07 — per the recommendations.** Probe S0 and S0b ran on 2026-12-07: P1–P4 and P6–P8 closed with live evidence (§1.3), including file edits by a launched chat (DIAG-1). Only the hook-process session identity (DIAG-2) remains open. **Lanes S1–S3 and S5 Tier 1 are implemented and green (§11); S4, S6, S7 and S5 Tier 2 are next.**
+**Base:** dev @ eadf13e — lanes S1–S3 and S5 Tier 1 committed 2026-12-07 in `a0d0d03`, `4f368b8`, `54b2267` (after Step 144–146 in `1836452` and `c6b0f25`)
+**Status:** DRAFT, revision 4. **Decisions D1–D11: owner, 2026-12-07 — per the recommendations; D10 applied the same evening.** Probe S0 and S0b ran on 2026-12-07: P1–P4 and P6–P8 closed with live evidence (§1.3), including file edits by a launched chat (DIAG-1). DIAG-2 is half closed (§3.7). **Lanes S1–S4, S6 and S5 Tier 1 are implemented and green (§11); S1–S3 and S5 Tier 1 passed the Guardian. D11 is blocked on the installed plugin gate; S7 and S5 Tier 2 are next.**
 **Owner decisions (discussion 2026-12-07):**
 - Standard behaviour stays as it is. If at init the current harness can create and drive chats, the user is asked once: **manual** (the user relays between role chats, as today) or **automatic** (the user gives requests to the dispatcher, the dispatcher works with the team).
 - Automatic → the choice is left for `manage-meta-project`, which then proposes the **quad** (dispatcher + triad) instead of the triad.
@@ -206,13 +206,13 @@ An optional top-level key: absent in reports created before the wave and in manu
 - **Precondition.** Automatic mode implies `scenario.handoff_relay: enabled` (Wave R: off by default, fail-closed). Init records it together with the mode choice; an existing repository enables it as a one-key scenario change on the owner's word (D10).
 - **Provider table row.** `zcode-session` | ZCode with native session tools | instant, queued when busy | requires `orchestrator-hosted` on the installation and a live launched chat for the target role; the model is fixed at creation.
 - **New reference** `relay-handoff/references/dispatcher-loop.md`: the loop of §2.4, the wait budget, the escalation, the one-task-in-flight rule (never two roles editing the working tree at once), and result extraction (`summary` first).
-- **Delivery order stays at-least-once.** `send` stores the packet → `SendToSession` delivers its text → a new sender-side verb `handoff_channel.py delivered --role <to_role> --packet <id> --via zcode-session` moves the packet to `delivered/`. Today only the receiver's `ack` or the channel server can do that.
+- **Delivery order stays at-least-once.** `send` stores the packet → `SendToSession` delivers its text → the sender-side verb `handoff_channel.py delivered --from-actor <sender> --role <to_role> --packet <id> --via zcode-session` moves the packet to `delivered/`. Before the wave only the receiver's `ack` or the channel server could do that. Implemented 2026-12-07, stricter than drafted: the verb takes `--from-actor` and keeps the gates of `send`; only the packet's sender, on an installation that declares `orchestrator-hosted`, may mark it; `--via` is a closed set (`SENDER_DELIVERY_PROVIDERS`); the packet file moves unchanged.
 - **`doctor`** reports the binding, the provider and the recorded chats.
 
 ### 3.7 Guards
 
 - **Tier 1 (always).** A Red line in the role system-prompt template and in the dispatcher passport: session tools belong to the dispatcher, and to manage and relaunch during deployment. Locked by text-contract tests.
-- **Tier 2 (only if P4 and P5 hold).** `hooks/dispatch.py` pre-tool-use denies `CreateSession`, `SendToSession`, `InterruptSession`, `ForkSession` and `CronCreate` when the payload's `session_id` belongs to a recorded role chat other than the dispatcher. The record is a local file `.agents/handoffs/sessions.json` (role chats, the orchestrator, the launchers). The init skill's scaffold ignore block keeps `.agents/handoffs/` out of Git in new repositories. Sessions that are not recorded role chats are not restricted, so the user's own chats keep their tools. A created chat can load the session tools itself (§1.3, P4), so the restriction is needed. Session identity: `ZCODE_SESSION_ID` in the session environment equals the session id; whether the hook process sees the same value is DIAG-2 — the first step of this tier. It shares a lane with hooks-discussion item 1.7 (the subagent deny).
+- **Tier 2 (only if P4 and P5 hold).** `hooks/dispatch.py` pre-tool-use denies `CreateSession`, `SendToSession`, `InterruptSession`, `ForkSession` and `CronCreate` when the payload's `session_id` belongs to a recorded role chat other than the dispatcher. The record is a local file `.agents/handoffs/sessions.json` (role chats, the orchestrator, the launchers). The init skill's scaffold ignore block keeps `.agents/handoffs/` out of Git in new repositories. Sessions that are not recorded role chats are not restricted, so the user's own chats keep their tools. A created chat can load the session tools itself (§1.3, P4), so the restriction is needed. Session identity: `ZCODE_SESSION_ID` in the session environment equals the session id; whether the hook process sees the same value is DIAG-2 — the first step of this tier. It shares a lane with hooks-discussion item 1.7 (the subagent deny). **Status, evening of 2026-12-07: half verified without touching a hook.** The plugin hook's failure journal proved that a `PostToolUseFailure` payload carries the session id `CreateSession` returned (launched chat `sess_7523a5c8…`), and `ZCODE_SESSION_ID` / `CLAUDE_SESSION_ID` in that chat's shell equal the same id. Not observed: the `PreToolUse` payload and the hook-process environment; that needs a configuration hook in a registered scratch project or a temporary user-level hook, which an agent cannot create (owner action). Hypothesis revised to revision 2.
 
 ### 3.8 Compatibility guarantees
 
@@ -284,10 +284,10 @@ Tests: text contracts.
 ### S4 — `zcode-session` provider and the dispatcher loop (worker)
 
 - `relay-handoff/SKILL.md`: the provider row and the relay precondition. New `references/dispatcher-loop.md` (§3.6).
-- `scripts/handoff_channel.py`: the `delivered` verb; `doctor` checks.
+- `scripts/handoff_channel.py`: the `delivered` verb (`--from-actor` added in implementation, §3.6); `doctor` states the dispatcher binding of the actor's installation, the provider it enables, and the chats recorded in the latest manage report.
 - Manifest: one new resource component; resource count → 20.
 
-Tests: the verb moves the packet, refuses an unknown id, refuses an already delivered one, requires `--via`; doctor states for binding present or absent.
+Tests: the verb moves the packet, refuses an unknown id, refuses an already delivered one, requires `--via`; doctor states for binding present or absent. Implemented as `tests/test_wave_s_relay.py` (34 tests, 28 red on HEAD); six mutants of the new code are killed.
 
 ### S5 — Guards (worker)
 
@@ -297,7 +297,7 @@ Tests: the verb moves the packet, refuses an unknown id, refuses an already deli
 
 ### S6 — Relaunch skill (worker)
 
-- New `skills/relaunch-team/SKILL.md` (name: D7): when to invoke, confirmation of what will be archived, then the launch procedure and a manage report with an empty `changes[]`.
+- New `skills/relaunch-team/SKILL.md` (name: D7): when to invoke, confirmation of what will be archived, then the launch procedure and a manage report with an empty `changes[]`. **Found in implementation (2026-12-07):** the intake admits an empty `changes[]` only when the registry is unchanged since the referenced init report; after a deployment it has changed, so the skill re-certifies first with a repeat run of `init-meta-project`. Measured on the engine; no engine change.
 - `AGENTS.md` Section 4 line (root and template), README EN and RU, manifest skill component; skill count 11 → 12.
 
 Tests: skill format (integrity), counts, inventory locks.
@@ -306,7 +306,7 @@ Tests: skill format (integrity), counts, inventory locks.
 
 - ADR #26 in `docs/decisions_and_roadmap.en.md`; `architecture.md`; `weak_spots.md` (one new OPEN: the harness session-tool surface is young, permission prompts, concurrency); `observations.md`.
 - One line each in `ground-meta-project` (ground after a relaunch) and `decommission-meta-project` (archive the role's launched chat).
-- **Pilot repository (Red-Zone edits, owner's word, D11):** map `.agents/handoffs/**` Green in `boundaries.md` (local working state) and add `.agents/handoffs/` to `.gitignore`. Until then the path is Red by Default Deny.
+- **Pilot repository (Red-Zone edits, owner's word, D11; word given 2026-12-07):** map `.agents/handoffs/**` Green in `boundaries.md` (local working state) and add `.agents/handoffs/` to `.gitignore`. The same mapping must go into `templates/project_knowledge/boundaries.md`, or every repository created by init keeps the path Red by Default Deny — a gap of revision 3, found 2026-12-07. **Blocked the same evening:** the installed ZCode plugin (1.0.0-beta.3) denies Red-Zone edits outright, so the three edits wait for the owner: a plugin update to 1.0.0-beta.4, the documented `META_PROJECT_ALLOW_RED_ZONE=1` override, or a manual edit.
 
 ### Acceptance (Guardian) and commit service (Steward)
 
@@ -356,8 +356,8 @@ Tests: skill format (integrity), counts, inventory locks.
 | D7 | Relaunch skill name; does it re-ask models? | `relaunch-team`; reuse the defaults, ask only when a default is gone. |
 | D8 | Red-Zone Policy for automatic mode. | Keep `ask`; mention `deny` as the unattended alternative. |
 | D9 | Existing repositories keep `collaboration_model: triad` with a dispatcher on top? | Yes. Opting in needs only `set_orchestration` and a launch; no scenario change. |
-| D10 | Enable the handoff relay for an installation in automatic mode? | Yes — automatic mode implies `handoff_relay: enabled`. Init records it with the mode choice; an existing repository enables it as a one-key scenario change at opt-in. |
-| D11 | Map `.agents/handoffs/**` Green in the pilot repository's `boundaries.md` and ignore it in `.gitignore`? | Yes — both Red-Zone edits, needed before the first packet is written. |
+| D10 | Enable the handoff relay for an installation in automatic mode? | Yes — automatic mode implies `handoff_relay: enabled`. Init records it with the mode choice; an existing repository enables it as a one-key scenario change at opt-in. **Applied 2026-12-07 on zc-main.** |
+| D11 | Map `.agents/handoffs/**` Green in the pilot repository's `boundaries.md` and ignore it in `.gitignore`? | Yes — both Red-Zone edits, needed before the first packet is written. Amended 2026-12-07: the template of `boundaries.md` needs the same line. Word given; blocked on the installed plugin gate (§5, S7). |
 
 ---
 
@@ -406,7 +406,12 @@ Tests: skill format (integrity), counts, inventory locks.
 | S2 | done | `skills/manage-meta-project/references/session-launch.md`; Phase 2 lists the quad; Phase 4 gains the relay precondition and the one-time model agreement; Phase 5 step 8 launches; Phase 6 names `launch` and the entry point (233 of 240 lines); manifest resource component. |
 | S3 | done | Init skill: Phase 1 probes the session tools; Phase 2 has six dimensions and lists `quad`; Phase 4 item 5 records the capability and the choice. |
 | S5 Tier 1 | done | System prompt rule 5, "Session Tools Monopoly" (both copies, mirrors synced); the dispatcher entry of the role catalog states the monopoly. |
-| S4, S6, S7, S5 Tier 2 | next | `zcode-session` provider and dispatcher loop; relaunch skill; ADR and README; the hook-level guard waits for DIAG-2. |
+| S4 | done 2026-12-07 | `tests/test_wave_s_relay.py` (34 tests, 28 red on HEAD); the `delivered` verb; `doctor` states binding, provider and recorded chats; `relay-handoff` provider row and `references/dispatcher-loop.md`; resource 20. Six mutants killed. |
+| S6 | done 2026-12-07 | `skills/relaunch-team/`; passport (root and template) and README (EN, RU) lines; manifest skill component; skill count 12. Fresh-init admission precondition (§5, S6). |
+| D10 | applied 2026-12-07 | `scenario.handoff_relay: enabled` on zc-main; `doctor`: relay enabled, dispatcher binding standalone. |
+| D11 | blocked 2026-12-07 | Three Red-Zone edits wait for the owner: the installed plugin gate denies them (§5, S7). |
+| DIAG-2 | half closed 2026-12-07 | §3.7: `PostToolUseFailure` payload verified against the `CreateSession` id; `PreToolUse` open, hypothesis revision 2. |
+| S7, S5 Tier 2 | next | ADR and knowledge notes; the hook-level guard waits for the `PreToolUse` observation. |
 
 **Super sessions (for the Guardian):**
 
@@ -417,4 +422,6 @@ Tests: skill format (integrity), counts, inventory locks.
 
 **Two spec bugs, corrected after the S1 worker's report.** The worker disclosed two deviations it had made to satisfy the RED tests: it accepted a skipped launch role that still carried a session id, and treated a status sitting directly on `environment.capabilities` as an observed capability. Both traced back to the test fixtures (the capability was built without its `native_sessions` wrapper; the skipped case kept a session id). The fixtures were fixed, two adversarial cases were added, and the validators were tightened; in-memory mutants of the old leniencies are killed.
 
-**Verification (integrated tree, 2026-12-07):** parallel battery 884 tests / 225 classes / 0 failures / 0 errors / 2 environment skips, 87 s, no tree mutation (843 before the wave, +41); pyflakes clean; 0 template drift; identity 0 errors; boundary gate 24 files conform. Not yet done: independent acceptance, the live end-to-end run in a scratch repository, and every other harness.
+**Verification (integrated tree, 2026-12-07):** parallel battery 884 tests / 225 classes / 0 failures / 0 errors / 2 environment skips, 87 s, no tree mutation (843 before the wave, +41); pyflakes clean; 0 template drift; identity 0 errors; boundary gate 24 files conform. Acceptance of S1–S3 and S5 Tier 1: Guardian CLEAN PASS (Step 151), committed by the Steward (Step 152). Not yet done: the live end-to-end run in a scratch repository, and every other harness.
+
+**Evening of 2026-12-07 (lanes S4 and S6, D10, DIAG-2 — Step 154).** Three things the plan did not know, each measured before it was written down: (1) `ListModels` lists plan rows that `CreateSession` refuses — `session-launch.md` now records `failed` and never substitutes; (2) an empty `changes[]` is admitted only after a fresh init report — `relaunch-team` re-certifies first; (3) the installed ZCode plugin (1.0.0-beta.3) denies Red-Zone edits outright, so D11 waits for the owner. The `delivered` verb is stricter than drafted (§3.6). Verification (integrated tree): parallel battery 926 tests / 232 classes / 0 failures / 0 errors / 2 environment skips, no tree mutation (884 before the evening, +42); pyflakes clean; 0 template drift; identity 0 errors; boundary gate 25 files conform. Still open: D11, the `PreToolUse` half of DIAG-2, S7, S5 Tier 2, and the live end-to-end run.
