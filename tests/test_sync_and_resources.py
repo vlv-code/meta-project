@@ -841,21 +841,23 @@ class TestManifestManageResourceComponents(unittest.TestCase):
                 f"manage resource component path absent from repo tree: {path}",
             )
 
-    def test_resource_component_count_is_eighteen(self):
-        """Edge: 9 init resources (Wave E P2) + 3 manage resources (Wave G) + 3 references (Wave Z2-B) + 2 hooks resources (Wave Z3) + 1 relay-handoff reference (Wave R)."""
+    def test_resource_component_count_is_twenty(self):
+        """Edge: 9 init resources (Wave E P2) + 3 manage resources (Wave G) + 3 references (Wave Z2-B) + 2 hooks resources (Wave Z3) + 1 relay-handoff reference (Wave R) + 1 session-launch reference (Wave S S2) + 1 dispatcher-loop reference (Wave S S4)."""
         resources = self._resource_components()
         self.assertEqual(
-            len(resources), 18,
-            f"resource components must be exactly the 9 init + 3 manage + 3 references + 2 hooks + 1 relay-handoff reference set; got {sorted(resources)}",
+            len(resources), 20,
+            f"resource components must be exactly the 9 init + 3 manage + 3 references + 2 hooks + 1 relay-handoff + 1 session-launch + 1 dispatcher-loop reference set; got {sorted(resources)}",
         )
 
     def test_references_resource_components_declared(self):
         resources = self._resource_components()
         expected = {
             "skills/manage-meta-project/references/competencies.md": "skills/manage-meta-project/SKILL.md",
+            "skills/manage-meta-project/references/session-launch.md": "skills/manage-meta-project/SKILL.md",
             "skills/init-meta-project/references/scenarios.md": "skills/init-meta-project/SKILL.md",
             "skills/update-meta-project/references/troubleshooting.md": "skills/update-meta-project/SKILL.md",
             "skills/relay-handoff/references/channel-protocol.md": "skills/relay-handoff/SKILL.md",
+            "skills/relay-handoff/references/dispatcher-loop.md": "skills/relay-handoff/SKILL.md",
         }
         for path, req_skill in expected.items():
             self.assertIn(path, resources, f"Missing {path} in manifest resources")

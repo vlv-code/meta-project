@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://www.python.org/)
-[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.4-orange.svg)](CHANGELOG.md)
+[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.5-orange.svg)](CHANGELOG.md)
 [![CI](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml/badge.svg)](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml)
 [![Boosty](https://img.shields.io/badge/Donate-Boosty-F15F2C.svg)](https://boosty.to/oovlvoo)
 [![USDT TON](https://img.shields.io/badge/Donate-USDT%20TON-26A17B.svg)](#поддержать-проект)
@@ -201,7 +201,8 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
   - `skills/record-observation/` — навык категоризированной записи наблюдений в `observations.md` с контролем дубликатов и триггерами компакции памяти.
   - `skills/sync-architecture/` — навык структурного анализа манифестов и актуализации карты компонентов.
   - `skills/triage-incident/` — навык доказательного эпистемического триажа инцидентов и тихих отказов в сплит-рантайме: машинный контроль артефактов, захват немаскированного stderr, гейт PROBE -> record-evidence -> promote, диагностический Circuit Breaker и аудит Error-Path / Fallback-Masking (см. docs/decisions_and_roadmap.md §10).
-  - `skills/relay-handoff/` — ОПЦИОНАЛЬНО (сценарий `handoff_relay: enabled`): доставляет структурированный Handoff Packet в сессию другой роли — мгновенно через channel-провайдер (Claude Code), иначе при следующем старте сессии через баннер session-start хука.
+  - `skills/relay-handoff/` — ОПЦИОНАЛЬНО (сценарий `handoff_relay: enabled`): доставляет структурированный Handoff Packet в сессию другой роли — мгновенно через channel-провайдер (Claude Code) или нативные инструменты сессий на установке с привязкой `orchestrator-hosted` (ZCode), иначе при следующем старте сессии через баннер session-start хука.
+  - `skills/relaunch-team/` — ОПЦИОНАЛЬНО (привязка установки `orchestrator-hosted`, сценарий `handoff_relay: enabled`): пересоздаёт чаты ролей, запущенные manage на этой установке, — архивирует их, перезапускает каждую роль от её сохранённого системного промпта на записанных моделях по умолчанию и пишет manage-отчёт с пустым списком изменений.
 - **`scripts/`**:
   - `scripts/inspect_meta_project.py` — детерминированный движок обследования на Python stdlib, выполняющий классификацию репозитория по 8 каноническим состояниям, проверку матрицы готовности и учёт git worktree (поддерживает `--json`, `--read-only` и контекст выполнения `--harness`/`--installation`).
   - `scripts/check_boundaries.py` — автономный CLI гейта границ (Boundary Gate) на Python stdlib, обеспечивающий принудительный машинный контроль зон (Green/Yellow/Red) и инварианта Default Deny локально и в GitHub Actions CI (поддерживает `--audit-tree` для 100% покрытия дерева и `--install-hook` для настройки pre-commit; установленный хук пропускает санкционированное пользователем Red-Zone изменение только через явную переменную коммита `META_PROJECT_ALLOW_RED_ZONE=1`).

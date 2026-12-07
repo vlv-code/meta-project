@@ -361,13 +361,14 @@ def create_manage_report(
     remaining_manual_actions: Optional[List[str]] = None,
     changes: Optional[List[Dict[str, Any]]] = None,
     run_id: Optional[str] = None,
+    launch: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Helper to assemble a canonical manage report dictionary."""
     git_state = get_git_state(repo_root)
     actual_run_id = run_id or generate_run_id("manage")
     now_iso = _utc_now_iso()
 
-    return {
+    report: Dict[str, Any] = {
         "schema_version": "1.0.0",
         "report_type": "manage",
         "project_id": project_id,
@@ -391,6 +392,11 @@ def create_manage_report(
         "checks": checks or [],
         "remaining_manual_actions": remaining_manual_actions or [],
     }
+    # Wave S: the launch section is carried only when explicitly provided;
+    # reports created before the wave must not gain a "launch" key at all.
+    if launch is not None:
+        report["launch"] = launch
+    return report
 
 
 def create_tune_report(

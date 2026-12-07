@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "framework_version": "1.0.0-beta.4",
+  "framework_version": "1.0.0-beta.5",
   "channel": "preview",
   "supported_registry_schemas": [
     "1.0",
@@ -129,6 +129,7 @@
       "kind": "script",
       "requires": [
         "scripts/_common.py",
+        "scripts/_report_intake.py",
         "scripts/verify_identity.py"
       ]
     },
@@ -277,6 +278,13 @@
       ]
     },
     {
+      "path": "skills/manage-meta-project/references/session-launch.md",
+      "kind": "resource",
+      "requires": [
+        "skills/manage-meta-project/SKILL.md"
+      ]
+    },
+    {
       "path": "skills/record-observation/SKILL.md",
       "kind": "skill",
       "requires": [
@@ -342,7 +350,8 @@
       "kind": "skill",
       "requires": [
         "scripts/handoff_channel.py",
-        "skills/relay-handoff/references/channel-protocol.md"
+        "skills/relay-handoff/references/channel-protocol.md",
+        "skills/relay-handoff/references/dispatcher-loop.md"
       ]
     },
     {
@@ -350,6 +359,22 @@
       "kind": "resource",
       "requires": [
         "skills/relay-handoff/SKILL.md"
+      ]
+    },
+    {
+      "path": "skills/relay-handoff/references/dispatcher-loop.md",
+      "kind": "resource",
+      "requires": [
+        "skills/relay-handoff/SKILL.md"
+      ]
+    },
+    {
+      "path": "skills/relaunch-team/SKILL.md",
+      "kind": "skill",
+      "requires": [
+        "skills/manage-meta-project/references/session-launch.md",
+        "scripts/handoff_channel.py",
+        "scripts/manage_reports.py"
       ]
     },
     {

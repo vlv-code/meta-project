@@ -28,7 +28,7 @@ CURSOR_MARKETPLACE_MANIFEST = REPO_ROOT / ".cursor-plugin" / "marketplace.json"
 GEMINI_EXTENSION_MANIFEST = REPO_ROOT / "gemini-extension.json"
 UPDATER_PATH = "scripts/update_meta_project.py"
 SKILLS_DIR = ROOT_DIR / "skills"
-EXPECTED_SKILL_COUNT = 11  # + relay-handoff (Wave R, optional skill)
+EXPECTED_SKILL_COUNT = 12  # + relay-handoff (Wave R) and relaunch-team (Wave S S6), optional skills
 WAVE_P_SKILLS = (
     "decommission-meta-project",
     "ground-meta-project",
@@ -481,7 +481,7 @@ def head_text(relpath: str) -> str:
     return result.stdout.decode("utf-8")
 
 class TestSkillInventory(unittest.TestCase):
-    def test_skill_glob_is_exactly_eleven(self):
+    def test_skill_glob_is_exactly_twelve(self):
         skill_files = sorted(SKILLS_DIR.glob("*/SKILL.md"))
         self.assertEqual(
             len(skill_files),

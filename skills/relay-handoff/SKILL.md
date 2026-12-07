@@ -5,7 +5,8 @@ compatibility: "Requires Python 3.10+ and Git"
 description: >-
   OPTIONAL skill (scenario handoff_relay: enabled): delivers a structured Handoff Packet
   into another role's session — instantly via a channel provider (Claude Code channel
-  server), otherwise at the next session start via the session-start hook banner.
+  server) or native session tools (ZCode, orchestrator-hosted), otherwise at the next
+  session start via the session-start hook banner.
   Triggers: "relay handoff", "deliver handoff packet", "send packet to <role>",
   "передай пакет", "handoff relay".
 ---
@@ -51,9 +52,11 @@ no skill flips it on its own.
 2. **Which delivery provider does the TARGET role's harness have?** Never guess the
    harness from the registry for the target role — state the assumption and confirm with
    the user when unsure. Provider by target context: `claude-channel` (Claude Code with
-   the channel server running — instant delivery into the open session), `hook-inbox`
-   (any harness with the session-start hook — delivery at the next session start),
-   otherwise none (fall back to the user-mediated handoff, manage rules 1-2).
+   the channel server running — instant delivery into the open session), `zcode-session`
+   (ZCode with native session tools — an `orchestrator-hosted` installation and a live
+   launched chat for the target role), `hook-inbox` (any harness with the session-start
+   hook — delivery at the next session start), otherwise none (fall back to the
+   user-mediated handoff, manage rules 1-2).
 
 ### Phase 1: Build the packet from facts, not memory
 Gather facts by commands: raw `git log --oneline <range>` and `git diff --stat` for what
@@ -95,6 +98,20 @@ path — how the receiver answers; (4) after delivery/ack the packet moves to th
 banner. The Claude Code channel is the reference provider; a new harness becomes a new
 provider, never a new algorithm. Wire protocol and provider table:
 `references/channel-protocol.md`.
+
+#### `zcode-session`: the sender delivers
+Automatic mode implies `handoff_relay: enabled` and the `orchestrator-hosted`
+binding on the sender's installation; `doctor` states both. Under this
+provider the sender pushes the packet into the role chat itself and then marks
+it: a packet is sent before it is delivered (at-least-once), and only the sender
+may mark it.
+1. `python scripts/handoff_channel.py send ...` stores the packet and prints
+   its id (Phase 3).
+2. `python scripts/handoff_channel.py read --role <role_id> --packet <packet_id>` gives
+   the text; `SendToSession` pushes it into the role chat.
+3. `python scripts/handoff_channel.py delivered --from-actor <qualified actor_id> --role <role_id> --packet <packet_id> --via zcode-session` moves the packet to `delivered/`.
+4. `WaitSessions`, then `ReadSession` for the result. The loop, its wait budget
+   and its escalation: `references/dispatcher-loop.md`.
 
 ### Phase 5: Receiving side
 - Instant (`claude-channel`): the packet arrives as a `notifications/claude/channel`

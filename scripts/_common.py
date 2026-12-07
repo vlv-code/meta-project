@@ -129,6 +129,12 @@ VALID_SUBAGENT_POLICIES = ("enabled", "disabled")
 # Fail-closed: absent key / explicit null = not declared = disabled.
 VALID_HANDOFF_RELAY_POLICIES = ("enabled", "disabled")
 
+# Wave J: dispatcher runtime binding per installation (registry block
+# `installations.<id>.orchestration`). Wave S moved it here because the init
+# report recommends the same value (`recommendations_for_manage.dispatcher_binding`).
+# IMPORT it; never redefine a second copy.
+VALID_DISPATCHER_BINDINGS = ("standalone", "orchestrator-hosted")
+
 
 def _error_envelope(
     code: str,

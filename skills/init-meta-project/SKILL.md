@@ -66,19 +66,20 @@ Guidance (verbatim contract): missing mandatory resource 'resources/<name>' — 
    ```
    *(If the script is not yet present in SCRIPT_ROOT, perform equivalent read-only inspection with pure Python stdlib, zero writes.)*
 2. **Classify into one of 8 canonical states:** `NONE` (no scaffolding), `FOREIGN_RULES` (foreign instruction files: `CLAUDE.md`, `.cursorrules`, `.windsurfrules`, foreign `AGENTS.md`), `HEALTHY_REGISTERED`, `HEALTHY_NEW_HARNESS` (target harness/installation unregistered or `planned`), `CONTEXT_UNRESOLVED` (no `--harness`/`--installation` — re-run with explicit context before routing), `LEGACY_UNREGISTERED` (legacy structure without `.agents/meta-project.json`), `PARTIAL_CORRUPTED` (missing/corrupted critical slices), `INCOMPATIBLE_SCHEMA` (registry schema incompatible with current tooling).
-3. **Evaluate capability matrix:** readiness per `read_instructions`, `local_checks`, `skills`, `roles`, `hooks` (`available` / `unavailable` / `untested`).
+3. **Evaluate capability matrix:** readiness per `read_instructions`, `local_checks`, `skills`, `roles`, `hooks` (`available` / `unavailable` / `untested`). **Native session tools** belong to the session, not to the repository: check whether your own session exposes host tools for creating and driving other chats (ZCode: `ListProjects`, `ListModels`, `CreateSession`, `SendToSession`, `WaitSessions`, `ReadSession`, `InterruptSession`) and report what you found, with the tool names — an observation made in this session, never an inference from the harness name or environment.
 4. **Select execution strategy:** route to Phase 2 (Scenario Agreement) and the Phase 3 scenario matching the state.
 
 ---
 
 ### Phase 2: Scenario Agreement and Decision Capture (Alignment Phase)
 
-Agree the scenario across 5 dimensions (present options, capture decisions):
+Agree the scenario across 6 dimensions (present options, capture decisions):
 1. **profile:** `active_development` | `maintenance` | `research` | `audit` | `documentation`.
 2. **deployment_mode:** `shared_repo` (committed to Git for team sync and CI gates) | `local_overlay` (`.git/info/exclude`, experimental — NOT yet test-verified; present as such) | `hybrid` (passport committed, agent notes/reports local).
-3. **collaboration_model:** `solo` | `duo` (Tier 0 Micro-Mini Duo) | `triad` (Canonical Compact Trio) | `specialized_swarm` (declared but NOT implemented in `resolve_team_topology` — offer triad-now-or-defer explicitly). Multi-harness: identify primary and planned harnesses by identifiers agreed with the user for THIS project (configuration, not fixed constants).
+3. **collaboration_model:** `solo` | `duo` (Tier 0 Micro-Mini Duo) | `triad` (Canonical Compact Trio) | `quad` (Canonical Quad: Dispatcher + Triad — the default proposal when the dispatcher binding is `orchestrator-hosted`) | `specialized_swarm` (declared but NOT implemented in `resolve_team_topology` — offer triad-now-or-defer explicitly). Multi-harness: identify primary and planned harnesses by identifiers agreed with the user for THIS project (configuration, not fixed constants).
 4. **execution rules:** `verification_policy`: `strict_independent` | `duo_peer_review` | `self_check`; `delegation_level`: `strictly_manual` | `controlled` | `autonomous`; constraints: zero-dependency core, platform limits, sensitive paths.
 5. **transient subagents:** `enabled` | `disabled` — ask whether the project will use transient subagents at all (some owners decline on principle, e.g. token cost) and record the answer as `subagents` in the scenario block. Not declared means disabled. This is about a role's private assistants only: a multi-role team keeps working through handoff packages either way.
+6. **dispatcher binding:** ask only when native session tools were observed in this session. Show the user what was observed and offer two modes: `standalone` (manual — the user carries handoff packets between role chats, as today) | `orchestrator-hosted` (automatic — the user gives requests to the dispatcher, which works with the team itself). Leave the choice for `manage-meta-project`; with `orchestrator-hosted` the default proposal for `collaboration_model` is `quad` and the scenario must declare `handoff_relay` as `enabled` (the relay is off by default). Record the answer as described in Phase 4.
 
 #### Core Invariants of Scenario Agreement:
 - **Repeat Run Invariant:** `HEALTHY_REGISTERED` with a scenario already recorded in `.agents/meta-project.json` → do NOT re-interview the user; reuse the existing scenario.
@@ -143,6 +144,7 @@ If `references/scenarios.md` is absent or unreadable, emit `[MISSING_RESOURCE] r
    Initialization complete. Report saved to .agents/reports/<installation_id>/init/<init_run_id>.json.
    Recommended next step: Invoke 'manage-meta-project' to configure team roles according to the agreed scenario.
    ```
+5. **Hand the binding to manage (Wave S):** record the observed capability in the init report as `environment.capabilities.native_sessions` (`{"status": "available", "detail": "<harness>: <tool names>"}`, or `"unavailable"` / `"untested"`) and the user's choice as `recommendations_for_manage.dispatcher_binding` (`standalone` | `orchestrator-hosted`; `orchestrator-hosted` is refused unless the capability was observed as available). When `orchestrator-hosted` was chosen, say so in the final summary: manage will propose the quad, agree the role-to-model defaults once and launch the role chats itself.
 
 ---
 

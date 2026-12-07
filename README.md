@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://www.python.org/)
-[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.4-orange.svg)](CHANGELOG.md)
+[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.5-orange.svg)](CHANGELOG.md)
 [![CI](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml/badge.svg)](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml)
 [![Boosty](https://img.shields.io/badge/Donate-Boosty-F15F2C.svg)](https://boosty.to/oovlvoo)
 [![USDT TON](https://img.shields.io/badge/Donate-USDT%20TON-26A17B.svg)](#support-the-project)
@@ -201,7 +201,8 @@ Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zon
   - `skills/record-observation/` — Skill for categorized logging of observations into `observations.md` with duplicate suppression and compaction triggers.
   - `skills/sync-architecture/` — Skill for structural manifest analysis and component map synchronization.
   - `skills/triage-incident/` — Evidence-first epistemic triage skill for split-runtime silent failures: enforces empirical artifact checks, unmasked stderr capture, PROBE -> record-evidence -> promote gating, diagnostic Circuit Breaker, and Error-Path / Fallback-Masking audits (see docs/decisions_and_roadmap.md §10).
-  - `skills/relay-handoff/` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly via a channel provider (Claude Code), otherwise at the next session start via the session-start hook banner.
+  - `skills/relay-handoff/` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly via a channel provider (Claude Code) or native session tools on an `orchestrator-hosted` installation (ZCode), otherwise at the next session start via the session-start hook banner.
+  - `skills/relaunch-team/` — OPTIONAL (installation binding `orchestrator-hosted`, scenario `handoff_relay: enabled`): recreates the role chats that manage launched on this installation — archives them, relaunches every role from its stored system prompt on the recorded model defaults, and writes a manage report with an empty changes list.
 - **`scripts/`**:
   - `scripts/inspect_meta_project.py` — Zero-dependency deterministic inspection engine evaluating the 8 canonical repository states, capability matrix, and worktree awareness (supports `--json`, `--read-only`, and `--harness`/`--installation` runtime context).
   - `scripts/check_boundaries.py` — Zero-dependency Boundary Gate CLI enforcing Green/Yellow/Red zones and Default Deny (Black Zone) on Git diffs locally and in GitHub Actions CI (supports `--audit-tree` for 100% path coverage and `--install-hook` for pre-commit installation; the installed hook admits a user-sanctioned Red Zone change only via the explicit `META_PROJECT_ALLOW_RED_ZONE=1` commit environment).
