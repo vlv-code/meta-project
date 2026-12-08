@@ -169,6 +169,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Guardian acceptance of lane S7 (documentation), then the Steward commit — executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 00:17] Step 160: Wave S — lane S7 re-staged after 363911b and 652548c: the four S7 tests are back with a dogfood skip for the mirror test, and the lane is one set for a single follow-up commit
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 10:04] Step 161: Wave S lane S7 commit service (Step 160)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 10:26] Step 162: Wave S — D11: the handoff relay folder mapped Green and ignored (three Red-Zone edits wait for the plugin gate)
+  - goal: Before the first relay packet is written in this repository: .agents/handoffs/** mapped Green in the live and the template boundaries.md with their two resource mirrors, and .agents/handoffs/ ignored by .gitignore
+  - decided: Owner 2026-12-07: both Red-Zone edits plus the template line; the edits go through the Edit gate, never through shell writes
+  - done: Spec tests/test_wave_s_d11.py (3 tests) is red on HEAD and green in a scratch simulation of the three edits: battery 933 tests, 0 failures, 2 skips; distribution mirror 933 tests, 0 failures, 32 skips; weak-spot entry for D11 and two init text gaps
+  - open: Owner decision on adding .agents/handoffs/ to the canonical init hygiene block (references/scenarios.md, a Yellow edit); the commit touches four Red-Zone paths and needs a sanction record to push
+  - next: When the cache holds a directive-aware plugin: three gated edits, then sync_templates --write, the battery and the Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 
 
 
