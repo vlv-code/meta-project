@@ -21,6 +21,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INIT_SKILL = REPO_ROOT / "skills" / "init-meta-project" / "SKILL.md"
+INIT_SCENARIOS = REPO_ROOT / "skills" / "init-meta-project" / "references" / "scenarios.md"
 MANAGE_SKILL = REPO_ROOT / "skills" / "manage-meta-project" / "SKILL.md"
 LAUNCH_REFERENCE = (
     REPO_ROOT / "skills" / "manage-meta-project" / "references" / "session-launch.md"
@@ -78,6 +79,21 @@ class TestInitSkillWaveS(unittest.TestCase):
     def test_scenario_menu_lists_quad(self):
         self.assertIn("`quad`", self.text)
 
+    def test_canonical_ignore_block_carries_every_path_the_prose_names(self):
+        # Live run 2026-12-08: the prose of SKILL.md listed .agents/handoffs/,
+        # the canonical block in references/scenarios.md did not. One list in
+        # two places: the block must never fall behind the prose.
+        prose = next(line for line in self.text.splitlines() if "hygiene block" in line)
+        named = set(re.findall(r"`([^`]+)`", prose.split("ignored by VCS", 1)[1]))
+        block = _text(INIT_SCENARIOS).split("```gitignore", 1)[1].split("```", 1)[0]
+        listed = {
+            line.strip()
+            for line in block.splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        self.assertTrue(named, "the prose no longer names the ignored hygiene paths")
+        self.assertEqual(named - listed, set(), "paths the prose ignores but the block lacks")
+
     def test_mode_question_offers_both_bindings_and_the_relay_precondition(self):
         _assert_phrases(
             self,
@@ -129,6 +145,23 @@ class TestManageSkillWaveS(unittest.TestCase):
                 "created by the agent running manage",
                 "`launch`",
                 "entry point",
+            ],
+            "manage SKILL.md",
+        )
+
+    def test_phase_6_renews_the_init_report_after_a_roster_edit(self):
+        # Live run 2026-12-08: the roster edit of Phase 5 staled the init
+        # report and the intake refused the manage report twice. The engine
+        # stays strict; the order lives here (tests/test_first_deployment_intake.py).
+        _assert_phrases(
+            self,
+            self.text,
+            [
+                "re-run `init-meta-project`",
+                "AFTER the last passport edit",
+                "essential input changed since report: AGENTS.md",
+                "not found in the git tree at report commit",
+                "Never assemble the report by hand",
             ],
             "manage SKILL.md",
         )
