@@ -25,3 +25,6 @@ Desktop.ini
 *.lock
 temp/
 scratch/
+
+# Meta-Project handoff relay: local working state, never committed
+.agents/handoffs/

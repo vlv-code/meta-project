@@ -13,6 +13,7 @@ Files and directories that the agent can modify autonomously to accomplish the c
 - `src/utils/**`, `src/helpers/**`, `lib/utils/**` — auxiliary local utilities without side effects.
 - `docs/**`, `*.md` (except the root `AGENTS.md`) — technical documentation.
 - `.gitattributes`, `.gitignore`, `LICENSE` — VCS and repository metadata hygiene.
+- `.agents/handoffs/**` — handoff relay packets (local working state, ignored by VCS; never committed).
 - In-code documentation (docstrings, JSDoc, function comments).
 
 ---

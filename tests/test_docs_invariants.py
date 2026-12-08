@@ -266,7 +266,7 @@ class TestEnglishDecisionsAndRoadmapCanon(unittest.TestCase):
         required_adrs = [
             "ADR #14", "ADR #15", "ADR #16", "ADR #17", "ADR #18",
             "ADR #19", "ADR #20", "ADR #21", "ADR #22", "ADR #23",
-            "ADR #25",
+            "ADR #25", "ADR #26",
         ]
         for adr in required_adrs:
             self.assertIn(adr, content, f"Missing {adr} in docs/decisions_and_roadmap.en.md")

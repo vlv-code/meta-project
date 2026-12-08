@@ -1,15 +1,15 @@
 {
   "schema_version": "1.0.0",
   "kind": "red_zone_sanction",
-  "base_sha": "9373555849e7515db0d03eccd6cf9f5ea0f4d402",
+  "base_sha": "652548c11c6a96f50b30ab154192c85c99b04869",
   "authorized_by": "vlv-code",
   "paths": [
     ".agents/project_knowledge/boundaries.md",
-    "templates/project_knowledge/boundaries.md",
-    "skills/init-meta-project/resources/boundaries.md",
     ".agents/skills/init-meta-project/resources/boundaries.md",
-    "scripts/check_boundaries.py",
-    ".github/red-zone-sanction.json"
+    ".github/red-zone-sanction.json",
+    ".gitignore",
+    "skills/init-meta-project/resources/boundaries.md",
+    "templates/project_knowledge/boundaries.md"
   ],
-  "reason": "Steps 140-142: Red-Zone Policy directive parser, template defaults, and interactive ask/force_ask calibration (pre-push base 9373555849e7515db0d03eccd6cf9f5ea0f4d402); sanctioned by repository owner vlv-code (2026-12-03)."
+  "reason": "Wave S D11 (Step 162): map .agents/handoffs/** green in the live, template and resource boundaries copies and ignore the folder - sanctioned by repository owner vlv-code (2026-12-08)."
 }
