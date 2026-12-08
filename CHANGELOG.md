@@ -16,6 +16,17 @@
 
 ---
 
+## [1.0.0-beta.6] - 2026-12-08
+
+### Added / Добавлено
+- **Волна S — завершение (S7, D11) (Steps 159–163)**:
+  - ADR #26 «Native Session Orchestration» в каноническом английском документе решений (с замком `required_adrs` в `tests/test_docs_invariants.py`); строки контекста перезапуска в `ground-meta-project` и `decommission-meta-project` (+ зеркала и resource-копия init).
+  - D11: `.agents/handoffs/**` смаплен Green в живой, шаблонной и обеих resource-копиях `boundaries.md`, папка добавлена в `.gitignore`; `tests/test_wave_s_d11.py` запирает маппинг, look-alike-соседей и паритет копий.
+### Fixed / Исправлено
+- **Intake первого развёртывания (Steps 164–165)**: `manage` Phase 6 предписывал повторный `init` после правки ростера так, что исполнительный отчёт мог заякориться за устаревшим init-отчётом — теперь отчёт создаётся против актуального init-отчёта, любое существенное изменение входа кроме реестра обновляет его сперва; `scenarios.md` дополнен канон-листом ignore-блока; `tests/test_first_deployment_intake.py` запирает порядок развёртывания.
+
+---
+
 ## [1.0.0-beta.5] - 2026-12-07
 
 ### Added / Добавлено
