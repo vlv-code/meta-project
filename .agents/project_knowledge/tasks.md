@@ -184,6 +184,13 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Wait for the operator report, then send one request to the dispatcher chat and read the relay result - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 14:59] Step 165: Wave S — first-deployment intake defect: manage Phase 6 prescribes the repeat init run after the roster edit (engine stays strict), pinned by five CLI tests and two contract tests; .agents/handoffs/ in the canonical ignore block of init
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 15:49] Step 166: first-deployment intake fix commit service; four commit-service rules codified
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 16:48] Step 167: Wave S parked by the owner: the intake fix is committed locally, push, release and Guardian record wait for the owner's word
+  - goal: Keep the exact state of Wave S while it is parked, so that no role redoes, loses or re-opens finished work
+  - decided: Owner 2026-12-08: if Wave S is in order, leave it as it is for now. State at the decision: lanes S1-S7, S5 Tier 1, D10 and D11 are pushed (origin/dev dbbfed7); the first-deployment intake fix is committed locally by the Steward (134802f, 5bcb33a, 8952659) and the dev-lead ran the battery on a copy of 8952659: 940 tests, 236 classes, 0 failures, 0 errors, 2 skips
+  - done: Verified 2026-12-08: HEAD 8952659 is 3 commits ahead of origin/dev and 0 behind; all 12 manifest paths are committed; the working tree holds only the four uncommitted paths of the intake dispatcher
+  - open: Push of the three commits (they exist only in this local repository); pre-release 1.0.0-beta.6, which carries S7, D11, the canonical ignore line and the fix; no Guardian acceptance of Step 165 is on record, the Steward committed on the owner's header; until a release and a plugin update the plugin 1.0.0-beta.5 still refuses a first-deployment manage report, the opt-in of this repository included; the bootstrap actor id proposal (A, B or C); S5 Tier 2 and DIAG-2; the plan and weak_spots still say the fix waits in the working tree, which this row supersedes
+  - next: Nothing until the owner's word; then the Steward pushes dev and, on a separate word, cuts the pre-release - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 16:55] Step 168: Publish patch pre-release v1.0.0-beta.6
 
 
 
