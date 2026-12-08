@@ -184,13 +184,49 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Wait for the operator report, then send one request to the dispatcher chat and read the relay result - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 14:59] Step 165: Wave S — first-deployment intake defect: manage Phase 6 prescribes the repeat init run after the roster edit (engine stays strict), pinned by five CLI tests and two contract tests; .agents/handoffs/ in the canonical ignore block of init
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 15:49] Step 166: first-deployment intake fix commit service; four commit-service rules codified
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 16:48] Step 167: Wave S parked by the owner: the intake fix is committed locally, push, release and Guardian record wait for the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 16:48] Step 167: Wave S parked by the owner: the intake fix is committed locally, push, release and Guardian record wait for the owner's word
   - goal: Keep the exact state of Wave S while it is parked, so that no role redoes, loses or re-opens finished work
   - decided: Owner 2026-12-08: if Wave S is in order, leave it as it is for now. State at the decision: lanes S1-S7, S5 Tier 1, D10 and D11 are pushed (origin/dev dbbfed7); the first-deployment intake fix is committed locally by the Steward (134802f, 5bcb33a, 8952659) and the dev-lead ran the battery on a copy of 8952659: 940 tests, 236 classes, 0 failures, 0 errors, 2 skips
   - done: Verified 2026-12-08: HEAD 8952659 is 3 commits ahead of origin/dev and 0 behind; all 12 manifest paths are committed; the working tree holds only the four uncommitted paths of the intake dispatcher
-  - open: Push of the three commits (they exist only in this local repository); pre-release 1.0.0-beta.6, which carries S7, D11, the canonical ignore line and the fix; no Guardian acceptance of Step 165 is on record, the Steward committed on the owner's header; until a release and a plugin update the plugin 1.0.0-beta.5 still refuses a first-deployment manage report, the opt-in of this repository included; the bootstrap actor id proposal (A, B or C); S5 Tier 2 and DIAG-2; the plan and weak_spots still say the fix waits in the working tree, which this row supersedes
+  - open: A Guardian acceptance of Step 165 is still not on record (the Steward committed on the owner's header); the plugin cache on zc-main still holds 1.0.0-beta.5 (the owner's update); the opt-in of this repository waits for the sync of the eight stored role system prompts with the template, which lack the Wave S red line; the bootstrap actor id proposal (A, B or C); S5 Tier 2 and DIAG-2
   - next: Nothing until the owner's word; then the Steward pushes dev and, on a separate word, cuts the pre-release - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 16:55] Step 168: Publish patch pre-release v1.0.0-beta.6
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-08 17:08] Step 169: Wave U plan: DRAFT v4 -> FINAL edition (reconcile with shipped Wave S reality)
+  - goal: Owner green light: produce the final Wave U interaction-topologies plan; update integration points to shipped artifacts (S4 zcode-session provider, S6 relaunch-team, D11 mapping, beta.5), lock status, list entry conditions from Step 167 park
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Owner review of FINAL plan; implementation entry after Wave S park resolution + DIAG-2 probe
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-08 17:39] Step 170: Wave U plan: reconcile auditor report (v5 -> v6) + record stored-prompt gap
+  - goal: Verify each of the 8 factual and 7 design claims against the live repo; fold confirmed ones into the FINAL plan; record the 0/8 stored system_prompt rule-5 gap
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Owner review; Wave S fix (prompt regeneration) routed per owner decision
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-08 17:54] Step 171: Wave U plan v7: owner six-tail reconciliation + base refresh
+  - goal: Fold owner's six v6 tails into plan v7: plugin acceptance infeasible pre-release (beta.6 out of E1), 3.4 step-1 self-contradiction, 5 stale stall-detection risk, E4 stale Red-Zone label, stale base (dev pushed 8ee0d16, beta.6 tagged), mode-line/stored-prompt sync root cause (no manage step, no template-to-stored test); file-count correction 4->8
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Verify each tail against live repo and plan text, apply v7 edits, CJK/structure scan, close step
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-08 18:04] Step 172: Wave U plan v8: Step 167 attribution fix, item-10 test correction, review attribution, re-sync placement + drift-lock timing
+  - goal: Fix the two v7 factual inaccuracies (Step 167 closed by owner uncommitted, not steward closeout; test_system_prompt_copies_are_identical compares template to resources mirror, not stored prompts) and fold three owner notes (attribution dev-lead review relayed by owner; re-sync placement = U3 design decision, candidate sync_templates.py; drift-lock contract written RED-GREEN with the sync, not deferred to U5)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Verify against 8ee0d16 and the test body, apply v8 edits, CJK/structure scan, close step
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-08 18:09] Step 173: Wave U plan v9: fix the drift-lock work-order contradiction (U3 depends on E2)
+  - goal: Fold the owner's v9 order fix: the one-shot Wave S fix (drift contract RED, sync 8 prompts, GREEN) is dev-lead work BEFORE E2; U3 builds the durable mechanism on the existing contract; U5 keeps it green; unify the two contradictory descriptions of the same fix (3.7 'via the re-sync mechanism' vs E2 'one-shot fix')
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Apply v9 edits (Status, 0.1, Tail 6 marker, 0.3 Note 3 marker + new 0.4, 3.7 x2, item 10, E2, lanes U3/U5, 8 prerequisites, weak_spots), scan, close step
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 19:07] Step 174: three-role records commit service before the Wave S sync fix
+  - goal: Commit the uncommitted records of three roles (dispatcher, dev-lead, Guardian-adjacent corrections) as a clean base before the dev-lead's Wave S stored-prompt sync fix
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Three commits (plans / knowledge / team), index batteries per invariant 9 rule 2, gates, then close - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
 
 
 
