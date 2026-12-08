@@ -183,6 +183,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: Owner decisions: the fix for the first-deployment intake defect, the bootstrap actor id, the init canonical ignore line, the next pre-release, the four commit rules. Not exercised: the Guardian verification step, the opt-in of this repository
   - next: Wait for the operator report, then send one request to the dispatcher chat and read the relay result - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 14:59] Step 165: Wave S — first-deployment intake defect: manage Phase 6 prescribes the repeat init run after the roster edit (engine stays strict), pinned by five CLI tests and two contract tests; .agents/handoffs/ in the canonical ignore block of init
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 15:49] Step 166: first-deployment intake fix commit service; four commit-service rules codified
 
 
 
