@@ -161,6 +161,13 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-07 22:59] Step 156: Wave S evening independent acceptance (S4 zcode-session provider + S6 relaunch-team + D10)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-07 23:44] Step 157: Wave S evening commit-split (S4/S6, D10)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-07 23:51] Step 158: Publish patch pre-release v1.0.0-beta.5
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 23:52] Step 159: Wave S — lane S7: ADR #26 and the relaunch lines in ground and decommission skills (the D11 mapping stays blocked on the owner)
+  - goal: Close the documentation part of lane S7 on the owner's word of 2026-12-07: ADR #26 in the canonical English decisions document, one line each in ground-meta-project and decommission-meta-project, with text contracts written first
+  - decided: n/a
+  - done: n/a
+  - open: D11: three red-zone edits wait for the owner (plugin update to a version with the red-zone policy directive); the PreToolUse half of the hook-identity probe needs a configuration hook the owner must register; lane S5 Tier 2; the live end-to-end run
+  - next: Guardian acceptance of lane S7 (documentation), then the Steward commit — executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 00:17] Step 160: Wave S — lane S7 re-staged after 363911b and 652548c: the four S7 tests are back with a dogfood skip for the mirror test, and the lane is one set for a single follow-up commit
 
 
 
