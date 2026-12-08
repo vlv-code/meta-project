@@ -8,10 +8,14 @@ S2  manage-meta-project: `quad`, the one-time role-to-model agreement, the
     launch step and the shared procedure in references/session-launch.md.
 S5  Tier 1:             the red line that keeps session tools with the
     dispatcher.
+S6  relaunch-team:      recreates only the recorded role chats.
+S7  lifecycle skills:   ADR #26 and the relaunch lines in ground and
+    decommission.
 """
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -29,6 +33,8 @@ REGISTRIES = (
     REPO_ROOT / "README.md",
     REPO_ROOT / "README.ru.md",
 )
+DECISIONS_EN = REPO_ROOT / "docs" / "decisions_and_roadmap.en.md"
+LIFECYCLE_SKILLS = ("ground-meta-project", "decommission-meta-project")
 SYSTEM_PROMPTS = (
     REPO_ROOT / "skills" / "manage-meta-project" / "resources" / "system_prompt.md",
     REPO_ROOT / "templates" / "team" / "system_prompt.md",
@@ -291,6 +297,56 @@ class TestRelaunchSkill(unittest.TestCase):
         for path in REGISTRIES[2:]:
             self.assertIn("skills/relaunch-team/", _text(path), path.name)
         self.assertEqual(_text(RELAUNCH_SKILL), _text(RELAUNCH_MIRROR))
+
+
+class TestLaneS7(unittest.TestCase):
+    """Lane S7: ADR #26 and the two lifecycle skills that meet a launched chat."""
+
+    ADR_HEADING = "### ADR #26: Native Session Orchestration"
+
+    def test_adr_26_records_the_wave(self):
+        text = _text(DECISIONS_EN)
+        self.assertIn(
+            "## 1. Core Architectural Decisions (ADR #14–#23, ADR #25, ADR #26)", text
+        )
+        self.assertIn(self.ADR_HEADING, text)
+        body = text.split(self.ADR_HEADING, 1)[1]
+        body = re.split(r"\n#{2,3} ", body, maxsplit=1)[0]
+        for phrase in (
+            "`orchestrator-hosted`",
+            "`zcode-session`",
+            "sent before it is delivered",
+            "only its sender",
+            "never by title",
+            "Tier 1",
+            "Tier 2",
+            "`PreToolUse`",
+            "the packet format is unchanged",
+        ):
+            self.assertIn(phrase, body, f"ADR #26 must state {phrase!r}")
+        self.assertIn("- **Context:**", body)
+        self.assertIn("- **Decision:**", body)
+
+    def test_ground_covers_a_relaunched_chat(self):
+        text = _text(REPO_ROOT / "skills" / "ground-meta-project" / "SKILL.md")
+        for phrase in ("`relaunch-team`", "only the chat did", "is archived"):
+            self.assertIn(phrase, text, f"ground-meta-project must contain {phrase!r}")
+
+    def test_decommission_archives_a_launched_chat(self):
+        text = _text(REPO_ROOT / "skills" / "decommission-meta-project" / "SKILL.md")
+        for phrase in ("`launch`", "`SetSessionArchived`", "never act on a chat title"):
+            self.assertIn(phrase, text, f"decommission-meta-project must contain {phrase!r}")
+
+    def test_lifecycle_skill_mirrors_are_identical(self):
+        # The .agents/skills mirrors exist only on the dogfood tree.
+        if not (REPO_ROOT / ".agents" / "meta-project.json").is_file():
+            self.skipTest(
+                "dogfood-branch contract: requires the live meta-project installation"
+            )
+        for name in LIFECYCLE_SKILLS:
+            canonical = _text(REPO_ROOT / "skills" / name / "SKILL.md")
+            mirror = _text(REPO_ROOT / ".agents" / "skills" / name / "SKILL.md")
+            self.assertEqual(canonical, mirror, name)
 
 
 class TestSessionToolsRedLine(unittest.TestCase):

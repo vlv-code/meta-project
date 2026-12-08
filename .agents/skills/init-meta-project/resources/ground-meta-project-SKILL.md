@@ -14,7 +14,7 @@ description: >-
 ## When to invoke skill
 
 Two modes:
-- **Recovery:** new session, repository moved, task handoff, after `update-meta-project`, after context compaction.
+- **Recovery:** new session, repository moved, task handoff, after `update-meta-project`, after context compaction, after `relaunch-team` recreated this role's chat.
 - **Drift diagnosis:** repeated unconfirmed hypotheses, self-contradictions, actions beyond authority, success criteria adjusted to pass checks.
 
 Semantic triggers only (a normal iterative TDD loop is NOT a violation):
@@ -52,6 +52,9 @@ Read ONLY what the situation needs, by semantic section reference:
 - the assigned role's OWN `notes.md` (foreign passports are not loaded);
 - situation-relevant reports and observations (a found report is context,
   NOT an authorization).
+- after `relaunch-team`: the `actor_id` did not change, only the chat did;
+  the previous chat is archived and is not a source, and the recorded chat
+  id in the latest manage report's `launch` section is the new one.
 - a stashed facts digest (`python scripts/inspect_meta_project.py --facts-digest`) may substitute for re-reading unchanged slices — a digest mismatch names exactly which file to re-read.
 Prior-session chat is assumed unavailable; if the original task is not
 recoverable from the sources above, state the absence.

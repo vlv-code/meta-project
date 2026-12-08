@@ -38,6 +38,7 @@ Before performing any file operations:
      - **(B) Archive the SHARED role:** allowed ONLY when NO other `active` or `planned` installation still references the role. If any other installation references it, **REFUSE with an explicit report** listing the referencing installations and offer operation (A) instead.
    - Apply registry changes, the `AGENTS.md` Section 7 roster, and the archive relocation CONSISTENTLY in one pass; preserve memory and historical authorship (`profile.md` telemetry, `notes.md`) byte-for-byte.
    - Verify integrity after changes: `python scripts/verify_identity.py --check` must pass (0 errors) — a dangling `profile_path` or stale binding is a failed decommission.
+   - **Launched chat (Wave S):** when the latest manage report's `launch` section records a session id for a target role on this installation, archive that chat with `SetSessionArchived` before its binding goes — archived, never deleted. A role with no recorded chat has nothing to archive: never act on a chat title.
 
 ---
 

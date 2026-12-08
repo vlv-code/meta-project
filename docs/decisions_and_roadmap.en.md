@@ -6,7 +6,7 @@ For the full chronological history, historical proposals, Russian notes, and det
 
 ---
 
-## 1. Core Architectural Decisions (ADR #14–#23, ADR #25)
+## 1. Core Architectural Decisions (ADR #14–#23, ADR #25, ADR #26)
 
 ### ADR #14: Unified Stdlib Core and Thin Harness Adapters
 - **Context:** Maintaining separate repositories or writing disparate boundary checks for each agent harness (Claude Code, Cursor, Codex, Gemini CLI) leads to policy drift and security loopholes.
@@ -62,6 +62,10 @@ For the full chronological history, historical proposals, Russian notes, and det
 ### ADR #25: Role Duty Deconfliction & Cross-Harness Alignment
 - **Context:** Multi-role deployments on complex or multi-harness repositories suffered from trigger collisions, redundant role invocations, and asymmetric role distribution across installations.
 - **Decision:** `manage_reports.py` and `manage-meta-project` implement proactive duty deconfliction: detecting overlapping triggers and responsibilities between proposed and active roles. `inspect_meta_project.py` flags cross-harness installation asymmetries to ensure unified role governance.
+
+### ADR #26: Native Session Orchestration
+- **Context:** On harnesses whose agent can create and drive other chats (the ZCode native session tools), the user still carried every Handoff Packet between role chats by hand, and the intake dispatcher had no runtime to drive a team with. The surface is young: a created chat inherits the permission mode of its creator, authority is textual, and a created chat can itself create chats.
+- **Decision:** Automatic mode is an opt-in recorded twice: the init report recommends `orchestrator-hosted` only after the session tools were observed in the init session, and manage writes the binding on the installation. One launch algorithm serves three callers (`manage-meta-project/references/session-launch.md`): the agent running manage creates every role chat, the role proves its identity with an `ACTIVATED | <actor_id> | ...` verdict line, and the outcome is recorded in the manage report's `launch` section; model defaults are data in that report, never rules in the registry. `relay-handoff` gains the sender-side provider `zcode-session` and one dispatcher loop (`references/dispatcher-loop.md`): a packet is sent before it is delivered, and only its sender, on an `orchestrator-hosted` installation, marks it delivered. Session tools belong to the intake dispatcher and to the deployment flows — a red line in the role system prompt (Tier 1); the hook-level guard (Tier 2) waits until the `PreToolUse` payload is observed in a hook process. `relaunch-team` recreates only the chats recorded in `launch.roles`, never by title. Manual mode is unchanged, the registry schema stays 1.1.0, and the packet format is unchanged.
 
 ---
 
