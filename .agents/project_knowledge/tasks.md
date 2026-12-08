@@ -176,6 +176,13 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: Owner decision on adding .agents/handoffs/ to the canonical init hygiene block (references/scenarios.md, a Yellow edit); the commit touches four Red-Zone paths and needs a sanction record to push
   - next: When the cache holds a directive-aware plugin: three gated edits, then sync_templates --write, the battery and the Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 12:19] Step 163: Wave S D11 commit service (Step 162)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 13:15] Step 164: Wave S — live end-to-end run on a scratch repository: init in automatic mode, manage launches two role chats, one packet relayed through zcode-session
+  - goal: Acceptance item of Wave S (plan section 5, Acceptance): init automatic, manage launches the dispatcher and one role on a cheap model, the dispatcher relays one packet, raw outputs recorded
+  - decided: Owner 2026-12-08: scratch repository meta-project-live-probe registered as a ZCode project; scenario by recommendations; two role chats on GLM-5.3-Flash low with guardian and steward skipped; the operator chat runs on GLM-5.4
+  - done: Scratch repository created with one failing test as the task for the role; operator chat sess_0e788834-a546-4b5a-8dbb-5e4ba098ea68 started in the scratch project with its workspace path confirmed by the create result
+  - open: Owner decisions: the fix for the first-deployment intake defect, the bootstrap actor id, the init canonical ignore line, the next pre-release, the four commit rules. Not exercised: the Guardian verification step, the opt-in of this repository
+  - next: Wait for the operator report, then send one request to the dispatcher chat and read the relay result - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 14:59] Step 165: Wave S — first-deployment intake defect: manage Phase 6 prescribes the repeat init run after the roster edit (engine stays strict), pinned by five CLI tests and two contract tests; .agents/handoffs/ in the canonical ignore block of init
 
 
 
