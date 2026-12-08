@@ -221,7 +221,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Apply v9 edits (Status, 0.1, Tail 6 marker, 0.3 Note 3 marker + new 0.4, 3.7 x2, item 10, E2, lanes U3/U5, 8 prerequisites, weak_spots), scan, close step
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 19:07] Step 174: three-role records commit service before the Wave S sync fix
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-08 19:07] Step 174: three-role records commit service before the Wave S sync fix
   - goal: Commit the uncommitted records of three roles (dispatcher, dev-lead, Guardian-adjacent corrections) as a clean base before the dev-lead's Wave S stored-prompt sync fix
   - decided: n/a
   - done: n/a
