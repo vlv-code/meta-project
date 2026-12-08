@@ -192,7 +192,7 @@ After user confirmation, perform the production write (READ each resource exactl
 
 ### Phase 6: Manage Report Generation and Hand-off Verification
 
-Upon applying changes, record the management execution report:
+Upon applying changes, record the management execution report. **The report is created against a current init report.** When this operation changed an essential input other than the registry — the roster edit of Phase 5 step 6 always does — the intake refuses with `essential input changed since report: AGENTS.md`, committed or not. Resolve it the only admitted way: re-run `init-meta-project` (repeat run, zero scaffolding changes) AFTER the last passport edit, then create the manage report against that new `init_run_id`. The init-time registry must be committed for a declared registry delta to be verified; when it is not, the intake refuses with `not found in the git tree at report commit` — a commit is the user's word. Never assemble the report by hand.
 1. **Generate the manage report via the stdlib engine:**
    ```bash
    python scripts/manage_reports.py manage --action create \

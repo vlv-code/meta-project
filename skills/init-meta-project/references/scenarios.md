@@ -26,6 +26,7 @@ Standard two-pass algorithm for bootstrapping a fresh repository:
    .agents/update-engine.lock
    .agents/update-plan.json
    .agents/update-journal.json
+   .agents/handoffs/
    ```
 
 #### Pass 2: Repository Deep-Dive, Principles & Shell Skills
