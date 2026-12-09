@@ -249,6 +249,13 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: RED contracts in tests/test_wave_u_contracts.py, then the skill text and the scenarios note, mirror sync, battery, Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-09 18:06] Step 180: Wave U lane U2 independent acceptance (Step 179): PASS
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-09 18:32] Step 181: Wave U lane U2 commit service (Steps 179-180)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-09 18:58] Step 182: Wave U lane U3 — stored-prompt re-sync mechanism, template mode line, manage records the mode and checks it at launch, dispatcher competency row
+  - goal: Build lane U3 of Wave U (plan v9, section 6): a durable re-sync mechanism that keeps every stored role prompt carrying every rule of templates/team/system_prompt.md (drift check plus insertion of missing rules with placeholder substitution, placement decided by the lane as a scripts/sync_templates.py extension behind an explicit flag), the template mode line read from the registry or the first packet, the manage skill recording the interaction mode and evidencing the session tools at launch with a fallback to route, and the dispatcher row of the competency catalog (owner instruction U9)
+  - decided: n/a
+  - done: n/a
+  - open: Guardian acceptance of lane U3 and the commit by the Steward; the Wave S clause test renamed test_phase5_stores_no_binding_in_the_prompt was superseded on purpose (plan section 3.7, owner decision U8) and needs the Guardian's eye; chain must stay off live installations until lanes U4 and U5 land (weak_spots, Wave U entry); the dispatcher's own weak-spot entry about stored prompts of 2026-12-08 can be closed by its author, the drift lock and the mechanism exist; E4 (TDD-First North Star with a Decision-RTL) still waits for the owner's confirmation; dev is ahead of origin by nine committed steps, push on the owner's word
+  - next: RED tests in tests/test_wave_u_prompt_sync.py, then the mechanism in scripts/sync_templates.py; RED text contracts in tests/test_wave_u_contracts.py, then the template mode line, manage SKILL.md, references/session-launch.md and competencies.md; mirror and stored-prompt sync; battery on the tree and on the distribution file list; Guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-09 21:34] Step 183: Lane U3 notes N1/N2 closed: teeth driver 15/15 + corrected rc=2 cause
 
 
 
