@@ -24,6 +24,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         VALID_DELEGATION_LEVELS,
         VALID_DEPLOYMENT_MODES,
         VALID_DISPATCHER_BINDINGS,
+        VALID_INTERACTION_MODES,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
         VALID_HANDOFF_RELAY_POLICIES,
@@ -35,6 +36,7 @@ except ImportError:  # direct script execution: python scripts/_report_models.py
         VALID_DELEGATION_LEVELS,
         VALID_DEPLOYMENT_MODES,
         VALID_DISPATCHER_BINDINGS,
+        VALID_INTERACTION_MODES,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
         VALID_HANDOFF_RELAY_POLICIES,
@@ -44,19 +46,22 @@ except ImportError:  # direct script execution: python scripts/_report_models.py
 # Re-export marker (ADR #22 single source of truth): the six scenario
 # validation tables live ONLY in scripts/_common.py; manage_reports.py and
 # _report_intake.py import them through this module, so they are re-exported
-# (not redefined) here. Wave S also re-exports VALID_DISPATCHER_BINDINGS.
+# (not redefined) here. Wave S also re-exports VALID_DISPATCHER_BINDINGS,
+# Wave U VALID_INTERACTION_MODES.
 __all__ = [
     "VALID_COLLABORATION_MODELS",
     "VALID_DELEGATION_LEVELS",
     "VALID_DEPLOYMENT_MODES",
     "VALID_DISPATCHER_BINDINGS",
     "VALID_HANDOFF_RELAY_POLICIES",
+    "VALID_INTERACTION_MODES",
     "VALID_LAUNCH_ACTIVATIONS",
     "VALID_NATIVE_SESSION_STATUSES",
     "VALID_SCENARIO_PROFILES",
     "VALID_SUBAGENT_POLICIES",
     "VALID_VERIFICATION_POLICIES",
     "validate_dispatcher_binding_recommendation",
+    "validate_interaction_mode_recommendation",
     "validate_launch_section",
     "validate_native_sessions_capability",
 ]
@@ -75,10 +80,12 @@ GIT_STATE_UNAVAILABLE_REASON = "git state unavailable"
 # Wave S: native-session orchestration contracts. environment.capabilities
 # is otherwise free-form; only the optional native_sessions capability is
 # policed here. The launch section of a manage report uses the closed key
-# sets below and reuses VALID_DISPATCHER_BINDINGS for launch.binding.
+# sets below and reuses VALID_DISPATCHER_BINDINGS for launch.binding. Wave U
+# adds the optional launch.interaction_mode echo (absent = route; whether
+# the echo matches the registry is checked at save time, not here).
 VALID_NATIVE_SESSION_STATUSES = {"available", "unavailable", "untested"}
 VALID_LAUNCH_ACTIVATIONS = {"verified", "needs_attention", "failed", "skipped"}
-LAUNCH_FIELDS = ("binding", "models", "roles")
+LAUNCH_FIELDS = ("binding", "models", "roles", "interaction_mode")
 LAUNCH_ROLE_FIELDS = ("session_id", "model", "activation", "attempts", "detail")
 MAX_MODEL_ID_LENGTH = 4096
 
@@ -443,6 +450,43 @@ def validate_dispatcher_binding_recommendation(
     return []
 
 
+def validate_interaction_mode_recommendation(
+    recommendations: Any,
+    scenario: Any,
+) -> List[str]:
+    """
+    Wave U: recommendations_for_manage.interaction_mode of an init report
+    must be one of VALID_INTERACTION_MODES. 'chain' is legal only next to
+    the 'orchestrator-hosted' binding recommendation of the same report and
+    an enabled handoff relay in the agreed scenario (rule T3 of the Wave U
+    plan). An absent key passes: reports from before the wave stay valid.
+    Returns a list of human-readable error strings (empty when valid).
+    """
+    if not isinstance(recommendations, dict) or "interaction_mode" not in recommendations:
+        return []
+    mode = recommendations["interaction_mode"]
+    if mode not in VALID_INTERACTION_MODES:
+        return [
+            f"recommendations_for_manage.interaction_mode {mode!r} is "
+            f"unsupported (allowed: {list(VALID_INTERACTION_MODES)})"
+        ]
+    if mode != "chain":
+        return []
+    if recommendations.get("dispatcher_binding") != "orchestrator-hosted":
+        return [
+            "recommendations_for_manage.interaction_mode 'chain' requires "
+            "recommendations_for_manage.dispatcher_binding "
+            "'orchestrator-hosted' in the same init report"
+        ]
+    relay = scenario.get("handoff_relay") if isinstance(scenario, dict) else None
+    if relay != "enabled":
+        return [
+            "recommendations_for_manage.interaction_mode 'chain' requires "
+            "scenario handoff_relay 'enabled' in the same init report"
+        ]
+    return []
+
+
 def validate_launch_section(
     launch: Any,
     bindings: Any,
@@ -477,6 +521,14 @@ def validate_launch_section(
         errors.append(
             f"launch.binding must be exactly 'orchestrator-hosted', "
             f"got {binding!r}"
+        )
+
+    # Wave U: the echo of the mode the roles were launched under. Absent
+    # means route; an explicit null is refused like any other non-mode.
+    if "interaction_mode" in launch and launch["interaction_mode"] not in VALID_INTERACTION_MODES:
+        errors.append(
+            f"launch.interaction_mode {launch['interaction_mode']!r} is "
+            f"unsupported (allowed: {list(VALID_INTERACTION_MODES)})"
         )
 
     if not (isinstance(models, dict) and models):
@@ -726,6 +778,13 @@ def validate_report(
         errors.extend(
             validate_dispatcher_binding_recommendation(
                 data.get("recommendations_for_manage"), capabilities
+            )
+        )
+        # Wave U: optional interaction-mode recommendation (additive; an
+        # absent key passes).
+        errors.extend(
+            validate_interaction_mode_recommendation(
+                data.get("recommendations_for_manage"), scenario
             )
         )
 

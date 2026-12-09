@@ -135,6 +135,13 @@ VALID_HANDOFF_RELAY_POLICIES = ("enabled", "disabled")
 # IMPORT it; never redefine a second copy.
 VALID_DISPATCHER_BINDINGS = ("standalone", "orchestrator-hosted")
 
+# Wave U: interaction mode of an installation — the registry block
+# `installations.<id>.orchestration.interaction_mode`, the init-report
+# recommendation of the same name and the launch echo of a manage report.
+# Fail-closed: an absent key = not declared = route. IMPORT it; never
+# redefine a second copy.
+VALID_INTERACTION_MODES = ("route", "chain")
+
 
 def _error_envelope(
     code: str,
