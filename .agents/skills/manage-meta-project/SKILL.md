@@ -161,6 +161,7 @@ Generate a concise advisory proposal for the user:
 5. **Approval prompt:** "Approve provisioning the following roles: [...]?"
 6. **Dispatcher binding** for target installation — `standalone` or `orchestrator-hosted` (default `standalone`); under `orchestrator-hosted` the scenario must declare `handoff_relay: enabled` (the relay is off by default).
 7. **Model agreement** (`orchestrator-hosted` only): agree the role-to-model defaults once — build the role → model table from the host's live model list, propose one default per role, let the user edit and confirm. A disabled model is named, never substituted silently. Tell the user that the manage report will contain the model ids (provider and plan names).
+8. **Interaction mode** (`orchestrator-hosted` only): carry what init recorded as `recommendations_for_manage.interaction_mode` — `route` or `chain`, absent means `route` — and state the costs once as init did (route is slow and token-heavy; chain is fast, less controllable and cheaper); `chain` also needs `handoff_relay: enabled`. An installation that already runs changes its mode later through `set_orchestration` only.
 
 ---
 
@@ -171,10 +172,10 @@ After user confirmation, perform the production write (READ each resource exactl
 2. Register the role in `.agents/meta-project.json` under `roles.<role_id>`:
    - Configure bindings for the project's active installation (`<active_installation_id>` with `status: "active"` and `profile_path: ".agents/team/<role_id>/profile.md"`).
    - Configure planned bindings only for installations the user EXPLICITLY plans (`<planned_installation_id>` with `status: "planned"` and `profile_path: null`); omit when none exist. (`ag-main`/`zc-main` are Meta-Project's own values — examples, never defaults.)
-   - Derive the qualified `actor_id`: `<project_id>::<harness_id>::<installation_id>::<role_id>`. Record the agreed dispatcher binding under `installations.<installation_id>.orchestration` (`native_orchestrator`, `dispatcher_binding`) and declare it in the manage report (`changes[]`: `{"kind": "set_orchestration", "installation": "<installation_id>"}`); the intake gate refuses an undeclared orchestration change.
+   - Derive the qualified `actor_id`: `<project_id>::<harness_id>::<installation_id>::<role_id>`. Record the agreed dispatcher binding and interaction mode under `installations.<installation_id>.orchestration` (`native_orchestrator`, `dispatcher_binding`, `interaction_mode`) and declare it in the manage report (`changes[]`: `{"kind": "set_orchestration", "installation": "<installation_id>"}`); the intake gate refuses an undeclared orchestration change.
 3. Scaffold `.agents/team/<role_id>/profile.md` from `resources/profile.md` (fill ID, triggers, skills, boundary permissions, telemetry table) and apply deconfliction delta via `scripts/manage_reports.py deconflict --apply` to prune overlapping triggers from existing profiles without touching notes or telemetry.
 4. Create a private notes file `.agents/team/<role_id>/notes.md` from `resources/notes.md`.
-5. Generate the initial ready-to-use system prompt `.agents/team/<role_id>/system_prompt.md` from `resources/system_prompt.md`: populate role name, purpose, qualified `actor_id`, skill stack, and canonical boundary permissions (Green / Yellow / Red). Under `orchestrator-hosted`, append to every generated prompt one line: `Role-to-role dispatch follows the agreed delegation_level (dispatcher binding: orchestrator-hosted).`
+5. Generate the initial ready-to-use system prompt `.agents/team/<role_id>/system_prompt.md` from `resources/system_prompt.md`: populate role name, purpose, qualified `actor_id`, skill stack, and canonical boundary permissions (Green / Yellow / Red). The stored prompt stores no binding and no mode — the template's rule makes a chat read them at runtime — and a prompt that fell behind the template is repaired by `python scripts/sync_templates.py --write --prompts`, never by hand.
 6. Register roles in root `AGENTS.md` under the team section (Section 7 in the canonical passport):
    ```markdown
    ## 7. Project Agent Team & Multi-Harness Identity (.agents/team/)
@@ -186,7 +187,7 @@ After user confirmation, perform the production write (READ each resource exactl
    | :--- | :--- | :--- | :--- |
    | `agent-qa-engineer` | Testing & verification | `.agents/team/agent-qa-engineer/system_prompt.md` | "run tests", "verify validation" |
    ```
-8. **Launch (under `orchestrator-hosted`):** all role chats are created by the agent running manage, each through the shared procedure in `references/session-launch.md`; record the outcome in the report's `launch` section. In manual mode the Quick-Launch table above remains the hand-off.
+8. **Launch (under `orchestrator-hosted`):** all role chats are created by the agent running manage, each through the shared procedure in `references/session-launch.md`; record the outcome in the report's `launch` section — `launch.interaction_mode` names the mode actually launched. In manual mode the Quick-Launch table above remains the hand-off.
 
 ---
 

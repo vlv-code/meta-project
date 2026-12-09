@@ -587,15 +587,21 @@ class TestBindingClausesInPhases(unittest.TestCase):
         self.assertIn("Dispatcher binding", phase4)
         self.assertIn("default `standalone`", phase4)
 
-    def test_phase5_appends_binding_clause_under_hosted(self):
+    def test_phase5_stores_no_binding_in_the_prompt(self):
+        # Wave U lane U3 (plan section 3.7) supersedes the Wave S clause that
+        # appended a binding line under `orchestrator-hosted`: a launched chat
+        # sees only its stored file and is never regenerated, so a mid-life
+        # switch could not reach it. The template's rule makes a chat read the
+        # binding at runtime instead.
         step5 = [
             line
             for line in self.lines
             if line.startswith("5. Generate the initial ready-to-use system prompt")
         ]
         self.assertEqual(len(step5), 1, "expected exactly one Phase 5 step 5 line")
-        self.assertIn("orchestrator-hosted", step5[0])
-        self.assertIn("append to every generated prompt", step5[0])
+        self.assertIn("stores no binding and no mode", step5[0])
+        self.assertIn("never by hand", step5[0])
+        self.assertNotIn("append to every generated prompt", step5[0])
 
     def test_phase6_treats_orchestrator_load_as_manual_step(self):
         target = [

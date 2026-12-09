@@ -445,7 +445,12 @@ class TestSessionToolsRedLine(unittest.TestCase):
         self.assertEqual(_text(SYSTEM_PROMPTS[0]), _text(SYSTEM_PROMPTS[1]))
 
     def test_dispatcher_catalog_entry_states_the_monopoly(self):
-        self.assertIn("creates or writes to role chats", _text(COMPETENCIES))
+        # Wave U lane U3: under `chain` the exclusivity narrows to creation
+        # and arbitrary targets; a role reaches recorded roster peers only.
+        catalog = _text(COMPETENCIES)
+        self.assertIn("the only role that creates role chats", catalog)
+        self.assertIn("only to its recorded roster peers", catalog)
+        self.assertNotIn("creates or writes to role chats", catalog)
 
 
 class TestStoredRolePrompts(unittest.TestCase):
