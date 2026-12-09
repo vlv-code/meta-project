@@ -98,5 +98,18 @@ Fail-closed protection: no automatic writes when `schema_version` is incompatibl
 
 ---
 
+### Interaction Mode (Wave U)
+
+The question of dimension 6 in Phase 2 — `route` or `chain` — is asked once and only for the `orchestrator-hosted` binding.
+
+- `route` (the default): every hop is mediated by the intake dispatcher. Slow and token-heavy, and every verdict is visible to the dispatcher. This is the shipped dispatcher loop.
+- `chain`: peers exchange Handoff Packets directly and the dispatcher stays at the intake and the egress. Fast, less controllable, and cheaper.
+
+- Init records the user's choice as `recommendations_for_manage.interaction_mode`. The report engine refuses `chain` unless the same report recommends `orchestrator-hosted` and the agreed scenario declares `handoff_relay: enabled`.
+- No role chat exists at init, so init never claims that `chain` works on this installation. Manage verifies it at launch — a packet round trip between the dispatcher and a role, recorded in the manage report — and falls back to `route` with an explicit message when the check fails.
+- Repeat Run Invariant: an existing repository is not re-interviewed. The mode changes through `manage-meta-project` (`set_orchestration`), and a task already in flight finishes under the mode it started with.
+
+---
+
 ## Reference Loading Contract & Fallback
 If `references/scenarios.md` is unavailable (`[MISSING_RESOURCE] references/scenarios.md`), rely on the summary routing table in `skills/init-meta-project/SKILL.md` and basic repository inspection without halting execution.
