@@ -248,6 +248,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: Guardian acceptance of lane U2; the commit by the Steward; E4 (TDD-First North Star with a Decision-RTL) still waits for the owner's confirmation; lane U3 (manage records the mode, the launch check, the prompt re-sync mechanism, the competency row) and lane U4 (chain protocol, packet fields, doctor mode line); the cost disclosure is the owner's wording until the two-mode measurement of the acceptance run confirms or corrects it; dev is ahead of origin by six committed steps, push on the owner's word
   - next: RED contracts in tests/test_wave_u_contracts.py, then the skill text and the scenarios note, mirror sync, battery, Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-09 18:06] Step 180: Wave U lane U2 independent acceptance (Step 179): PASS
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-09 18:32] Step 181: Wave U lane U2 commit service (Steps 179-180)
 
 
 
