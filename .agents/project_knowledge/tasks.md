@@ -241,6 +241,13 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: Guardian acceptance of lane U1; the commit by the Steward; E4 (TDD-First North Star with a Decision-RTL) waits for the owner's separate confirmation; skills text lanes U2 and U3, packet fields and the chain protocol in U4 with the doctor mode line (the silent T3 fallback, weak_spots.md); the zc-main opt-in (E2) before U3 and before any live run
   - next: RED tests in tests/test_wave_u_schemas.py, then the engine, the battery and the Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-09 14:01] Step 178: Wave U lane U1 commit service (Step 177)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-09 14:06] Step 179: Wave U lane U2 — init skill: the interaction-mode question rides the dispatcher binding with the owner's cost disclosure, the answer is recorded for manage, the reference carries the note
+  - goal: Make the init skill ask route or chain once, only for the hosted binding, with the mandatory cost disclosure (owner decision U1), record the answer as recommendations_for_manage.interaction_mode under the engine rules of lane U1, and promise no capability init cannot observe (Wave U plan v9, section 3.6)
+  - decided: Lane design choice left to the lane by the plan: the question rides dimension 6 (the dispatcher binding) as a sub-item, not a seventh dimension, so the dimension-count lock stays where it is. E4 (TDD-First North Star) still waits for the owner's confirmation and is not part of this lane
+  - done: n/a
+  - open: Guardian acceptance of lane U2; the commit by the Steward; E4 (TDD-First North Star with a Decision-RTL) still waits for the owner's confirmation; lane U3 (manage records the mode, the launch check, the prompt re-sync mechanism, the competency row) and lane U4 (chain protocol, packet fields, doctor mode line); the cost disclosure is the owner's wording until the two-mode measurement of the acceptance run confirms or corrects it; dev is ahead of origin by six committed steps, push on the owner's word
+  - next: RED contracts in tests/test_wave_u_contracts.py, then the skill text and the scenarios note, mirror sync, battery, Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-09 18:06] Step 180: Wave U lane U2 independent acceptance (Step 179): PASS
 
 
 
