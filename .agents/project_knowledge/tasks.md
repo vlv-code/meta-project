@@ -234,6 +234,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: Guardian acceptance of this sync and of Step 165 (neither on record); the commit by the Steward; the zc-main opt-in, whose launch creates a second chat for each role under the same actor id (the manual role chats must be archived or left unused, owner decision); the durable re-sync step is lane U3 of Wave U; the dispatcher's OPEN entry about stored prompts in weak_spots.md stays with its author
   - next: Write the drift-lock contract (red on the current tree), sync the eight files mechanically, battery, then the Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-09 09:16] Step 176: stored-prompt sync commit service (Step 175)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-09 09:29] Step 177: Wave U lane U1 — interaction mode in the registry and the reports: single-source table, block validator, fail-closed resolver, init recommendation, launch echo checked against the registry (RED first)
+  - goal: Give route and chain one single-source table and three places to live: installations.<id>.orchestration.interaction_mode (validated), the init recommendation, and the launch echo of a manage report checked against the registry; absent everywhere means route, so nothing changes for existing projects (Wave U plan v9, section 3.1 and rule T3)
+  - decided: Owner 2026-12-09: start Wave U before the zc-main opt-in (E2); lane U1 needs no launched chats. The packet fields roster, attempt, mode and the new kinds ride lane U4 with the chain protocol: the lane table lists them under both U1 and U4, and the split keeps U1 free of unused code. E4 (TDD-First North Star with a Decision-RTL) waits for the owner's separate confirmation
+  - done: n/a
+  - open: Guardian acceptance of lane U1; the commit by the Steward; E4 (TDD-First North Star with a Decision-RTL) waits for the owner's separate confirmation; skills text lanes U2 and U3, packet fields and the chain protocol in U4 with the doctor mode line (the silent T3 fallback, weak_spots.md); the zc-main opt-in (E2) before U3 and before any live run
+  - next: RED tests in tests/test_wave_u_schemas.py, then the engine, the battery and the Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 
 
 
