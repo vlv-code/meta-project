@@ -227,6 +227,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Three commits (plans / knowledge / team), index batteries per invariant 9 rule 2, gates, then close - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-08 19:22] Step 175: Wave S — sync the eight stored role prompts with the template: drift-lock contract RED, mechanical sync, GREEN
+  - goal: Close the gap lane S5 Tier 1 left: every stored .agents/team/*/system_prompt.md carries every rule of templates/team/system_prompt.md, so a launched chat gets the session-tools red line; prerequisite of the zc-main opt-in (Wave U E2)
+  - decided: Order per Wave U plan v9 section 0.4: the one-shot fix with its contract is dev-lead work before E2; U3 builds the durable re-sync mechanism later. Rule 4 of the commit-service rules: this row is the announcement before editing
+  - done: n/a
+  - open: Guardian acceptance of this sync and of Step 165 (neither on record); the commit by the Steward; the zc-main opt-in, whose launch creates a second chat for each role under the same actor id (the manual role chats must be archived or left unused, owner decision); the durable re-sync step is lane U3 of Wave U; the dispatcher's OPEN entry about stored prompts in weak_spots.md stays with its author
+  - next: Write the drift-lock contract (red on the current tree), sync the eight files mechanically, battery, then the Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 
 
 
