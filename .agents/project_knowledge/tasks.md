@@ -240,6 +240,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: Guardian acceptance of lane U1; the commit by the Steward; E4 (TDD-First North Star with a Decision-RTL) waits for the owner's separate confirmation; skills text lanes U2 and U3, packet fields and the chain protocol in U4 with the doctor mode line (the silent T3 fallback, weak_spots.md); the zc-main opt-in (E2) before U3 and before any live run
   - next: RED tests in tests/test_wave_u_schemas.py, then the engine, the battery and the Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-09 14:01] Step 178: Wave U lane U1 commit service (Step 177)
 
 
 
