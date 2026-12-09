@@ -256,6 +256,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: Guardian acceptance of lane U3 and the commit by the Steward; the Wave S clause test renamed test_phase5_stores_no_binding_in_the_prompt was superseded on purpose (plan section 3.7, owner decision U8) and needs the Guardian's eye; chain must stay off live installations until lanes U4 and U5 land (weak_spots, Wave U entry); the dispatcher's own weak-spot entry about stored prompts of 2026-12-08 can be closed by its author, the drift lock and the mechanism exist; E4 (TDD-First North Star with a Decision-RTL) still waits for the owner's confirmation; dev is ahead of origin by nine committed steps, push on the owner's word
   - next: RED tests in tests/test_wave_u_prompt_sync.py, then the mechanism in scripts/sync_templates.py; RED text contracts in tests/test_wave_u_contracts.py, then the template mode line, manage SKILL.md, references/session-launch.md and competencies.md; mirror and stored-prompt sync; battery on the tree and on the distribution file list; Guardian
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-09 21:34] Step 183: Lane U3 notes N1/N2 closed: teeth driver 15/15 + corrected rc=2 cause
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-09 22:10] Step 184: Wave U lane U3 commit service (Steps 182-183)
 
 
 
