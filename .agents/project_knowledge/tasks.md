@@ -233,6 +233,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: Guardian acceptance of this sync and of Step 165 (neither on record); the commit by the Steward; the zc-main opt-in, whose launch creates a second chat for each role under the same actor id (the manual role chats must be archived or left unused, owner decision); the durable re-sync step is lane U3 of Wave U; the dispatcher's OPEN entry about stored prompts in weak_spots.md stays with its author
   - next: Write the drift-lock contract (red on the current tree), sync the eight files mechanically, battery, then the Guardian - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-09 09:16] Step 176: stored-prompt sync commit service (Step 175)
 
 
 
