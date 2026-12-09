@@ -11,6 +11,8 @@ S5  Tier 1:             the red line that keeps session tools with the
 S6  relaunch-team:      recreates only the recorded role chats.
 S7  lifecycle skills:   ADR #26 and the relaunch lines in ground and
     decommission.
+Step 175 (Wave S follow-up): every stored role prompt carries every
+    rule of the system-prompt template.
 """
 from __future__ import annotations
 
@@ -50,6 +52,10 @@ SESSION_TOOLS = (
     "ReadSession",
     "InterruptSession",
 )
+TEMPLATE_PROMPT = REPO_ROOT / "templates" / "team" / "system_prompt.md"
+STORED_PROMPTS = REPO_ROOT / ".agents" / "team"
+RULES_HEADING = "## Systemic Rules and Behavioral Regulations"
+RULE_LINE = re.compile(r"^(\d+)\. \*\*(.+?):\*\*(.*)$")
 
 
 def _text(path: Path) -> str:
@@ -59,6 +65,51 @@ def _text(path: Path) -> str:
 def _assert_phrases(test, text, phrases, label):
     for phrase in phrases:
         test.assertIn(phrase, text, f"{label} must contain {phrase!r}")
+
+
+def _systemic_rules(text):
+    """The numbered rules of one system prompt: (number, title, words).
+
+    A rule is its heading line plus the indented lines under it. The
+    protocol list above the section carries no bold title and is skipped.
+    """
+    section = re.split(r"\n#{1,2} ", text.split(RULES_HEADING, 1)[1], maxsplit=1)[0]
+    rules, current = [], None
+    for line in section.splitlines():
+        match = RULE_LINE.match(line)
+        if match:
+            current = [int(match.group(1)), match.group(2), match.group(3).split()]
+            rules.append(current)
+        elif current is not None and line[:1] in (" ", "\t"):
+            current[2].extend(line.split())
+        elif line.strip():
+            current = None
+    return rules
+
+
+def _keeps_every_word(template_words, stored_words):
+    """True when the stored rule keeps every template word in order.
+
+    A role may insert a clause of its own, so the check is a subsequence,
+    not equality. A template word that carries a placeholder (`{{ROLE_ID}}`,
+    `{{ACTOR_ID}}`) matches any one stored word.
+    """
+    stored = iter(stored_words)
+    return all(
+        any(word == template_word or "{{" in template_word for word in stored)
+        for template_word in template_words
+    )
+
+
+def _drift(template_text, stored_text):
+    """How one stored prompt drifted from the template, or None."""
+    template, stored = _systemic_rules(template_text), _systemic_rules(stored_text)
+    if [(n, t) for n, t, _ in stored] != [(n, t) for n, t, _ in template]:
+        return "rules missing, renumbered or reordered"
+    for (_, _, template_words), (_, _, stored_words) in zip(template, stored):
+        if not _keeps_every_word(template_words, stored_words):
+            return "a template rule lost or changed words"
+    return None
 
 
 class TestInitSkillWaveS(unittest.TestCase):
@@ -395,6 +446,89 @@ class TestSessionToolsRedLine(unittest.TestCase):
 
     def test_dispatcher_catalog_entry_states_the_monopoly(self):
         self.assertIn("creates or writes to role chats", _text(COMPETENCIES))
+
+
+class TestStoredRolePrompts(unittest.TestCase):
+    """Step 175: a launched chat sees only its stored `system_prompt.md`
+    (`session-launch.md`, step 1), so every rule of the template has to be
+    in every stored prompt. Found 2026-12-08: all eight stored prompts
+    predated rule 5 (Session Tools Monopoly) and nothing compared them.
+    """
+
+    def test_every_stored_prompt_carries_every_template_rule(self):
+        # The .agents/team prompts exist only on the dogfood tree.
+        if not (REPO_ROOT / ".agents" / "meta-project.json").is_file():
+            self.skipTest(
+                "dogfood-branch contract: requires the live meta-project installation"
+            )
+        template = _text(TEMPLATE_PROMPT)
+        # A renamed heading or format must turn the lock red, not leave it
+        # green with nothing checked.
+        numbers = [number for number, _, _ in _systemic_rules(template)]
+        self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
+        drifted = {}
+        for path in sorted(STORED_PROMPTS.glob("*/system_prompt.md")):
+            how = _drift(template, _text(path))
+            if how:
+                drifted[path.parent.name] = how
+        self.assertEqual(drifted, {}, "stored role prompts that drifted from the template")
+
+
+class TestRuleLockTeeth(unittest.TestCase):
+    """The drift lock must fail on each kind of drift and pass a role clause."""
+
+    TEMPLATE = (
+        "## Systemic Rules and Behavioral Regulations\n"
+        "1. **First:** Write the log to `.agents/team/{{ROLE_ID}}/profile.md` atomically.\n"
+        "2. **Second:** Ask who authoritatively owns this state:\n"
+        "   - *Truth:* The single source.\n"
+        "3. **Third:** Stop and report.\n"
+    )
+
+    def test_a_role_clause_and_a_substituted_placeholder_pass(self):
+        stored = self.TEMPLATE.replace("{{ROLE_ID}}", "agent-dev-lead").replace(
+            "Ask who authoritatively owns this state:\n",
+            "Ask who authoritatively owns this state: in this repository first.\n",
+        )
+        self.assertIsNone(_drift(self.TEMPLATE, stored))
+
+    def test_a_dropped_rule_fails(self):
+        stored = self.TEMPLATE.replace(
+            "2. **Second:** Ask who authoritatively owns this state:\n"
+            "   - *Truth:* The single source.\n",
+            "",
+        )
+        self.assertEqual(
+            _drift(self.TEMPLATE, stored), "rules missing, renumbered or reordered"
+        )
+
+    def test_shifted_numbering_fails(self):
+        stored = self.TEMPLATE.replace("3. **Third:**", "4. **Third:**")
+        self.assertEqual(
+            _drift(self.TEMPLATE, stored), "rules missing, renumbered or reordered"
+        )
+
+    def test_a_changed_word_fails(self):
+        # Measured 2026-12-08 in agent-quality-guardian-zc: "authoratively".
+        stored = self.TEMPLATE.replace("authoritatively", "authoratively")
+        self.assertEqual(
+            _drift(self.TEMPLATE, stored), "a template rule lost or changed words"
+        )
+
+    def test_a_dropped_continuation_line_fails(self):
+        stored = self.TEMPLATE.replace("   - *Truth:* The single source.\n", "")
+        self.assertEqual(
+            _drift(self.TEMPLATE, stored), "a template rule lost or changed words"
+        )
+
+    def test_a_placeholder_does_not_excuse_a_dropped_neighbour(self):
+        stored = self.TEMPLATE.replace(
+            "`.agents/team/{{ROLE_ID}}/profile.md` atomically.",
+            "`.agents/team/agent-dev-lead/profile.md`.",
+        )
+        self.assertEqual(
+            _drift(self.TEMPLATE, stored), "a template rule lost or changed words"
+        )
 
 
 if __name__ == "__main__":

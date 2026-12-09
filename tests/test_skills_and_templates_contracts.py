@@ -146,8 +146,11 @@ class TestSystemPromptAndProfileContracts(unittest.TestCase):
             "Fallback-Masking",
             "Probe Bundle",
             "mode: investigate",
-            "12. **Toolchain Handoff Tripwire:**",
-            "13. **Evidence-First Triage & Anti-Sycophancy:**",
+            # Titles, not numbers: the stored prompts follow the template's
+            # numbering, and the drift lock in tests/test_wave_s_contracts.py
+            # owns it (Step 175 moved both rules by one).
+            "**Toolchain Handoff Tripwire:**",
+            "**Evidence-First Triage & Anti-Sycophancy:**",
             "HYPOTHESIS",
             "discriminator",
         )
