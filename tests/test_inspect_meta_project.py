@@ -2065,5 +2065,122 @@ class TestSubagentReporting(unittest.TestCase):
         self.assertIn("unresolved (no registry context)", self._subagents_line(report))
 
 
+# ---------------------------------------------------------------------------
+# TestInteractionModeReporting (Wave U lane U3): the inspector resolves the
+# effective interaction mode through resolve_interaction_mode (rule T3), so a
+# launch never acts on the raw registry key.
+# ---------------------------------------------------------------------------
+class TestInteractionModeReporting(unittest.TestCase):
+    """Report key "interaction_mode" and the human 'Interaction Mode:' line."""
+
+    HOSTED = {
+        "native_orchestrator": True,
+        "dispatcher_binding": "orchestrator-hosted",
+    }
+    RELAY_ON = {
+        "profile": "active_development",
+        "collaboration_model": "triad",
+        "verification_policy": "strict_independent",
+        "handoff_relay": "enabled",
+    }
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="interaction_mode_reporting_")
+        self.addCleanup(shutil.rmtree, self.temp_dir, ignore_errors=True)
+        self.root = Path(self.temp_dir).resolve()
+        _make_fixture(self.root, _ABSENT)
+
+    def _fixture(self, orchestration=_ABSENT, scenario=_ABSENT):
+        """Rewrite the registry of the fixture: the orchestration block of the
+        target installation and the scenario (_ABSENT = removed)."""
+        registry_path = self.root / ".agents" / "meta-project.json"
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        installation = registry["installations"][INSTALLATION]
+        installation.pop("orchestration", None)
+        registry.pop("scenario", None)
+        if orchestration is not _ABSENT:
+            installation["orchestration"] = orchestration
+        if scenario is not _ABSENT:
+            registry["scenario"] = scenario
+        registry_path.write_text(json.dumps(registry, indent=2), encoding="utf-8")
+
+    def _lines(self, report):
+        return format_human_report(report).splitlines()
+
+    def _mode_line(self, report):
+        lines = self._lines(report)
+        matches = [line for line in lines if line.startswith("Interaction Mode:")]
+        self.assertEqual(len(matches), 1, "\n".join(lines))
+        return matches[0]
+
+    def test_chain_that_can_run(self):
+        self._fixture({**self.HOSTED, "interaction_mode": "chain"}, self.RELAY_ON)
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(
+            report["interaction_mode"], {"mode": "chain", "source": "registry", "note": ""}
+        )
+        self.assertIn("chain (declared in the registry)", self._mode_line(report))
+
+    def test_route_declared(self):
+        self._fixture({**self.HOSTED, "interaction_mode": "route"}, self.RELAY_ON)
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(
+            report["interaction_mode"], {"mode": "route", "source": "registry", "note": ""}
+        )
+        self.assertIn("route (declared in the registry)", self._mode_line(report))
+
+    def test_nothing_declared_defaults_to_route(self):
+        self._fixture()
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertEqual(
+            report["interaction_mode"], {"mode": "route", "source": "default", "note": ""}
+        )
+        self.assertIn(
+            "route (default: not declared in the registry)", self._mode_line(report)
+        )
+
+    def test_a_chain_that_cannot_run_resolves_to_route_with_the_reason(self):
+        # Rule T3: chain needs orchestrator-hosted and an enabled relay. The
+        # raw key says chain; the effective mode is route, and the line says why.
+        cases = (
+            ({**self.HOSTED, "interaction_mode": "chain"}, _ABSENT, "handoff_relay"),
+            ({"dispatcher_binding": "standalone", "interaction_mode": "chain"}, self.RELAY_ON, "dispatcher_binding"),
+        )
+        for orchestration, scenario, reason in cases:
+            with self.subTest(reason=reason):
+                self._fixture(orchestration, scenario)
+                report = inspect_repository(self.root, HARNESS, INSTALLATION)
+                resolved = report["interaction_mode"]
+                self.assertEqual((resolved["mode"], resolved["source"]), ("route", "fallback"))
+                self.assertIn(reason, resolved["note"])
+                self.assertIn(f"route (fallback: {resolved['note']})", self._mode_line(report))
+
+    def test_none_without_registry(self):
+        self._fixture({**self.HOSTED, "interaction_mode": "chain"}, self.RELAY_ON)
+        (self.root / ".agents" / "meta-project.json").unlink()
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertIn("interaction_mode", report)
+        self.assertIsNone(report["interaction_mode"])
+        self.assertIn("unresolved (no registry context)", self._mode_line(report))
+
+    def test_none_when_registry_corrupted(self):
+        self._fixture({**self.HOSTED, "interaction_mode": "chain"}, self.RELAY_ON)
+        (self.root / ".agents" / "meta-project.json").write_text(
+            "{not json at all", encoding="utf-8"
+        )
+        report = inspect_repository(self.root, HARNESS, INSTALLATION)
+        self.assertIsNone(report["interaction_mode"])
+        self.assertIn("unresolved (no registry context)", self._mode_line(report))
+
+    def test_the_line_sits_after_transient_subagents(self):
+        self._fixture()
+        lines = self._lines(inspect_repository(self.root, HARNESS, INSTALLATION))
+        order = [
+            next(index for index, line in enumerate(lines) if line.startswith(prefix))
+            for prefix in ("Dispatcher Binding:", "Transient Subagents:", "Interaction Mode:")
+        ]
+        self.assertEqual(order, sorted(order))
+
+
 if __name__ == "__main__":
     unittest.main()
