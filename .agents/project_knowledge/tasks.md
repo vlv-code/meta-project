@@ -257,6 +257,13 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: RED tests in tests/test_wave_u_prompt_sync.py, then the mechanism in scripts/sync_templates.py; RED text contracts in tests/test_wave_u_contracts.py, then the template mode line, manage SKILL.md, references/session-launch.md and competencies.md; mirror and stored-prompt sync; battery on the tree and on the distribution file list; Guardian
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-09 21:34] Step 183: Lane U3 notes N1/N2 closed: teeth driver 15/15 + corrected rc=2 cause
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-09 22:10] Step 184: Wave U lane U3 commit service (Steps 182-183)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-09 22:24] Step 185: Wave U lanes U4 and U6 — chain protocol reference, dispatcher loop for both modes, packet fields and kinds in the relay tool, doctor mode line, egress protocol
+  - goal: Build lanes U4 and U6 of Wave U (plan v9, sections 3.2 to 3.5 and 6) in one cycle: the chain protocol reference, the dispatcher-loop reference labelled for route and chain with the recovery ladder and the trust rules, additive packet fields in scripts/handoff_channel.py (roster, attempt, mode; kinds escalation and rework) validated fail-closed, a doctor mode line with a registry-versus-launch-record cross-check, and the egress protocol (plan cross-check, rework routing, escalation contract)
+  - decided: Owner 2026-12-09: two lanes per cycle with transient subagents where they help; one same-model worker drafts the chain protocol reference from the plan and the RED text contracts, the engine, the dispatcher-loop edits, the manifest and the records stay with the dev-lead; workers never run the battery, never write records and never commit
+  - done: n/a
+  - open: Owner decision before lane U5 (weak_spots.md, Wave U lane U4 entry): a task-scoped chain reaches one role because a peer's packet carries no mode, so the second case of decision U4 is unserved; option R (a received roster marks a chain peer) is recommended over option L (the limitation stays and the suggestion becomes an installation-level switch). For the U5 guard: a role's escalation and final report go to the dispatcher's chat, which is not a roster peer.
+  - next: Guardian acceptance of Step 185 (RED replay, teeth driver, both batteries), then the Steward's commit service; cycle B is lanes U5 and U7 - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-10 00:02] Step 186: Wave U lanes U4+U6 independent acceptance (Step 185): PASS, zero findings
 
 
 
