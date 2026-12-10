@@ -113,37 +113,70 @@ TASKS_ARCHIVE_NOTICE = (
     "> [!NOTE]\n" + TASKS_ARCHIVE_NOTICE_LINE + "\n"
 )
 _DATE_ROW_RE = re.compile(r"^\|\s*\d{4}-\d{2}-\d{2}\s*\|")
-_CHECKPOINT_ROW_RE = re.compile(r"^-\s*\[([>?])\]", re.IGNORECASE)
+# The row and fence patterns of triage_incident, the ledger's other reader:
+# a task row starts at column 0 with a status box.
+_TOP_TASK_ROW_RE = re.compile(r"^-\s+\[([? xX>])\]")
+_FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
+# An in-flight row (`- [>]`) or a probe row (`- [?]`) at any depth.
+_ACTIVE_ROW_RE = re.compile(r"^-\s*\[[>?]\]", re.IGNORECASE)
 
 
-def _checkpoint_block_indices(lines: List[str]) -> set:
-    """Indices of lines belonging to `- [>]` checkpoint blocks and `- [?]` probe blocks.
+def _task_block_spans(lines: List[str]) -> List[Tuple[int, int, str]]:
+    """Spans of the top-level task blocks outside code fences, as
+    ``(start, end_exclusive, status_char)``.
 
-    A `- [>]` row marks ACTIVE WORK (in-flight/handoff checkpoint with its
-    indented goal/decided/done/open/next block). A `- [?]` row marks an ACTIVE
-    PROBE block (hypothesis/evidence/verdict). The row itself plus every
-    following line indented deeper than the checkpoint row belongs to the
-    block; the first non-blank line at or below the checkpoint indentation
-    ends it (blank lines do not). Checkpoint/probe block lines are NEVER
-    re-homed, archived, or compacted — only plain `- [x]` rows rotate."""
-    guarded: set = set()
-    in_block = False
-    block_indent = 0
-    for idx, line in enumerate(lines):
-        if not line.strip():
+    A task is a row that starts at column 0 with ``- [<status>]`` TOGETHER
+    with every indented line under it: a blank line continues the block only
+    when the next non-blank line is indented, and trailing blank lines are
+    not part of it. This is the block rule of
+    ``triage_incident._parse_task_blocks`` (the reader behind the SessionStart
+    hook), so every tool that reads the ledger agrees on what a task is —
+    pinned by ``tests/test_compact_memory.py::TestCompactTasksByBlock``.
+
+    An indented line is never a task of its own: a closed sub-item travels
+    with its row, whether that row is closed or an open checkpoint. A row
+    quoted inside a code fence (the template's PROBE/FIX example) is no task
+    either.
+    """
+    spans: List[Tuple[int, int, str]] = []
+    in_fence = False
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+            idx += 1
             continue
-        indent = len(line) - len(line.lstrip())
-        if _CHECKPOINT_ROW_RE.match(line.strip()):
-            in_block = True
-            block_indent = indent
-            guarded.add(idx)
+        if in_fence:
+            idx += 1
             continue
-        if in_block:
-            if indent > block_indent:
-                guarded.add(idx)
-            else:
-                in_block = False
-    return guarded
+        top = _TOP_TASK_ROW_RE.match(line)
+        if not top:
+            idx += 1
+            continue
+        end = idx + 1
+        while end < len(lines):
+            nxt = lines[end]
+            if _FENCE_RE.match(nxt):
+                break
+            if nxt.strip() == "":
+                # Peek ahead: keep scanning if the next non-blank line is an
+                # indented sub-item.
+                look = end + 1
+                while look < len(lines) and lines[look].strip() == "":
+                    look += 1
+                if look < len(lines) and len(lines[look]) > len(lines[look].lstrip()):
+                    end = look
+                    continue
+                break
+            if len(nxt) == len(nxt.lstrip()):
+                break
+            end += 1
+        # A blank line never lands inside the span: the scan stops on it
+        # unless an indented line follows, and jumps over it when one does.
+        spans.append((idx, end, top.group(1)))
+        idx = end
+    return spans
 
 
 def compact_observations(
@@ -263,14 +296,21 @@ def compact_tasks(
     content: str, max_completed: int = 10, keep_completed: int = 5
 ) -> Tuple[bool, str, str]:
     """
-    Compacts completed tasks (- [x]) in tasks.md when exceeding max_completed.
-    Retains all pending tasks (- [ ]) and newest keep_completed completed tasks.
+    Compacts completed tasks in tasks.md when their number exceeds
+    max_completed; retains all pending tasks and the newest keep_completed
+    completed ones.
+
+    A task is a block — the row together with its indented sub-lines (see
+    `_task_block_spans`) — and the block is the unit of both the count and
+    the rotation: a closed row leaves together with its checkpoint, nothing
+    is split, and an indented `- [x]` sub-item is never counted or moved on
+    its own.
 
     Wave E checkpoint invariant & Wave Z2 probe invariant: `- [>]` checkpoint
     rows and `- [?]` probe rows, along with their indented blocks, are ACTIVE
-    WORK — never re-homed/archived/compacted; only `- [x]` compaction semantics
-    apply to plain completed tasks (the `- [x]` sub-items of an active
-    checkpoint or probe stay with their block).
+    WORK — never re-homed/archived/compacted — and so is a closed row that
+    still holds an in-flight or probe row under it (the `- [x]` sub-items of
+    an active block stay with their block).
 
     Archive NOTE blocks (> [!NOTE] Earlier completed tasks archived...) are
     idempotently deduplicated so repeated compactions collapse to a single
@@ -307,30 +347,26 @@ def compact_tasks(
         cleaned_lines.append(line)
         idx += 1
 
-    # Determine insertion position for the note (beginning of task section)
+    # Task blocks; the closed ones are the units of rotation. In-flight and
+    # probe rows are active work, and so is a closed row that still holds one.
+    spans = _task_block_spans(cleaned_lines)
+    units: List[Tuple[int, int]] = [
+        (start, end)
+        for start, end, status in spans
+        if status in ("x", "X")
+        and not any(
+            _ACTIVE_ROW_RE.match(line.strip()) for line in cleaned_lines[start + 1 : end]
+        )
+    ]
+    needs_rotation = len(units) > max_completed
+
+    # The note stands where the first one stood, or right before the first
+    # task row.
+    target_notice_idx: Optional[int]
     if first_notice_idx is not None:
         target_notice_idx = first_notice_idx
     else:
-        target_notice_idx = None
-        for i, line in enumerate(cleaned_lines):
-            if re.match(r"^-\s*\[([ xX>?])\]", line.strip()):
-                target_notice_idx = i
-                break
-        if target_notice_idx is None:
-            target_notice_idx = 0
-
-    guarded_indices = _checkpoint_block_indices(cleaned_lines)
-    completed_indices: List[int] = []
-
-    for i, line in enumerate(cleaned_lines):
-        line_str = line.strip()
-        if (
-            re.match(r"^-\s*\[x\]", line_str, re.IGNORECASE)
-            and i not in guarded_indices
-        ):
-            completed_indices.append(i)
-
-    needs_rotation = len(completed_indices) > max_completed
+        target_notice_idx = spans[0][0] if spans else 0
 
     if not needs_rotation:
         if notice_count > 1:
@@ -347,19 +383,30 @@ def compact_tasks(
             return True, new_primary, ""
         return False, content, ""
 
-    rotate_indices = set(completed_indices[:-keep_completed] if keep_completed > 0 else completed_indices)
+    rotating = units[:-keep_completed] if keep_completed > 0 else units
+    # A block that sat between two blank lines takes one of them along.
+    dropped: set = set()
+    for start, end in rotating:
+        dropped.update(range(start, end))
+        blank_before = start == 0 or cleaned_lines[start - 1].strip() == ""
+        blank_after = end < len(cleaned_lines) and cleaned_lines[end].strip() == ""
+        if blank_before and blank_after:
+            dropped.add(end)
+
     archive_lines: List[str] = []
     new_lines: List[str] = []
     inserted_notice = False
+
+    for position, (start, end) in enumerate(rotating):
+        if position:
+            archive_lines.append("")
+        archive_lines.extend(cleaned_lines[start:end])
 
     for i, line in enumerate(cleaned_lines):
         if not inserted_notice and i == target_notice_idx:
             new_lines.append(TASKS_ARCHIVE_NOTICE)
             inserted_notice = True
-
-        if i in rotate_indices:
-            archive_lines.append(line)
-        else:
+        if i not in dropped:
             new_lines.append(line)
 
     if not inserted_notice:
