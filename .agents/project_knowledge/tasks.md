@@ -278,6 +278,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: (1) dist_battery.py needs a git repository: a plain export has no file list (git init it first); the real-tree dry-run test skips on an export. (2) The hygiene rule sees is_dir and exists on pathlib chains only; os.path.isdir and os.path.join shapes are not detected. (3) The tool mirrors the working tree as it lies, uncommitted edits included: a green mirror is evidence for that tree, not for a commit, so the staged-tree battery before a commit stays its own step. (4) No role profile or skill names the tool yet for the acceptance step distribution-tree replay (dispatcher lane, owner decision). (5) TestDistBatteryTool costs about 28 seconds of the battery on this machine (git processes per test). (6) Retention by count of closed rows stays until ledger stage 2.
   - next: Guardian acceptance of Steps 188 and 189 (RED replay, teeth drivers, both batteries), then the Steward's commit service; ledger stage 2, the Assignment format, starts after that cycle - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-10 11:45] Step 190: Steps 188+189 (ledger stage 1) independent acceptance: PASS
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-10 12:33] Step 191: Ledger stage 1 commit service (Steps 188-190)
 
 
 
