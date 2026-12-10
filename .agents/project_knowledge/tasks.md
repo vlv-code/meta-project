@@ -265,6 +265,19 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Guardian acceptance of Step 185 (RED replay, teeth driver, both batteries), then the Steward's commit service; cycle B is lanes U5 and U7 - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-10 00:02] Step 186: Wave U lanes U4+U6 independent acceptance (Step 185): PASS, zero findings
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-10 08:07] Step 187: Wave U lanes U4+U6 commit service (Step 185)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-10 08:38] Step 188: Ledger stage 1 — compaction moves whole task blocks
+  - goal: Make tasks compaction move whole task blocks (a row together with its indented sub-lines) so that no checkpoint line is left orphaned in tasks.md and no block is split; thresholds and the guards for in-flight and probe rows stay as they are
+  - decided: Owner 2026-12-10: fix compaction first, before the Assignment format and lanes U5 and U7; measured in memory on the live file during the Step 185 analysis: a real run would rotate 60 rows and leave 157 of their checkpoint lines behind; telemetry stays in role profiles; compaction is not run in apply mode before this lands
+  - done: n/a
+  - open: Retention is still by count of closed rows (10, keep 5) until ledger stage 2 turns it into the last three Assignments plus everything open.
+  - next: Ledger stage 1, second half: the distribution battery tool in the repo and the dogfood sentinel by file (Guardian F1 of Step 186) - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-10 09:00] Step 189: Ledger stage 1 — distribution battery tool and dogfood sentinel by file
+  - goal: Make the distribution mirror reproducible for every role: a zero-dependency tool that builds the mirror from the working tree restricted to the distribution paths, commits it in a scratch repository outside the real one and runs the battery there with its report outside the mirror; and make the dogfood contracts skip by a file sentinel, so that an empty directory skeleton cannot switch them on
+  - decided: Guardian F1 of Step 186: the strict cut of the acceptance copy left empty .agents/skills and .agents/team directories, the is_dir sentinels switched the dogfood contracts on and ten failed; the committed cut holds only .agents/plugins/marketplace.json and git carries no empty directory, so main is not affected (verified on the copy by directory timestamps); the remedy is the Guardian's own: land the recipe in the repo
+  - done: n/a
+  - open: (1) dist_battery.py needs a git repository: a plain export has no file list (git init it first); the real-tree dry-run test skips on an export. (2) The hygiene rule sees is_dir and exists on pathlib chains only; os.path.isdir and os.path.join shapes are not detected. (3) The tool mirrors the working tree as it lies, uncommitted edits included: a green mirror is evidence for that tree, not for a commit, so the staged-tree battery before a commit stays its own step. (4) No role profile or skill names the tool yet for the acceptance step distribution-tree replay (dispatcher lane, owner decision). (5) TestDistBatteryTool costs about 28 seconds of the battery on this machine (git processes per test). (6) Retention by count of closed rows stays until ledger stage 2.
+  - next: Guardian acceptance of Steps 188 and 189 (RED replay, teeth drivers, both batteries), then the Steward's commit service; ledger stage 2, the Assignment format, starts after that cycle - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-10 11:45] Step 190: Steps 188+189 (ledger stage 1) independent acceptance: PASS
 
 
 
