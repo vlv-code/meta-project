@@ -20,7 +20,7 @@
 - Canonical Templates: `templates/` (`templates/AGENTS.md`, `templates/project_knowledge/`, `templates/team/`)
 - CI/CD & Ownership: `.github/workflows/ci.yml`, `.github/CODEOWNERS`
 - Integrity Tests: `tests/test_integrity.py`
-- Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`, `scripts/handoff_channel.py`, `scripts/sync_dist_branch.py`
+- Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`, `scripts/handoff_channel.py`, `scripts/sync_dist_branch.py`, `scripts/dist_battery.py`
 - Documentation and Decisions: `docs/decisions_and_roadmap.md`, `README.md`, `CHANGELOG.md`
 
 ## 3. Directive Meta-Knowledge Protocol

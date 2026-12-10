@@ -134,6 +134,13 @@ def sync_skill_mirroring(
     if not agent_skills_dir.is_dir():
         return True, []
 
+    # An empty skeleton is no self-installation either: a copy of the tree
+    # made by deleting files leaves `.agents/skills/<name>/` directories
+    # behind, and a directory alone must not turn the parity check on.
+    # --write still fills an existing empty directory.
+    if not write and not any(agent_skills_dir.glob("*/SKILL.md")):
+        return True, []
+
     for skill_file in sorted(skills_dir.glob("*/SKILL.md")):
         skill_name = skill_file.parent.name
         mirror_file = agent_skills_dir / skill_name / "SKILL.md"
