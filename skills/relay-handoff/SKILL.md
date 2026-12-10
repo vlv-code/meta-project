@@ -72,6 +72,8 @@ never written or edited by hand — the CLI assembles it (Phase 3).
   (pass `--plan-ref`); without an approved plan it degrades to `notify_only`.
 - `strictly_manual` (or anything else) -> `notify_only`: the receiver reports back, the
   user drives.
+- An escalation (`--kind escalation`) is always `notify_only`: a stop signal never carries
+  execute authority.
 Never claim `approved_plan` without a plan the user actually approved. Authority is
 textual, not hook-enforced: the receiver still respects boundaries and user mediation.
 
@@ -79,7 +81,9 @@ textual, not hook-enforced: the receiver still respects boundaries and user medi
 ```bash
 python scripts/handoff_channel.py send --from-actor <qualified actor_id> --to-role <role_id> \
   [--skill <skill directory name>] --subject "<single line>" --body-file <body.md> \
-  [--facts-json <json object or path>] [--plan-ref "<approved plan reference>"] [--dry-run] [--json]
+  [--facts-json <json object or path>] [--plan-ref "<approved plan reference>"] [--dry-run] [--json] \
+  [--kind handoff|escalation|rework] [--attempt <fix round>] [--roster <JSON array or path>] \
+  [--mode route|chain]
 ```
 `--body "<text>"` replaces `--body-file` for a short packet; `--facts-json` carries the
 gathered facts as flat string values (commit ranges, battery summary). Run with `--dry-run`
@@ -88,6 +92,15 @@ first to see the exact packet. The command writes
 (`packet_id` = `h-` + 12 hex) and prints the packet id and location. Nothing outside
 `.agents/handoffs/` is written; packets are local working state and are never committed.
 On any refusal (exit 2) nothing is written.
+The Wave U flags (the chain protocol, `references/chain-protocol.md`) are additive: a packet
+that names none of them is the Wave S packet. `--kind` defaults to `handoff`; `escalation`
+is a stop signal to the intake dispatcher only; `rework` carries its `--attempt`. `--attempt`
+is the fix round of a verdict, on a rework or an escalation only — 3 fix rounds, the round
+after them is an escalation.
+`--roster` is the role chats of the task (`[{"role": "...", "session_id": "..."}]`), each
+equal to the latest manage report's `launch.roles`; the target must be a member. `--mode`
+is admitted from the recorded dispatcher only, on the first packet of a task; `chain` needs
+the `orchestrator-hosted` binding and a roster.
 
 ### Phase 4: Delivery providers (one interface, many harnesses)
 A provider is any mechanism that moves an inbox packet into the receiver's context. The
@@ -110,8 +123,10 @@ may mark it.
 2. `python scripts/handoff_channel.py read --role <role_id> --packet <packet_id>` gives
    the text; `SendToSession` pushes it into the role chat.
 3. `python scripts/handoff_channel.py delivered --from-actor <qualified actor_id> --role <role_id> --packet <packet_id> --via zcode-session` moves the packet to `delivered/`.
-4. `WaitSessions`, then `ReadSession` for the result. The loop, its wait budget
-   and its escalation: `references/dispatcher-loop.md`.
+4. `WaitSessions`, then `ReadSession` for the result. The loop, its wait budget,
+   its recovery ladder and its escalation: `references/dispatcher-loop.md`; the
+   `chain` mode, in which roster peers send to each other:
+   `references/chain-protocol.md`.
 
 ### Phase 5: Receiving side
 - Instant (`claude-channel`): the packet arrives as a `notifications/claude/channel`
@@ -119,7 +134,8 @@ may mark it.
 - Fallback (`hook-inbox`): the session-start banner line
   `Handoff relay: N packet(s) pending — <role> (<count>); read with: python scripts/handoff_channel.py list --role <your role>`.
 - Work the queue: `list --role <my role>` (pending packets) ->
-  `read --role <my role> --packet <packet_id>` (full packet) ->
+  `read --role <my role> --packet <packet_id>` (the body; add `--json` for the whole packet:
+  `kind`, `attempt`, `mode`, `roster`) ->
   `ack --role <my role> --packet <packet_id>` (the file moves to `delivered/`).
 - Reply: through the channel server's `handoff_reply` tool when working over
   `claude-channel` (it writes a `kind: reply` packet into the original sender's inbox);

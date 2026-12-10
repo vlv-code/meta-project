@@ -11,9 +11,18 @@ U3  manage-meta-project: the mode is recorded and evidenced at launch (the
     declare their session tools, a shortfall falls back to route with an
     explicit message), the template tells every chat to read the mode at
     runtime, and the dispatcher row of the competency catalog follows.
+
+U4  relay-handoff: the chain protocol reference (written by a worker to these
+    contracts) and the dispatcher loop edited for both modes — route label,
+    fix budget, egress cross-check, recovery ladder, mode-qualified rules,
+    the trust rules T1–T3.
+
+U6  the egress protocol rides the chain protocol reference: plan cross-check,
+    rework routing, escalation contract.
 """
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 
@@ -34,6 +43,14 @@ LAUNCH_REFERENCE = MANAGE_SKILL_DIR / "references" / "session-launch.md"
 COMPETENCIES = MANAGE_SKILL_DIR / "references" / "competencies.md"
 MANAGE_MIRROR_DIR = REPO_ROOT / ".agents" / "skills" / "manage-meta-project"
 TEMPLATE_PROMPT = REPO_ROOT / "templates" / "team" / "system_prompt.md"
+
+RELAY_DIR = REPO_ROOT / "skills" / "relay-handoff"
+RELAY_SKILL = RELAY_DIR / "SKILL.md"
+CHAIN_PROTOCOL = RELAY_DIR / "references" / "chain-protocol.md"
+DISPATCHER_LOOP = RELAY_DIR / "references" / "dispatcher-loop.md"
+RELAY_MIRROR_DIR = REPO_ROOT / ".agents" / "skills" / "relay-handoff"
+MANIFEST = REPO_ROOT / "templates" / "release_manifest.json"
+CHAIN_REFERENCE = "skills/relay-handoff/references/chain-protocol.md"
 
 
 def _text(path: Path) -> str:
@@ -274,6 +291,197 @@ class TestManageSkillWaveU(unittest.TestCase):
             self.assertEqual(
                 _text(MANAGE_SKILL_DIR / relative),
                 _text(MANAGE_MIRROR_DIR / relative),
+                relative,
+            )
+
+
+class TestChainProtocolReference(unittest.TestCase):
+    """Lane U4: the new reference, drafted by a worker to these contracts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = _text(CHAIN_PROTOCOL) if CHAIN_PROTOCOL.is_file() else ""
+
+    def test_it_is_the_chain_counterpart_of_the_shipped_loop(self):
+        _assert_phrases(
+            self,
+            self.text,
+            ["# Chain Protocol", "`relay-handoff`", "`route`", "`chain`",
+             "`dispatcher-loop.md`", "recovery ladder"],
+            "chain-protocol.md",
+        )
+
+    def test_preconditions_read_the_effective_mode_and_the_recorded_chats(self):
+        _assert_phrases(
+            self,
+            self.text,
+            ["inspect_meta_project.py --json", "`interaction_mode`",
+             "never the raw registry key", "`handoff_relay`", "`orchestrator-hosted`",
+             "handoff_channel.py doctor", "`launch.roles.<role>.session_id`", "`roster`"],
+            "chain-protocol.md",
+        )
+
+    def test_a_role_uses_exactly_four_session_tools_and_opens_a_peer_first(self):
+        _assert_phrases(
+            self,
+            self.text,
+            ["exactly four", "`SendToSession`", "`OpenSession`", "`WaitSessions`",
+             "`ReadSession`", "`proto.sessionNotFound`"],
+            "chain-protocol.md",
+        )
+
+    def test_the_dispatcher_stores_the_first_packet_with_the_roster(self):
+        _assert_phrases(
+            self,
+            self.text,
+            ["handoff_channel.py send", "--roster", "`--mode`", "recorded dispatcher",
+             "`plan_ref`", "read --role"],
+            "chain-protocol.md",
+        )
+
+    def test_the_sender_waits_on_its_own_send_and_needs_attention_bypasses(self):
+        _assert_phrases(
+            self,
+            self.text,
+            ["the send it made", "5 × 5 minutes", "`WaitSessions`", "`needs_attention`",
+             "at once"],
+            "chain-protocol.md",
+        )
+
+    def test_the_fix_loop_has_the_owner_s_budget_and_escalates_past_it(self):
+        # Owner decision U3: three fix rounds per verdict, then escalation.
+        _assert_phrases(
+            self, self.text, ["`rework`", "`attempt`", "3 fix rounds", "`escalation`"],
+            "chain-protocol.md",
+        )
+
+    def test_the_egress_cross_check_reworks_or_delivers(self):
+        # Lane U6 lives in this reference: strict edges, no stage-boundary pings.
+        _assert_phrases(
+            self,
+            self.text,
+            ["Egress cross-check", "`plan_ref`", "mini-chain", "`rework`",
+             "stage-boundary", "проверь"],
+            "chain-protocol.md",
+        )
+
+    def test_an_escalation_is_a_stop_signal_to_the_dispatcher(self):
+        _assert_phrases(
+            self, self.text,
+            ["--kind escalation", "`agent-intake-dispatcher`", "`notify_only`"],
+            "chain-protocol.md",
+        )
+
+    def test_trust_rules_t1_to_t3(self):
+        _assert_phrases(
+            self,
+            self.text,
+            ["T1", "T2", "T3", "own inbox", "admitted only from the recorded dispatcher",
+             "fails closed to `route`"],
+            "chain-protocol.md",
+        )
+
+    def test_a_stale_chat_is_never_re_pointed(self):
+        _assert_phrases(
+            self,
+            self.text,
+            ["stale session id", "stop-and-escalate", "never re-point", "`relaunch-team`",
+             "new tasks"],
+            "chain-protocol.md",
+        )
+
+    def test_the_receiver_reads_the_packet_fields_and_the_verdict_text(self):
+        # `read` prints the body only; roster, mode and attempt ride the JSON.
+        _assert_phrases(
+            self, self.text, ["--json", "`messages`", "never reconstructed"], "chain-protocol.md"
+        )
+
+    def test_the_human_gates_stay(self):
+        _assert_phrases(
+            self,
+            self.text,
+            ["`CreateSession`", "`InterruptSession`", "`Cron`",
+             "never approve a permission for another chat", "never infer identity from a title",
+             "one task in flight", "role ← dispatcher only", "roster peers"],
+            "chain-protocol.md",
+        )
+
+
+class TestDispatcherLoopWaveU(unittest.TestCase):
+    """Lane U4: the shipped loop, edited for both modes (plan section 4, item 1)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = _text(DISPATCHER_LOOP)
+
+    def test_the_loop_is_labelled_route_and_points_at_the_chain(self):
+        _assert_phrases(self, self.text, ["`route`", "`chain`", "`chain-protocol.md`"],
+                        "dispatcher-loop.md")
+
+    def test_the_loop_carries_the_fix_budget_and_the_egress_cross_check(self):
+        _assert_phrases(self, self.text, ["3 fix rounds", "`rework`", "`escalation`",
+                                          "Egress cross-check"], "dispatcher-loop.md")
+
+    def test_the_recovery_ladder_is_ordered_and_needs_attention_bypasses_it(self):
+        ladder = self.text.split("## Recovery ladder", 1)[1].split("\n## ", 1)[0]
+        ping = ladder.index("up to 3")
+        ground = ladder.index("`ground-meta-project`")
+        human = ladder.index("variant C")
+        self.assertLess(ping, ground, "pings come before the forced ground")
+        self.assertLess(ground, human, "the forced ground comes before the human decision")
+        _assert_phrases(self, ladder, ["`WaitSessions`", "stop-and-escalate", "the user decides"],
+                        "the recovery ladder")
+        _assert_phrases(self, self.text, ["`needs_attention`", "at once", "never enters the ladder"],
+                        "dispatcher-loop.md")
+
+    def test_rules_are_mode_qualified_and_carry_the_trust_rules(self):
+        _assert_phrases(self, self.text,
+                        ["roster peers", "`OpenSession`", "T1", "T2", "T3", "`CreateSession`",
+                         "`InterruptSession`"], "dispatcher-loop.md")
+
+    def test_intake_suggests_a_task_scoped_mode_only_on_an_obvious_mismatch(self):
+        # Owner decision U4: the hybrid — the installation default stays
+        # authoritative; a suggestion only on an obvious mismatch.
+        _assert_phrases(self, self.text, ["single-role", "3 or more", "`--mode`",
+                                          "confirmed by the user"], "dispatcher-loop.md")
+
+    def test_a_repeated_stop_enters_the_ladder(self):
+        _assert_phrases(self, self.text, ["продолжай", "per packet", "enters the recovery ladder"],
+                        "dispatcher-loop.md")
+
+
+class TestRelaySkillWaveU(unittest.TestCase):
+    """Lane U4: the skill points at the new reference and documents the new flags."""
+
+    def test_the_skill_points_at_the_chain_protocol_and_documents_the_new_flags(self):
+        _assert_phrases(
+            self,
+            _text(RELAY_SKILL),
+            ["`references/chain-protocol.md`", "--roster", "--attempt", "--mode", "--kind"],
+            "relay-handoff SKILL.md",
+        )
+
+    def test_the_manifest_declares_the_chain_protocol(self):
+        manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        by_path = {component["path"]: component for component in manifest["components"]}
+        chain = by_path[CHAIN_REFERENCE]
+        self.assertEqual(chain["kind"], "resource")
+        self.assertEqual(chain["requires"], ["skills/relay-handoff/SKILL.md"])
+        self.assertIn(
+            CHAIN_REFERENCE, by_path["skills/relay-handoff/SKILL.md"]["requires"]
+        )
+
+    def test_mirrors_are_identical(self):
+        # The .agents/skills mirrors exist only on the dogfood tree.
+        if not DOGFOOD.is_file():
+            self.skipTest(
+                "dogfood-branch contract: requires the live meta-project installation"
+            )
+        for relative in ("SKILL.md", "references/chain-protocol.md",
+                         "references/dispatcher-loop.md"):
+            self.assertEqual(
+                _text(RELAY_DIR / relative),
+                _text(RELAY_MIRROR_DIR / relative),
                 relative,
             )
 

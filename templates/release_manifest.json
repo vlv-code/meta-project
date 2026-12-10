@@ -351,7 +351,8 @@
       "requires": [
         "scripts/handoff_channel.py",
         "skills/relay-handoff/references/channel-protocol.md",
-        "skills/relay-handoff/references/dispatcher-loop.md"
+        "skills/relay-handoff/references/dispatcher-loop.md",
+        "skills/relay-handoff/references/chain-protocol.md"
       ]
     },
     {
@@ -363,6 +364,13 @@
     },
     {
       "path": "skills/relay-handoff/references/dispatcher-loop.md",
+      "kind": "resource",
+      "requires": [
+        "skills/relay-handoff/SKILL.md"
+      ]
+    },
+    {
+      "path": "skills/relay-handoff/references/chain-protocol.md",
       "kind": "resource",
       "requires": [
         "skills/relay-handoff/SKILL.md"
