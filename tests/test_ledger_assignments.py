@@ -621,6 +621,301 @@ class TestFlagValidation(AssignmentFixtureTest):
         )
 
 
+class TestAssignmentModeChange(AssignmentFixtureTest):
+    """Owner decision of 2026-12-11 (Step 205): the dispatcher that wrote the
+    task knows of a mode conflict inside an open Assignment, and when the user
+    names the mode or the dispatcher judges it more optimal it changes the
+    current record — the ``mode:`` line. Fail-closed like the close."""
+
+    def _change_mode(self, *extra: str, number: str = "1", actor: str = DISPATCHER_ZC) -> tuple:
+        return self._run(actor, "--assignment-mode", number, *extra, "--at", CLOSE_AT)
+
+    def test_the_dispatcher_that_opened_the_assignment_changes_its_mode(self) -> None:
+        self._build()
+        self._open_assignment()
+        self._run(
+            DEV, "--open", "--title", "Engine", "--goal", "g", "--next", "n", "--at", "2026-12-10 15:10"
+        )
+        dev_profile_before = (self.root / _profile_rel(DEV)).read_bytes()
+
+        code, out, err = self._change_mode("--mode", "chain", "--summary", "A chain of three roles")
+
+        self.assertEqual(code, 0, err)
+        row = self._index("**Assignment 1:**")
+        self.assertEqual(
+            self._lines()[row : row + 4],
+            [
+                f"- [>] [{DISPATCHER_ZC} @ {OPEN_AT}] **Assignment 1:** Ledger stage 2",
+                "  - plan: n/a",
+                "  - mode: chain",
+                "  - status: open — 0 of 1 tasks closed",
+            ],
+        )
+        self.assertIn("[OK] Assignment 1 recorded (assignment-mode)", out)
+        dispatcher_profile = (self.root / _profile_rel(DISPATCHER_ZC)).read_text(encoding="utf-8")
+        self.assertIn(
+            f"| 2026-12-10 | User | {DISPATCHER_ZC} | A chain of three roles | DONE |",
+            dispatcher_profile,
+        )
+        self.assertEqual(
+            (self.root / _profile_rel(DEV)).read_bytes(), dev_profile_before,
+            "the telemetry of another role is not touched",
+        )
+        # The Assignment takes its tasks as before, under the new mode.
+        code, out, err = self._run(
+            DEV, "--open", "--title", "Second", "--goal", "g", "--next", "n",
+            "--assignment", "1", "--at", "2026-12-10 15:20",
+        )
+        self.assertEqual(code, 0, err)
+
+    def test_only_the_dispatcher_changes_the_mode(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "S", actor=DEV),
+            before,
+            "only the dispatcher changes the mode of an Assignment",
+        )
+
+    def test_only_the_actor_that_opened_the_assignment_changes_its_mode(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "S", actor=DISPATCHER_AG),
+            before,
+            "Assignment 1 row belongs to another actor",
+        )
+
+    def test_a_closed_assignment_keeps_its_mode(self) -> None:
+        self._build()
+        self._open_assignment()
+        self._run(DISPATCHER_ZC, "--assignment-close", "1", "--summary", "Done", "--at", CLOSE_AT)
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "S"), before,
+            "Assignment 1 row is not in-flight",
+        )
+
+    def test_an_unknown_assignment_is_refused(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "S", number="3"), before,
+            "no row mentions 'Assignment 3:'",
+        )
+
+    def test_an_assignment_recorded_twice_keeps_its_mode(self) -> None:
+        self._build()
+        self._open_assignment()
+        lines = self._lines()
+        row = self._index("**Assignment 1:**")
+        _write(self.tasks_path, "\n".join(lines[: row + 1] + [lines[row]] + lines[row + 1 :]))
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "S"), before,
+            "Assignment 1 is recorded twice",
+        )
+
+    def test_the_new_mode_must_be_route_or_chain(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "hybrid", "--summary", "S"), before,
+            "--mode must be route or chain",
+        )
+
+    def test_the_mode_is_required(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--summary", "S"), before, "--assignment-mode requires --mode"
+        )
+
+    def test_a_mode_change_needs_a_summary(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain"), before, "--summary must be provided"
+        )
+
+    def test_assignment_mode_needs_a_positive_number(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "S", number="0"), before,
+            "--assignment-mode N must be a positive Assignment number",
+        )
+
+    def test_the_mode_the_assignment_already_has_changes_nothing(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "route", "--summary", "S"), before,
+            "Assignment 1 already runs route",
+        )
+
+    def test_a_summary_naming_a_row_label_is_refused_so_a_close_still_works(self) -> None:
+        # The close commands read a telemetry row that names "Assignment N:"
+        # or "Step N:" as a double close. A mode change may happen many times,
+        # so its summary must not carry such a label.
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "Assignment 1: switched"), before,
+            "the summary carries the label 'Assignment 1:'",
+        )
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "Closes Step 4: done"), before,
+            "the summary carries the label 'Step 4:'",
+        )
+        code, out, err = self._run(
+            DISPATCHER_ZC, "--assignment-close", "1", "--summary", "Done", "--at", CLOSE_AT
+        )
+        self.assertEqual(code, 0, err)
+
+    def test_an_assignment_without_a_mode_line_keeps_its_bytes(self) -> None:
+        self._build()
+        self._open_assignment()
+        _write(
+            self.tasks_path,
+            self.tasks_path.read_text(encoding="utf-8").replace("  - mode: route\n", ""),
+        )
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "S"), before,
+            "Assignment 1 carries no mode line",
+        )
+
+    def test_the_assignment_flag_does_not_belong_to_a_mode_change(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._change_mode("--mode", "chain", "--summary", "S", "--assignment", "1"), before,
+            "--assignment N names the open Assignment",
+        )
+
+    def test_dry_run_prints_the_line_and_writes_nothing(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        code, out, err = self._change_mode("--mode", "chain", "--summary", "S", "--dry-run")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("[DRY-RUN] no files written", out)
+        self.assertIn("assignment_line:   - mode: chain", out)
+        self.assertIn(f"| 2026-12-10 | User | {DISPATCHER_ZC} | S | DONE |", out)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_json_names_the_assignment_its_previous_mode_and_its_lines(self) -> None:
+        self._build()
+        self._open_assignment()
+
+        code, out, err = self._change_mode("--mode", "chain", "--summary", "S", "--json")
+
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        self.assertEqual(payload["mode"], "assignment-mode")
+        self.assertEqual((payload["assignment"], payload["previous_mode"]), (1, "route"))
+        self.assertEqual(
+            payload["lines"],
+            ["  - plan: n/a", "  - mode: chain", "  - status: open — 0 of 0 tasks closed"],
+        )
+        self.assertIn("  - mode: chain", self._lines())
+
+
+class TestAssignmentNumbersCountRows(AssignmentFixtureTest):
+    """The mention-safe numbering (Step 205): the next Assignment number
+    counts Assignment rows — the author stamp and the ``**Assignment N:**``
+    marker the close command reads — never a mention of the pattern."""
+
+    def test_a_mention_in_a_step_title_eats_no_number(self) -> None:
+        self._build()
+        self._open_assignment()
+        self._run(
+            DEV, "--open", "--title", "Prepare Assignment 9 of the roadmap", "--goal", "g",
+            "--next", "n", "--at", "2026-12-10 15:10",
+        )
+
+        code, out, err = self._open_assignment("Second")
+
+        self.assertEqual(code, 0, err)
+        text = "\n".join(self._lines())
+        self.assertIn("**Assignment 2:** Second", text)
+        self.assertNotIn("**Assignment 10:**", text)
+
+    def test_a_mention_in_a_checkpoint_line_eats_no_number(self) -> None:
+        self._build()
+        self._run(
+            DEV, "--open", "--title", "T", "--goal", "g", "--decided",
+            "Assignment 12 was split in two", "--next", "n", "--at", "2026-12-10 15:10",
+        )
+
+        code, out, err = self._open_assignment()
+
+        self.assertEqual(code, 0, err)
+        text = "\n".join(self._lines())
+        self.assertIn("**Assignment 1:** Ledger stage 2", text)
+        self.assertNotIn("**Assignment 13:**", text)
+
+    def test_a_mention_in_the_archive_eats_no_number_and_a_row_counts(self) -> None:
+        archive = (
+            f"- [x] [{DEV} @ 2026-11-01 09:00] Step 30: Archive Assignment 77 of the old plan\n"
+            "  - goal: Assignment 78 was mentioned here\n"
+            f"- [x] [{DISPATCHER_ZC} @ 2026-11-01 10:00] **Assignment 4:** Old lane\n"
+        )
+        self._build(archive=archive)
+
+        code, out, err = self._open_assignment()
+
+        self.assertEqual(code, 0, err)
+        text = "\n".join(self._lines())
+        self.assertIn("**Assignment 5:**", text)
+        self.assertNotIn("**Assignment 79:**", text)
+
+    def test_the_numbering_counts_the_rows_the_close_command_finds(self) -> None:
+        self._build()
+        self._open_assignment()
+        text = self.tasks_path.read_text(encoding="utf-8")
+
+        self.assertEqual([row[1] for row in record_step.find_assignment_rows(text.split("\n"))], [1])
+        self.assertEqual(record_step.next_assignment_number(text, None), 2)
+
+    def test_a_marker_without_an_author_stamp_is_no_assignment_row(self) -> None:
+        text = _ledger("- [>] **Assignment 3:** typed by hand")
+
+        self.assertEqual(record_step.find_assignment_rows(text.split("\n")), [])
+        self.assertEqual(record_step.next_assignment_number(text, None), 1)
+
+    def test_an_indented_marker_is_no_assignment_row(self) -> None:
+        text = _ledger(
+            "- [>] [a @ 2026-12-10 10:00] Step 1: T\n  - goal: **Assignment 6:** nested\n"
+        )
+
+        self.assertEqual(record_step.next_assignment_number(text, None), 1)
+
+
 class TestStepNumbers(AssignmentFixtureTest):
     def test_an_explicit_step_number_that_exists_is_refused(self) -> None:
         self._build(LEGACY_CLOSED, archive=f"- [x] [{DEV} @ 2026-11-01 09:00] Step 7: Archived\n")
