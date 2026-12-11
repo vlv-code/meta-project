@@ -339,7 +339,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] **Assignment 2:** Ledger engine polish: mention-safe numbering, re-sync replaces retracted words
   - plan: n/a
   - mode: route
-  - status: open — 6 of 6 tasks closed
+  - status: open — 8 of 9 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 17:11] Step 201: Routing: the owner's mode: line decision - home, split and order
   - goal: Route the owner decision of 2026-12-11 (the dispatcher changes the mode: line of an open Assignment when the user names the mode or judges it more optimal; no other role edits it) into the second unit as one task of three parts: the dispatcher-only command, the texts, the contract tests
   - decided: n/a
@@ -353,6 +353,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: (1) Routed, not done here: AGENTS.md section 5 (root and template) and ledger rule 7 name no mode command; the live rule 5 is locked verbatim to the template rule and the ledger header is not hand-edited. (2) No text says what a role in flight does when the mode line changes under it; it reads the current line at its next grounding. (3) weak_spots keeps the stored-prompt entry open for what the re-sync fix does not cover: a mixed line, a dropped step, an amendment committed before its re-sync, a tree without git or a commit, the thirteen rules without a line-for-line lock. (4) The T6 commit service row of the Steward stands physically inside this Assignment - placement only, reported to the owner, not moved. (5) next_step_number still counts any mention of a numbered step (out of scope). (6) Nothing is committed; the push stays on the owner's word.
   - next: Guardian acceptance (RED replay, teeth drivers, both batteries) - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 18:08] Step 204: Owner decision: the second unit's three parts become one task
+  - goal: Record the owner decision of 2026-12-11: the three tasks of the second unit (the mode-line change command, the re-sync fix, the mention-safe numbering) are done as ONE task in ONE step by the dev lead, starting after the first unit's T6 commit; no separate prompts for the re-sync fix and the numbering fix
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: task row under this unit after the first unit's T6 commit - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-11 20:17] Step 206: Guardian acceptance of the consolidated second-unit task (Step 205)
   - goal: Independent acceptance of Step 205: the assignment-mode command, the row-count numbering, the re-sync retired-line fix, the rule 15 re-render across template, mirrors and eight prompts, both references, the contract locks
   - decided: n/a
@@ -361,6 +367,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Steward commit service for the 27 paths of Step 205 (plus the two profile telemetry files), then lane U5 Tier 2 behind DIAG-2 - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 22:34] Step 207: Wave U lane U3+T4 follow-up commit service (Step 205, Assignment 2)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 22:39] Step 208: Wave U Step 205 commit service closed; sweep and identity incidents fixed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 23:20] Step 209: Routing 2026-12-11: hold the second unit open, the remainders commit, the texts task, the E3 recommendation
+  - goal: Route the owner's four intake items: keep or close the second unit, the Steward commit service for the three uncommitted files, the mode-line texts into T10 or a text task, and the E3 choice A or B
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the Steward commits the three remainders, then the dev lead opens the remainders row under this unit and the texts row under the first unit; the E3 choice is the owner's - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 23:29] Step 210: Remainders commit service - the 2026-12-11 ledger and telemetry records
+  - goal: Commit the four routed paths as they stand: the dispatcher Step 204 block, the Step 209 routing row, both telemetry profiles, and the plan section 10 routing additions (T6b row, marked gates sentence)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close of this service with the commit hashes in the summary
 
 
 
