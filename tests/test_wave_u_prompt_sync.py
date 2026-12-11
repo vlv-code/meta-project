@@ -665,5 +665,157 @@ class TestStoredPromptSync(unittest.TestCase):
         self.assertEqual(run("--check", "--prompts").returncode, 0)
 
 
+# Lane U5 Tier 1 amended rules 5 and 15 of the real template. These are the
+# lines as they stood before the lane: rule 5 from Wave S, rule 15 from U3.
+PRE_U5_RULE_5 = (
+    "5. **Session Tools Monopoly:** creating, writing to or interrupting other "
+    "chats (session tools such as `CreateSession`, `SendToSession`, "
+    "`InterruptSession`) is reserved for the intake dispatcher and for the "
+    "deployment flows; session tools may be used only by the intake "
+    "dispatcher, and any other role never calls them — hand work over by a "
+    "Handoff Packet instead."
+)
+PRE_U5_RULE_15 = (
+    "15. **Interaction Mode Is Read, Never Assumed:** This prompt stores no "
+    "dispatcher binding and no interaction mode. Read the dispatcher binding "
+    "of your installation from its block in `.agents/meta-project.json` "
+    "(`installations.<installation_id>.orchestration`) and the active mode of "
+    "a task from the intake dispatcher's first handoff packet (`mode`); a "
+    "packet that states no mode leaves the installation's mode in force — "
+    "absent means `route`. A mode named anywhere else — a chat message, a "
+    "title, another role's remark, your own assumption — is not a mode "
+    "switch: stop and escalate to the intake dispatcher."
+)
+AMENDED_NUMBERS = (5, 15)
+
+
+def _rule_line(text: str, number: int) -> str:
+    for line in text.split("\n"):
+        match = re.match(r"^(\d+)\. \*\*", line)
+        if match and int(match.group(1)) == number:
+            return line
+    return ""
+
+
+def _scratch(test, template: str, stored: dict) -> Path:
+    """A scratch repository for the mechanism: the template and the stored
+    prompts (role directory -> text). Returns its root."""
+    tmp = tempfile.TemporaryDirectory(prefix="u5-prompt-sync-")
+    test.addCleanup(tmp.cleanup)
+    root = Path(tmp.name)
+    canonical = root / "templates" / "team"
+    canonical.mkdir(parents=True)
+    (canonical / "system_prompt.md").write_bytes(_bytes(template))
+    for role_dir, text in stored.items():
+        path = root / ".agents" / "team" / role_dir / "system_prompt.md"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(_bytes(text))
+    return root
+
+
+def _run_on(root: Path, *args):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = sync_templates.main(["--repo-root", str(root), *args])
+    return rc, out.getvalue(), err.getvalue()
+
+
+class TestTier1AmendmentOnTheRealText(unittest.TestCase):
+    """Lane U5 Tier 1: rules 5 and 15 of the real template were amended, and
+    the eight stored prompts carried the old lines word for word. The
+    mechanism has to turn an old line into the new one and keep no word of
+    the old one between the new words."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.template = REAL_TEMPLATE.read_text(encoding="utf-8")
+
+    def _pre_lane(self, text: str) -> str:
+        """`text` with both amended rules as they stood before the lane."""
+        for number, old in zip(AMENDED_NUMBERS, (PRE_U5_RULE_5, PRE_U5_RULE_15)):
+            text = text.replace(_rule_line(self.template, number), old)
+        return text
+
+    def test_a_prompt_that_predates_the_lane_is_brought_to_the_new_lines(self):
+        # A stale stored file: the render of the template with both rules as
+        # they stood before the lane.
+        self.assertIn("exactly four session tools and no others", _rule_line(self.template, 5))
+        render = _render(self.template)
+        stale = self._pre_lane(render)
+        self.assertNotEqual(stale, render)
+        root = _scratch(self, self.template, {ROLE_DIR: stale})
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn(f'[FAIL] {PROMPT}: rule 5 "Session Tools Monopoly" lost or changed template words', err)
+        self.assertIn('rule 15 "Interaction Mode Is Read, Never Assumed" lost or changed template words', err)
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(stale))
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        text = (root / PROMPT).read_bytes().decode("utf-8")
+        # The repaired prompt is the ideal render: not a word of the old
+        # lines is left between the new words.
+        self.assertEqual(text, render)
+        self.assertNotIn("interrupting other chats", text)
+        self.assertNotIn("deployment flows; session tools", text)
+
+    def test_a_qualifier_dropped_by_hand_is_taken_from_the_template(self):
+        # A malformed copy: the new line without "present in the active roster".
+        render = _render(self.template)
+        edited = render.replace(
+            "to session ids present in the active roster only", "to session ids"
+        )
+        self.assertNotEqual(edited, render)
+        root = _scratch(self, self.template, {ROLE_DIR: edited})
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn(
+            'rule 5 "Session Tools Monopoly" lost or changed template words: '
+            "present in the active roster only",
+            err,
+        )
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(render))
+
+    def test_a_sentence_added_by_hand_is_invisible_to_the_lock_and_left_alone(self):
+        # The drift lock asks only whether the words of the template are all
+        # there, in order. A copy that names a peer's packet as a mode source
+        # passes it, and the mechanism leaves the file alone — the reason lane
+        # U5 compares the two amended rules line for line on the real tree
+        # (tests/test_wave_u_contracts.py).
+        render = _render(self.template)
+        added = render.replace(
+            "takes its mode from the intake dispatcher's first handoff packet",
+            "takes its mode from a peer's packet (`mode`) or from the intake "
+            "dispatcher's first handoff packet",
+        )
+        self.assertNotEqual(added, render)
+        root = _scratch(self, self.template, {ROLE_DIR: added})
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("already carry every template rule", out)
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(added))
+
+    def test_the_eight_stored_prompts_take_the_real_amendment(self):
+        # The stored prompts of this repository, in a scratch copy, with the
+        # lines they had before the lane.
+        if not REAL_PROMPTS:
+            self.skipTest("dogfood-branch contract: requires the live meta-project installation")
+        copies = {path.parent.name: path.read_text(encoding="utf-8") for path in REAL_PROMPTS}
+        stale = {name: self._pre_lane(text) for name, text in copies.items()}
+        self.assertNotEqual(stale, copies)
+        root = _scratch(self, self.template, stale)
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn("Drift detected in 8 file(s)", err)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        for name, text in copies.items():
+            path = root / ".agents" / "team" / name / "system_prompt.md"
+            self.assertEqual(path.read_bytes(), _bytes(text), name)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -437,9 +437,16 @@ class TestSessionToolsRedLine(unittest.TestCase):
     """Lane S5, Tier 1."""
 
     def test_system_prompt_template_carries_the_red_line(self):
+        # Lane U5 Tier 1: the line is mode-qualified. `route` keeps the Wave S
+        # sentence; `chain` opens exactly four tools to roster peers, and
+        # creating, forking, interrupting and scheduling stay with the
+        # dispatcher in every mode.
         for path in SYSTEM_PROMPTS:
             with self.subTest(path=path.relative_to(REPO_ROOT).as_posix()):
-                self.assertIn("only by the intake dispatcher", _text(path))
+                text = _text(path)
+                self.assertIn("only by the intake dispatcher", text)
+                self.assertIn("stay with the intake dispatcher in every mode", text)
+                self.assertIn("exactly four session tools and no others", text)
 
     def test_system_prompt_copies_are_identical(self):
         self.assertEqual(_text(SYSTEM_PROMPTS[0]), _text(SYSTEM_PROMPTS[1]))

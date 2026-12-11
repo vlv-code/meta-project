@@ -19,10 +19,17 @@ U4  relay-handoff: the chain protocol reference (written by a worker to these
 
 U6  the egress protocol rides the chain protocol reference: plan cross-check,
     rework routing, escalation contract.
+
+U5  Tier 1 (text only): rule 5 of the role prompt template is mode-qualified —
+    route keeps the dispatcher-only line, chain opens exactly four session
+    tools to roster peers — and rule 15 reads the mode of a task from the
+    `mode:` line of its Assignment row (owner, 2026-12-10: neither option R
+    nor option L). The eight stored prompts follow through the U3 mechanism.
 """
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -43,6 +50,11 @@ LAUNCH_REFERENCE = MANAGE_SKILL_DIR / "references" / "session-launch.md"
 COMPETENCIES = MANAGE_SKILL_DIR / "references" / "competencies.md"
 MANAGE_MIRROR_DIR = REPO_ROOT / ".agents" / "skills" / "manage-meta-project"
 TEMPLATE_PROMPT = REPO_ROOT / "templates" / "team" / "system_prompt.md"
+MANAGE_PROMPT = MANAGE_SKILL_DIR / "resources" / "system_prompt.md"
+MANAGE_PROMPT_MIRROR = MANAGE_MIRROR_DIR / "resources" / "system_prompt.md"
+# The .agents/team prompts exist only on the dogfood tree.
+STORED_PROMPTS_DIR = REPO_ROOT / ".agents" / "team"
+CHAIN_TOOLS = ("SendToSession", "OpenSession", "WaitSessions", "ReadSession")
 
 RELAY_DIR = REPO_ROOT / "skills" / "relay-handoff"
 RELAY_SKILL = RELAY_DIR / "SKILL.md"
@@ -64,6 +76,25 @@ def _assert_phrases(test, text, phrases, label):
 
 def _phase(text: str, start: str, end: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0]
+
+
+RULE_LINE = re.compile(r"^(\d+)\. \*\*(.+?):\*\*(.*)$")
+
+
+def _rule(text: str, number: int) -> str:
+    """The heading line of rule `number` — `N. **Title:** body` — else ""."""
+    for line in text.split("\n"):
+        match = RULE_LINE.match(line)
+        if match and int(match.group(1)) == number:
+            return line
+    return ""
+
+
+def _chain_tools(rule5: str) -> set:
+    """The session tools rule 5 opens under `chain`: what its clause names
+    between `exactly four session tools and no others:` and its full stop."""
+    clause = rule5.split("exactly four session tools and no others:", 1)[1]
+    return set(re.findall(r"`([A-Za-z]+)`", clause.split(". ", 1)[0]))
 
 
 class TestInitSkillWaveU(unittest.TestCase):
@@ -250,16 +281,22 @@ class TestManageSkillWaveU(unittest.TestCase):
 
     def test_the_template_tells_every_chat_to_read_the_mode(self):
         # One line for both modes: the mode is read, never hardcoded, so a
-        # switch reaches an existing chat without a regeneration.
+        # switch reaches an existing chat without a regeneration. Lane U5
+        # Tier 1: the mode of a task is the intake dispatcher's line in the
+        # Assignment row of tasks.md (owner, 2026-12-10).
         _assert_phrases(
             self,
             _text(TEMPLATE_PROMPT),
             [
                 "**Interaction Mode Is Read, Never Assumed:**",
                 "stores no dispatcher binding and no interaction mode",
+                "the `mode:` line of the Assignment its task belongs to in `.agents/project_knowledge/tasks.md`",
+                "written once by the intake dispatcher, edited by no other role",
+                "whatever the installation's mode becomes",
                 "first handoff packet",
                 "`.agents/meta-project.json`",
                 "absent means `route`",
+                "a peer's packet",
                 "is not a mode switch: stop and escalate to the intake dispatcher",
             ],
             "templates/team/system_prompt.md",
@@ -484,6 +521,192 @@ class TestRelaySkillWaveU(unittest.TestCase):
                 _text(RELAY_MIRROR_DIR / relative),
                 relative,
             )
+
+
+class TestTier1RedLine(unittest.TestCase):
+    """Lane U5 Tier 1 (plan section 3.7): rule 5 of the role prompt template,
+    text only. The Tier 2 guard is a separate lane and waits for E3."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rule = _rule(_text(TEMPLATE_PROMPT), 5)
+
+    def test_route_keeps_the_dispatcher_only_line(self):
+        # The Wave S sentence stays, scoped to route: it stands after the
+        # route branch and before the chain branch, never for every mode.
+        _assert_phrases(
+            self,
+            self.rule,
+            [
+                "Under `route` (the mode read by rule 15)",
+                "session tools may be used only by the intake dispatcher, and any other role never calls them — hand work over by a Handoff Packet instead.",
+            ],
+            "rule 5",
+        )
+        self.assertLess(self.rule.index("Under `route`"), self.rule.index("session tools may be used only"))
+        self.assertLess(self.rule.index("session tools may be used only"), self.rule.index("Under `chain`"))
+
+    def test_chain_opens_exactly_four_tools(self):
+        self.assertIn(
+            "Under `chain` a role chat may call exactly four session tools and no others:",
+            self.rule,
+        )
+        self.assertEqual(_chain_tools(self.rule), set(CHAIN_TOOLS))
+        # Teeth of the reading: a fifth tool in the clause is seen.
+        fifth = self.rule.replace("`ReadSession` read-only", "`ReadSession` and `ListSessions` read-only")
+        self.assertEqual(_chain_tools(fifth), set(CHAIN_TOOLS) | {"ListSessions"})
+
+    def test_every_chain_tool_carries_its_qualifier(self):
+        _assert_phrases(
+            self,
+            self.rule,
+            [
+                "`SendToSession` and `OpenSession` to session ids present in the active roster only",
+                "packet-driven",
+                "`OpenSession` before the first send to a peer",
+                "`WaitSessions` on its own sends only",
+                "`ReadSession` read-only",
+            ],
+            "rule 5",
+        )
+
+    def test_creating_forking_interrupting_and_scheduling_stay_denied_in_every_mode(self):
+        self.assertIn(
+            "`CreateSession`, `ForkSession`, `InterruptSession` and `Cron*` stay with the intake dispatcher in every mode.",
+            self.rule,
+        )
+        denied = {"CreateSession", "ForkSession", "InterruptSession", "Cron"}
+        self.assertTrue(denied.isdisjoint(_chain_tools(self.rule)))
+
+    def test_the_monopoly_narrows_to_arbitrary_chats(self):
+        # Owner instruction U9 (plan section 3.9): the exclusivity does not
+        # dissolve under chain, it narrows to creation and arbitrary targets.
+        _assert_phrases(
+            self,
+            self.rule,
+            [
+                "creating, writing to or interrupting arbitrary chats",
+                "is reserved for the intake dispatcher and for the deployment flows",
+            ],
+            "rule 5",
+        )
+        self.assertNotIn("interrupting other chats", self.rule)
+
+    def test_a_role_never_writes_outside_the_roster(self):
+        self.assertIn("A role never writes to the user or to an unrecorded session.", self.rule)
+
+    def test_needs_attention_and_the_ladder_belong_to_the_dispatcher(self):
+        _assert_phrases(
+            self,
+            self.rule,
+            [
+                "A chat in `needs_attention` is escalated to the intake dispatcher at once",
+                "the recovery ladder is started by the intake dispatcher only — a role never starts it for itself",
+            ],
+            "rule 5",
+        )
+
+    def test_the_line_names_no_mode_as_the_one_in_force(self):
+        # Both modes are branches of one line: the prompt says nowhere that
+        # this installation runs chain.
+        for match in re.finditer(r"`chain`", self.rule):
+            self.assertEqual(self.rule[match.start() - 6 : match.start()], "Under ")
+
+    def test_the_manage_resource_and_its_mirror_carry_the_line(self):
+        if not DOGFOOD.is_file():
+            self.skipTest(
+                "dogfood-branch contract: requires the live meta-project installation"
+            )
+        for path in (MANAGE_PROMPT, MANAGE_PROMPT_MIRROR):
+            self.assertEqual(_text(path), _text(TEMPLATE_PROMPT), path.relative_to(REPO_ROOT).as_posix())
+
+    def test_every_stored_prompt_carries_the_line_as_the_template_has_it(self):
+        # A launched chat sees only its stored prompt. The drift lock asks
+        # whether the words of the template are all there, in order; it does
+        # not see a sentence added by hand or one the template dropped, so
+        # the amended rule is compared line for line.
+        stored = sorted(STORED_PROMPTS_DIR.glob("*/system_prompt.md"))
+        if not stored:
+            self.skipTest(
+                "dogfood-branch contract: requires the live meta-project installation"
+            )
+        self.assertIn("exactly four session tools and no others", self.rule)
+        self.assertEqual(len(stored), 8)
+        for path in stored:
+            with self.subTest(prompt=path.parent.name):
+                self.assertEqual(_rule(_text(path), 5), self.rule)
+
+
+class TestRule15ReadsTheAssignmentRow(unittest.TestCase):
+    """Lane U5 Tier 1: the mode of a task is the intake dispatcher's `mode:`
+    line in its Assignment row (owner, 2026-12-10 — neither option R nor
+    option L); the dispatcher's first packet repeats it and a peer's packet
+    never carries it. The mechanics are recorded in the ledger, Step 194."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rule = _rule(_text(TEMPLATE_PROMPT), 15)
+
+    def test_the_task_mode_comes_from_the_assignment_row(self):
+        _assert_phrases(
+            self,
+            self.rule,
+            [
+                "the active mode of a task from the `mode:` line of the Assignment its task belongs to in `.agents/project_knowledge/tasks.md`",
+                "written once by the intake dispatcher, edited by no other role",
+            ],
+            "rule 15",
+        )
+
+    def test_the_assignment_line_outlives_a_switch_of_the_installation(self):
+        # A task finishes under the mode it started with (owner decision U8).
+        self.assertIn("standing for the whole task whatever the installation's mode becomes", self.rule)
+
+    def test_another_mode_in_the_first_packet_is_a_discrepancy_not_a_choice(self):
+        self.assertIn(
+            "The intake dispatcher's first handoff packet (`mode`) repeats that mode; another mode in it is a discrepancy to report, never a choice to make — stop and escalate to the intake dispatcher.",
+            self.rule,
+        )
+        # The Assignment line is named before any packet and is never withdrawn.
+        self.assertLess(self.rule.index("`mode:` line of the Assignment"), self.rule.index("first handoff packet"))
+
+    def test_a_task_without_an_assignment_row_falls_back_in_order(self):
+        self.assertIn(
+            "A task without an Assignment row takes its mode from the intake dispatcher's first handoff packet (`mode`); a packet that states no mode leaves the installation's mode in force — absent means `route`.",
+            self.rule,
+        )
+
+    def test_only_the_dispatcher_s_first_packet_states_a_mode(self):
+        # Every packet that may carry a mode is the intake dispatcher's own;
+        # a peer's packet is listed with what is not a mode switch.
+        packets = "packet (`mode`)"
+        own = "intake dispatcher's first handoff packet (`mode`)"
+        self.assertEqual(self.rule.count(packets), 2)
+        self.assertEqual(self.rule.count(own), self.rule.count(packets))
+        # Teeth of the reading: a peer's packet named as a source is seen.
+        peer = self.rule.replace("takes its mode from", "takes its mode from a peer's packet (`mode`) or from", 1)
+        self.assertEqual(peer.count(packets), 3)
+        self.assertEqual(peer.count(own), 2)
+        self.assertIn(
+            "A mode named anywhere else — a chat message, a title, a peer's packet, another role's remark, your own assumption — is not a mode switch: stop and escalate to the intake dispatcher.",
+            self.rule,
+        )
+
+    def test_the_rule_names_no_mode_of_its_own(self):
+        self.assertIn("This prompt stores no dispatcher binding and no interaction mode.", self.rule)
+        self.assertNotIn("`chain`", self.rule)
+        self.assertEqual(self.rule.count("`route`"), 1)
+
+    def test_every_stored_prompt_carries_the_line_as_the_template_has_it(self):
+        stored = sorted(STORED_PROMPTS_DIR.glob("*/system_prompt.md"))
+        if not stored:
+            self.skipTest(
+                "dogfood-branch contract: requires the live meta-project installation"
+            )
+        self.assertIn("`mode:` line of the Assignment", self.rule)
+        for path in stored:
+            with self.subTest(prompt=path.parent.name):
+                self.assertEqual(_rule(_text(path), 15), self.rule)
 
 
 if __name__ == "__main__":
