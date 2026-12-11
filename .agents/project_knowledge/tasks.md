@@ -11,6 +11,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 2. **Delegation (Out-of-Scope Handoff):** If a subtask exceeds the current agent's boundaries, it is logged in "Delegated Subtasks" with the target role (`agent-<role>`).
 3. **Step Completion:** Upon completing a task, change the status to `- [x]` and optionally append a 1-line summary result.
 4. **Sanctity of Other Agents' Notes:** Agents are prohibited from deleting or modifying entries written by others. Editing is restricted to own entries (status, details).
+5. **Assignments (large changes):** The intake dispatcher opens one Assignment per large change (`python scripts/record_step.py --actor-id <dispatcher_actor_id> --assignment-open --title "<text>" [--plan <path|url>] [--mode route|chain]`) and closes it with `--assignment-close <N> --summary "<text>"` only after every task under it is closed. The Assignment row is marked `**Assignment N:**` and carries `plan:` (the plan file, when there is one), `mode:` (the interaction mode of this task) and `status:`; the small changes that complete it are ordinary task rows standing at column 0 under it (never a heading, never a nested row: every reader of this file must see them). A role that receives a prompt reads the open Assignment and its plan, opens its own rows under it (`--open`; `--assignment <N>` names an older open Assignment) and closes them when done; unexpected work is one more task row under the same Assignment. Compaction keeps the newest three closed Assignments and everything open.
 
 ---
 
@@ -279,6 +280,35 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Guardian acceptance of Steps 188 and 189 (RED replay, teeth drivers, both batteries), then the Steward's commit service; ledger stage 2, the Assignment format, starts after that cycle - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-10 11:45] Step 190: Steps 188+189 (ledger stage 1) independent acceptance: PASS
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-10 12:33] Step 191: Ledger stage 1 commit service (Steps 188-190)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-10 14:51] Step 192: Ledger stage 2 — the Assignment format: engine, retention, texts
+  - goal: Make the ledger hold Assignments (owner model of 2026-12-10): the dispatcher writes an Assignment row with its plan link and its mode, task rows go under it at column 0 so that every reader of tasks.md keeps working, an Assignment closes only when all its tasks are closed, compaction keeps the last three Assignments plus everything open, and the template rule, the passports and the mirrors say so
+  - decided: Owner 2026-12-10: an Assignment is a large change and its tasks are the small changes that complete it; the dispatcher writes it with the link to the plan file when there is one; the other roles put and close their own rows after the prompt; unexpected work is one more task row; the task mode lives in the Assignment row; telemetry stays in the role profiles; the Assignment is marked inside its row and not by a heading, because a heading would end the section the tools read; rows before the first Assignment stay valid
+  - done: n/a
+  - open: (1) No skill is Assignment-aware yet (ground, scan, decommission, the dispatcher loop of relay-handoff), and the mode line is the dispatcher's statement until U5 reads it - lanes for the dispatcher. (2) The live header predates the template: its rules 1 to 4 carry the old wording, the checkpoint and triage rules were never backfilled (the Assignment rule stands as rule 5 there and as rule 7 in the template, locked verbatim), and the Active Objective still names Wave Z4 of 2026-11-25 - a scan backfill (Guardian, owner's word). (3) The first apply-mode compaction after the first Assignment archives every closed legacy row at once (about 70 rows here; whole units; by design) - run it once, on purpose, after the first Assignment is opened. (4) The status count goes stale under hand-edited rows until the next tool write. (5) The first real Assignment has not been opened: the ledger still holds flat rows only.
+  - next: Guardian acceptance of Step 192 (RED replay, teeth driver, both batteries, the live rule lock), then the Steward's commit service; after that the dispatcher opens the first Assignment for stage 3 (lanes U5 and U7) - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 09:54] Step 193: Ledger stage 3 intake: Wave U close-out decomposed, plan and first prompt
+  - goal: Decompose the remaining Wave U work (lanes U5 and U7 plus the Step 192 hygiene points) into the first task-ledger unit, write its plan section 10, prepare the first role prompt
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wave U lane U5 Tier 1 (plan section 10, task T1) - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 09:54] **Assignment 1:** Wave U close-out: lanes U5 and U7
+  - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
+  - mode: route
+  - status: open — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 10:56] Step 194: Wave U lane U5 Tier 1 - mode-qualified red line, rule 15 mode reading, locked tests, stored re-sync
+  - goal: Land lane U5 Tier 1 of Wave U as text only (plan section 3.7, task T1 of section 10): rule 5 of the role prompt template keeps the dispatcher-only line under route and opens exactly four session tools to roster peers under chain; rule 15 reads the mode of a task from the mode line of its Assignment row; the locked tests follow; the 8 stored prompts are re-synced through the U3 mechanism.
+  - decided: Owner 2026-12-10 (the ledger stage 2 talk), restated by the owner on 2026-12-11 and carried by the T1 prompt: neither option R nor option L - the mode of a task is written once by the intake dispatcher in the mode line of its Assignment row of tasks.md (template rule 7), a line no other role may edit, and a role reads it there, never from a peer's packet (weak_spots, the Wave U lane U4 entry). Dev lead 2026-12-11, rule 15 mechanics: the Assignment line is the single source of the mode of a task and stands for the whole task whatever the installation's mode becomes; the dispatcher's first packet repeats it, and another mode in it is a discrepancy the role reports by stopping and escalating, never a choice; a task without an Assignment row falls back to the dispatcher's first packet, then the installation's mode, absent means route. Dev lead 2026-12-11, wording: both rule titles stay and each new line is an insertion over the old one, because the U3 mechanism adds the words of the template and keeps the stored ones, so any other rewrite would leave the old sentence inside the 8 stored prompts (rehearsed in scratch: 8 of 8 clean renders).
+  - done: n/a
+  - open: (1) Both references still state the one-role limitation and name the dispatcher's first packet as the carrier of a task-scoped mode (chain-protocol.md precondition 1, dispatcher-loop.md step 1); they must follow rule 15 - task T4. (2) The stored-prompt mechanism keeps a hand-added or a retracted sentence and the drift lock does not see it; rules 5 and 15 are compared line for line, the other thirteen rules are not - weak-spots Step 194 entry, a fix needs a design decision. (3) The red line is text only: the Tier 2 guard waits for E3 (task T7) and the opt-in stays on route until then. (4) Step 192 is still unaccepted and uncommitted in the same tree; the record files and the ledger carry both steps.
+  - next: Guardian acceptance of lane U5 Tier 1 (RED replay, teeth driver, both batteries) - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-11 11:52] Step 195: Step 194 (Wave U lane U5 Tier 1) independent acceptance
+  - goal: Independent acceptance of Step 194 (plan section 10, task T1 of Assignment 1): mode-qualified rule 5, Assignment-row mode reading in rule 15, locked tests, the 8 stored prompts re-synced by the mechanism
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of Step 192 (its own prompt), then the Steward commit service for the shared tree; lanes U5 Tier 2 (behind DIAG-2) and U7 follow - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
 
 
 
