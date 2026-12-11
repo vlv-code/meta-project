@@ -339,13 +339,14 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] **Assignment 2:** Ledger engine polish: mention-safe numbering, re-sync replaces retracted words
   - plan: n/a
   - mode: route
-  - status: open — 1 of 1 tasks closed
+  - status: open — 2 of 2 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 17:11] Step 201: Routing: the owner's mode: line decision - home, split and order
   - goal: Route the owner decision of 2026-12-11 (the dispatcher changes the mode: line of an open Assignment when the user names the mode or judges it more optimal; no other role edits it) into the second unit as one task of three parts: the dispatcher-only command, the texts, the contract tests
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: task row under the second unit after the first unit's T6 commit - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 18:07] Step 203: Wave U task T4 commit service (Step 200)
 
 
 
