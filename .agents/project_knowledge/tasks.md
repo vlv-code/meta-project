@@ -296,7 +296,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 09:54] **Assignment 1:** Wave U close-out: lanes U5 and U7
   - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
   - mode: route
-  - status: open — 2 of 2 tasks closed
+  - status: open — 3 of 3 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 10:56] Step 194: Wave U lane U5 Tier 1 - mode-qualified red line, rule 15 mode reading, locked tests, stored re-sync
   - goal: Land lane U5 Tier 1 of Wave U as text only (plan section 3.7, task T1 of section 10): rule 5 of the role prompt template keeps the dispatcher-only line under route and opens exactly four session tools to roster peers under chain; rule 15 reads the mode of a task from the mode line of its Assignment row; the locked tests follow; the 8 stored prompts are re-synced through the U3 mechanism.
   - decided: Owner 2026-12-10 (the ledger stage 2 talk), restated by the owner on 2026-12-11 and carried by the T1 prompt: neither option R nor option L - the mode of a task is written once by the intake dispatcher in the mode line of its Assignment row of tasks.md (template rule 7), a line no other role may edit, and a role reads it there, never from a peer's packet (weak_spots, the Wave U lane U4 entry). Dev lead 2026-12-11, rule 15 mechanics: the Assignment line is the single source of the mode of a task and stands for the whole task whatever the installation's mode becomes; the dispatcher's first packet repeats it, and another mode in it is a discrepancy the role reports by stopping and escalating, never a choice; a task without an Assignment row falls back to the dispatcher's first packet, then the installation's mode, absent means route. Dev lead 2026-12-11, wording: both rule titles stay and each new line is an insertion over the old one, because the U3 mechanism adds the words of the template and keeps the stored ones, so any other rewrite would leave the old sentence inside the 8 stored prompts (rehearsed in scratch: 8 of 8 clean renders).
@@ -309,6 +309,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Guardian acceptance of Step 192 (its own prompt), then the Steward commit service for the shared tree; lanes U5 Tier 2 (behind DIAG-2) and U7 follow - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 12:15] Step 196: Wave U lane U5 Tier 1 commit service (Step 194)
 
 
 
