@@ -296,7 +296,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 09:54] **Assignment 1:** Wave U close-out: lanes U5 and U7
   - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
   - mode: route
-  - status: open — 5 of 5 tasks closed
+  - status: open — 8 of 8 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 10:56] Step 194: Wave U lane U5 Tier 1 - mode-qualified red line, rule 15 mode reading, locked tests, stored re-sync
   - goal: Land lane U5 Tier 1 of Wave U as text only (plan section 3.7, task T1 of section 10): rule 5 of the role prompt template keeps the dispatcher-only line under route and opens exactly four session tools to roster peers under chain; rule 15 reads the mode of a task from the mode line of its Assignment row; the locked tests follow; the 8 stored prompts are re-synced through the U3 mechanism.
   - decided: Owner 2026-12-10 (the ledger stage 2 talk), restated by the owner on 2026-12-11 and carried by the T1 prompt: neither option R nor option L - the mode of a task is written once by the intake dispatcher in the mode line of its Assignment row of tasks.md (template rule 7), a line no other role may edit, and a role reads it there, never from a peer's packet (weak_spots, the Wave U lane U4 entry). Dev lead 2026-12-11, rule 15 mechanics: the Assignment line is the single source of the mode of a task and stands for the whole task whatever the installation's mode becomes; the dispatcher's first packet repeats it, and another mode in it is a discrepancy the role reports by stopping and escalating, never a choice; a task without an Assignment row falls back to the dispatcher's first packet, then the installation's mode, absent means route. Dev lead 2026-12-11, wording: both rule titles stay and each new line is an insertion over the old one, because the U3 mechanism adds the words of the template and keeps the stored ones, so any other rewrite would leave the old sentence inside the 8 stored prompts (rehearsed in scratch: 8 of 8 clean renders).
@@ -317,6 +317,35 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Steward commit service for the 13 Step 192 paths (plus the two telemetry profiles and the Wave U plan file that stayed uncommitted - see the P3 handover note); lane U5 Tier 2 and T4 follow - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 13:45] Step 198: Ledger stage 2 commit service (Step 192)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] Step 199: Ledger engine decision: second unit for two verified rough edges
+  - goal: Decide whether the two verified ledger-machinery rough edges (assignment numbering computed from any mention in the live tasks text; the re-sync that never drops stored words) get their own unit, and open it
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: task row under the second unit after the T6 commit - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 15:50] Step 200: Wave U task T4 - assignment-aware skills, reference mode source, contract locks
+  - goal: Teach three skills (ground, scan, decommission) and the two relay references (chain-protocol, dispatcher-loop) the Assignment mechanism and the source of the mode of a task: text and contract tests only (plan section 10, task T4).
+  - decided: (1) Test placement: the two references stay with their contract classes in tests/test_wave_u_contracts.py, their home since lane U4; the three skills get one class in tests/test_skills_and_templates_contracts.py, the house pattern for skill texts. (2) Both references reuse the sentences of template rule 15 word for word and a test reads them side by side, so a later rewording of the rule forces the references to follow. (3) The prompt asks the loop to state one Assignment per routed task; the ledger rule (template rule 7) and the close-out Assignment itself (thirteen tasks under one Assignment) say one Assignment per large change, so it is worded that way: the dispatcher opens the Assignment before the first packet and every task it routes lands under the open Assignment it belongs to, each prompt naming it. (4) Decommission: an Assignment row belongs to the intake dispatcher and is closed only by it with --assignment-close; the open rows of a decommissioned member role under an Assignment are reassigned or cancelled like its other rows and the Assignment stays open; an open Assignment of a decommissioned dispatcher is closed by that dispatcher before the archive step or stays open for the successor, the owner choosing; after a full reset nobody may close it by tool and the dispatcher bound later does. (5) RED is counted by distinct class.method from this step on (the P3 of Steps 195 and 197).
+  - done: n/a
+  - open: (1) Open design question (weak_spots, the Step 200 entry): a task of another mode inside an already open Assignment has no path - the mode line is written once and the tool cannot change it; owner decision needed, a candidate for Assignment 2. (2) The prompt's 'one Assignment per routed task' is worded 'per large change' per ledger rule 7 (decided 3). (3) scan Phase 4 (the report table) is not touched: open Assignments are listed by the Task Register Check text only. (4) The mode line is text only until the Tier 2 hook (task T7, behind DIAG-2). (5) Wording note: the rule 15 sentence 'a packet that states no mode leaves the installation's mode in force - absent means route' is repeated verbatim in both references and can be misread as 'no mode in the packet means route'; the template is out of T4 scope. (6) Both batteries ran before this close; the ledger-reading modules and the gates are re-run after it.
+  - next: Guardian acceptance of T4 (RED replay, teeth drivers, both batteries) - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-11 17:49] Step 202: Wave U task T5 - Guardian acceptance of T4 (Step 200)
+  - goal: Independent acceptance of Step 200 (plan section 10, task T4): Assignment-aware ground, scan and decommission texts, both relay references on the Assignment mode source, the 11 contract locks, knowledge records
+  - decided: n/a
+  - done: n/a
+  - open: None blocking; P3 notes travel with the verdict - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+  - next: Finish the acceptance run and close this step with the verdict - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] **Assignment 2:** Ledger engine polish: mention-safe numbering, re-sync replaces retracted words
+  - plan: n/a
+  - mode: route
+  - status: open — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 17:11] Step 201: Routing: the owner's mode: line decision - home, split and order
+  - goal: Route the owner decision of 2026-12-11 (the dispatcher changes the mode: line of an open Assignment when the user names the mode or judges it more optimal; no other role edits it) into the second unit as one task of three parts: the dispatcher-only command, the texts, the contract tests
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: task row under the second unit after the first unit's T6 commit - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 
 
 
