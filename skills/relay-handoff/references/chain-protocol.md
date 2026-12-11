@@ -9,20 +9,23 @@ recovery ladder and the human gates live there and apply here unchanged.
 
 1. The task runs as `chain`: the mode of the task is the `mode:` line of the
    Assignment the task belongs to in `.agents/project_knowledge/tasks.md` —
-   written once by the intake dispatcher, the single source for every role
-   of the task, whatever the installation's mode becomes. The intake
-   dispatcher's first handoff packet (`mode`) repeats that mode; another mode
-   in it is a discrepancy to report, never a choice to make. A peer's packet
-   carries no `mode` and is never a source. A task-scoped `chain` therefore
-   reaches every role of the chain: each one reads the same Assignment row,
-   so a chain of several roles needs no switch of the installation (both
-   halves of owner decision U4). A task without an Assignment row takes its
-   mode from the intake dispatcher's first handoff packet (`mode`); a packet
-   that states no mode leaves the installation's mode in force — absent means
-   `route`. There the effective mode of the installation is read from the
-   `interaction_mode` block of
-   `python scripts/inspect_meta_project.py --json` (`mode`, `source`, `note`),
-   never the raw registry key.
+   written by the intake dispatcher alone, which changes the line when the
+   user names the mode or it judges another mode more optimal for a task
+   inside an already open Assignment, edited by no other role — the single
+   source for every role of the task, whatever the installation's mode
+   becomes. The intake dispatcher's first handoff packet (`mode`) repeats
+   that mode; another mode in it is a discrepancy to report, never a choice
+   to make. A peer's packet carries no `mode` and is never a source. A
+   task-scoped `chain` therefore reaches every role of the chain: each one
+   reads the same Assignment row, so a chain of several roles needs no
+   switch of the installation (both halves of owner decision U4). A task
+   without an Assignment row takes its mode from the intake dispatcher's
+   first handoff packet (`mode`); a packet that states no mode leaves the
+   installation's mode in force, and a mode stated nowhere — no Assignment
+   row, no packet mode, no declared installation mode — means `route`. There
+   the effective mode of the installation is read from the `interaction_mode`
+   block of `python scripts/inspect_meta_project.py --json` (`mode`,
+   `source`, `note`), never the raw registry key.
 2. The scenario declares `handoff_relay` as `enabled` and the installation
    `orchestrator-hosted`.
    `python scripts/handoff_channel.py doctor --from-actor <ACTOR_ID>` states

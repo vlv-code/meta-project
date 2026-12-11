@@ -97,19 +97,29 @@ def _chain_tools(rule5: str) -> set:
     return set(re.findall(r"`([A-Za-z]+)`", clause.split(". ", 1)[0]))
 
 
-# Task T4: both relay references say what template rule 15 says about the
-# source of the mode of a task (owner, 2026-12-10). The sentences are read
+# Both relay references say what template rule 15 says about the source of
+# the mode of a task (owner, 2026-12-10; Step 200). The sentences are read
 # side by side, so a later rewording of the rule turns these locks red until
-# the references follow.
+# the references follow. Owner decision of 2026-12-11 (Step 205): the intake
+# dispatcher alone writes the line and changes it when the user names the
+# mode or it judges another mode more optimal for a task inside an already
+# open Assignment; the sentence on a packet without a mode names its order.
 RULE_15_SENTENCES = (
     "the `mode:` line of the Assignment",
-    "written once by the intake dispatcher",
+    "written by the intake dispatcher alone, which changes the line when the "
+    "user names the mode or it judges another mode more optimal for a task "
+    "inside an already open Assignment, edited by no other role",
     "The intake dispatcher's first handoff packet (`mode`) repeats that mode; "
     "another mode in it is a discrepancy to report, never a choice to make",
     "A task without an Assignment row takes its mode from the intake "
     "dispatcher's first handoff packet (`mode`); a packet that states no mode "
-    "leaves the installation's mode in force — absent means `route`.",
+    "leaves the installation's mode in force, and a mode stated nowhere — no "
+    "Assignment row, no packet mode, no declared installation mode — means "
+    "`route`.",
 )
+# The wording rule 15 carried before Step 205: read as if a packet without a
+# mode meant route, and as if the line were never changed.
+RULE_15_SUPERSEDED = ("written once", "absent means")
 PEER_PACKET = "a peer's packet"
 LEDGER_PATH = "`.agents/project_knowledge/tasks.md`"
 # The rule names one place more than the references do (its list ends with
@@ -142,6 +152,9 @@ def _assert_rule_15_agreement(test, text: str, label: str):
         test.assertIn(phrase, rule15, f"template rule 15 no longer says: {phrase!r}")
         test.assertIn(phrase, flat, f"{label} must carry {phrase!r}")
     test.assertIn(NOT_A_MODE_SWITCH, flat, f"{label} must carry {NOT_A_MODE_SWITCH!r}")
+    for old in RULE_15_SUPERSEDED:
+        test.assertNotIn(old, rule15, f"template rule 15 still carries {old!r}")
+        test.assertNotIn(old, flat, f"{label} still carries {old!r}")
 
 
 class TestInitSkillWaveU(unittest.TestCase):
@@ -338,11 +351,14 @@ class TestManageSkillWaveU(unittest.TestCase):
                 "**Interaction Mode Is Read, Never Assumed:**",
                 "stores no dispatcher binding and no interaction mode",
                 "the `mode:` line of the Assignment its task belongs to in `.agents/project_knowledge/tasks.md`",
-                "written once by the intake dispatcher, edited by no other role",
+                "written by the intake dispatcher alone",
+                "when the user names the mode or it judges another mode more optimal",
+                "edited by no other role",
                 "whatever the installation's mode becomes",
                 "first handoff packet",
                 "`.agents/meta-project.json`",
-                "absent means `route`",
+                "a mode stated nowhere",
+                "means `route`",
                 "a peer's packet",
                 "is not a mode switch: stop and escalate to the intake dispatcher",
             ],
@@ -606,6 +622,24 @@ class TestDispatcherLoopWaveU(unittest.TestCase):
         loop = _flat(self.text)
         self.assertLess(loop.index("--assignment-open"), loop.index("confirmed by the user"))
 
+    def test_the_dispatcher_changes_the_mode_line_of_an_open_assignment(self):
+        # Owner decision of 2026-12-11 (weak_spots, the Step 200 entry): the
+        # dispatcher writes the task and knows of a mode conflict; for a task
+        # inside an Assignment already open it changes the line, and the first
+        # packet repeats the line as for any task.
+        _assert_phrases(
+            self,
+            _flat(self.text),
+            [
+                "When the switch is confirmed by the user, a new Assignment is opened with that mode",
+                "for a task inside an Assignment already open the dispatcher changes its `mode:` line instead",
+                "record_step.py --actor-id <dispatcher actor_id> --assignment-mode <N> --mode <route|chain> --summary",
+                "because the user named the mode or the dispatcher judges it more optimal",
+                "the first packet of the task carries `--mode` with the same value",
+            ],
+            "dispatcher-loop.md",
+        )
+
     def test_the_loop_agrees_with_template_rule_15(self):
         _assert_rule_15_agreement(self, self.text, "dispatcher-loop.md")
         _assert_phrases(
@@ -794,15 +828,18 @@ class TestRule15ReadsTheAssignmentRow(unittest.TestCase):
         cls.rule = _rule(_text(TEMPLATE_PROMPT), 15)
 
     def test_the_task_mode_comes_from_the_assignment_row(self):
+        # Owner decision of 2026-12-11 (Step 205): the intake dispatcher alone
+        # writes the line, and may change it; no other role edits it.
         _assert_phrases(
             self,
             self.rule,
             [
                 "the active mode of a task from the `mode:` line of the Assignment its task belongs to in `.agents/project_knowledge/tasks.md`",
-                "written once by the intake dispatcher, edited by no other role",
+                "written by the intake dispatcher alone, which changes the line when the user names the mode or it judges another mode more optimal for a task inside an already open Assignment, edited by no other role",
             ],
             "rule 15",
         )
+        self.assertNotIn("written once", self.rule)
 
     def test_the_assignment_line_outlives_a_switch_of_the_installation(self):
         # A task finishes under the mode it started with (owner decision U8).
@@ -817,10 +854,14 @@ class TestRule15ReadsTheAssignmentRow(unittest.TestCase):
         self.assertLess(self.rule.index("`mode:` line of the Assignment"), self.rule.index("first handoff packet"))
 
     def test_a_task_without_an_assignment_row_falls_back_in_order(self):
+        # Step 194 recorded the order; Step 205 made the sentence say it: the
+        # installation's mode stays in force for a packet without a mode, and
+        # route is what a task gets when no mode is stated anywhere.
         self.assertIn(
-            "A task without an Assignment row takes its mode from the intake dispatcher's first handoff packet (`mode`); a packet that states no mode leaves the installation's mode in force — absent means `route`.",
+            "A task without an Assignment row takes its mode from the intake dispatcher's first handoff packet (`mode`); a packet that states no mode leaves the installation's mode in force, and a mode stated nowhere — no Assignment row, no packet mode, no declared installation mode — means `route`.",
             self.rule,
         )
+        self.assertNotIn("absent means", self.rule)
 
     def test_only_the_dispatcher_s_first_packet_states_a_mode(self):
         # Every packet that may carry a mode is the intake dispatcher's own;

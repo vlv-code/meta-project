@@ -19,6 +19,7 @@ import contextlib
 import io
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -490,7 +491,7 @@ class TestStoredPromptSync(unittest.TestCase):
         with mock.patch.object(
             sync_templates,
             "_merge_rule",
-            lambda template_rule, stored_rule, source: (
+            lambda template_rule, stored_rule, source, previous_rule=None: (
                 [line.replace("authoratively", "wrongly") for line in stored_rule["lines"]],
                 [],
             ),
@@ -815,6 +816,241 @@ class TestTier1AmendmentOnTheRealText(unittest.TestCase):
         for name, text in copies.items():
             path = root / ".agents" / "team" / name / "system_prompt.md"
             self.assertEqual(path.read_bytes(), _bytes(text), name)
+
+
+# The second unit of the ledger (owner, 2026-12-11, Step 205). Until here the
+# mechanism added words and never dropped one, so wording a template amendment
+# retired survived inside the stored prompts, and the word lock could not see
+# it: every current word was still there (weak_spots, the Step 194 entry).
+# From Step 205 on the template as the last commit has it is the previous
+# version; a stored line that renders a line of it word for word is reported
+# by the check and replaced by the write. A line a hand added a word to is no
+# exact render and stays.
+AUDIT_SENTENCE = "Ask who authoritatively owns this state."
+RULE_3_AMENDED = TEMPLATE.replace(AUDIT_SENTENCE, "Ask who owns this state.")
+RETIRED_LABEL = 'rule 3 "Target State Audit"'
+
+
+def _reading_previous(text):
+    """A run that takes `text` for the previous version of the template — what
+    the last commit supplies on a real tree and a scratch directory has not."""
+    return mock.patch.object(sync_templates, "_previous_template", return_value=text)
+
+
+def _commit(test, root: Path, message: str, *, stage: bool = True) -> None:
+    """One commit of the scratch repository: everything it holds, or — with
+    `stage` off — nothing. Line endings travel as written."""
+    if not shutil.which("git"):
+        test.skipTest("git is not on the PATH")
+    quiet = ["-c", "core.autocrlf=false", "-c", "user.name=t", "-c", "user.email=t@example.test"]
+    subprocess.run(["git", "-C", str(root), "init", "-q"], capture_output=True, check=True)
+    if stage:
+        subprocess.run(
+            ["git", "-C", str(root), *quiet, "add", "-A"], capture_output=True, check=True
+        )
+    subprocess.run(
+        ["git", "-C", str(root), *quiet, "commit", "-q", "--allow-empty", "-m", message],
+        capture_output=True, check=True,
+    )
+
+
+class TestRetiredWording(unittest.TestCase):
+    """Step 205: a stored line that renders a line of the previous template
+    word for word is replaced; a line a hand changed is kept."""
+
+    def _text(self, root: Path) -> str:
+        return (root / PROMPT).read_bytes().decode("utf-8")
+
+    def test_the_check_reports_a_retired_line_and_the_write_replaces_it(self):
+        self.assertNotEqual(RULE_3_AMENDED, TEMPLATE)
+        root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: _render(TEMPLATE)})
+        # The word lock is green: every word of the amended rule is still there.
+        self.assertEqual(sync_templates.prompt_drift(RULE_3_AMENDED, self._text(root)), [])
+        with _reading_previous(TEMPLATE):
+            rc, out, err = _run_on(root, "--check", "--prompts")
+            self.assertEqual(rc, 1)
+            self.assertIn(
+                f"[FAIL] {PROMPT}: {RETIRED_LABEL} still carries the line the template retired", err
+            )
+            rc, out, err = _run_on(root, "--write", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+            self.assertIn(
+                f"[OK] {PROMPT}: {RETIRED_LABEL}: replaced the retired line with the template line",
+                out,
+            )
+            rc, out, err = _run_on(root, "--check", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(RULE_3_AMENDED)))
+        self.assertNotIn("authoritatively", self._text(root))
+
+    def test_a_clause_of_the_role_s_own_stays_and_its_line_is_no_retired_line(self):
+        stored = _render(TEMPLATE).replace(AUDIT_SENTENCE, AUDIT_SENTENCE + " In this repository today.")
+        root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: stored})
+        with _reading_previous(TEMPLATE):
+            rc, out, err = _run_on(root, "--check", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+            rc, out, err = _run_on(root, "--write", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+        # Not word for word the previous line: nothing is replaced, the clause
+        # stays, and the retired word stays with it — such a line is what the
+        # line-for-line locks of the amended rules are for.
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(stored))
+
+    def test_a_word_changed_by_hand_inside_a_line_keeps_the_line(self):
+        edited = _render(TEMPLATE).replace(AUDIT_SENTENCE, "Ask who authoritatively owns this mutable state.")
+        root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: edited})
+        with _reading_previous(TEMPLATE):
+            rc, out, err = _run_on(root, "--write", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+            self.assertIn("already carry every template rule", out)
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(edited))
+
+    def test_a_step_that_lost_a_word_is_replaced_with_its_filling(self):
+        # Step A said "the full log": the placeholder is filled as the prompt
+        # fills it, and "full" goes.
+        previous = TEMPLATE.replace("Write the log to", "Write the full log to")
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(previous)})
+        with _reading_previous(previous):
+            rc, out, err = _run_on(root, "--check", "--prompts")
+            self.assertEqual(rc, 1)
+            self.assertIn(
+                'rule 2 "Definition of Done" still carries the line the template retired', err
+            )
+            rc, out, err = _run_on(root, "--write", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(TEMPLATE)))
+        self.assertIn("Write the log to `.agents/team/agent-dev-lead/profile.md`.", self._text(root))
+
+    def test_a_renamed_rule_takes_its_new_title_and_its_new_line(self):
+        previous = TEMPLATE.replace("**Target State Audit:**", "**Target State Owner:**")
+        root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: _render(previous)})
+        with _reading_previous(previous):
+            rc, out, err = _run_on(root, "--write", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+        self.assertIn("3. **Target State Audit:** Ask who owns this state.", self._text(root))
+        self.assertNotIn("Target State Owner", self._text(root))
+
+    def test_a_step_the_template_dropped_stays_a_line_of_the_role_s_own(self):
+        # Nothing in the template takes its place, so the stored line is kept:
+        # the mechanism replaces a line by the template's, it deletes none.
+        previous = TEMPLATE.replace(STEP_B, STEP_B + "   - Log the verdict as well.\n")
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(previous)})
+        with _reading_previous(previous):
+            rc, out, err = _run_on(root, "--check", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+            rc, out, err = _run_on(root, "--write", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+        self.assertIn("Log the verdict as well.", self._text(root))
+
+    def test_without_a_previous_template_the_retired_words_stay(self):
+        # A scratch directory has no commit: no previous line to recognise.
+        root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: _render(TEMPLATE)})
+        self.assertIsNone(sync_templates._previous_template(root))
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("already carry every template rule", out)
+        self.assertIn("authoritatively", self._text(root))
+
+    def test_a_line_this_prompt_cannot_render_is_not_retired_nothing_is_guessed(self):
+        # Step B used to carry a placeholder the template no longer names, and
+        # this prompt filled it with a word of its own; the template now says
+        # it without any placeholder, and every word it says is still in the
+        # stored line. The previous line cannot be rendered for this prompt,
+        # so it is not recognised: the stored step stays as it is — the
+        # mechanism guesses no filling.
+        template = TEMPLATE.replace(
+            STEP_B,
+            "   - *Step B (Telemetry Closeout):* Add one entry under the log of the team.\n",
+        )
+        previous = TEMPLATE.replace(
+            STEP_B,
+            "   - *Step B (Telemetry Closeout):* Add one secret entry under the log "
+            "of the team. Log `{{SECRET_WORD}}` as well.\n",
+        )
+        stored = _render(previous).replace("{{SECRET_WORD}}", "vault-7")
+        self.assertIn("Log `vault-7` as well.", stored)
+        self.assertEqual(sync_templates.prompt_drift(template, stored), [])
+        root = _scratch(self, template, {ROLE_DIR: stored})
+        with _reading_previous(previous):
+            rc, out, err = _run_on(root, "--check", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+            rc, out, err = _run_on(root, "--write", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+            self.assertIn("already carry every template rule", out)
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(stored))
+
+    def test_an_unamended_template_reports_no_retired_line(self):
+        # The commit and the working tree hold the same template: no line is
+        # retired, and an in-sync prompt is left alone.
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
+        _commit(self, root, "the template, unchanged since")
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("already carry every template rule", out)
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(TEMPLATE)))
+
+    def test_the_previous_version_is_the_template_of_the_last_commit(self):
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
+        _commit(self, root, "the template before the amendment")
+        (root / "templates" / "team" / "system_prompt.md").write_bytes(_bytes(RULE_3_AMENDED))
+        self.assertEqual(sync_templates._previous_template(root), TEMPLATE)
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(RULE_3_AMENDED)))
+
+    def test_a_template_committed_with_crlf_reads_as_lf(self):
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
+        path = root / "templates" / "team" / "system_prompt.md"
+        path.write_bytes(_bytes(TEMPLATE, eol="\r\n"))
+        _commit(self, root, "a CRLF template")
+        path.write_bytes(_bytes(RULE_3_AMENDED))
+        self.assertEqual(sync_templates._previous_template(root), TEMPLATE)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertNotIn("authoritatively", self._text(root))
+
+    def test_a_commit_that_holds_no_template_has_no_previous_version(self):
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
+        _commit(self, root, "nothing staged", stage=False)
+        self.assertIsNone(sync_templates._previous_template(root))
+
+    def test_a_project_inside_another_repository_reads_no_previous_version_of_it(self):
+        # `git show HEAD:<path>` is relative to the root of the repository,
+        # not to the directory the command runs in. A project that lies inside
+        # a bigger repository, with a history of its own or without one, must
+        # not take that repository's file for its previous version.
+        outer = Path(tempfile.mkdtemp(prefix="u5-outer-"))
+        self.addCleanup(shutil.rmtree, outer, ignore_errors=True)
+        (outer / "templates" / "team").mkdir(parents=True)
+        (outer / "templates" / "team" / "system_prompt.md").write_bytes(_bytes(TEMPLATE))
+        _commit(self, outer, "the bigger repository")
+        root = outer / "project"
+        (root / "templates" / "team").mkdir(parents=True)
+        (root / "templates" / "team" / "system_prompt.md").write_bytes(_bytes(RULE_3_AMENDED))
+
+        self.assertIsNone(sync_templates._previous_template(root))
+
+        (root / "templates" / "team" / "system_prompt.md").write_bytes(_bytes(TEMPLATE))
+        _commit(self, root, "the project's own history")
+        self.assertEqual(sync_templates._previous_template(root), TEMPLATE)
+
+    def test_an_unborn_repository_has_no_previous_version(self):
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
+        if not shutil.which("git"):
+            self.skipTest("git is not on the PATH")
+        subprocess.run(["git", "-C", str(root), "init", "-q"], capture_output=True, check=True)
+        self.assertIsNone(sync_templates._previous_template(root))
+
+    def test_without_git_there_is_no_previous_version(self):
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
+        with mock.patch.object(sync_templates.subprocess, "run", side_effect=OSError("no git")):
+            self.assertIsNone(sync_templates._previous_template(root))
 
 
 if __name__ == "__main__":

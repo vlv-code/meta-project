@@ -41,23 +41,30 @@ from its Assignment row (step 1).
    Each prompt names that Assignment (`--assignment <N>` of the ledger
    commands): a row without it falls under the newest open Assignment. Every
    role takes the mode of the task from the `mode:` line of the Assignment
-   the task belongs to in `.agents/project_knowledge/tasks.md` — written
-   once by the intake dispatcher, the single source for every role, whatever
-   the installation's mode becomes. The intake dispatcher's first handoff
-   packet (`mode`) repeats that mode; another mode in it is a discrepancy to
-   report, never a choice to make. A task without an Assignment row takes
-   its mode from the intake dispatcher's first handoff packet (`mode`); a
-   packet that states no mode leaves the installation's mode in force —
-   absent means `route`.
+   the task belongs to in `.agents/project_knowledge/tasks.md` — written by
+   the intake dispatcher alone, which changes the line when the user names
+   the mode or it judges another mode more optimal for a task inside an
+   already open Assignment, edited by no other role — the single source for
+   every role, whatever the installation's mode becomes. The intake
+   dispatcher's first handoff packet (`mode`) repeats that mode; another
+   mode in it is a discrepancy to report, never a choice to make. A task
+   without an Assignment row takes its mode from the intake dispatcher's
+   first handoff packet (`mode`); a packet that states no mode leaves the
+   installation's mode in force, and a mode stated nowhere — no Assignment
+   row, no packet mode, no declared installation mode — means `route`.
    **Intake suggestion:** the installation default stays authoritative.
    Compare the task shape with it and propose a task-scoped switch only on an
    obvious mismatch — a single-role task under `chain`, a chain of 3 or more
    roles under `route`. No mismatch, no extra question. When the switch is
-   confirmed by the user, the Assignment is opened with that mode and the
-   first packet of the task carries `--mode` with the same value; the
-   installation default is unchanged. A task-scoped `chain` reaches every
-   role of the chain: each one reads the same Assignment row, so a chain of
-   several roles needs no switch of the installation.
+   confirmed by the user, a new Assignment is opened with that mode; for a
+   task inside an Assignment already open the dispatcher changes its `mode:`
+   line instead —
+   `python scripts/record_step.py --actor-id <dispatcher actor_id> --assignment-mode <N> --mode <route|chain> --summary "<text>"`
+   — because the user named the mode or the dispatcher judges it more
+   optimal, and the first packet of the task carries `--mode` with the same
+   value; the installation default is unchanged. A task-scoped `chain`
+   reaches every role of the chain: each one reads the same Assignment row,
+   so a chain of several roles needs no switch of the installation.
 2. Store the packet:
    ```bash
    python scripts/handoff_channel.py send --from-actor <dispatcher actor_id> --to-role <role_id> \

@@ -25,6 +25,7 @@ import difflib
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -305,6 +306,10 @@ def sync_global_skills(
 # 1). Nothing regenerated them after a template edit — on 2026-12-08 all
 # eight predated rule 5 — so this pass is the one sanctioned re-sync: it adds
 # what the template gained and never drops a word of the role's own unnamed.
+# The second ledger unit (Step 205): a stored line that renders a line of
+# the template's previous version word for word is wording an amendment
+# retired — the check reports it and the write replaces it with the current
+# line. A line a hand added a word to is no exact render and stays as before.
 PROMPT_TEMPLATE = "templates/team/system_prompt.md"
 STORED_PROMPTS_DIR = ".agents/team"
 RULES_HEADING = "## Systemic Rules and Behavioral Regulations"
@@ -671,6 +676,127 @@ def _learn_fillings(
     return fillings, conflicts
 
 
+def _render_words(words: List[str], source: Dict[str, Any], label: str) -> List[str]:
+    """Template words as this prompt fills them."""
+    rendered: List[str] = []
+    for word in words:
+        rendered.extend(_resolve_word(word, source, label))
+    return rendered
+
+
+def _renders_to(
+    words: List[str], stored_words: List[str], source: Dict[str, Any], label: str
+) -> bool:
+    """True when template `words` render to exactly `stored_words`. A line
+    this prompt gives no filling is not one — nothing is guessed."""
+    try:
+        return _render_words(words, source, label) == stored_words
+    except _PromptRefused:
+        return False
+
+
+def _retired_rules(
+    stored_rules: List[Dict[str, Any]], previous_text: Optional[str]
+) -> Dict[int, Dict[str, Any]]:
+    """For every stored rule the rule of the previous template it renders —
+    by title, else the closest one, a rule whose title changed. Keyed by the
+    stored rule's identity; empty without a previous template."""
+    if not previous_text:
+        return {}
+    section = _rules_section(previous_text)
+    if section is None:
+        return {}
+    previous_pairs, _spare = _pair_rules(_layout(section)["rules"], stored_rules)
+    return {
+        id(stored): previous
+        for previous, stored in previous_pairs
+        if previous is not None and stored is not None
+    }
+
+
+def _retired_lines(
+    template_rule: Dict[str, Any],
+    previous_rule: Dict[str, Any],
+    stored_rule: Dict[str, Any],
+    source: Dict[str, Any],
+) -> List[int]:
+    """Indexes into the lines of the stored rule for the ones that render a
+    line of the previous template word for word while the template now says
+    something else: 0 is the heading (the text after its title), k >= 1 the
+    stored step `lines[k]`. A step the template has no line for any more is
+    not among them — it stays a line of the role's own."""
+    label = f'rule {template_rule["number"]} "{template_rule["title"]}"'
+    retired: List[int] = []
+    current = RULE_LINE_RE.match(template_rule["lines"][0]).group(3).split()
+    previous = RULE_LINE_RE.match(previous_rule["lines"][0]).group(3).split()
+    stored = RULE_LINE_RE.match(stored_rule["lines"][0]).group(3).split()
+    if _renders_to(previous, stored, source, label) and not _renders_to(
+        current, stored, source, label
+    ):
+        retired.append(0)
+    previous_body = previous_rule["lines"][1:]
+    previous_used = [False] * len(previous_body)
+    stored_body = stored_rule["lines"][1:]
+    stored_used = [False] * len(stored_body)
+    for template_line in template_rule["lines"][1:]:
+        stored_pair = _paired_step(template_line, stored_body, stored_used)
+        if stored_pair is None:
+            continue
+        stored_used[stored_pair] = True
+        previous_pair = _paired_step(template_line, previous_body, previous_used)
+        if previous_pair is None:
+            continue
+        previous_used[previous_pair] = True
+        stored_words = stored_body[stored_pair].split()
+        if _renders_to(
+            previous_body[previous_pair].split(), stored_words, source, label
+        ) and not _renders_to(template_line.split(), stored_words, source, label):
+            retired.append(stored_pair + 1)
+    return retired
+
+
+def _retired_drift(
+    template_text: str, stored_text: str, previous_text: Optional[str]
+) -> List[str]:
+    """The stored lines that still render a line of the previous template
+    word for word — wording an amendment retired. The word lock does not see
+    them: every current word is still there. Empty without a previous
+    template, and for a prompt the merge refuses anyway."""
+    if not previous_text:
+        return []
+    stored_section = _rules_section(stored_text)
+    if stored_section is None:
+        return []
+    try:
+        template = _layout(_rules_section(template_text))
+        stored = _layout(stored_section)
+        pairs, spare = _pair_rules(template["rules"], stored["rules"])
+        if spare:
+            return []
+        fillings, filling_conflicts = _learn_fillings(pairs)
+        source = {
+            **_recover_values(template_text, stored_text),
+            "fillings": fillings,
+            "filling_conflicts": filling_conflicts,
+        }
+        retired_of = _retired_rules(stored["rules"], previous_text)
+    except _PromptRefused:
+        return []
+    findings: List[str] = []
+    for template_rule, stored_rule in pairs:
+        if stored_rule is None:
+            continue
+        previous_rule = retired_of.get(id(stored_rule))
+        if previous_rule is not None and _retired_lines(
+            template_rule, previous_rule, stored_rule, source
+        ):
+            findings.append(
+                f'rule {template_rule["number"]} "{template_rule["title"]}" '
+                "still carries the line the template retired"
+            )
+    return findings
+
+
 def _merge_line(
     template_words: List[str],
     stored_words: List[str],
@@ -691,16 +817,23 @@ def _merge_rule(
     template_rule: Dict[str, Any],
     stored_rule: Dict[str, Any],
     source: Dict[str, Any],
+    previous_rule: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[str], List[str]]:
     """The stored rule carrying everything the template rule has: (lines,
     notes). A line that passes the lock comes out as it went in; nothing of
-    the role's own is dropped without a note."""
+    the role's own is dropped without a note. A line that renders the
+    previous template word for word gives way to the current one."""
     notes: List[str] = []
     number, title = template_rule["number"], template_rule["title"]
     label = f'rule {number} "{title}"'
     template_tail = RULE_LINE_RE.match(template_rule["lines"][0]).group(3).split()
     stored_head = stored_rule["lines"][0]
     stored_tail = RULE_LINE_RE.match(stored_head).group(3)
+    retired = (
+        set(_retired_lines(template_rule, previous_rule, stored_rule, source))
+        if previous_rule is not None
+        else set()
+    )
     head = stored_head
     if (stored_rule["number"], stored_rule["title"]) != (number, title):
         if stored_rule["title"] != title:
@@ -710,7 +843,12 @@ def _merge_rule(
         if stored_rule["number"] != number:
             notes.append(f"renumbered {label} from {stored_rule['number']}")
         head = f'{number}. **{title}:**{stored_tail}'
-    if _lost_words(template_tail, stored_tail.split()):
+    if 0 in retired:
+        # Word for word what the template said before, so nothing of a hand
+        # is in it: the current line takes its place.
+        head = _render_line(template_rule["lines"][0], source, label)
+        notes.append(f"{label}: replaced the retired line with the template line")
+    elif _lost_words(template_tail, stored_tail.split()):
         words, word_notes = _merge_line(template_tail, stored_tail.split(), source, label)
         head = f'{number}. **{title}:** ' + " ".join(words)
         notes.extend(f"{label}: {note}" for note in word_notes)
@@ -735,6 +873,10 @@ def _merge_rule(
         used[pair] = True
         template_words = template_line.split()
         stored_words = stored_body[pair].split()
+        if pair + 1 in retired:
+            lines.append(_render_line(template_line, source, label))
+            notes.append(f"{label}: replaced the retired line of a step with the template line")
+            continue
         if not _lost_words(template_words, stored_words):
             lines.append(stored_body[pair])
             continue
@@ -785,7 +927,10 @@ def _pair_rules(
 
 
 def _merge_prompt(
-    template_text: str, stored_text: str, source: Dict[str, Any]
+    template_text: str,
+    stored_text: str,
+    source: Dict[str, Any],
+    previous_text: Optional[str] = None,
 ) -> Tuple[str, List[str]]:
     """The stored prompt carrying every template rule: (text, notes). The
     result is checked with the lock before it counts — a merge that leaves
@@ -803,6 +948,7 @@ def _merge_prompt(
         )
     fillings, filling_conflicts = _learn_fillings(pairs)
     source = {**source, "fillings": fillings, "filling_conflicts": filling_conflicts}
+    retired_of = _retired_rules(stored["rules"], previous_text)
     lines, first, end = stored_section
     out = list(stored["lead"])
     # A prompt that separates its rules by blank lines keeps doing so
@@ -820,20 +966,50 @@ def _merge_prompt(
             )
             out.extend([""] * blanks)
             continue
-        merged, rule_notes = _merge_rule(template_rule, stored_rule, source)
+        merged, rule_notes = _merge_rule(
+            template_rule, stored_rule, source, retired_of.get(id(stored_rule))
+        )
         out.extend(merged)
         out.extend(stored_rule["tail"])
         notes.extend(rule_notes)
         blanks = _trailing_blanks(stored_rule["tail"])
     new_text = "\n".join(lines[:first] + out + lines[end:])
-    findings = prompt_drift(template_text, new_text)
+    findings = prompt_drift(template_text, new_text) + _retired_drift(
+        template_text, new_text, previous_text
+    )
     if findings:
         raise _PromptRefused("still drifted after the merge: " + "; ".join(findings))
     return new_text, notes
 
 
+def _previous_template(repo_root: Path) -> Optional[str]:
+    """The team template as the last commit has it — the previous version,
+    whose wording a working-tree amendment may have retired. None without
+    git, without a commit or without the file in it: then no stored line
+    counts as retired and the mechanism keeps every stored word.
+
+    The path is written relative to `repo_root` (`HEAD:./...`): without the
+    prefix git reads it from the root of the repository, which for a project
+    inside a bigger one is that one's root."""
+    try:
+        shown = subprocess.run(
+            ["git", "-C", str(repo_root), "show", f"HEAD:./{PROMPT_TEMPLATE}"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if shown.returncode != 0:
+        return None
+    try:
+        return shown.stdout.decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        return None
+
+
 def _sync_prompt(
-    path: Path, template_text: str, write: bool
+    path: Path, template_text: str, write: bool, previous_text: Optional[str] = None
 ) -> Tuple[List[str], List[str]]:
     """One stored prompt: (repair notes, findings). Without write only the
     findings are collected; a repair that cannot be completed leaves the
@@ -847,14 +1023,18 @@ def _sync_prompt(
     first_break = re.search(r"\r?\n", text)
     eol = first_break.group(0) if first_break else "\n"
     text = text.replace("\r\n", "\n")
-    findings = prompt_drift(template_text, text)
+    # The word lock, then the lines that still render the template's previous
+    # version: an amendment that only dropped words leaves the lock green.
+    findings = prompt_drift(template_text, text) + _retired_drift(
+        template_text, text, previous_text
+    )
     if not findings:
         return [], []
     if not write:
         return [], findings
     try:
         source = _recover_values(template_text, text)
-        new_text, notes = _merge_prompt(template_text, text, source)
+        new_text, notes = _merge_prompt(template_text, text, source, previous_text)
     except _PromptRefused as refused:
         return [], [str(refused)]
     if new_text == text:
@@ -909,9 +1089,10 @@ def sync_stored_prompts(repo_root: Path, write: bool = False) -> Dict[str, Any]:
         )
         return result
     result["checked"] = len(paths)
+    previous_text = _previous_template(repo_root)
     for path in paths:
         name = path.relative_to(repo_root).as_posix()
-        notes, findings = _sync_prompt(path, template_text, write)
+        notes, findings = _sync_prompt(path, template_text, write, previous_text)
         if findings:
             result["drifted"] += 1
             if write:
@@ -940,7 +1121,7 @@ def _report_stored_prompts(result: Dict[str, Any], write: bool) -> int:
             sys.stderr.write(f"  [FAIL] {line}\n")
         sys.stderr.write(
             "\nRemedy: Run 'python scripts/sync_templates.py --write --prompts' "
-            "to add what the template gained.\n"
+            "to add what the template gained and to replace a line it retired.\n"
         )
         return 1
     for line in result["fail"]:
