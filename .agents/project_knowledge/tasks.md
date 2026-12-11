@@ -339,7 +339,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] **Assignment 2:** Ledger engine polish: mention-safe numbering, re-sync replaces retracted words
   - plan: n/a
   - mode: route
-  - status: open — 5 of 5 tasks closed
+  - status: open — 6 of 6 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 17:11] Step 201: Routing: the owner's mode: line decision - home, split and order
   - goal: Route the owner decision of 2026-12-11 (the dispatcher changes the mode: line of an open Assignment when the user names the mode or judges it more optimal; no other role edits it) into the second unit as one task of three parts: the dispatcher-only command, the texts, the contract tests
   - decided: n/a
@@ -347,6 +347,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: task row under the second unit after the first unit's T6 commit - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 18:07] Step 203: Wave U task T4 commit service (Step 200)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 18:08] Step 204: Owner decision: the second unit's three parts become one task
+  - goal: Record the owner decision of 2026-12-11: the three tasks of the second unit (the mode-line change command, the re-sync fix, the mention-safe numbering) are done as ONE task in ONE step by the dev lead, starting after the first unit's T6 commit; no separate prompts for the re-sync fix and the numbering fix
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: task row under this unit after the first unit's T6 commit - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 18:20] Step 205: Second unit consolidated task - mode-line command, re-sync fix, safe numbering, texts, locks
   - goal: Land the consolidated task of ledger Assignment 2 (owner, 2026-12-11): a dispatcher-only command that changes the mode line of an open Assignment, the re-sync fix that replaces an exact render of a retired template line, mention-safe Assignment numbering, the texts of rule 15 and both relay references, and their contract tests
   - decided: Owner 2026-12-11 (Step 204): the three parts are one task in one step. (1) Re-sync fix: the previous line is the template as the last commit has it (git show HEAD:templates/team/system_prompt.md, read where the run happens); a stored rule line, heading or step, is replaced by the current template render only when it is word for word the render of that previous line, and any other stored line - a hand-added word, a partially edited line - is kept and woven as before; without git or without a committed template the mechanism keeps its behaviour of today. Known limit: an amendment committed before its re-sync is no longer seen as retired. (2) Wording: a replacement, not the Step 194 insertion, because (1) lands first; rule 15 and both references carry one sentence on who writes the line, and the sentence on a packet without a mode is made unambiguous as Step 194 recorded it. (3) Command --assignment-mode N with --mode and --summary: the dispatcher role and the actor that opened the row, an open row only, the mode line replaced in place (no extra line - the record is the telemetry row), the same mode refused, a summary that carries a 'Step N:' or 'Assignment N:' label refused because the close commands read such a label as a double close. (4) Numbering counts the rows the close command finds (author stamp and the Assignment marker), live and archive. (5) Tests: the command and the numbering in tests/test_ledger_assignments.py, the re-sync fix in tests/test_wave_u_prompt_sync.py, the texts in tests/test_wave_u_contracts.py. (6) Not touched, to route: AGENTS.md section 5 and ledger rule 7 name no mode command (the live rule is locked verbatim to the template rule and the ledger header is not hand-edited).
@@ -359,6 +365,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Steward commit service for the 27 paths of Step 205 (plus the two profile telemetry files), then lane U5 Tier 2 behind DIAG-2 - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 22:34] Step 207: Wave U lane U3+T4 follow-up commit service (Step 205, Assignment 2)
 
 
 
