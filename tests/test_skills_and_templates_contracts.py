@@ -973,5 +973,88 @@ class TestSubagentPolicyContracts(unittest.TestCase):
         self.assertIn("Repeat Run Invariant", text)
 
 
+class TestAssignmentAwareSkills(unittest.TestCase):
+    """Task T4 of the Wave U close-out (ledger stage 2, Step 192): the three
+    lifecycle and inspection skills name the Assignment mechanism the way the
+    ledger rule does (templates/project_knowledge/tasks.md, rule 7)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ground = _read("skills/ground-meta-project/SKILL.md")
+        cls.scan = _read("skills/scan-meta-project/SKILL.md")
+        cls.decommission = _read("skills/decommission-meta-project/SKILL.md")
+
+    def test_ground_recovers_the_open_assignment_and_its_plan(self):
+        phase2 = _phase(self.ground, "### Phase 2:", "### Phase 3:")
+        phase2 = " ".join(phase2.split())  # a phrase may wrap in the file
+        for phrase in (
+            "**Assignment N:**",
+            "`plan:` link",
+            "`status:` count",
+            "when two Assignments are open, the request names the one",
+            "--open --assignment <N>",
+            "names an older open Assignment",
+            "never from a peer's packet",
+        ):
+            self.assertIn(phrase, phase2, f"ground Phase 2 must carry {phrase!r}")
+        # The superseded guidance is gone; with no Assignment open the last
+        # open row of the role stays the place to resume.
+        self.assertNotIn("the last `- [>]` checkpoint", self.ground)
+        self.assertIn("with no Assignment open", phase2)
+        # Grounding itself still writes nothing.
+        self.assertIn("grounding itself opens none", phase2)
+        self.assertIn("Grounding itself stays read-only", self.ground)
+
+    def test_scan_checks_the_open_assignments_and_their_counts(self):
+        register = _phase(
+            self.scan, "**Task Register Check (`tasks.md`):**", "### Phase 3:"
+        )
+        register = " ".join(register.split())
+        for phrase in (
+            "**Open Assignments:**",
+            "**Assignment N:**",
+            "its unit is every column-0 task row under it down to the next Assignment row",
+            "`plan:` line",
+            "`status:` count",
+            "maintained by `record_step.py` only",
+            "under a closed Assignment (`- [x]`) is a finding",
+            "never rewrite the row of another role",
+            "never as stale rows to compact",
+            "List the open Assignments with their counts in the scan report",
+        ):
+            self.assertIn(phrase, register, f"the Task Register Check must carry {phrase!r}")
+
+    def test_decommission_leaves_the_assignment_with_the_dispatcher(self):
+        text = " ".join(self.decommission.split())
+        for phrase in (
+            "An Assignment row belongs to the intake dispatcher",
+            "--assignment-close <N> --summary",
+            "only once no row under it is open",
+            "never closes, moves or rewrites an Assignment row",
+            "never writes under another actor's identity",
+            "the Assignment stays open",
+            "may be stale after a hand edit",
+            "closed by that dispatcher before the archive step",
+            "never closed under another identity",
+            "nobody may close them by tool",
+            "the tool admits the `actor_id` that opened it",
+        ):
+            self.assertIn(phrase, text, f"decommission must carry {phrase!r}")
+        self.assertIn("| Open Assignments |", text)
+
+    def test_the_three_skills_and_their_copies_are_identical(self):
+        # The .agents/skills mirrors exist only on the dogfood tree.
+        if not _dogfood.is_dogfood():
+            self.skipTest("dogfood-branch contract: requires the live meta-project installation")
+        for skill in ("ground-meta-project", "scan-meta-project", "decommission-meta-project"):
+            canonical = (REPO_ROOT / "skills" / skill / "SKILL.md").read_bytes()
+            mirror = (REPO_ROOT / ".agents" / "skills" / skill / "SKILL.md").read_bytes()
+            self.assertEqual(canonical, mirror, skill)
+        self.assertEqual(
+            (REPO_ROOT / "skills/ground-meta-project/SKILL.md").read_bytes(),
+            (REPO_ROOT / "skills/init-meta-project/resources/ground-meta-project-SKILL.md").read_bytes(),
+        )
+
+
 if __name__ == '__main__':
     unittest.main()

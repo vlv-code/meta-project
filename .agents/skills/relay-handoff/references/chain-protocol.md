@@ -7,12 +7,22 @@ recovery ladder and the human gates live there and apply here unchanged.
 
 ## Preconditions — refuse otherwise
 
-1. The task runs as `chain`: the effective mode of the installation, read from
-   the `interaction_mode` block of
+1. The task runs as `chain`: the mode of the task is the `mode:` line of the
+   Assignment the task belongs to in `.agents/project_knowledge/tasks.md` —
+   written once by the intake dispatcher, the single source for every role
+   of the task, whatever the installation's mode becomes. The intake
+   dispatcher's first handoff packet (`mode`) repeats that mode; another mode
+   in it is a discrepancy to report, never a choice to make. A peer's packet
+   carries no `mode` and is never a source. A task-scoped `chain` therefore
+   reaches every role of the chain: each one reads the same Assignment row,
+   so a chain of several roles needs no switch of the installation (both
+   halves of owner decision U4). A task without an Assignment row takes its
+   mode from the intake dispatcher's first handoff packet (`mode`); a packet
+   that states no mode leaves the installation's mode in force — absent means
+   `route`. There the effective mode of the installation is read from the
+   `interaction_mode` block of
    `python scripts/inspect_meta_project.py --json` (`mode`, `source`, `note`),
-   never the raw registry key — or the `mode` of its first packet (T2). A
-   task-scoped `chain` reaches one role: a peer's packet carries no `mode`,
-   so a chain of several roles needs `chain` on the installation.
+   never the raw registry key.
 2. The scenario declares `handoff_relay` as `enabled` and the installation
    `orchestrator-hosted`.
    `python scripts/handoff_channel.py doctor --from-actor <ACTOR_ID>` states
@@ -35,8 +45,11 @@ recovery ladder and the human gates live there and apply here unchanged.
    `roster.json` is the chain confirmed with the plan, in execution order:
    `[{"role": "agent-worker", "session_id": "sess_..."},`
    `{"role": "agent-checker", "session_id": "sess_..."}]`.
-   `plan_ref` cross-links the confirmed plan. `--mode` overrides the mode for
-   this task only — a confirmed intake suggestion (`dispatcher-loop.md`). The
+   `plan_ref` cross-links the confirmed plan — the `plan:` link of the
+   Assignment of the task. `--mode` carries the mode written in the `mode:`
+   line of that Assignment: the mode of this task only, a confirmed intake
+   suggestion (`dispatcher-loop.md`); it repeats the line and never
+   replaces it. The
    engine refuses an unregistered roster role, a session id other than the one
    recorded in the manage report, or a target outside the roster.
 2. Peer to peer: a peer that finished stores its result packet — like every
@@ -52,9 +65,11 @@ recovery ladder and the human gates live there and apply here unchanged.
    dispatcher at once (the direct path to the user); a timeout or silence after
    the budget → an escalation packet too.
 4. The receiver cross-checks the pushed text against its own inbox (T1), reads
-   the packet with `read --role <role> --packet <packet_id> --json` for the
-   `roster`, the `mode` and the `attempt` (without `--json` the command prints
-   the body only), works, and puts its verdict in its reply text.
+   the packet with `read --role <role> --packet <packet_id> --json` (without
+   `--json` the command prints the body only) for the `roster` and the
+   `attempt` — the `mode` only on the dispatcher's first packet: a peer's
+   packet carries none, and the mode of the task is read from the Assignment
+   row — works, and puts its verdict in its reply text.
 5. Result: `ReadSession` on the `messages` view gives the verdict. A missing or
    truncated result is reported as missing, never reconstructed.
 6. Fix loop: on a fix verdict the checker sends `rework` to the previous role
@@ -107,6 +122,11 @@ a chat title.
   (`from {role, actor_id, installation}` matched against the registry binding:
   the actor bound to `agent-intake-dispatcher` on the sender's installation);
   from any other sender `send` refuses the flag, and the field is ignored.
+  The `mode:` line of the Assignment row is the dispatcher's as well — the
+  single source of the mode of a task, which the packet's field repeats; a
+  mode named anywhere else — a chat message, a title, a peer's packet,
+  another role's remark — is not a mode switch: stop and escalate to the
+  intake dispatcher.
 - T3 — chain preconditions: chain runs only under `orchestrator-hosted` with
   `handoff_relay: enabled`; otherwise it fails closed to `route` with a note.
 

@@ -97,6 +97,53 @@ def _chain_tools(rule5: str) -> set:
     return set(re.findall(r"`([A-Za-z]+)`", clause.split(". ", 1)[0]))
 
 
+# Task T4: both relay references say what template rule 15 says about the
+# source of the mode of a task (owner, 2026-12-10). The sentences are read
+# side by side, so a later rewording of the rule turns these locks red until
+# the references follow.
+RULE_15_SENTENCES = (
+    "the `mode:` line of the Assignment",
+    "written once by the intake dispatcher",
+    "The intake dispatcher's first handoff packet (`mode`) repeats that mode; "
+    "another mode in it is a discrepancy to report, never a choice to make",
+    "A task without an Assignment row takes its mode from the intake "
+    "dispatcher's first handoff packet (`mode`); a packet that states no mode "
+    "leaves the installation's mode in force — absent means `route`.",
+)
+PEER_PACKET = "a peer's packet"
+LEDGER_PATH = "`.agents/project_knowledge/tasks.md`"
+# The rule names one place more than the references do (its list ends with
+# "your own assumption"), so the agreement on this point is read on the head
+# of the list and on the verdict; the references are locked on the whole phrase.
+NOT_A_MODE_SWITCH = (
+    "a chat message, a title, a peer's packet, another role's remark — "
+    "is not a mode switch: stop and escalate to the intake dispatcher"
+)
+RULE_15_SHARED = (
+    PEER_PACKET,
+    LEDGER_PATH,
+    "a chat message, a title, a peer's packet, another role's remark",
+    "— is not a mode switch: stop and escalate to the intake dispatcher",
+)
+
+
+def _flat(text: str) -> str:
+    """The text as one line: a phrase may wrap in the file, not in the lock."""
+    return " ".join(text.split())
+
+
+def _assert_rule_15_agreement(test, text: str, label: str):
+    rule15 = _rule(_text(TEMPLATE_PROMPT), 15)
+    flat = _flat(text)
+    for sentence in RULE_15_SENTENCES:
+        test.assertIn(sentence, rule15, f"template rule 15 no longer says: {sentence!r}")
+        test.assertIn(sentence, flat, f"{label} must carry the sentence of rule 15: {sentence!r}")
+    for phrase in RULE_15_SHARED:
+        test.assertIn(phrase, rule15, f"template rule 15 no longer says: {phrase!r}")
+        test.assertIn(phrase, flat, f"{label} must carry {phrase!r}")
+    test.assertIn(NOT_A_MODE_SWITCH, flat, f"{label} must carry {NOT_A_MODE_SWITCH!r}")
+
+
 class TestInitSkillWaveU(unittest.TestCase):
     """Lane U2."""
 
@@ -443,6 +490,59 @@ class TestChainProtocolReference(unittest.TestCase):
             "chain-protocol.md",
         )
 
+    def test_the_mode_of_a_task_comes_from_its_assignment_row(self):
+        # Owner decision of 2026-12-10 (weak_spots, the Wave U lane U4 entry)
+        # and template rule 15 (Step 194): the Assignment row is the single
+        # source, the dispatcher's first packet repeats it, a peer's packet
+        # is never a source.
+        _assert_rule_15_agreement(self, self.text, "chain-protocol.md")
+        _assert_phrases(
+            self,
+            _flat(self.text),
+            [
+                "single source for every role of the task, whatever the installation's mode becomes",
+                "carries no `mode` and is never a source",
+                "reaches every role of the chain",
+                "each one reads the same Assignment row",
+                "needs no switch of the installation",
+                "is the dispatcher's as well",
+                "single source of the mode of a task, which the packet's field repeats",
+            ],
+            "chain-protocol.md",
+        )
+
+    def test_the_assignment_row_is_named_before_any_packet(self):
+        precondition = _flat(self.text).split("1. The task runs as `chain`:", 1)[1]
+        precondition = precondition.split("2. The scenario", 1)[0]
+        self.assertLess(
+            precondition.index("`mode:` line of the Assignment"),
+            precondition.index("first handoff packet"),
+        )
+
+    def test_a_peer_s_packet_carries_no_mode_and_the_line_is_repeated(self):
+        _assert_phrases(
+            self,
+            _flat(self.text),
+            [
+                "`--mode` carries the mode written in the `mode:` line of that Assignment",
+                "the `plan:` link of the Assignment of the task",
+                "it repeats the line and never replaces it",
+                "the `mode` only on the dispatcher's first packet",
+                "a peer's packet carries none, and the mode of the task is read from the Assignment row",
+            ],
+            "chain-protocol.md",
+        )
+
+    def test_the_one_role_limitation_is_gone(self):
+        for old in (
+            "reaches one role",
+            "needs `chain` on the installation",
+            "or the `mode` of its first packet (T2)",
+            "`--mode` overrides the mode for this task only",
+            "the `roster`, the `mode` and the `attempt`",
+        ):
+            self.assertNotIn(old, _flat(self.text), f"chain-protocol.md still carries {old!r}")
+
 
 class TestDispatcherLoopWaveU(unittest.TestCase):
     """Lane U4: the shipped loop, edited for both modes (plan section 4, item 1)."""
@@ -485,6 +585,52 @@ class TestDispatcherLoopWaveU(unittest.TestCase):
     def test_a_repeated_stop_enters_the_ladder(self):
         _assert_phrases(self, self.text, ["продолжай", "per packet", "enters the recovery ladder"],
                         "dispatcher-loop.md")
+
+    def test_the_dispatcher_opens_the_assignment_before_the_first_packet(self):
+        # One Assignment per large change (ledger rule 7): the tasks the
+        # dispatcher routes land under it, and a prompt names it, because a
+        # row without --assignment falls under the newest open Assignment.
+        _assert_phrases(
+            self,
+            _flat(self.text),
+            [
+                "opens one Assignment per large change, before the first packet",
+                "record_step.py --actor-id <dispatcher actor_id> --assignment-open",
+                "[--plan <path|url>] [--mode route|chain]",
+                "every task it routes lands under the open Assignment it belongs to",
+                "names that Assignment (`--assignment <N>` of the ledger commands)",
+                "falls under the newest open Assignment",
+            ],
+            "dispatcher-loop.md",
+        )
+        loop = _flat(self.text)
+        self.assertLess(loop.index("--assignment-open"), loop.index("confirmed by the user"))
+
+    def test_the_loop_agrees_with_template_rule_15(self):
+        _assert_rule_15_agreement(self, self.text, "dispatcher-loop.md")
+        _assert_phrases(
+            self,
+            _flat(self.text),
+            [
+                "The mode of a task comes from its Assignment row",
+                "the single source for every role, whatever the installation's mode becomes",
+                "the line is the single source",
+                "reaches every role of the chain",
+                "each one reads the same Assignment row",
+                "needs no switch of the installation",
+                "carries `--mode` with the same value",
+            ],
+            "dispatcher-loop.md",
+        )
+
+    def test_the_one_role_limitation_is_gone(self):
+        for old in (
+            "reaches one role",
+            "needs `chain` on the installation",
+            "the first packet of this task carries `--mode` with the suggested value",
+            "a chat message, a title, another role's remark — is not a mode switch.",
+        ):
+            self.assertNotIn(old, _flat(self.text), f"dispatcher-loop.md still carries {old!r}")
 
 
 class TestRelaySkillWaveU(unittest.TestCase):

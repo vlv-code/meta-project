@@ -46,8 +46,18 @@ Read ONLY what the situation needs, by semantic section reference:
   request wins over a stale entry, but never silently cancels previously
   agreed restrictions; contradictions are surfaced explicitly; separate
   **FACTS vs HYPOTHESES** by running `python scripts/triage_incident.py check-tasks --tasks .agents/project_knowledge/tasks.md --json` when `scripts/triage_incident.py` is installed (or manually inspecting `tasks.md` for missing `evidence:` in minimal init setups where the script is absent) — any `PROBE` or root-cause claim lacking verified `evidence:` MUST be downgraded to `Discrepancies & unknown facts` rather than treated as established truth;
-- the last `- [>]` checkpoint in `tasks.md` when resuming interrupted or
-  handed-off work (checkpoint convention per tasks.md rules);
+- the open Assignment in `tasks.md` when resuming interrupted or handed-off
+  work: its marked row (`**Assignment N:**`), its `plan:` link (the plan file
+  or URL — read it before the rows when there is one), its `mode:` line and
+  its `status:` count, then this role's own rows under it; when two
+  Assignments are open, the request names the one. The place to resume is
+  the last open `- [>]` row of this role there — or, with no Assignment open,
+  in the whole file (checkpoint convention per tasks.md rules). A row of this
+  role is opened and closed under its Assignment with
+  `python scripts/record_step.py --actor-id <actor_id> --open --assignment <N>`
+  and `--close <M>` (`--assignment <N>` names an older open Assignment;
+  grounding itself opens none), the mode of the task being read from the
+  `mode:` line of the Assignment, never from a peer's packet;
 - relevant fragments of `architecture.md` / `boundaries.md`;
 - the assigned role's OWN `notes.md` (foreign passports are not loaded);
 - situation-relevant reports and observations (a found report is context,
