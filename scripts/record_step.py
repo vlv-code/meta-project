@@ -18,6 +18,18 @@ Fail-closed identity: the actor_id must resolve against
 and the telemetry target is exactly that binding's profile_path. On any
 refusal nothing is written.
 
+Ledger stage 2 (2026-12-10), Assignments: the intake dispatcher opens one
+per large change and closes it when all its tasks are closed. The row is
+marked inside itself (`**Assignment N:**`) and every task row of it stands
+at column 0 under it, so each reader of the ledger keeps reading the same
+lines; a new step row lands under the newest open Assignment.
+
+    python scripts/record_step.py --actor-id <dispatcher actor_id> \
+        --assignment-open --title "<text>" [--plan <path|url>] [--mode route|chain]
+    python scripts/record_step.py --actor-id <dispatcher actor_id> \
+        --assignment-close <N> --summary "<text>"
+    python scripts/record_step.py --actor-id <actor_id> --open ... [--assignment <N>]
+
 Exit codes: 0 ok; 2 refusal; 1 unexpected error.
 """
 
@@ -33,21 +45,27 @@ from typing import Any, Dict, List, Optional, Tuple
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.record_step import ...)
-    from scripts._common import _error_envelope
+    from scripts._common import (
+        DISPATCHER_ROLE_ID,
+        VALID_INTERACTION_MODES,
+        _error_envelope,
+    )
     from scripts.record_obs import _atomic_write_text, file_lock
     from scripts.triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from scripts.verify_identity import (
         evaluate_actor_admission,
         load_registry,
+        resolve_interaction_mode,
         validate_identity_registry,
     )
 except ImportError:  # direct script execution: python scripts/record_step.py
-    from _common import _error_envelope
+    from _common import DISPATCHER_ROLE_ID, VALID_INTERACTION_MODES, _error_envelope
     from record_obs import _atomic_write_text, file_lock
     from triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from verify_identity import (
         evaluate_actor_admission,
         load_registry,
+        resolve_interaction_mode,
         validate_identity_registry,
     )
 
@@ -71,6 +89,17 @@ CHECKPOINT_KEYS = ("goal", "decided", "done", "open", "next")
 REFUSED_CODE = "RECORD_STEP_REFUSED"
 # In-flight -> closed, whatever the spacing between '-', '[' and the status.
 STATUS_FLIP_RE = re.compile(r"^(-\s*\[)>(\])")
+# Ledger stage 2: an Assignment is a top-level row whose text, right after
+# the author stamp, is `**Assignment N:** title`.
+ASSIGNMENT_NUM_RE = re.compile(r"Assignment (\d+)")
+ASSIGNMENT_MARKER_RE = re.compile(r"^\s*\*\*Assignment (\d+):\*\*\s*(.*)$")
+# A step row by its leading number, with or without an author stamp.
+ROW_LEADING_STEP_RE = re.compile(r"^-\s*\[[? xX>]\]\s*(?:\[[^\]]*\]\s*)?Step (\d+):")
+# A task row that is not closed: pending, probe or in-flight.
+OPEN_ROW_RE = re.compile(r"^-\s*\[([? xX>])\]")
+OPEN_STATUSES = (" ", "?", ">")
+# (line index, number, status char, actor id) of an Assignment row
+AssignmentRow = Tuple[int, int, str, str]
 
 
 class RecordStepRefusal(Exception):
@@ -135,6 +164,28 @@ def next_step_number(tasks_text: str, archive_text: Optional[str]) -> int:
     if archive_text:
         numbers.extend(int(m.group(1)) for m in STEP_NUM_RE.finditer(archive_text))
     return (max(numbers) + 1) if numbers else 1
+
+
+def next_assignment_number(tasks_text: str, archive_text: Optional[str]) -> int:
+    """1 + the maximum `Assignment <number>` found in the live tasks text AND
+    the archive text (when present); 1 when none exists."""
+    numbers = [int(m.group(1)) for m in ASSIGNMENT_NUM_RE.finditer(tasks_text or "")]
+    if archive_text:
+        numbers.extend(int(m.group(1)) for m in ASSIGNMENT_NUM_RE.finditer(archive_text))
+    return (max(numbers) + 1) if numbers else 1
+
+
+def step_number_recorded(tasks_text: str, archive_text: Optional[str], step: int) -> bool:
+    """True when a row of the live ledger or of the archive leads with
+    `Step <step>:` — an explicit `--step` must not produce a second row of
+    the same number."""
+    texts = [tasks_text] + ([archive_text] if archive_text else [])
+    for text in texts:
+        for line in text.split("\n"):
+            lead = ROW_LEADING_STEP_RE.match(line)
+            if lead and int(lead.group(1)) == step:
+                return True
+    return False
 
 
 def locate_binding(
@@ -222,6 +273,13 @@ def build_task_row(
 ) -> str:
     """`- [<STATUS>] [<actor_id> @ YYYY-MM-DD HH:MM] Step <N>: <title>`"""
     return f"- [{status}] [{actor_id} @ {timestamp}] Step {step}: {title}".rstrip()
+
+
+def build_assignment_row(
+    status: str, actor_id: str, timestamp: str, number: int, title: str
+) -> str:
+    """`- [<STATUS>] [<actor_id> @ YYYY-MM-DD HH:MM] **Assignment <N>:** <title>`"""
+    return f"- [{status}] [{actor_id} @ {timestamp}] **Assignment {number}:** {title}".rstrip()
 
 
 def build_telemetry_row(
@@ -420,6 +478,161 @@ def replace_checkpoint_lines(
     return lines[: row_idx + 1] + block + lines[block_end:]
 
 
+# ---------------------------------------------------------------------------
+# Assignment helpers (ledger stage 2). An Assignment owns a unit of the
+# ledger: its row with the indented lines under it, and every top-level task
+# block after it up to the next Assignment row.
+# ---------------------------------------------------------------------------
+def assignment_of_row(rest: str) -> Optional[re.Match]:
+    """The `**Assignment N:**` marker of a top-level row (the text after the
+    status box) when the row is an Assignment, else None."""
+    stamp = _STEP_STAMP_RE.match(rest)
+    if not stamp:
+        return None
+    return ASSIGNMENT_MARKER_RE.match(rest[stamp.end():])
+
+
+def find_assignment_rows(
+    lines: List[str], number: Optional[int] = None
+) -> List[AssignmentRow]:
+    """Top-level rows `- [S] [actor @ ts] **Assignment N:** ...`, every one
+    or only Assignment `number`: (line index, number, status char, actor id)."""
+    hits: List[AssignmentRow] = []
+    for idx, line in enumerate(lines):
+        top = _TOP_TASK_RE.match(line)
+        if not top:
+            continue
+        marker = assignment_of_row(top.group(2))
+        if not marker or (number is not None and int(marker.group(1)) != number):
+            continue
+        stamp = _STEP_STAMP_RE.match(top.group(2))
+        hits.append((idx, int(marker.group(1)), top.group(1), stamp.group(1).strip()))
+    return hits
+
+
+def assignment_unit_end(lines: List[str], row_idx: int) -> int:
+    """End index (exclusive) of the Assignment's unit (see the section
+    comment): a blank line that follows the last block is not part of it."""
+    end = _subline_block_end(lines, row_idx, len(lines))
+    while end < len(lines):
+        top = _TOP_TASK_RE.match(lines[end])
+        if not top or assignment_of_row(top.group(2)):
+            break
+        end = _subline_block_end(lines, end, len(lines))
+    return end
+
+
+def assignment_open_work(lines: List[str], row_idx: int) -> List[str]:
+    """Rows of the Assignment's unit that are not closed — pending, probe
+    or in-flight, at any depth."""
+    open_rows = []
+    for line in lines[row_idx + 1 : assignment_unit_end(lines, row_idx)]:
+        row = OPEN_ROW_RE.match(line.strip())
+        if row and row.group(1) in OPEN_STATUSES:
+            open_rows.append(line.strip())
+    return open_rows
+
+
+def assignment_status(lines: List[str], row_idx: int) -> str:
+    """`open` or `closed` by the row's own box, and how many of the task
+    rows of the unit are closed."""
+    closed = total = 0
+    for line in lines[row_idx + 1 : assignment_unit_end(lines, row_idx)]:
+        top = _TOP_TASK_RE.match(line)
+        if top:
+            total += 1
+            closed += top.group(1) in ("x", "X")
+    state = "closed" if _TOP_TASK_RE.match(lines[row_idx]).group(1) in ("x", "X") else "open"
+    return f"{state} — {closed} of {total} tasks closed"
+
+
+def set_assignment_status(lines: List[str], row_idx: int, text: str) -> List[str]:
+    """Replace the `  - status:` line under the Assignment at row_idx (it is
+    appended under the row when absent)."""
+    end = _subline_block_end(lines, row_idx, len(lines))
+    block = lines[row_idx + 1 : end]
+    for position, line in enumerate(block):
+        if line.strip().startswith("- status:"):
+            block[position] = f"  - status: {text}"
+            break
+    else:
+        block.append(f"  - status: {text}")
+    return lines[: row_idx + 1] + block + lines[end:]
+
+
+def enclosing_assignment(lines: List[str], row_idx: int) -> Optional[int]:
+    """Row index of the Assignment whose unit holds the row at row_idx, or
+    None for a row that belongs to no Assignment."""
+    owners = [hit[0] for hit in find_assignment_rows(lines) if hit[0] < row_idx]
+    if not owners:
+        return None
+    owner = owners[-1]
+    return owner if row_idx < assignment_unit_end(lines, owner) else None
+
+
+def find_task_insert_index(
+    lines: List[str], assignment: Optional[int]
+) -> Tuple[int, Optional[int]]:
+    """(insert index, Assignment row index or None) for a new step row:
+    under the named open Assignment, else under the newest open one; in a
+    ledger without any Assignment, where a row always went."""
+    default_idx = find_insert_index(lines)
+    if assignment is None:
+        rows = find_assignment_rows(lines)
+        if not rows:
+            return default_idx, None
+        newest = rows[-1]
+        if newest[2] != ">":
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"the newest Assignment {newest[1]} is closed",
+                "a new step row under an open Assignment",
+                f"Assignment {newest[1]} is the newest one and it is closed",
+                "open a new Assignment (--assignment-open), or name an open one with --assignment N",
+            )
+        owner = newest[0]
+    else:
+        hits = find_assignment_rows(lines, assignment)
+        if not hits:
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"no row mentions 'Assignment {assignment}:'",
+                f"an open '- [>] ... **Assignment {assignment}:**' row in tasks.md",
+                "no such row",
+                "check the Assignment number or open it first",
+            )
+        owner = hits[0][0]
+        if hits[0][2] != ">":
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"Assignment {assignment} is closed",
+                "an open Assignment",
+                f"row status '- [{hits[0][2]}]'",
+                "a closed Assignment takes no new task; open a new one",
+            )
+    return assignment_unit_end(lines, owner), owner
+
+
+def telemetry_mentions_label(
+    lines: List[str], heading_idx: int, section_end: int, label: str
+) -> bool:
+    """True when a telemetry table row of the profile already carries
+    `label` (double-close protection of an Assignment)."""
+    return any(
+        line.startswith("|") and label in line
+        for line in lines[heading_idx + 1 : section_end]
+    )
+
+
+def _replace_lines(text: str, lines: List[str]) -> str:
+    """The ledger text rebuilt from `lines`, keeping the original
+    trailing-newline convention."""
+    joined = "\n".join(lines)
+    if text.endswith("\n") and not joined.endswith("\n"):
+        joined += "\n"
+    return joined
+
+
 def locate_telemetry_section(lines: List[str], profile_ref: str) -> Tuple[int, int]:
     """(heading_idx, section_end_idx) of the profile section whose heading
     contains 'Telemetry'; the section ends at the next heading of the same
@@ -567,16 +780,31 @@ def _read_text_or_refuse(path: Path, file_ref: str, must_exist: bool) -> Optiona
         ) from exc
 
 
+def _mode_of(args: argparse.Namespace) -> str:
+    """The command mode: open | done | close | assignment-open | assignment-close."""
+    if args.open:
+        return "open"
+    if args.done:
+        return "done"
+    if args.close is not None:
+        return "close"
+    if args.assignment_open:
+        return "assignment-open"
+    return "assignment-close"
+
+
 def _run_command(args: argparse.Namespace) -> int:
-    mode = "open" if args.open else "done" if args.done else "close"
+    mode = _mode_of(args)
     actor_id = args.actor_id.strip()
+    # A new row names itself (--open, --done, --assignment-open); a close
+    # flips an existing row.
+    new_row = mode in ("open", "done", "assignment-open")
 
     # -- 1. Pure input validation (no filesystem access yet). ---------------
-    # The title names a NEW row, so --close (an existing row) does not need it.
-    title = _validate_text(args.title, "title", TASKS_REF, required=(mode != "close"), forbid_pipes=False)
+    title = _validate_text(args.title, "title", TASKS_REF, required=new_row, forbid_pipes=False)
     summary = None
     result = None
-    if mode in ("done", "close"):
+    if mode in ("done", "close", "assignment-close"):
         summary = _validate_text(
             args.summary, "summary", TASKS_REF, required=True, forbid_pipes=True
         )
@@ -622,6 +850,36 @@ def _run_command(args: argparse.Namespace) -> int:
             f"--step {args.step}",
             "re-run with a positive --step or drop it for auto-numbering",
         )
+    if mode == "assignment-close" and args.assignment_close < 1:
+        raise RecordStepRefusal(
+            TASKS_REF,
+            "--assignment-close N must be a positive Assignment number",
+            "N >= 1",
+            f"--assignment-close {args.assignment_close}",
+            "re-run with the in-flight Assignment number",
+        )
+    if args.assignment is not None and (args.assignment < 1 or mode not in ("open", "done")):
+        raise RecordStepRefusal(
+            TASKS_REF,
+            "--assignment N names the open Assignment a new step row belongs to",
+            "N >= 1, together with --open or --done",
+            f"--assignment {args.assignment} with mode '{mode}'",
+            "pass --assignment N together with --open or --done, or drop the flag",
+        )
+    plan = None
+    task_mode = None
+    if mode == "assignment-open":
+        plan = _validate_text(args.plan, "plan", TASKS_REF, required=False, forbid_pipes=False)
+        task_mode = _validate_text(args.mode, "mode", TASKS_REF, required=False, forbid_pipes=False)
+        if task_mode is not None and task_mode not in VALID_INTERACTION_MODES:
+            raise RecordStepRefusal(
+                TASKS_REF,
+                "--mode must be route or chain",
+                " or ".join(VALID_INTERACTION_MODES),
+                f"--mode {task_mode}",
+                "re-run with --mode route, --mode chain, or without the flag "
+                "for the effective mode of the installation",
+            )
 
     # -- 2. Repo root + fail-closed identity. -------------------------------
     repo_root = resolve_repo_root(args.repo_root)
@@ -633,7 +891,24 @@ def _run_command(args: argparse.Namespace) -> int:
             "no .agents/meta-project.json found on the upward walk",
             "run inside the repository or pass --repo-root explicitly",
         )
-    _, binding, _, _ = _resolve_identity(repo_root, actor_id)
+    registry, binding, role_id, inst_id = _resolve_identity(repo_root, actor_id)
+    if mode == "assignment-open" and role_id != DISPATCHER_ROLE_ID:
+        raise RecordStepRefusal(
+            REGISTRY_REF,
+            "only the dispatcher opens an Assignment",
+            f"an actor bound to the '{DISPATCHER_ROLE_ID}' role",
+            f"'{actor_id}' is bound to role '{role_id}'",
+            "the intake dispatcher writes the Assignment; record tasks with "
+            "--open under the open Assignment",
+        )
+    if plan and "://" not in plan and not (repo_root / plan).is_file():
+        raise RecordStepRefusal(
+            TASKS_REF,
+            "--plan names no file of the repository",
+            "the path of an existing file, relative to the repository root, or a URL",
+            f"--plan {plan}",
+            "pass the plan file as it lies in the repository, a URL, or drop the flag",
+        )
 
     profile_rel = binding.get("profile_path")
     if not profile_rel or not str(profile_rel).strip():
@@ -664,41 +939,80 @@ def _run_command(args: argparse.Namespace) -> int:
 
     # -- 3. Step number + title reconciliation + row content. ---------------
     stamp = resolve_stamp(args.at, TASKS_REF)
+    step: Optional[int] = None
+    number: Optional[int] = None
     if mode == "close":
         step = args.close
+    elif mode == "assignment-close":
+        number = args.assignment_close
+    elif mode == "assignment-open":
+        number = next_assignment_number(tasks_text, archive_text)
     elif args.step is not None:
         step = args.step
     else:
         step = next_step_number(tasks_text, archive_text)
     if mode in ("open", "done"):
+        if args.step is not None and step_number_recorded(tasks_text, archive_text, step):
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"Step {step} is already recorded",
+                "a number no row of tasks.md or of the archive leads with",
+                f"a row 'Step {step}:' exists",
+                "drop --step for the next free number, or pass a free one",
+            )
         title = reconcile_title_step(title, step)
-    status = ">" if mode == "open" else "x"
-    task_row = build_task_row(status, actor_id, stamp, step, title)
+    status = ">" if mode in ("open", "assignment-open") else "x"
+    task_row = (
+        build_assignment_row(status, actor_id, stamp, number, title)
+        if number is not None
+        else build_task_row(status, actor_id, stamp, step, title)
+    )
 
     checkpoint_lines: Optional[List[str]] = None
+    assignment_lines: Optional[List[str]] = None
     telemetry_row: Optional[str] = None
     new_profile_text: Optional[str] = None
 
-    if mode in ("open", "done"):
-        # New row: inside the Execution Plan section only.
-        # split("\n"), not splitlines(): \x0c, \u2028 and the like inside a
-        # line must survive the round trip as they are.
-        insert_idx = find_insert_index(tasks_text.split("\n"))
+    # split("\n"), not splitlines(): \x0c, \u2028 and the like inside a line
+    # must survive the round trip as they are.
+    lines = tasks_text.split("\n")
+    if mode == "assignment-open":
+        # The newest unit of the ledger, after the last block; one blank line
+        # above it, none under a heading that already has one.
+        if task_mode is None:
+            task_mode = resolve_interaction_mode(registry, inst_id)["mode"]
+        assignment_lines = [
+            f"  - plan: {plan or 'n/a'}",
+            f"  - mode: {task_mode}",
+            "  - status: open — 0 of 0 tasks closed",
+        ]
+        insert_idx = find_insert_index(lines)
+        inserted = [task_row, *assignment_lines]
+        if insert_idx > 0 and lines[insert_idx - 1].strip() != "":
+            inserted.insert(0, "")
+        new_tasks_text = _replace_lines(
+            tasks_text, lines[:insert_idx] + inserted + lines[insert_idx:]
+        )
+    elif mode in ("open", "done"):
+        # New row: inside the Execution Plan section only, under an open
+        # Assignment when the ledger has one.
+        insert_idx, owner = find_task_insert_index(lines, args.assignment)
         if mode == "open":
             checkpoint_lines = build_checkpoint_lines(
                 goal, decided, done_list, open_list, next_text
             )
-            inserted = [task_row, *checkpoint_lines]
-        else:
-            inserted = [task_row]
-        new_tasks_text = _insert_lines(tasks_text, insert_idx, inserted)
+        new_lines = lines[:insert_idx] + [task_row, *(checkpoint_lines or [])] + lines[insert_idx:]
+        if owner is not None:
+            new_lines = set_assignment_status(
+                new_lines, owner, assignment_status(new_lines, owner)
+            )
+        new_tasks_text = _replace_lines(tasks_text, new_lines)
         if mode == "done":
             profile_lines = profile_text.split("\n")
             _, _, append_idx = find_telemetry_append_index(profile_lines, profile_ref)
             telemetry_row = build_telemetry_row(stamp[:10], actor_id, summary, result)
             new_profile_text = _insert_lines(profile_text, append_idx, [telemetry_row])
-    else:  # close: flip the own in-flight row, never insert a new one.
-        lines = tasks_text.split("\n")
+    elif mode == "close":  # flip the own in-flight row, never insert a new one.
         hits = find_step_rows(lines, step)
         inflight = [h for h in hits if h[1] == ">"]
         if not hits:
@@ -750,26 +1064,102 @@ def _run_command(args: argparse.Namespace) -> int:
         flipped[row_idx] = STATUS_FLIP_RE.sub(r"\1x\2", flipped[row_idx], count=1)
         if updates:
             flipped = replace_checkpoint_lines(flipped, row_idx, updates)
+        # A step under an Assignment moves its count.
+        owner = enclosing_assignment(flipped, row_idx)
+        if owner is not None:
+            flipped = set_assignment_status(
+                flipped, owner, assignment_status(flipped, owner)
+            )
         # The reported row is the real ledger line, not a reconstruction.
         task_row = flipped[row_idx]
-        joined = "\n".join(flipped)
-        if tasks_text.endswith("\n") and not joined.endswith("\n"):
-            joined += "\n"
-        new_tasks_text = joined
+        new_tasks_text = _replace_lines(tasks_text, flipped)
+        telemetry_row = build_telemetry_row(stamp[:10], actor_id, summary, result)
+        new_profile_text = _insert_lines(profile_text, append_idx, [telemetry_row])
+    else:  # assignment-close: flip the own in-flight Assignment row.
+        hits = find_assignment_rows(lines, number)
+        if not hits:
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"close: no row mentions 'Assignment {number}:'",
+                f"an in-flight '- [>] ... **Assignment {number}:**' row in tasks.md",
+                "no such row",
+                "check the Assignment number or open it first",
+            )
+        if len(hits) > 1:
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"close: Assignment {number} is recorded twice",
+                "exactly one row per Assignment number",
+                f"{len(hits)} rows",
+                "present the duplicate to the user; it is not repaired here",
+            )
+        row_idx, _number, status_char, owner_id = hits[0]
+        if status_char != ">":
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"close: Assignment {number} row is not in-flight",
+                "an in-flight '- [>]' row",
+                f"row status '- [{status_char}]'",
+                "only an open Assignment can be closed",
+            )
+        if owner_id != actor_id:
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"close: Assignment {number} row belongs to another actor",
+                f"the in-flight row stamped with '{actor_id}'",
+                f"row owner: {owner_id}",
+                "another role's row may not be edited; present the conflict to the user",
+            )
+        open_work = assignment_open_work(lines, row_idx)
+        if open_work:
+            raise RecordStepRefusal(
+                TASKS_REF,
+                f"close: Assignment {number} still holds open work",
+                "every task row of the Assignment closed",
+                f"{len(open_work)} row(s) not closed",
+                "close or remove the rows named below, then re-run",
+                details=[f"  * {row}" for row in open_work],
+            )
+        profile_lines = profile_text.split("\n")
+        heading_idx, section_end, append_idx = find_telemetry_append_index(
+            profile_lines, profile_ref
+        )
+        if telemetry_mentions_label(
+            profile_lines, heading_idx, section_end, f"Assignment {number}:"
+        ):
+            raise RecordStepRefusal(
+                profile_ref,
+                f"telemetry row already mentions Assignment {number}",
+                f"no telemetry row of '{actor_id}' mentioning 'Assignment {number}:'",
+                "a telemetry row already records this Assignment (double close)",
+                "it is already recorded; no further telemetry row is needed",
+            )
+        flipped = list(lines)
+        flipped[row_idx] = STATUS_FLIP_RE.sub(r"\1x\2", flipped[row_idx], count=1)
+        flipped = set_assignment_status(
+            flipped, row_idx, assignment_status(flipped, row_idx)
+        )
+        task_row = flipped[row_idx]
+        assignment_lines = flipped[
+            row_idx + 1 : _subline_block_end(flipped, row_idx, len(flipped))
+        ]
+        new_tasks_text = _replace_lines(tasks_text, flipped)
         telemetry_row = build_telemetry_row(stamp[:10], actor_id, summary, result)
         new_profile_text = _insert_lines(profile_text, append_idx, [telemetry_row])
 
     payload = {
         "ok": True,
         "mode": mode,
-        "step": step,
         "actor_id": actor_id,
         "tasks_file": str(tasks_path),
         "profile_file": str(profile_path) if telemetry_row is not None else None,
         "task_row": task_row,
-        "checkpoint": checkpoint_lines,
         "telemetry_row": telemetry_row,
     }
+    if number is not None:
+        payload.update({"assignment": number, "lines": assignment_lines})
+    else:
+        payload.update({"step": step, "checkpoint": checkpoint_lines})
 
     # -- 4. Dry run: print rows and target paths, zero writes, no locks. ----
     if args.dry_run:
@@ -781,6 +1171,8 @@ def _run_command(args: argparse.Namespace) -> int:
             print(f"task_row: {task_row}")
             for line in checkpoint_lines or []:
                 print(f"checkpoint_line: {line}")
+            for line in assignment_lines or []:
+                print(f"assignment_line: {line}")
             if telemetry_row is not None:
                 print(f"profile_file: {profile_path}")
                 print(f"telemetry_row: {telemetry_row}")
@@ -832,7 +1224,8 @@ def _run_command(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(payload, ensure_ascii=False))
     else:
-        line = f"[OK] Step {step} recorded ({mode}) in {tasks_path}"
+        label = f"Assignment {number}" if number is not None else f"Step {step}"
+        line = f"[OK] {label} recorded ({mode}) in {tasks_path}"
         if telemetry_row is not None:
             line += f"; telemetry row in {profile_path}"
         print(line)
@@ -868,12 +1261,55 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="Close in-flight Step N: flips the own - [>] row to - [x] plus one telemetry row",
     )
+    mode_group.add_argument(
+        "--assignment-open",
+        action="store_true",
+        help=(
+            "Open an Assignment (dispatcher only): the marked row plus its "
+            "plan, mode and status lines"
+        ),
+    )
+    mode_group.add_argument(
+        "--assignment-close",
+        type=int,
+        metavar="N",
+        help=(
+            "Close in-flight Assignment N (all its tasks closed): flips the own "
+            "- [>] row to - [x] plus one telemetry row"
+        ),
+    )
     parser.add_argument(
         "--title",
         default=None,
         help=(
             "Step title, required for --open/--done (a leading 'Step <M>:' must "
             "match the resolved step); optional and unused for --close"
+        ),
+    )
+    parser.add_argument(
+        "--assignment",
+        type=int,
+        metavar="N",
+        default=None,
+        help=(
+            "The open Assignment a new step row (--open/--done) belongs to "
+            "(default: the newest open one)"
+        ),
+    )
+    parser.add_argument(
+        "--plan",
+        default=None,
+        help=(
+            "Assignment line: the plan file as it lies in the repository, or a URL "
+            "(default: n/a)"
+        ),
+    )
+    parser.add_argument(
+        "--mode",
+        default=None,
+        help=(
+            "Assignment line: route or chain (default: the effective mode of "
+            "the installation)"
         ),
     )
     parser.add_argument("--goal", default=None, help="Checkpoint: goal (--open)")

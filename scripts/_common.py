@@ -142,6 +142,11 @@ VALID_DISPATCHER_BINDINGS = ("standalone", "orchestrator-hosted")
 # redefine a second copy.
 VALID_INTERACTION_MODES = ("route", "chain")
 
+# Ledger stage 2 (2026-12-10): the role that writes an Assignment into
+# tasks.md (scripts/record_step.py) is the role an escalation addresses
+# (scripts/handoff_channel.py). IMPORT it; never redefine a second copy.
+DISPATCHER_ROLE_ID = "agent-intake-dispatcher"
+
 
 def _error_envelope(
     code: str,

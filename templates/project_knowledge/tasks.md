@@ -18,6 +18,7 @@ Before starting work, every agent MUST review the active task list and, if neces
    - [x] PROBE: [{{ACTOR_ID}} @ {{CURRENT_DATE}}] evidence: <command output/path/artifact>
    - [ ] FIX: [{{ACTOR_ID}} @ {{CURRENT_DATE}}] Verified fix target (promoted from PROBE)
    ```
+7. **Assignments (large changes):** The intake dispatcher opens one Assignment per large change (`python scripts/record_step.py --actor-id <dispatcher_actor_id> --assignment-open --title "<text>" [--plan <path|url>] [--mode route|chain]`) and closes it with `--assignment-close <N> --summary "<text>"` only after every task under it is closed. The Assignment row is marked `**Assignment N:**` and carries `plan:` (the plan file, when there is one), `mode:` (the interaction mode of this task) and `status:`; the small changes that complete it are ordinary task rows — author stamp, status and, while in flight, a checkpoint block — standing at column 0 under it (never a heading, never a nested row: every reader of this file must see them). A role that receives a prompt reads the open Assignment and its plan, opens its own rows under it (`--open`; `--assignment <N>` names an older open Assignment) and closes them when done; unexpected work is one more task row under the same Assignment. Compaction keeps the newest three closed Assignments and everything open.
 
 ---
 
@@ -41,6 +42,14 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: RED test confirmed; docs verified (facts with links)
   - open: implementation of second acceptance case
   - next: implement the remaining case — executor: `{{ACTOR_ID}}`
+
+**Assignment example (open; the dispatcher wrote the marked row, the roles put their task rows under it):**
+- [>] [{{ACTOR_ID}} @ {{CURRENT_DATE}}] **Assignment N:** Migrate the loader to the streaming API
+  - plan: docs/plans/loader-migration.md
+  - mode: route
+  - status: open — 1 of 2 tasks closed
+- [x] [{{ACTOR_ID}} @ {{CURRENT_DATE}}] Step <M>: RED tests of the streaming loader
+- [ ] [{{ACTOR_ID}} @ {{CURRENT_DATE}}] Step <M+1>: Port the loader
 
 ---
 

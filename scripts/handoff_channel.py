@@ -55,7 +55,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, TextIO, Tuple
 
 try:  # shared helpers (ADR #22): package-style import
-    from scripts._common import VALID_DISPATCHER_BINDINGS, VALID_INTERACTION_MODES
+    from scripts._common import (
+        DISPATCHER_ROLE_ID,
+        VALID_DISPATCHER_BINDINGS,
+        VALID_INTERACTION_MODES,
+    )
     from scripts._common import _error_envelope
     from scripts._report_intake import find_latest_report
     from scripts.verify_identity import (
@@ -66,7 +70,11 @@ try:  # shared helpers (ADR #22): package-style import
         validate_identity_registry,
     )
 except ImportError:  # direct script execution: python scripts/handoff_channel.py
-    from _common import VALID_DISPATCHER_BINDINGS, VALID_INTERACTION_MODES
+    from _common import (
+        DISPATCHER_ROLE_ID,
+        VALID_DISPATCHER_BINDINGS,
+        VALID_INTERACTION_MODES,
+    )
     from _common import _error_envelope
     from _report_intake import find_latest_report
     from verify_identity import (
@@ -97,7 +105,6 @@ SENDER_DELIVERY_PROVIDERS = ("zcode-session",)
 # Wave U: the chain protocol. A verdict allows at most FIX_ROUNDS fix
 # rounds; the round after them is an escalation to the intake dispatcher.
 PACKET_KINDS = ("handoff", "escalation", "rework")
-DISPATCHER_ROLE_ID = "agent-intake-dispatcher"
 FIX_ROUNDS = 3
 ROSTER_ENTRY_FIELDS = frozenset({"role", "session_id"})
 

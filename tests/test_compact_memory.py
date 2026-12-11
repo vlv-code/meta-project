@@ -627,6 +627,311 @@ class TestCompactTasksByBlock(unittest.TestCase):
             self._assert_kept(_closed_block(2, 2), archived, live)
 
 
+DISPATCHER = "acme/app::zcode::zc-main::agent-intake-dispatcher"
+
+
+def _inflight_block(number: int, day: int) -> List[str]:
+    """An in-flight step row with the checkpoint `record_step --open` leaves
+    under it."""
+    return [
+        f"- [>] [agent-a @ 2026-11-{day:02d} 10:00] Step {number}: in-flight step {number}",
+        f"  - goal: deliver step {number}",
+        "  - decided: n/a",
+        f"  - done: RED of step {number}",
+        f"  - open: the rest of step {number}",
+        f"  - next: finish step {number} — executor: agent-b",
+    ]
+
+
+def _assignment(
+    number: int, day: int, *, status: str = "x", tasks: tuple = ()
+) -> List[str]:
+    """An Assignment unit as `record_step` writes it: the marked row, its
+    three lines and the task blocks standing under it."""
+    closed = sum(1 for task_status, _ in tasks if task_status == "x")
+    state = "closed" if status == "x" else "open"
+    return [
+        f"- [{status}] [{DISPATCHER} @ 2026-12-{day:02d} 09:00] "
+        f"**Assignment {number}:** lane {number}",
+        f"  - plan: docs/plans/lane-{number}.md",
+        "  - mode: route",
+        f"  - status: {state} — {closed} of {len(tasks)} tasks closed",
+        *[
+            line
+            for task_status, task_number in tasks
+            for line in (
+                _closed_block(task_number, day)
+                if task_status == "x"
+                else _inflight_block(task_number, day)
+            )
+        ],
+    ]
+
+
+class TestCompactTasksByAssignment(unittest.TestCase):
+    """Ledger stage 2 (2026-12-10): the unit of rotation is the Assignment —
+    its row, its lines and every task under it — and the ledger keeps the
+    newest three closed Assignments plus everything open. A row that predates
+    the first Assignment stays what it was: in a ledger without any
+    Assignment the count rule (10 / 5) is unchanged; once one exists the
+    closed rows before it are older than every Assignment and leave."""
+
+    HEADER = TestCompactTasksByBlock.HEADER
+    FOOTER = TestCompactTasksByBlock.FOOTER
+    NOTICE = TestCompactTasksByBlock.NOTICE
+    _file = TestCompactTasksByBlock._file
+
+    def setUp(self):
+        if compact_memory is None:
+            self.skipTest("compact_memory module not implemented yet")
+
+    def _assert_moved(self, unit: List[str], archive: str, primary: str) -> None:
+        # Unit level, not line level: `  - mode: route` is a line of every
+        # Assignment, so lines alone cannot tell one unit from another.
+        self.assertIn("\n".join(unit), archive, "the unit must reach the archive whole and in order")
+        self.assertNotIn("\n".join(unit), primary, "the unit must not stay behind")
+
+    def _assert_kept(self, unit: List[str], archive: str, primary: str) -> None:
+        self.assertIn("\n".join(unit), primary, "the unit must stay in the ledger, whole and in order")
+        self.assertNotIn("\n".join(unit), archive, "the unit must not be archived")
+
+    def test_a_closed_assignment_leaves_as_one_unit_with_its_tasks(self) -> None:
+        units = [
+            _assignment(number, number, tasks=(("x", 10 + 2 * number), ("x", 11 + 2 * number)))
+            for number in (1, 2, 3, 4)
+        ]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(*units))
+
+        self.assertTrue(compacted)
+        self._assert_moved(units[0], archive, primary)
+        for kept in units[1:]:
+            self._assert_kept(kept, archive, primary)
+
+    def test_the_newest_three_closed_assignments_stay(self) -> None:
+        units = [_assignment(number, number, tasks=(("x", 10 + number),)) for number in (1, 2, 3, 4, 5)]
+        spaced = [line for unit in units[:-1] for line in unit + [""]] + units[-1]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(spaced))
+
+        self.assertTrue(compacted)
+        for moved in units[:2]:
+            self._assert_moved(moved, archive, primary)
+        for kept in units[2:]:
+            self._assert_kept(kept, archive, primary)
+
+    def test_nothing_rotates_while_three_or_fewer_assignments_are_closed(self) -> None:
+        content = self._file(*[_assignment(n, n, tasks=(("x", 10 + n),)) for n in (1, 2, 3)])
+
+        self.assertEqual(compact_memory.compact_tasks(content), (False, content, ""))
+
+    def test_an_open_assignment_stays_with_all_of_its_tasks(self) -> None:
+        units = [
+            _assignment(1, 1, tasks=(("x", 21),)),
+            _assignment(2, 2, status=">", tasks=(("x", 22), (">", 23))),
+            _assignment(3, 3, tasks=(("x", 24),)),
+            _assignment(4, 4, tasks=(("x", 25),)),
+            _assignment(5, 5, tasks=(("x", 26),)),
+        ]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(*units))
+
+        self.assertTrue(compacted)
+        self._assert_moved(units[0], archive, primary)
+        for kept in units[1:]:
+            self._assert_kept(kept, archive, primary)
+
+    def test_a_closed_row_over_open_work_is_active_and_never_rotates(self) -> None:
+        # A hand edit closed the Assignment row while a task under it is
+        # still in flight: the unit is active work, whatever its row says.
+        stale = _assignment(1, 1, tasks=((">", 31),))
+        later = [_assignment(n, n, tasks=(("x", 30 + n),)) for n in (2, 3, 4)]
+        content = self._file(stale, *later)
+
+        self.assertEqual(compact_memory.compact_tasks(content), (False, content, ""))
+
+        fifth = _assignment(5, 5, tasks=(("x", 36),))
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(stale, *later, fifth))
+
+        self.assertTrue(compacted)
+        self._assert_kept(stale, archive, primary)
+        self._assert_moved(later[0], archive, primary)
+        for kept in later[1:] + [fifth]:
+            self._assert_kept(kept, archive, primary)
+
+    def test_a_probe_under_a_closed_assignment_row_keeps_it(self) -> None:
+        probing = _assignment(1, 1, tasks=(("x", 41),)) + [
+            "- [?] PROBE: [agent-a @ 2026-12-01 11:00] DIAG-1: a hypothesis of lane 1"
+        ]
+        later = [_assignment(n, n, tasks=(("x", 40 + n),)) for n in (2, 3, 4, 5)]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(probing, *later))
+
+        self.assertTrue(compacted)
+        self._assert_kept(probing, archive, primary)
+        self._assert_moved(later[0], archive, primary)
+
+    def test_an_open_assignment_with_only_closed_tasks_stays(self) -> None:
+        # Nothing under it is in flight, but the dispatcher has not closed
+        # the Assignment: its unit is open work.
+        working = _assignment(1, 1, status=">", tasks=(("x", 91),))
+        later = [_assignment(n, n + 1, tasks=(("x", 90 + n),)) for n in (2, 3, 4, 5)]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(working, *later))
+
+        self.assertTrue(compacted)
+        self._assert_kept(working, archive, primary)
+        self._assert_moved(later[0], archive, primary)  # the oldest closed one
+        for kept in later[1:]:
+            self._assert_kept(kept, archive, primary)
+
+    def test_keep_assignments_zero_rotates_every_closed_assignment(self) -> None:
+        units = [_assignment(n, n, tasks=(("x", 10 + n),)) for n in (1, 2)]
+
+        compacted, primary, archive = compact_memory.compact_tasks(
+            self._file(*units), keep_assignments=0
+        )
+
+        self.assertTrue(compacted)
+        for moved in units:
+            self._assert_moved(moved, archive, primary)
+
+    def test_rows_before_the_first_assignment_leave_once_one_exists(self) -> None:
+        older, latest = _closed_block(51, 1), _closed_block(52, 2)
+        assignment = _assignment(1, 3, tasks=(("x", 53),))
+
+        compacted, primary, archive = compact_memory.compact_tasks(
+            self._file(older, latest, assignment)
+        )
+
+        self.assertTrue(compacted)
+        self._assert_moved(older, archive, primary)
+        self._assert_moved(latest, archive, primary)
+        self._assert_kept(assignment, archive, primary)
+
+    def test_open_rows_before_the_first_assignment_stay(self) -> None:
+        older = _closed_block(61, 1)
+        inflight = _inflight_block(62, 2)
+        probe = [
+            "- [?] PROBE: [agent-a @ 2026-11-03 11:00] DIAG-2: a guess from before Assignments",
+            "  - hypothesis[1]: the guess",
+            "  - evidence: none yet",
+        ]
+        assignment = _assignment(1, 4, tasks=(("x", 63),))
+
+        compacted, primary, archive = compact_memory.compact_tasks(
+            self._file(older, inflight, probe, assignment)
+        )
+
+        self.assertTrue(compacted)
+        self._assert_moved(older, archive, primary)
+        for kept in (inflight, probe, assignment):
+            self._assert_kept(kept, archive, primary)
+
+    def test_without_any_assignment_the_count_rule_is_unchanged(self) -> None:
+        # Numbers that are no prefixes of each other: no line of one block
+        # is a substring of another block's line.
+        blocks = [_closed_block(number, number - 100) for number in range(101, 112)]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(*blocks))
+
+        self.assertTrue(compacted)
+        for moved in blocks[:6]:
+            self._assert_moved(moved, archive, primary)
+        for kept in blocks[6:]:
+            self._assert_kept(kept, archive, primary)
+
+    def test_a_step_whose_title_merely_mentions_an_assignment_is_no_assignment(self) -> None:
+        mention = _closed_block(71, 1)
+        # A colon included: the marker is the bold `**Assignment N:**` right
+        # after the stamp, not any "Assignment N:" inside a title.
+        mention[0] = "- [x] [agent-a @ 2026-11-01 10:00] Step 71: part of Assignment 3: the engine"
+        assignment = _assignment(1, 2, tasks=(("x", 72),))
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(mention, assignment))
+
+        self.assertTrue(compacted, "the mention is a closed row from before the Assignment")
+        self._assert_moved(mention, archive, primary)
+        self._assert_kept(assignment, archive, primary)
+
+    def test_the_marker_compaction_reads_is_the_one_record_step_writes(self) -> None:
+        import record_step
+
+        written = [
+            record_step.build_assignment_row("x", DISPATCHER, "2026-12-09 09:00", 9, "lane nine"),
+            "  - plan: n/a",
+            "  - mode: route",
+            "  - status: closed — 0 of 0 tasks closed",
+        ]
+        units = [_assignment(n, n) for n in (1, 2, 3)]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(*units, written))
+
+        self.assertTrue(compacted)
+        self._assert_moved(units[0], archive, primary)
+        self._assert_kept(written, archive, primary)
+
+    def test_a_second_run_finds_nothing_to_rotate(self) -> None:
+        units = [_assignment(n, n, tasks=(("x", 10 + n),)) for n in (1, 2, 3, 4)]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(*units))
+
+        self.assertTrue(compacted)
+        self.assertEqual(compact_memory.compact_tasks(primary), (False, primary, ""))
+
+    def test_rotated_units_reach_the_archive_whole_and_apart(self) -> None:
+        units = [_assignment(n, n, tasks=(("x", 10 + n),)) for n in (1, 2, 3)]
+
+        compacted, primary, archive = compact_memory.compact_tasks(
+            self._file(*units), keep_assignments=1
+        )
+
+        self.assertTrue(compacted)
+        self.assertEqual(archive, "\n".join(units[0] + [""] + units[1]) + "\n")
+        self._assert_kept(units[2], archive, primary)
+
+    def test_the_notice_stands_right_before_the_first_unit_that_stays(self) -> None:
+        legacy_open = _inflight_block(81, 1)
+        units = [_assignment(n, n + 1, tasks=(("x", 10 + n),)) for n in (1, 2, 3, 4)]
+
+        compacted, primary, archive = compact_memory.compact_tasks(self._file(legacy_open, *units))
+
+        self.assertTrue(compacted)
+        self._assert_kept(legacy_open, archive, primary)
+        # The notice keeps its trailing blank line; the first row after it
+        # is the first unit that stays.
+        lines = primary.splitlines()
+        notice = lines.index(self.NOTICE[0])
+        after_notice = [line for line in lines[notice + len(self.NOTICE) :] if line.strip()]
+        self.assertEqual(after_notice[0], legacy_open[0])
+
+    def test_cli_keep_assignments_reaches_the_engine(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            tasks_file = root / "tasks.md"
+            units = [_assignment(n, n, tasks=(("x", 10 + n),)) for n in (1, 2, 3)]
+            tasks_file.write_text(self._file(*units), encoding="utf-8")
+            archive_dir = root / "archive"
+            out = io.StringIO()
+
+            with contextlib.redirect_stdout(out):
+                code = compact_memory.main(
+                    [
+                        "--tasks", str(tasks_file),
+                        "--observations", str(root / "absent.md"),
+                        "--archive-dir", str(archive_dir),
+                        "--keep-assignments", "1",
+                    ]
+                )
+
+            self.assertEqual(code, 0, out.getvalue())
+            archived = (archive_dir / "tasks_archive.md").read_text(encoding="utf-8")
+            live = tasks_file.read_text(encoding="utf-8")
+            self._assert_moved(units[0], archived, live)
+            self._assert_moved(units[1], archived, live)
+            self._assert_kept(units[2], archived, live)
+
+
 class TestCompactMemoryCLI(unittest.TestCase):
     """Test compact_memory CLI interface and file handling."""
 

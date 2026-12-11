@@ -119,6 +119,11 @@ _TOP_TASK_ROW_RE = re.compile(r"^-\s+\[([? xX>])\]")
 _FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
 # An in-flight row (`- [>]`) or a probe row (`- [?]`) at any depth.
 _ACTIVE_ROW_RE = re.compile(r"^-\s*\[[>?]\]", re.IGNORECASE)
+# Ledger stage 2: an Assignment row carries its marker right after the author
+# stamp — the row `record_step --assignment-open` writes. The stamp is the
+# `_STEP_STAMP_RE` of triage_incident, mirrored like the row pattern above.
+_STEP_STAMP_ROW_RE = re.compile(r"^\[[^@\]]+ @ \d{4}-\d{2}-\d{2} \d{2}:\d{2}\]")
+_ASSIGNMENT_MARKER_RE = re.compile(r"^\s*\*\*Assignment (\d+):\*\*")
 
 
 def _task_block_spans(lines: List[str]) -> List[Tuple[int, int, str]]:
@@ -177,6 +182,46 @@ def _task_block_spans(lines: List[str]) -> List[Tuple[int, int, str]]:
         spans.append((idx, end, top.group(1)))
         idx = end
     return spans
+
+
+def _is_assignment_row(line: str) -> bool:
+    """True for a top-level row whose text right after the author stamp is
+    `**Assignment N:**`. A task whose title merely mentions an Assignment is
+    no Assignment."""
+    top = _TOP_TASK_ROW_RE.match(line)
+    if not top:
+        return False
+    rest = line[top.end():].lstrip()
+    stamp = _STEP_STAMP_ROW_RE.match(rest)
+    return bool(stamp and _ASSIGNMENT_MARKER_RE.match(rest[stamp.end():]))
+
+
+def _rotation_units(
+    lines: List[str], spans: List[Tuple[int, int, str]]
+) -> List[Tuple[int, int, bool]]:
+    """Units of rotation as ``(start, end_exclusive, is_assignment)``: an
+    Assignment together with every block after it up to the next Assignment,
+    or, before the first Assignment, a single block."""
+    units: List[Tuple[int, int, bool]] = []
+    for start, end, _status in spans:
+        if _is_assignment_row(lines[start]):
+            units.append((start, end, True))
+        elif units and units[-1][2]:
+            previous_start, _, _ = units[-1]
+            units[-1] = (previous_start, end, True)
+        else:
+            units.append((start, end, False))
+    return units
+
+
+def _unit_is_closed(lines: List[str], unit: Tuple[int, int, bool]) -> bool:
+    """A unit leaves only when its leading row is closed and no in-flight or
+    probe row sits anywhere under it."""
+    start, end, _ = unit
+    top = _TOP_TASK_ROW_RE.match(lines[start])
+    return bool(top and top.group(1) in ("x", "X")) and not any(
+        _ACTIVE_ROW_RE.match(line.strip()) for line in lines[start + 1 : end]
+    )
 
 
 def compact_observations(
@@ -293,12 +338,13 @@ def compact_observations(
 
 
 def compact_tasks(
-    content: str, max_completed: int = 10, keep_completed: int = 5
+    content: str,
+    max_completed: int = 10,
+    keep_completed: int = 5,
+    keep_assignments: int = 3,
 ) -> Tuple[bool, str, str]:
     """
-    Compacts completed tasks in tasks.md when their number exceeds
-    max_completed; retains all pending tasks and the newest keep_completed
-    completed ones.
+    Compacts completed tasks in tasks.md.
 
     A task is a block — the row together with its indented sub-lines (see
     `_task_block_spans`) — and the block is the unit of both the count and
@@ -306,11 +352,22 @@ def compact_tasks(
     is split, and an indented `- [x]` sub-item is never counted or moved on
     its own.
 
+    Ledger stage 2 (2026-12-10), Assignments: in a ledger that holds at
+    least one Assignment the unit of rotation is the Assignment — its row,
+    its lines and every task under it — and the ledger keeps the newest
+    `keep_assignments` closed Assignments plus everything open; the closed
+    rows from before the first Assignment are older than every Assignment
+    and leave. A ledger without any Assignment keeps the count rule: nothing
+    rotates until more than `max_completed` blocks are closed, and then the
+    newest `keep_completed` closed ones stay.
+
     Wave E checkpoint invariant & Wave Z2 probe invariant: `- [>]` checkpoint
     rows and `- [?]` probe rows, along with their indented blocks, are ACTIVE
     WORK — never re-homed/archived/compacted — and so is a closed row that
     still holds an in-flight or probe row under it (the `- [x]` sub-items of
-    an active block stay with their block).
+    an active block stay with their block). The same holds for an Assignment:
+    open by its row, or holding any open task, it stays with everything
+    under it.
 
     Archive NOTE blocks (> [!NOTE] Earlier completed tasks archived...) are
     idempotently deduplicated so repeated compactions collapse to a single
@@ -347,18 +404,27 @@ def compact_tasks(
         cleaned_lines.append(line)
         idx += 1
 
-    # Task blocks; the closed ones are the units of rotation. In-flight and
-    # probe rows are active work, and so is a closed row that still holds one.
+    # Units of rotation; the closed ones leave. In-flight and probe rows are
+    # active work, and so is a closed row that still holds one.
     spans = _task_block_spans(cleaned_lines)
-    units: List[Tuple[int, int]] = [
-        (start, end)
-        for start, end, status in spans
-        if status in ("x", "X")
-        and not any(
-            _ACTIVE_ROW_RE.match(line.strip()) for line in cleaned_lines[start + 1 : end]
+    units = _rotation_units(cleaned_lines, spans)
+    closed_units = [unit for unit in units if _unit_is_closed(cleaned_lines, unit)]
+    if any(unit[2] for unit in units):
+        closed_assignments = [unit for unit in closed_units if unit[2]]
+        rotating: List[Tuple[int, int]] = [unit[:2] for unit in closed_units if not unit[2]]
+        rotating += [
+            unit[:2] for unit in (
+                closed_assignments[:-keep_assignments] if keep_assignments > 0 else closed_assignments
+            )
+        ]
+        needs_rotation = bool(rotating)
+    else:
+        needs_rotation = len(closed_units) > max_completed
+        rotating = (
+            [unit[:2] for unit in closed_units[:-keep_completed]]
+            if keep_completed > 0
+            else [unit[:2] for unit in closed_units]
         )
-    ]
-    needs_rotation = len(units) > max_completed
 
     # The note stands where the first one stood, or right before the first
     # task row.
@@ -383,8 +449,7 @@ def compact_tasks(
             return True, new_primary, ""
         return False, content, ""
 
-    rotating = units[:-keep_completed] if keep_completed > 0 else units
-    # A block that sat between two blank lines takes one of them along.
+    # A unit that sat between two blank lines takes one of them along.
     dropped: set = set()
     for start, end in rotating:
         dropped.update(range(start, end))
@@ -462,7 +527,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--keep-completed-tasks",
         type=int,
         default=5,
-        help="Number of completed tasks to retain in primary file",
+        help="Number of newest completed tasks to retain in primary file (ledger without Assignments)",
+    )
+    parser.add_argument(
+        "--keep-assignments",
+        type=int,
+        default=3,
+        help="Number of newest closed Assignments to retain in primary file (default: 3)",
     )
     parser.add_argument(
         "--dry-run",
@@ -551,6 +622,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             tasks_content,
             max_completed=args.max_completed_tasks,
             keep_completed=args.keep_completed_tasks,
+            keep_assignments=args.keep_assignments,
         )
         if compacted:
             archive_tasks_file = archive_dir / "tasks_archive.md"
@@ -566,6 +638,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                         tasks_content,
                         max_completed=args.max_completed_tasks,
                         keep_completed=args.keep_completed_tasks,
+                        keep_assignments=args.keep_assignments,
                     )
                     if compacted:
                         archive_dir.mkdir(parents=True, exist_ok=True)

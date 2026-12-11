@@ -1,0 +1,830 @@
+"""Ledger stage 2 (Step 192): the Assignment format of tasks.md.
+
+Owner model (2026-12-10): an Assignment is a large change and its tasks are
+the small changes that complete it. The dispatcher writes the Assignment
+into ``tasks.md`` — one row marked ``**Assignment N:**`` with its plan link,
+its mode and a status line — and every task row of it stands at column 0
+under that row, where every reader of the ledger (``record_step``,
+``compact_memory``, ``triage_incident``, the SessionStart hook) already
+looks. A heading would end the section those tools read and a nested row
+would be invisible to them, so nothing is a heading and nothing is nested.
+
+Three groups: the commands of ``scripts/record_step.py`` (open and close an
+Assignment, place a task row under it), the agreement of the other ledger
+readers with the format, and the texts that tell agents about it.
+"""
+
+from __future__ import annotations
+
+import ast
+import contextlib
+import io
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts import compact_memory, record_step, triage_incident  # noqa: E402
+from tests import _dogfood  # noqa: E402
+
+TASKS = ".agents/project_knowledge/tasks.md"
+ARCHIVE = ".agents/project_knowledge/archive/tasks_archive.md"
+REGISTRY = ".agents/meta-project.json"
+
+PROJECT = "acme/app"
+DISPATCHER_AG = f"{PROJECT}::antigravity::ag-main::agent-intake-dispatcher"
+DISPATCHER_ZC = f"{PROJECT}::zcode::zc-main::agent-intake-dispatcher"
+DEV = f"{PROJECT}::zcode::zc-main::agent-dev-lead"
+# actor -> (role, harness, installation)
+ACTORS = {
+    DISPATCHER_AG: ("agent-intake-dispatcher", "antigravity", "ag-main"),
+    DISPATCHER_ZC: ("agent-intake-dispatcher", "zcode", "zc-main"),
+    DEV: ("agent-dev-lead", "zcode", "zc-main"),
+}
+
+OPEN_AT = "2026-12-10 15:00"
+CLOSE_AT = "2026-12-10 18:00"
+
+
+def _profile_rel(actor: str) -> str:
+    role, _, inst = ACTORS[actor]
+    return f".agents/team/{role}-{inst}/profile.md" if inst != "ag-main" else f".agents/team/{role}/profile.md"
+
+
+def _profile_text(actor: str) -> str:
+    role, harness, inst = ACTORS[actor]
+    return (
+        "---\n"
+        f'name: "{role}"\n'
+        f'role_id: "{role}"\n'
+        f'harness_id: "{harness}"\n'
+        f'installation_id: "{inst}"\n'
+        f'actor_id: "{actor}"\n'
+        "---\n"
+        f"# Agent Role Passport: {role}\n\n"
+        "## 5. Role Invocation Log (Telemetry)\n"
+        "| Date | Initiator | Actor ID | Task / Invocation | Status / Result |\n"
+        "| :--- | :--- | :--- | :--- | :--- |\n"
+        f"| 2026-11-01 | System / User | {actor} | Role initialization | Role activated |\n"
+    )
+
+
+def _registry(*, chain: bool = False) -> dict:
+    roles: dict = {}
+    for actor, (role, _, inst) in ACTORS.items():
+        roles.setdefault(role, {"bindings": {}})
+        roles[role]["bindings"][inst] = {
+            "actor_id": actor,
+            "status": "active",
+            "profile_path": _profile_rel(actor),
+        }
+    registry = {
+        "schema_version": "1.1.0",
+        "project_id": PROJECT,
+        "installations": {
+            "ag-main": {"harness_id": "antigravity", "status": "active"},
+            "zc-main": {"harness_id": "zcode", "status": "active"},
+        },
+        "roles": roles,
+        "scenario": {"profile": "active_development"},
+    }
+    if chain:
+        registry["installations"]["zc-main"]["orchestration"] = {
+            "native_orchestrator": True,
+            "dispatcher_binding": "orchestrator-hosted",
+            "interaction_mode": "chain",
+        }
+        registry["scenario"]["handoff_relay"] = "enabled"
+    return registry
+
+
+def _ledger(*blocks: str) -> str:
+    """A template-shaped ledger whose Execution Plan holds ``blocks``, one
+    after the other, the way ``record_step`` appends them."""
+    return (
+        "# Current and Active Project Tasks\n\n"
+        "## Team Task Management Rules\n1. Rule one.\n\n---\n\n"
+        "## Active Objective\n- **Task:** Ship the loader refactor\n\n---\n\n"
+        "## Execution Plan and Checklist\n"
+        + "".join(f"{block.rstrip()}\n" for block in blocks)
+        + "\n---\n\n## Delegated Subtasks and Blockers\n"
+    )
+
+
+LEGACY_CLOSED = f"- [x] [{DEV} @ 2026-12-08 09:00] Step 40: Older work"
+LEGACY_OPEN = (
+    f"- [>] [{DEV} @ 2026-12-08 10:00] Step 41: Work in flight\n"
+    "  - goal: g\n"
+    "  - decided: n/a\n"
+    "  - done: n/a\n"
+    "  - open: n/a\n"
+    "  - next: n\n"
+)
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+class AssignmentFixtureTest(unittest.TestCase):
+    """Temp repository: three roles (the dispatcher on two installations),
+    profiles with a telemetry table, a ledger, an archive."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.mkdtemp(prefix="ledger_assignment_")
+        self.addCleanup(shutil.rmtree, self.temp, ignore_errors=True)
+        self.root = Path(self.temp).resolve()
+        self.tasks_path = self.root / TASKS
+
+    def _build(self, *blocks: str, archive: str = "", chain: bool = False) -> None:
+        _write(self.root / REGISTRY, json.dumps(_registry(chain=chain), indent=2) + "\n")
+        for actor in ACTORS:
+            _write(self.root / _profile_rel(actor), _profile_text(actor))
+        _write(self.tasks_path, _ledger(*blocks) if blocks else _ledger())
+        _write(
+            self.root / ARCHIVE,
+            "# Archived Completed Tasks\n\n---\n\n" + archive,
+        )
+
+    def _run(self, actor: str, *argv: str) -> tuple:
+        """The real CLI in-process: (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        args = ["--actor-id", actor, *argv, "--repo-root", str(self.root)]
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = record_step.main(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def _open_assignment(self, title: str = "Ledger stage 2", actor: str = DISPATCHER_ZC, **kw) -> tuple:
+        return self._run(actor, "--assignment-open", "--title", title, "--at", OPEN_AT, *kw.get("extra", ()))
+
+    def _lines(self) -> list:
+        return self.tasks_path.read_text(encoding="utf-8").split("\n")
+
+    def _index(self, fragment: str) -> int:
+        for position, line in enumerate(self._lines()):
+            if fragment in line:
+                return position
+        self.fail(f"no ledger line holds {fragment!r}")
+
+    def _snapshot(self) -> dict:
+        return {
+            path.relative_to(self.root).as_posix(): path.read_bytes()
+            for path in sorted(self.root.rglob("*.md"))
+        }
+
+    def _assert_refused(self, outcome: tuple, before: dict, reason: str) -> str:
+        code, out, err = outcome
+        self.assertEqual(code, 2, f"stderr={err}")
+        self.assertIn("[RECORD_STEP_REFUSED]", err)
+        self.assertIn(reason, err)
+        self.assertEqual(self._snapshot(), before, "a refusal writes nothing")
+        self.assertEqual(sorted(self.root.rglob("*.lock")), [], "no lock may survive")
+        return err
+
+
+class TestAssignmentOpen(AssignmentFixtureTest):
+    def test_the_dispatcher_opens_an_assignment_with_its_plan_its_mode_and_a_status(self) -> None:
+        self._build(LEGACY_CLOSED, LEGACY_OPEN)
+        _write(self.root / "docs/plans/stage-2.md", "# plan\n")
+
+        code, out, err = self._open_assignment(
+            "Ledger stage 2", extra=("--plan", "docs/plans/stage-2.md")
+        )
+
+        self.assertEqual(code, 0, err)
+        lines = self._lines()
+        position = self._index("**Assignment 1:**")
+        self.assertEqual(
+            lines[position - 1 : position + 4],
+            [
+                "",
+                f"- [>] [{DISPATCHER_ZC} @ {OPEN_AT}] **Assignment 1:** Ledger stage 2",
+                "  - plan: docs/plans/stage-2.md",
+                "  - mode: route",
+                "  - status: open — 0 of 0 tasks closed",
+            ],
+        )
+        self.assertEqual(lines[position - 2], "  - next: n", "after the last legacy block")
+        self.assertEqual(lines[position + 4 :], ["", "---", "", "## Delegated Subtasks and Blockers", ""])
+        self.assertIn("[OK] Assignment 1 recorded (assignment-open)", out)
+        self.assertEqual(
+            (self.root / _profile_rel(DISPATCHER_ZC)).read_text(encoding="utf-8"),
+            _profile_text(DISPATCHER_ZC),
+            "opening writes no telemetry row",
+        )
+
+    def test_without_a_plan_the_line_says_so(self) -> None:
+        self._build()
+
+        code, out, err = self._open_assignment()
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("  - plan: n/a", self._lines())
+
+    def test_in_an_empty_plan_the_assignment_follows_the_heading_without_a_double_blank(self) -> None:
+        self._build()
+
+        code, out, err = self._open_assignment()
+
+        self.assertEqual(code, 0, err)
+        lines = self._lines()
+        heading = lines.index("## Execution Plan and Checklist")
+        self.assertEqual(lines[heading + 1 : heading + 3], ["", lines[self._index("**Assignment 1:**")]])
+
+    def test_only_the_dispatcher_opens_an_assignment(self) -> None:
+        self._build(LEGACY_CLOSED)
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._open_assignment(actor=DEV), before, "only the dispatcher opens an Assignment"
+        )
+        code, out, err = self._open_assignment(actor=DISPATCHER_AG)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            self._lines()[self._index("**Assignment 1:**")],
+            f"- [>] [{DISPATCHER_AG} @ {OPEN_AT}] **Assignment 1:** Ledger stage 2",
+        )
+
+    def test_an_assignment_needs_a_title(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._run(DISPATCHER_ZC, "--assignment-open", "--at", OPEN_AT), before, "--title must be provided"
+        )
+
+    def test_the_mode_must_be_route_or_chain(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._open_assignment(extra=("--mode", "sideways")), before, "--mode must be route or chain"
+        )
+
+    def test_a_stated_mode_is_the_mode_of_this_assignment(self) -> None:
+        self._build()
+
+        code, out, err = self._open_assignment(extra=("--mode", "chain"))
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("  - mode: chain", self._lines())
+
+    def test_without_a_mode_the_effective_mode_of_the_installation_is_written(self) -> None:
+        for chain, expected in ((False, "route"), (True, "chain")):
+            with self.subTest(chain=chain):
+                self._build(chain=chain)
+
+                code, out, err = self._open_assignment()
+
+                self.assertEqual(code, 0, err)
+                self.assertIn(f"  - mode: {expected}", self._lines())
+
+    def test_a_plan_path_that_names_no_file_is_refused(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._open_assignment(extra=("--plan", "docs/plans/missing.md")),
+            before,
+            "--plan names no file of the repository",
+        )
+        code, out, err = self._open_assignment(extra=("--plan", "https://example.test/plan"))
+        self.assertEqual(code, 0, err)
+        self.assertIn("  - plan: https://example.test/plan", self._lines())
+
+    def test_assignment_numbers_continue_over_the_live_file_and_the_archive(self) -> None:
+        self._build(archive=f"- [x] [{DISPATCHER_ZC} @ 2026-11-01 09:00] **Assignment 4:** Old lane\n")
+
+        code, out, err = self._open_assignment()
+
+        self.assertEqual(code, 0, err)
+        text = "\n".join(self._lines())
+        self.assertIn("**Assignment 5:**", text)
+        self.assertNotIn("**Assignment 4:**", text, "the archived Assignment stays in the archive")
+
+    def test_dry_run_prints_the_rows_and_writes_nothing(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        code, out, err = self._run(DISPATCHER_ZC, "--assignment-open", "--title", "T", "--at", OPEN_AT, "--dry-run")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("[DRY-RUN] no files written", out)
+        self.assertIn("**Assignment 1:** T", out)
+        self.assertIn("  - mode: route", out)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_json_names_the_assignment_and_its_lines(self) -> None:
+        self._build()
+
+        code, out, err = self._run(
+            DISPATCHER_ZC, "--assignment-open", "--title", "T", "--at", OPEN_AT, "--json"
+        )
+
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        self.assertEqual(
+            payload,
+            {
+                "ok": True,
+                "mode": "assignment-open",
+                "assignment": 1,
+                "actor_id": DISPATCHER_ZC,
+                "tasks_file": str(self.tasks_path),
+                "profile_file": None,
+                "task_row": f"- [>] [{DISPATCHER_ZC} @ {OPEN_AT}] **Assignment 1:** T",
+                "lines": [
+                    "  - plan: n/a",
+                    "  - mode: route",
+                    "  - status: open — 0 of 0 tasks closed",
+                ],
+                "telemetry_row": None,
+            },
+        )
+
+
+class TestTaskRowsUnderAnAssignment(AssignmentFixtureTest):
+    def _open_step(
+        self, title: str, actor: str = DEV, extra: tuple = (), at: str = "2026-12-10 15:10"
+    ) -> tuple:
+        return self._run(
+            actor, "--open", "--title", title, "--goal", "g", "--next", "n", "--at", at, *extra
+        )
+
+    def test_a_new_step_lands_under_the_newest_open_assignment_and_is_counted(self) -> None:
+        self._build(LEGACY_CLOSED, LEGACY_OPEN)
+        self._open_assignment()
+
+        code, out, err = self._open_step("Assignment rows in record_step")
+
+        self.assertEqual(code, 0, err)
+        lines = self._lines()
+        status = self._index("**Assignment 1:**") + 3
+        self.assertEqual(lines[status], "  - status: open — 0 of 1 tasks closed")
+        self.assertEqual(lines[status + 1], f"- [>] [{DEV} @ 2026-12-10 15:10] Step 42: Assignment rows in record_step")
+        self.assertEqual(lines[status + 2], "  - goal: g")
+        self.assertIn("[OK] Step 42 recorded (open)", out)
+
+    def test_an_older_open_assignment_is_chosen_only_by_name(self) -> None:
+        self._build()
+        self._open_assignment("First")
+        self._run(
+            DISPATCHER_ZC, "--assignment-open", "--title", "Second", "--at", "2026-12-10 15:01"
+        )
+
+        code, out, err = self._open_step("Under the second")
+        self.assertEqual(code, 0, err)
+        code, out, err = self._open_step("Under the first", extra=("--assignment", "1"))
+        self.assertEqual(code, 0, err)
+
+        lines = self._lines()
+        first, second = self._index("**Assignment 1:**"), self._index("**Assignment 2:**")
+        self.assertEqual(
+            lines[first + 4], f"- [>] [{DEV} @ 2026-12-10 15:10] Step 2: Under the first"
+        )
+        self.assertEqual(
+            lines[second + 4], f"- [>] [{DEV} @ 2026-12-10 15:10] Step 1: Under the second"
+        )
+        self.assertEqual(lines[first + 3], "  - status: open — 0 of 1 tasks closed")
+        self.assertEqual(lines[second + 3], "  - status: open — 0 of 1 tasks closed")
+
+    def test_a_closed_assignment_takes_no_new_task(self) -> None:
+        self._build()
+        self._open_assignment()
+        self._run(
+            DISPATCHER_ZC, "--assignment-close", "1", "--summary", "Empty lane", "--at", CLOSE_AT
+        )
+        self._run(DISPATCHER_ZC, "--assignment-open", "--title", "Second", "--at", "2026-12-10 18:01")
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._open_step("Late task", extra=("--assignment", "1")), before, "Assignment 1 is closed"
+        )
+
+    def test_when_the_newest_assignment_is_closed_a_step_needs_a_name(self) -> None:
+        self._build()
+        self._open_assignment()
+        self._run(
+            DISPATCHER_ZC, "--assignment-close", "1", "--summary", "Empty lane", "--at", CLOSE_AT
+        )
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._open_step("Stray task"), before, "the newest Assignment 1 is closed"
+        )
+
+    def test_an_unknown_assignment_number_is_refused(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._open_step("Nowhere", extra=("--assignment", "7")), before, "no row mentions 'Assignment 7:'"
+        )
+
+    def test_without_any_assignment_a_step_lands_where_it_always_did(self) -> None:
+        self._build(LEGACY_CLOSED, LEGACY_OPEN)
+
+        code, out, err = self._open_step("Plain step")
+
+        self.assertEqual(code, 0, err)
+        lines = self._lines()
+        position = self._index("Step 42: Plain step")
+        self.assertEqual(lines[position - 1], "  - next: n")
+        self.assertNotIn("**Assignment", "\n".join(lines))
+
+    def test_a_step_whose_title_mentions_an_assignment_is_no_assignment_row(self) -> None:
+        self._build()
+        self._open_assignment()
+
+        code, out, err = self._open_step("Closes Assignment 1: the engine")
+
+        self.assertEqual(code, 0, err)
+        code, out, err = self._run(
+            DISPATCHER_ZC, "--assignment-close", "1", "--summary", "S", "--at", CLOSE_AT
+        )
+        self.assertEqual(code, 2, err)
+        self.assertIn("Assignment 1 still holds open work", err)
+        self.assertNotIn("recorded twice", err, "the mention in a step title is no Assignment row")
+
+    def test_closing_a_step_updates_the_status_of_its_assignment(self) -> None:
+        self._build()
+        self._open_assignment()
+        self._open_step("Engine")
+
+        code, out, err = self._run(DEV, "--close", "1", "--summary", "Engine done", "--at", CLOSE_AT)
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("  - status: open — 1 of 1 tasks closed", self._lines())
+
+    def test_a_step_done_in_one_command_counts_as_closed(self) -> None:
+        self._build()
+        self._open_assignment()
+
+        code, out, err = self._run(
+            DEV, "--done", "--title", "Small fix", "--summary", "Fixed", "--at", CLOSE_AT
+        )
+
+        self.assertEqual(code, 0, err)
+        lines = self._lines()
+        self.assertIn("  - status: open — 1 of 1 tasks closed", lines)
+        self.assertIn(f"- [x] [{DEV} @ {CLOSE_AT}] Step 1: Small fix", lines)
+
+
+class TestAssignmentClose(AssignmentFixtureTest):
+    def _close_assignment(self, number: str = "1", actor: str = DISPATCHER_ZC, summary: str = "Lane done") -> tuple:
+        return self._run(actor, "--assignment-close", number, "--summary", summary, "--at", CLOSE_AT)
+
+    def test_an_assignment_closes_when_all_its_tasks_are_closed(self) -> None:
+        self._build()
+        self._open_assignment()
+        self._run(
+            DEV, "--open", "--title", "Engine", "--goal", "g", "--next", "n", "--at", "2026-12-10 15:10"
+        )
+        before = self._snapshot()
+        err = self._assert_refused(self._close_assignment(), before, "Assignment 1 still holds open work")
+        self.assertIn("Step 1: Engine", err, "the refusal names the open task")
+        self._run(DEV, "--close", "1", "--summary", "Engine done", "--at", "2026-12-10 16:00")
+
+        code, out, err = self._close_assignment()
+
+        self.assertEqual(code, 0, err)
+        lines = self._lines()
+        self.assertEqual(
+            lines[self._index("**Assignment 1:**") : self._index("**Assignment 1:**") + 4],
+            [
+                f"- [x] [{DISPATCHER_ZC} @ {OPEN_AT}] **Assignment 1:** Ledger stage 2",
+                "  - plan: n/a",
+                "  - mode: route",
+                "  - status: closed — 1 of 1 tasks closed",
+            ],
+        )
+        self.assertIn("[OK] Assignment 1 recorded (assignment-close)", out)
+        dispatcher_profile = (self.root / _profile_rel(DISPATCHER_ZC)).read_text(encoding="utf-8")
+        self.assertIn(f"| 2026-12-10 | User | {DISPATCHER_ZC} | Lane done | DONE |", dispatcher_profile)
+        self.assertEqual(
+            dispatcher_profile.count("Lane done"), 1, "strictly one telemetry row per closed Assignment"
+        )
+        self.assertEqual(
+            triage_incident.detect_telemetry_silence(self.tasks_path, self.root),
+            [],
+            "a closed Assignment with its telemetry row is not telemetry-silent",
+        )
+
+    def test_a_probe_under_the_assignment_blocks_the_close(self) -> None:
+        self._build()
+
+        code, out, err = self._run(
+            DISPATCHER_ZC, "--assignment-open", "--title", "T", "--at", OPEN_AT
+        )
+        self.assertEqual(code, 0, err)
+        _write(
+            self.tasks_path,
+            self.tasks_path.read_text(encoding="utf-8").replace(
+                "  - status: open — 0 of 0 tasks closed\n",
+                "  - status: open — 0 of 1 tasks closed\n"
+                "- [?] PROBE: [someone @ 2026-12-10] DIAG-9: a guess with a discriminator\n",
+            ),
+        )
+        before = self._snapshot()
+
+        self._assert_refused(self._close_assignment(), before, "Assignment 1 still holds open work")
+
+    def test_only_the_actor_that_opened_the_assignment_closes_it(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(self._close_assignment(actor=DISPATCHER_AG), before, "belongs to another actor")
+
+    def test_a_second_close_is_refused(self) -> None:
+        self._build()
+        self._open_assignment()
+        code, out, err = self._close_assignment()
+        self.assertEqual(code, 0, err)
+        before = self._snapshot()
+
+        self._assert_refused(self._close_assignment(), before, "Assignment 1 row is not in-flight")
+
+    def test_closing_needs_a_summary(self) -> None:
+        self._build()
+        self._open_assignment()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._run(DISPATCHER_ZC, "--assignment-close", "1", "--at", CLOSE_AT),
+            before,
+            "--summary must be provided",
+        )
+
+    def test_an_unknown_assignment_cannot_be_closed(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(self._close_assignment("3"), before, "no row mentions 'Assignment 3:'")
+
+    def test_an_assignment_recorded_twice_cannot_be_closed(self) -> None:
+        self._build()
+        self._open_assignment()
+        lines = self._lines()
+        row = self._index("**Assignment 1:**")
+        _write(self.tasks_path, "\n".join(lines[: row + 1] + [lines[row]] + lines[row + 1 :]))
+        before = self._snapshot()
+
+        self._assert_refused(self._close_assignment(), before, "Assignment 1 is recorded twice")
+
+    def test_a_telemetry_row_that_already_names_the_assignment_blocks_the_close(self) -> None:
+        self._build()
+        self._open_assignment()
+        profile = self.root / _profile_rel(DISPATCHER_ZC)
+        _write(
+            profile,
+            _profile_text(DISPATCHER_ZC)
+            + f"| 2026-12-10 | User | {DISPATCHER_ZC} | Assignment 1: already told | DONE |\n",
+        )
+        before = self._snapshot()
+
+        self._assert_refused(self._close_assignment(), before, "telemetry row already mentions Assignment 1")
+
+
+class TestFlagValidation(AssignmentFixtureTest):
+    def test_assignment_needs_open_or_done_and_a_positive_number(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._run(DEV, "--close", "1", "--title", "T", "--summary", "S", "--assignment", "1"),
+            before,
+            "--assignment N names the open Assignment",
+        )
+        self._assert_refused(
+            self._run(DEV, "--open", "--title", "T", "--goal", "g", "--next", "n", "--assignment", "0"),
+            before,
+            "--assignment N names the open Assignment",
+        )
+
+    def test_assignment_close_needs_a_positive_number(self) -> None:
+        self._build()
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._run(DISPATCHER_ZC, "--assignment-close", "0", "--summary", "S"),
+            before,
+            "--assignment-close N must be a positive Assignment number",
+        )
+
+
+class TestStepNumbers(AssignmentFixtureTest):
+    def test_an_explicit_step_number_that_exists_is_refused(self) -> None:
+        self._build(LEGACY_CLOSED, archive=f"- [x] [{DEV} @ 2026-11-01 09:00] Step 7: Archived\n")
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._run(DEV, "--done", "--title", "T", "--summary", "S", "--step", "40"),
+            before,
+            "Step 40 is already recorded",
+        )
+        self._assert_refused(
+            self._run(DEV, "--done", "--title", "T", "--summary", "S", "--step", "7"),
+            before,
+            "Step 7 is already recorded",
+        )
+
+    def test_an_explicit_step_number_may_skip_ahead_and_the_next_one_follows_it(self) -> None:
+        self._build(LEGACY_CLOSED)
+
+        code, out, err = self._run(DEV, "--done", "--title", "T", "--summary", "S", "--step", "99")
+        self.assertEqual(code, 0, err)
+        code, out, err = self._run(DEV, "--done", "--title", "T2", "--summary", "S")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("[OK] Step 100 recorded (done)", out)
+
+
+class TestEveryLedgerReaderSeesTheFormat(unittest.TestCase):
+    """The Assignment row is a row like every other: the readers that do
+    not know Assignments keep working on the same lines."""
+
+    LEDGER = _ledger(
+        f"- [>] [{DISPATCHER_ZC} @ {OPEN_AT}] **Assignment 1:** Lane one\n"
+        "  - plan: docs/plans/lane.md\n"
+        "  - mode: route\n"
+        "  - status: open — 1 of 2 tasks closed\n"
+        f"- [x] [{DEV} @ 2026-12-10 16:00] Step 42: Done part\n"
+        f"- [>] [{DEV} @ 2026-12-10 17:00] Step 43: Open part\n"
+        "  - goal: g\n"
+        "  - decided: n/a\n"
+        "  - done: n/a\n"
+        "  - open: n/a\n"
+        "  - next: n\n",
+    )
+
+    def test_the_triage_parser_sees_three_blocks_and_no_diagnostic(self) -> None:
+        blocks = triage_incident._parse_task_blocks(self.LEDGER)
+
+        self.assertEqual([block["status_char"] for block in blocks], [">", "x", ">"])
+        self.assertIn("**Assignment 1:**", blocks[0]["header"])
+        self.assertEqual(blocks[0]["sublines"][1:], ["  - mode: route", "  - status: open — 1 of 2 tasks closed"])
+        self.assertEqual(
+            [triage_incident._analyze_diagnostic_block(block) for block in blocks],
+            [None, None, None],
+            "an Assignment is no probe and no fix",
+        )
+
+    def test_record_step_still_finds_and_closes_a_step_under_an_assignment(self) -> None:
+        from scripts.record_step import find_step_rows
+
+        lines = self.LEDGER.split("\n")
+
+        self.assertEqual([(hit[1], hit[2]) for hit in find_step_rows(lines, 43)], [(">", DEV)])
+
+    def test_compaction_never_touches_an_open_assignment(self) -> None:
+        compacted, primary, chunk = compact_memory.compact_tasks(self.LEDGER)
+
+        self.assertFalse(compacted)
+        self.assertEqual(chunk, "")
+
+    def test_the_insert_point_of_the_ledger_stays_inside_the_section(self) -> None:
+        lines = self.LEDGER.split("\n")
+
+        index = record_step.find_insert_index(lines)
+
+        self.assertEqual(lines[index - 1], "  - next: n")
+        self.assertEqual(lines[index], "")
+
+
+class TestAssignmentTexts(unittest.TestCase):
+    """The texts that tell agents about Assignments: the template rule with
+    its example and the init resource that ships it, the command lines of
+    both passports, the rule of the live ledger, and the one source of the
+    dispatcher role id."""
+
+    TEMPLATE = REPO_ROOT / "templates" / "project_knowledge" / "tasks.md"
+    RULE_TOKENS = (
+        "**Assignments (large changes):**",
+        "--assignment-open",
+        "--assignment-close",
+        "**Assignment N:**",
+        "plan:",
+        "mode:",
+        "status:",
+        "standing at column 0 under it",
+        "unexpected work is one more task row",
+        "newest three closed Assignments and everything open",
+    )
+
+    def test_the_template_carries_the_rule_and_an_example(self) -> None:
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+
+        for token in self.RULE_TOKENS:
+            self.assertIn(token, text, f"rule 7 token {token!r} missing from the tasks template")
+        self.assertLess(text.index("6. **Epistemic Triage"), text.index("**Assignments (large changes):**"))
+
+        lines = text.split("\n")
+        row = lines.index(
+            next(line for line in lines if line.startswith("- [>] [") and "**Assignment N:**" in line)
+        )
+        self.assertEqual(
+            lines[row + 1 : row + 4],
+            [
+                "  - plan: docs/plans/loader-migration.md",
+                "  - mode: route",
+                "  - status: open — 1 of 2 tasks closed",
+            ],
+        )
+        self.assertEqual(
+            lines[row + 4],
+            "- [x] [{{ACTOR_ID}} @ {{CURRENT_DATE}}] Step <M>: RED tests of the streaming loader",
+            "a task row of the Assignment stands at column 0 right under it",
+        )
+
+    def test_a_fresh_project_numbers_its_first_assignment_one_and_keeps_its_first_step(self) -> None:
+        # The example names no number: the first real Assignment is 1, and
+        # the first step number of a fresh project stays where it was.
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+
+        self.assertEqual(record_step.next_assignment_number(text, None), 1)
+        self.assertEqual(record_step.next_step_number(text, None), 5)
+
+    def test_the_init_resource_is_the_template(self) -> None:
+        template = self.TEMPLATE.read_bytes()
+        shipped = REPO_ROOT / "skills" / "init-meta-project" / "resources" / "tasks.md"
+
+        self.assertEqual(shipped.read_bytes(), template)
+        if _dogfood.is_dogfood():
+            mirror = REPO_ROOT / ".agents" / "skills" / "init-meta-project" / "resources" / "tasks.md"
+            self.assertEqual(mirror.read_bytes(), template)
+
+    def test_both_passports_name_the_assignment_commands(self) -> None:
+        bullets = []
+        for path in (REPO_ROOT / "AGENTS.md", REPO_ROOT / "templates" / "AGENTS.md"):
+            lines = path.read_text(encoding="utf-8").split("\n")
+            self.assertTrue(
+                any("[--assignment <N>] [--goal <t> --next <t>]" in line for line in lines),
+                f"{path}: the step line names --assignment",
+            )
+            start = lines.index(next(line for line in lines if line.startswith("- **Assignment Recording")))
+            self.assertIn("--assignment-open", lines[start + 1])
+            self.assertIn("--assignment-close <N>", lines[start + 1])
+            bullets.append(lines[start : start + 2])
+        self.assertEqual(bullets[0], bullets[1], "root passport and template carry the same bullet")
+
+    def test_the_live_ledger_carries_the_assignment_rule(self) -> None:
+        if not _dogfood.is_dogfood():
+            self.skipTest("the live ledger exists only on the self-installation")
+
+        text = (REPO_ROOT / TASKS).read_text(encoding="utf-8")
+        rules = text.split("## Team Task Management Rules", 1)[1].split("---", 1)[0]
+
+        for token in ("Assignment", "--assignment-open", "**Assignment N:**", "unexpected work"):
+            self.assertIn(token, rules, f"the live ledger rules miss {token!r}")
+
+        # Verbatim the template rule, so the live header cannot drift from
+        # it again. The live header predates the template (its rules 1 to 4
+        # are the old wording, the checkpoint rule was never backfilled),
+        # hence the other number and the missing checkpoint clause.
+        template_rule = next(
+            line for line in self.TEMPLATE.read_text(encoding="utf-8").split("\n")
+            if "7. **Assignments (large changes):**" in line
+        )
+        live_rule = next(line for line in text.split("\n") if "5. **Assignments (large changes):**" in line)
+        self.assertEqual(
+            live_rule.replace("5. **Assignments", "7. **Assignments", 1),
+            template_rule.replace(
+                "ordinary task rows — author stamp, status and, while in flight, a checkpoint block — standing",
+                "ordinary task rows standing",
+            ),
+        )
+
+    def test_the_dispatcher_role_id_has_one_source(self) -> None:
+        definitions, importers = [], []
+        for path in sorted((REPO_ROOT / "scripts").glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign) and any(
+                    isinstance(target, ast.Name) and target.id == "DISPATCHER_ROLE_ID"
+                    for target in node.targets
+                ):
+                    definitions.append(path.name)
+                if (
+                    isinstance(node, ast.ImportFrom)
+                    and node.module in ("_common", "scripts._common")
+                    and any(alias.name == "DISPATCHER_ROLE_ID" for alias in node.names)
+                ):
+                    importers.append(path.name)
+
+        self.assertEqual(definitions, ["_common.py"])
+        self.assertIn("record_step.py", importers)
+        self.assertIn("handoff_channel.py", importers)
+        self.assertEqual(record_step.DISPATCHER_ROLE_ID, "agent-intake-dispatcher")
+
+
+if __name__ == "__main__":
+    unittest.main()
