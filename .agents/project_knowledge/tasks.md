@@ -339,7 +339,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] **Assignment 2:** Ledger engine polish: mention-safe numbering, re-sync replaces retracted words
   - plan: n/a
   - mode: route
-  - status: open — 8 of 9 tasks closed
+  - status: open — 9 of 9 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 17:11] Step 201: Routing: the owner's mode: line decision - home, split and order
   - goal: Route the owner decision of 2026-12-11 (the dispatcher changes the mode: line of an open Assignment when the user names the mode or judges it more optimal; no other role edits it) into the second unit as one task of three parts: the dispatcher-only command, the texts, the contract tests
   - decided: n/a
@@ -373,7 +373,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: the Steward commits the three remainders, then the dev lead opens the remainders row under this unit and the texts row under the first unit; the E3 choice is the owner's - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 23:29] Step 210: Remainders commit service - the 2026-12-11 ledger and telemetry records
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 23:29] Step 210: Remainders commit service - the 2026-12-11 ledger and telemetry records
   - goal: Commit the four routed paths as they stand: the dispatcher Step 204 block, the Step 209 routing row, both telemetry profiles, and the plan section 10 routing additions (T6b row, marked gates sentence)
   - decided: n/a
   - done: n/a
