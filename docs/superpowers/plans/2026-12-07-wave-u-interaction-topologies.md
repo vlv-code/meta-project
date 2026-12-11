@@ -321,3 +321,33 @@ Standing prerequisites (reconciled 2026-12-08, v7): D10 (`handoff_relay: enabled
 - Watchdogs beyond sender-side waits in chain mode: own-send detection is IN scope (§3.3 step 3, audit fix v6); foreign-role liveness monitoring and stage-boundary audit pings stay out (U6 strict edges; «проверь» remains the user-driven audit path).
 - The bootstrap actor-id scheme (proposal A/B/C in `weak_spots.md`, from the Step 164 scratch run) — a separate owner decision; Wave U keys on recorded session ids, not actor ids.
 - Parallel multi-chain execution across worktrees/branches (owner decision Q3 of the food-for-thought memo, 2026-12-08: branch-per-task machinery is a future wave, not Wave U).
+
+---
+
+## 10. Close-out Assignment (2026-12-11, intake dispatcher)
+
+**Assignment 1 — "Wave U close-out: lanes U5 and U7"** — mode `route` (this installation: binding `standalone`, no recorded chats — the chat loop of §3.3 does not apply; the dispatcher writes prompts, the user carries them). Plan = this file; opened by the dispatcher as soon as Step 192 is committed. Scope per the owner's request of 2026-12-11: the remaining lanes U5 and U7 plus the ledger-hygiene points Step 192 left open. OUT of this Assignment: the live acceptance Q1–Q5 and the cost measurement (§6), the E2 opt-in, the plugin rerun after a release — they stay on the owner's schedule.
+
+**Task list** (order discipline: dev-lead builds → Guardian accepts → Steward commits; one role edits the tree at a time; unexpected work = one more task row under the same Assignment):
+
+| # | Role | Task | Depends on | Waits for |
+|---|---|---|---|---|
+| T1 | dev-lead | Lane U5 Tier 1: the mode-qualified Rule 5 red line in `templates/team/system_prompt.md` + the resources mirror; Rule 15 teaches the role to read the task mode from the `mode:` line of its Assignment row (owner decision 2026-12-10 — neither R nor L, recorded in weak_spots `[OPEN 2026-12-09, Wave U lane U4]`); `TestSessionToolsRedLine` updates; stored-prompt re-sync through the U3 mechanism (8/8) | — | — |
+| T2 | Guardian | Independent acceptance of T1 (RED replay, teeth drivers, battery on tree + distribution mirror, 8/8 stored prompts, drift lock green) | T1 | — |
+| T3 | Steward | Commit service for T1–T2 (push only on the owner's word) | T2 | — |
+| T4 | dev-lead | Assignment-awareness in the skills (Step 192 open point 1): `ground-meta-project`, `scan-meta-project`, `decommission-meta-project`, the dispatcher loop of `relay-handoff` + contract locks | T3 | — |
+| T5 | Guardian | Acceptance of T4 | T4 | — |
+| T6 | Steward | Commit service for T4–T5 | T5 | — |
+| T7 | dev-lead | Lane U5 Tier 2: the mode-aware guard (`hooks/dispatch.py`); a role's escalation and final report go to the dispatcher's chat, which is NOT a roster peer (weak_spots `[OPEN 2026-12-09, Wave U lane U4]`) | T6; **E3** | owner (PreToolUse observation) |
+| T8 | Guardian | Acceptance of T7 | T7 | — |
+| T9 | Steward | Commit service for T7–T8 | T8 | — |
+| T10 | dev-lead | Lane U7 (last): ADR #27 + the `required_adrs` lock bump, `architecture.md`, weak_spots closures (the `[OPEN 2026-12-09, Wave U]` entry closes in U5), AGENTS §6/§7 one line each (root + template), README EN/RU parity, the dispatcher passport competencies line (§3.9), manifests + inventory locks | T1–T9 | — |
+| T11 | Guardian | Acceptance of T10 | T10 | — |
+| T12 | Steward | Commit service for T10–T11 | T11 | — |
+| T13 | dev-lead | The one-time compaction (Step 192 open point 3): dry-run report → the owner's word → apply; runs last, after every row of this Assignment is stable (315 → 68 lines measured on the live file; whole units, nothing lost) | T12 | owner (apply word) |
+
+**Step 192 open points, disposition:** (1) skills without Assignment-awareness → tasks T4–T6 of this Assignment. (2) The stale live header + the Active Objective (Wave Z4) → a Guardian lane on the owner's word (the recommendation recorded in `weak_spots.md`); on approval it opens as a task row under this Assignment. (3) The one-time compaction → T13. (4) The stale `status:` count / no recount command → a small engine task of **Assignment 2** (ledger-engine polish), not this one. (5) The first real Assignment → opened by the dispatcher right after Step 192 commits.
+
+**Gates and conditions:** E3 (the owner-side DIAG-2 `PreToolUse` observation) gates T7 only — Tier 1 ships without it; if E3 lands later than T1–T6, T7–T9 may slip to Assignment 2 on the owner's word so this Assignment stays closable. The R/L gate on T1 is CANCELLED (owner, 2026-12-10, recorded in weak_spots `[OPEN 2026-12-09, Wave U lane U4]`): neither R nor L — the task mode is written once by the dispatcher in the `mode:` line of its Assignment row of `tasks.md` (template rule 7), a line no other role may edit, and a role reads it there, never from a peer's packet; both halves of decision U4 are served without an installation switch. T1 implements that reading; the weak_spots entry stays open until T1 lands. E4 (TDD-First North Star) blocks nothing — RED-first is the house invariant meanwhile. The chain stays OFF live installations until T1 and T7 land (`weak_spots.md`, 2026-12-09).
+
+**Done criteria for the Assignment:** every task row closed → the dispatcher runs `--assignment-close 1`; the weak_spots U5 entries closed; the batteries green on tree and on the distribution mirror at every handoff.
