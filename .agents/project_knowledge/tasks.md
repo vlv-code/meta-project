@@ -339,7 +339,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] **Assignment 2:** Ledger engine polish: mention-safe numbering, re-sync replaces retracted words
   - plan: n/a
   - mode: route
-  - status: open — 9 of 9 tasks closed
+  - status: open — 11 of 11 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 17:11] Step 201: Routing: the owner's mode: line decision - home, split and order
   - goal: Route the owner decision of 2026-12-11 (the dispatcher changes the mode: line of an open Assignment when the user names the mode or judges it more optimal; no other role edits it) into the second unit as one task of three parts: the dispatcher-only command, the texts, the contract tests
   - decided: n/a
@@ -379,6 +379,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Close of this service with the commit hashes in the summary
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 23:41] Step 211: Second unit remainders - status recount at every write and row-only step numbering
+  - goal: Land the remainders of ledger Assignment 2 (owner routing 2026-12-11, Step 209): the status count of an Assignment cannot stay stale (a recount at every tool write and a recount command), and the next step number counts step rows, never a mention
+  - decided: Diagnosis first, measured read-only on the live ledger at a520d60. (1) Status count: the status line is a derived value stored with its rows, and record_step recomputed it only for the Assignment it wrote under; any other change of the rows leaves it as it was - a hand edit, or a git-level repair: commits f733d3e and 0da4d95 carry a line that says six of six over five rows (the fixes that dropped the swept block), and the line healed only at the next tool write under that unit. Design: every write of the tool recounts every Assignment of the live ledger, and a new command --assignment-recount does it on demand - any admitted actor (derived data, no decision), no telemetry row, nothing written when every line is true, the archive never recounted; --dry-run exits 2 when a line is stale, so a commit service can use it as a gate; the report names each line it changed. (2) Step numbering: the live ledger holds 142 textual mentions against 87 step rows; both readings give 211 today, so no number was eaten yet; one row, Step 129 with a word of its own before the colon, carries a number the close command cannot address. Design: a step row is a top-level row with its author stamp whose text leads with its number, colon or not - live and archive, the Assignment rule mirrored; the explicit --step guard stays as it is. (3) Tests in tests/test_ledger_assignments.py (TestStatusRecount, TestStepNumbersCountRows); one existing test of tests/test_record_step.py is rewritten - it encoded the any-mention contract with bare lines. (4) Left to route: the passports, ledger rule 7 and the scan Task Register Check name neither the mode command nor the recount command (task T6b carries the texts).
+  - done: n/a
+  - open: (1) Routed, not done here: the passports (AGENTS.md section 5, root and template), ledger rule 7 of the template, the init resources and the scan Task Register Check name neither the mode command nor the recount command - task T6b carries the texts; the dry-run recount is a ready gate for a commit service. (2) Left as it is by design: the archive is never recounted; a row with two status lines gets its first line recounted and the second is neither detected nor repaired. (3) CHANGELOG and README parity is the Steward's lane. (4) Nothing is committed; the push stays on the owner's word.
+  - next: Guardian acceptance - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-12 00:53] Step 212: Guardian acceptance of the second-unit remainders (Step 211)
+  - goal: Independent acceptance of Step 211: the every-write status recount with the new --assignment-recount command, the row-only step numbering, the stamp deviation judgement, the contract locks
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service for the 8 paths of Step 211, then the passports and scan text lane T6b (the two commands are still unnamed there) and the CHANGELOG/README parity lane - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
 
 
 
