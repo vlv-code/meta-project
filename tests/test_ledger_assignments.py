@@ -20,6 +20,7 @@ import ast
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -941,6 +942,433 @@ class TestStepNumbers(AssignmentFixtureTest):
 
         self.assertEqual(code, 0, err)
         self.assertIn("[OK] Step 100 recorded (done)", out)
+
+
+class TestStepNumbersCountRows(AssignmentFixtureTest):
+    """The second unit remainders (Step 211): the next step number counts
+    step rows — a top-level row whose text leads with ``Step <N>``, with or
+    without an author stamp — of the live ledger and of the archive, never a
+    mention of a numbered step."""
+
+    def _step(self, number: int, title: str = "T", actor: str = DEV) -> str:
+        return f"- [x] [{actor} @ 2026-12-08 09:00] Step {number}: {title}"
+
+    def test_a_mention_in_a_checkpoint_line_eats_no_number(self) -> None:
+        text = _ledger(self._step(2), "- [>] [a @ 2026-12-08 10:00] Step 3: T\n  - open: Step 900 comes later\n")
+
+        self.assertEqual(record_step.next_step_number(text, None), 4)
+
+    def test_a_mention_in_a_step_title_eats_no_number(self) -> None:
+        text = _ledger(self._step(2), self._step(3, "closes what the plan calls Step 400"))
+
+        self.assertEqual(record_step.next_step_number(text, None), 4)
+
+    def test_a_mention_in_the_archive_eats_no_number(self) -> None:
+        archive = "## Notes\nThe old log closed Step 77 of the roadmap.\n"
+
+        self.assertEqual(record_step.next_step_number(_ledger(self._step(3)), archive), 4)
+
+    def test_a_row_of_the_archive_reserves_its_number(self) -> None:
+        archive = f"- [x] [{DEV} @ 2026-11-01 09:00] Step 7: Archived\nNote on Step 800.\n"
+
+        self.assertEqual(record_step.next_step_number(_ledger(self._step(3)), archive), 8)
+
+    def test_the_boundary_is_the_highest_row_not_a_mention_of_the_next_number(self) -> None:
+        text = _ledger(self._step(2), "  - goal: Step 8 is planned") + "Step 8 is planned\n"
+
+        self.assertEqual(record_step.next_step_number(text, self._step(7)), 8)
+
+    def test_a_row_with_a_word_before_its_colon_counts(self) -> None:
+        # A row of the live ledger: "Step 129 (Steward closeout): ...".
+        text = _ledger(self._step(2), f"- [x] [{DEV} @ 2026-12-08 09:00] Step 129 (Steward closeout): by lanes")
+
+        self.assertEqual(record_step.next_step_number(text, None), 130)
+
+    def test_a_numbered_row_without_an_author_stamp_reserves_its_number(self) -> None:
+        text = _ledger(self._step(3), "- [x] Step 50: typed by hand")
+
+        self.assertEqual(record_step.next_step_number(text, None), 51)
+
+    def test_an_example_row_with_a_placeholder_stamp_counts(self) -> None:
+        # The tasks template ships its example steps with a placeholder for
+        # the stamp: the first step of a fresh project stays where it was.
+        text = _ledger("- [ ] [{{ACTOR_ID}} @ {{CURRENT_DATE}}] Step 4: Recording observations")
+
+        self.assertEqual(record_step.next_step_number(text, None), 5)
+
+    def test_an_indented_numbered_row_is_no_step_row(self) -> None:
+        text = _ledger(
+            "- [>] [a @ 2026-12-08 10:00] Step 3: T\n  - [x] [b @ 2026-12-08 11:00] Step 50: nested\n"
+        )
+
+        self.assertEqual(record_step.next_step_number(text, None), 4)
+
+    def test_a_longer_number_is_not_read_by_its_prefix(self) -> None:
+        self.assertEqual(record_step.next_step_number(_ledger(self._step(1290)), None), 1291)
+        self.assertEqual(record_step.next_step_number(_ledger(self._step(3), self._step(30)), None), 31)
+
+    def test_a_bare_line_is_no_row(self) -> None:
+        self.assertEqual(record_step.next_step_number("", None), 1)
+        self.assertEqual(record_step.next_step_number("Step 5: a bare line\n", "Step 2: another"), 1)
+        self.assertEqual(record_step.next_step_number("- Step 5: a bullet without a status box", None), 1)
+
+    def test_the_cli_numbers_the_next_step_from_the_rows(self) -> None:
+        self._build(
+            LEGACY_CLOSED,
+            f"- [>] [{DEV} @ 2026-12-08 10:00] Step 41: In flight\n  - open: Step 900 comes later\n",
+            archive="The old log closed Step 77 of the roadmap.\n",
+        )
+
+        code, out, err = self._run(DEV, "--done", "--title", "T", "--summary", "S")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("[OK] Step 42 recorded (done)", out)
+        self.assertNotIn("Step 901:", "\n".join(self._lines()))
+
+    def test_the_cli_takes_the_number_of_an_archived_row(self) -> None:
+        self._build(LEGACY_CLOSED, archive=f"- [x] [{DEV} @ 2026-11-01 09:00] Step 99: Archived\n")
+
+        code, out, err = self._run(DEV, "--done", "--title", "T", "--summary", "S")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("[OK] Step 100 recorded (done)", out)
+
+    def test_the_explicit_step_guard_still_refuses_a_hand_row_without_a_stamp(self) -> None:
+        self._build(LEGACY_CLOSED, "- [x] Step 50: typed by hand")
+        before = self._snapshot()
+
+        self._assert_refused(
+            self._run(DEV, "--done", "--title", "T", "--summary", "S", "--step", "50"),
+            before,
+            "Step 50 is already recorded",
+        )
+        # The guard and the numbering read the same row: the number stays taken.
+        code, out, err = self._run(DEV, "--done", "--title", "T", "--summary", "S")
+        self.assertEqual(code, 0, err)
+        self.assertIn("[OK] Step 51 recorded (done)", out)
+
+
+def _closed(number: int, actor: str = DEV) -> str:
+    return f"- [x] [{actor} @ 2026-12-10 16:00] Step {number}: Part {number}"
+
+
+def _assignment(number: int, status: str | None, *rows: str, closed: bool = False) -> str:
+    """An Assignment block the way a hand edit or a repair outside the tool
+    can leave it: its status line says whatever ``status`` gives (None: no
+    line), whatever the rows under it say."""
+    lines = [
+        f"- [{'x' if closed else '>'}] [{DISPATCHER_ZC} @ {OPEN_AT}] **Assignment {number}:** Lane {number}",
+        "  - plan: n/a",
+        "  - mode: route",
+    ]
+    if status is not None:
+        lines.append(f"  - status: {status}")
+    return "".join(line + "\n" for line in lines) + "".join(row + "\n" for row in rows)
+
+
+class TestStatusRecount(AssignmentFixtureTest):
+    """The second unit remainders (Step 211; weak_spots Step 192 point d): the
+    ``status:`` line of an Assignment is derived from its rows, and a change
+    of the rows outside the tool leaves it stale. Every write of the tool
+    makes every line of the live ledger true again, and ``--assignment-recount``
+    does it on demand."""
+
+    FIVE = tuple(_closed(number) for number in range(41, 46))
+    STALE = "open — 6 of 6 tasks closed"
+    TRUE = "open — 5 of 5 tasks closed"
+
+    def _status(self, number: int) -> str:
+        lines = self._lines()
+        row = self._index(f"**Assignment {number}:**")
+        block = lines[row + 1 : record_step._subline_block_end(lines, row, len(lines))]
+        return next(line for line in block if line.strip().startswith("- status:"))
+
+    def _recount(self, *extra: str, actor: str = DEV) -> tuple:
+        return self._run(actor, "--assignment-recount", *extra)
+
+    def _two_units(self) -> None:
+        open_step = (
+            f"- [>] [{DEV} @ 2026-12-10 16:00] Step 50: In flight\n"
+            "  - goal: g\n  - decided: n/a\n  - done: n/a\n  - open: n/a\n  - next: n\n"
+        )
+        self._build(
+            _assignment(1, "open — 0 of 1 tasks closed", open_step),
+            _assignment(2, self.STALE, *self.FIVE),
+        )
+
+    def test_a_line_that_overcounts_the_rows_is_recounted(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE))
+
+        code, out, err = self._recount("--json")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), f"  - status: {self.TRUE}")
+        payload = json.loads(out)
+        self.assertEqual(payload["mode"], "assignment-recount")
+        self.assertEqual((payload["checked"], payload["stale"]), (1, 1))
+        self.assertEqual(
+            payload["recounted"],
+            [{"assignment": 1, "written": self.STALE, "status": self.TRUE}],
+        )
+        self.assertTrue(payload["written"])
+
+    def test_a_row_flipped_by_hand_is_counted(self) -> None:
+        self._build(_assignment(1, "open — 2 of 3 tasks closed", *self.FIVE[:3]))
+
+        code, out, err = self._recount()
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: open — 3 of 3 tasks closed")
+
+    def test_a_row_added_by_hand_is_counted(self) -> None:
+        self._build(_assignment(1, "open — 0 of 0 tasks closed", LEGACY_OPEN.rstrip("\n")))
+
+        code, out, err = self._recount()
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: open — 0 of 1 tasks closed")
+
+    def test_a_missing_status_line_is_written_under_the_row(self) -> None:
+        self._build(_assignment(1, None, *self.FIVE[:2]))
+
+        code, out, err = self._recount()
+
+        self.assertEqual(code, 0, err)
+        row = self._index("**Assignment 1:**")
+        self.assertEqual(
+            self._lines()[row + 1 : row + 4],
+            ["  - plan: n/a", "  - mode: route", "  - status: open — 2 of 2 tasks closed"],
+        )
+        self.assertIn("Assignment 1: 'no status line' -> 'open — 2 of 2 tasks closed'", out)
+
+    def test_a_missing_line_under_the_first_unit_does_not_disturb_the_second(self) -> None:
+        self._build(_assignment(1, None, *self.FIVE[:2]), _assignment(2, self.STALE, *self.FIVE))
+        count_before = len(self._lines())
+
+        code, out, err = self._recount("--json")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: open — 2 of 2 tasks closed")
+        row = self._index("**Assignment 2:**")
+        self.assertEqual(
+            self._lines()[row + 1 : row + 5],
+            ["  - plan: n/a", "  - mode: route", f"  - status: {self.TRUE}", self.FIVE[0]],
+            "the second unit is recounted in place, line for line",
+        )
+        self.assertEqual(len(self._lines()), count_before + 1, "one line added: the one that was missing")
+        self.assertEqual([change["assignment"] for change in json.loads(out)["recounted"]], [1, 2])
+
+    def test_a_true_ledger_is_left_as_it_is(self) -> None:
+        self._build(_assignment(1, self.TRUE, *self.FIVE), _assignment(2, "open — 0 of 0 tasks closed"))
+        before = self._snapshot()
+        old = 1_000_000_000
+        os.utime(self.tasks_path, (old, old))
+
+        code, out, err = self._recount("--json")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._snapshot(), before, "nothing to recount, nothing written")
+        self.assertEqual(os.path.getmtime(self.tasks_path), old, "a true ledger is not rewritten")
+        self.assertEqual(sorted(self.root.rglob("*.lock")), [], "no lock is taken for nothing")
+        payload = json.loads(out)
+        self.assertEqual((payload["checked"], payload["stale"], payload["recounted"]), (2, 0, []))
+        self.assertFalse(payload["written"])
+        self.assertIn("every status line is true", self._recount()[1])
+
+    def test_a_true_line_written_with_another_indentation_is_kept_byte_for_byte(self) -> None:
+        block = _assignment(1, "open — 1 of 1 tasks closed", self.FIVE[0]).replace(
+            "  - status:", "      - status:"
+        )
+        self._build(block)
+        before = self._snapshot()
+
+        code, out, err = self._recount()
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_the_dry_run_writes_nothing_and_fails_while_a_line_is_stale(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE))
+        before = self._snapshot()
+
+        code, out, err = self._recount("--dry-run")
+
+        self.assertEqual(code, 2, out)
+        self.assertEqual(self._snapshot(), before)
+        self.assertIn("[DRY-RUN] no files written", out)
+        self.assertIn("1 of 1 Assignment status line(s) stale", out)
+        self.assertIn(f"Assignment 1: '{self.STALE}' -> '{self.TRUE}'", out)
+
+        self._build(_assignment(1, self.TRUE, *self.FIVE))
+        code, out, err = self._recount("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("every status line is true", out)
+
+    def test_the_dry_run_names_a_stale_line_in_json(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE))
+
+        code, out, err = self._recount("--dry-run", "--json")
+
+        self.assertEqual(code, 2, err)
+        payload = json.loads(out)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["stale"], 1)
+        self.assertEqual(payload["recounted"][0]["status"], self.TRUE)
+
+    def test_a_close_under_one_assignment_heals_the_line_of_another(self) -> None:
+        self._two_units()
+
+        code, out, err = self._run(DEV, "--close", "50", "--summary", "S", "--at", CLOSE_AT)
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: open — 1 of 1 tasks closed")
+        self.assertEqual(self._status(2), f"  - status: {self.TRUE}")
+        self.assertIn(f"status recounted: Assignment 2: '{self.STALE}' -> '{self.TRUE}'", out)
+
+    def test_the_report_of_a_write_names_the_line_it_healed(self) -> None:
+        self._two_units()
+
+        code, out, err = self._run(DEV, "--close", "50", "--summary", "S", "--at", CLOSE_AT, "--json")
+
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        self.assertEqual(payload["mode"], "close")
+        self.assertEqual(
+            payload["recounted"],
+            [{"assignment": 2, "written": self.STALE, "status": self.TRUE}],
+        )
+
+    def test_an_open_under_another_assignment_heals_a_stale_line(self) -> None:
+        self._two_units()
+
+        code, out, err = self._run(
+            DEV, "--open", "--assignment", "1", "--title", "T", "--goal", "g", "--next", "n",
+            "--at", "2026-12-10 19:00",
+        )
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: open — 0 of 2 tasks closed")
+        self.assertEqual(self._status(2), f"  - status: {self.TRUE}")
+
+    def test_a_done_row_inside_the_unit_heals_the_line_of_the_other(self) -> None:
+        self._two_units()
+
+        code, out, err = self._run(
+            DEV, "--done", "--assignment", "1", "--title", "T", "--summary", "S", "--at", "2026-12-10 19:00"
+        )
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: open — 1 of 2 tasks closed")
+        self.assertEqual(self._status(2), f"  - status: {self.TRUE}")
+
+    def test_a_mode_change_heals_a_stale_line(self) -> None:
+        self._two_units()
+
+        code, out, err = self._run(
+            DISPATCHER_ZC, "--assignment-mode", "1", "--mode", "chain", "--summary", "S", "--at", CLOSE_AT
+        )
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: open — 0 of 1 tasks closed")
+        self.assertEqual(self._status(2), f"  - status: {self.TRUE}")
+
+    def test_closing_an_assignment_heals_the_line_of_another(self) -> None:
+        self._build(_assignment(1, self.TRUE, *self.FIVE), _assignment(2, self.STALE, *self.FIVE))
+
+        code, out, err = self._run(DISPATCHER_ZC, "--assignment-close", "1", "--summary", "S", "--at", CLOSE_AT)
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: closed — 5 of 5 tasks closed")
+        self.assertEqual(self._status(2), f"  - status: {self.TRUE}")
+
+    def test_opening_an_assignment_heals_the_lines_of_the_others(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE))
+
+        code, out, err = self._open_assignment("Second")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), f"  - status: {self.TRUE}")
+        self.assertEqual(self._status(2), "  - status: open — 0 of 0 tasks closed")
+
+    def test_two_stale_lines_are_recounted_in_one_run(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE), _assignment(2, "open — 1 of 1 tasks closed", *self.FIVE))
+
+        code, out, err = self._recount("--json")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), f"  - status: {self.TRUE}")
+        self.assertEqual(self._status(2), f"  - status: {self.TRUE}")
+        self.assertEqual([change["assignment"] for change in json.loads(out)["recounted"]], [1, 2])
+
+    def test_a_closed_assignment_is_recounted_too(self) -> None:
+        self._build(_assignment(1, "closed — 4 of 4 tasks closed", *self.FIVE[:3], closed=True))
+
+        code, out, err = self._recount()
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._status(1), "  - status: closed — 3 of 3 tasks closed")
+
+    def test_the_archive_is_never_recounted(self) -> None:
+        self._build(
+            _assignment(1, self.TRUE, *self.FIVE),
+            archive=_assignment(9, "closed — 4 of 4 tasks closed", *self.FIVE[:3], closed=True),
+        )
+        before = self._snapshot()
+
+        code, out, err = self._recount()
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._snapshot(), before, "the archive is history; only the live ledger is recounted")
+
+    def test_no_telemetry_row_is_written_for_a_recount(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE))
+        profiles = {actor: (self.root / _profile_rel(actor)).read_bytes() for actor in ACTORS}
+
+        code, out, err = self._recount(actor=DISPATCHER_ZC)
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual({actor: (self.root / _profile_rel(actor)).read_bytes() for actor in ACTORS}, profiles)
+
+    def test_a_ledger_without_assignments_has_nothing_to_recount(self) -> None:
+        self._build(LEGACY_CLOSED)
+        before = self._snapshot()
+
+        code, out, err = self._recount("--json")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._snapshot(), before)
+        self.assertEqual(json.loads(out)["checked"], 0)
+
+    def test_an_unknown_actor_is_refused(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE))
+        before = self._snapshot()
+
+        self._assert_refused(self._recount(actor="acme/app::zcode::zc-main::nobody"), before, "unknown actor_id")
+
+    def test_the_recount_flag_takes_no_mode(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE))
+        before = self._snapshot()
+
+        self._assert_refused(self._recount("--mode", "chain"), before, "--assignment-recount takes no --mode")
+
+    def test_the_recount_flag_takes_no_assignment(self) -> None:
+        self._build(_assignment(1, self.STALE, *self.FIVE))
+        before = self._snapshot()
+
+        self._assert_refused(self._recount("--assignment", "1"), before, "--assignment N names the open Assignment")
+
+    def test_a_task_row_nested_under_a_task_is_no_task_of_the_assignment(self) -> None:
+        nested = (
+            f"- [>] [{DEV} @ 2026-12-10 16:00] Step 50: In flight\n"
+            f"  - [ ] [{DEV} @ 2026-12-10 16:30] Step 51: nested under a task\n"
+        )
+        self._build(_assignment(1, "open — 0 of 1 tasks closed", nested))
+        before = self._snapshot()
+
+        code, out, err = self._recount()
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self._snapshot(), before, "only top-level rows are tasks of the Assignment")
 
 
 class TestEveryLedgerReaderSeesTheFormat(unittest.TestCase):

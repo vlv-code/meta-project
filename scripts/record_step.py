@@ -24,6 +24,13 @@ marked inside itself (`**Assignment N:**`) and every task row of it stands
 at column 0 under it, so each reader of the ledger keeps reading the same
 lines; a new step row lands under the newest open Assignment.
 
+The `status:` line of an Assignment is derived from its rows. Every write of
+this tool recounts every Assignment of the live ledger, whichever unit it
+writes in, so a line left stale by a hand edit or by a repair outside the
+tool heals at the next write; `--assignment-recount` does it on demand, writes
+nothing when every line is true, and its `--dry-run` exits 2 while a line is
+stale. The next step number counts step rows, never a mention of one.
+
     python scripts/record_step.py --actor-id <dispatcher actor_id> \
         --assignment-open --title "<text>" [--plan <path|url>] [--mode route|chain]
     python scripts/record_step.py --actor-id <dispatcher actor_id> \
@@ -31,6 +38,7 @@ lines; a new step row lands under the newest open Assignment.
     python scripts/record_step.py --actor-id <dispatcher actor_id> \
         --assignment-mode <N> --mode <route|chain> --summary "<text>"
     python scripts/record_step.py --actor-id <actor_id> --open ... [--assignment <N>]
+    python scripts/record_step.py --actor-id <actor_id> --assignment-recount [--dry-run]
 
 Exit codes: 0 ok; 2 refusal; 1 unexpected error.
 """
@@ -38,6 +46,7 @@ Exit codes: 0 ok; 2 refusal; 1 unexpected error.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import json
 from pathlib import Path
@@ -83,7 +92,6 @@ REGISTRY_REF = str(DEFAULT_REGISTRY_REL)
 TASKS_SECTION_HEADING = "## Execution Plan and Checklist"
 TELEMETRY_HEADING_RE = re.compile(r"^#{1,6}\s+.*Telemetry")
 HEADING_RE = re.compile(r"^#{1,6}\s")
-STEP_NUM_RE = re.compile(r"Step (\d+)")
 TITLE_STEP_PREFIX_RE = re.compile(r"^Step\s+(\d+)\s*:?\s*(.*)$")
 AT_STAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
 
@@ -98,6 +106,9 @@ ASSIGNMENT_MARKER_RE = re.compile(r"^\s*\*\*Assignment (\d+):\*\*\s*(.*)$")
 ROW_LABEL_RE = re.compile(r"\b(?:Step|Assignment) \d+:")
 # A step row by its leading number, with or without an author stamp.
 ROW_LEADING_STEP_RE = re.compile(r"^-\s*\[[? xX>]\]\s*(?:\[[^\]]*\]\s*)?Step (\d+):")
+# The same row for the numbering, its colon optional: "Step 129 (closeout):"
+# carries a number like any row.
+ROW_STEP_NUMBER_RE = re.compile(r"^-\s*\[[? xX>]\]\s*(?:\[[^\]]*\]\s*)?Step (\d+)(?!\d)")
 # A task row that is not closed: pending, probe or in-flight.
 OPEN_ROW_RE = re.compile(r"^-\s*\[([? xX>])\]")
 OPEN_STATUSES = (" ", "?", ">")
@@ -160,12 +171,30 @@ def resolve_profile_path(repo_root: Path, profile_rel: str) -> Path:
     return resolved
 
 
+def find_step_row_numbers(lines: List[str]) -> List[int]:
+    """The numbers of the step rows of a ledger, in file order: a top-level
+    row whose text leads with `Step <N>`, with or without an author stamp (the
+    tasks template ships example rows with a placeholder stamp) and with the
+    colon the tool writes or a word of its own before it. A mention in a
+    title, a checkpoint line or prose is no row and counts for nothing."""
+    numbers: List[int] = []
+    for line in lines:
+        lead = ROW_STEP_NUMBER_RE.match(line)
+        if lead:
+            numbers.append(int(lead.group(1)))
+    return numbers
+
+
 def next_step_number(tasks_text: str, archive_text: Optional[str]) -> int:
-    """1 + the maximum `Step <number>` found in the live tasks text AND the
-    archive text (when present); 1 when no numbered step exists."""
-    numbers = [int(m.group(1)) for m in STEP_NUM_RE.finditer(tasks_text or "")]
-    if archive_text:
-        numbers.extend(int(m.group(1)) for m in STEP_NUM_RE.finditer(archive_text))
+    """1 + the highest number of the step rows of the live ledger and of the
+    archive; 1 when there is none. A row leads with its number, so a mention
+    of a numbered step eats no number."""
+    numbers = [
+        number
+        for text in (tasks_text, archive_text)
+        if text
+        for number in find_step_row_numbers(text.split("\n"))
+    ]
     return (max(numbers) + 1) if numbers else 1
 
 
@@ -568,6 +597,33 @@ def set_assignment_status(lines: List[str], row_idx: int, text: str) -> List[str
     return lines[: row_idx + 1] + block + lines[end:]
 
 
+def assignment_status_line(lines: List[str], row_idx: int) -> Optional[str]:
+    """The `status:` text written under the Assignment at row_idx, None when
+    the row carries no status line."""
+    for line in lines[row_idx + 1 : _subline_block_end(lines, row_idx, len(lines))]:
+        if line.strip().startswith("- status:"):
+            return line.strip()[len("- status:") :].strip()
+    return None
+
+
+def recount_assignment_status(lines: List[str]) -> Tuple[List[str], List[Dict[str, Any]]]:
+    """Every Assignment of the ledger with the status line its rows give
+    today: (lines, changes). Only a line that differs is rewritten, and a
+    change names the Assignment, the text as it was written (None when
+    absent) and the text the rows give. Bottom-up: a missing line is added
+    under its row and moves what follows it."""
+    recounted, changes = lines, []
+    for row_idx, number, _status_char, _actor in reversed(find_assignment_rows(lines)):
+        written = assignment_status_line(lines, row_idx)
+        true = assignment_status(lines, row_idx)
+        if written == true:
+            continue
+        recounted = set_assignment_status(recounted, row_idx, true)
+        changes.append({"assignment": number, "written": written, "status": true})
+    changes.reverse()
+    return recounted, changes
+
+
 def assignment_mode(lines: List[str], row_idx: int) -> Optional[str]:
     """The mode written under the Assignment at row_idx, or None when the row
     carries no mode line."""
@@ -586,16 +642,6 @@ def set_assignment_mode(lines: List[str], row_idx: int, mode: str) -> List[str]:
             block[position] = f"  - mode: {mode}"
             break
     return lines[: row_idx + 1] + block + lines[end:]
-
-
-def enclosing_assignment(lines: List[str], row_idx: int) -> Optional[int]:
-    """Row index of the Assignment whose unit holds the row at row_idx, or
-    None for a row that belongs to no Assignment."""
-    owners = [hit[0] for hit in find_assignment_rows(lines) if hit[0] < row_idx]
-    if not owners:
-        return None
-    owner = owners[-1]
-    return owner if row_idx < assignment_unit_end(lines, owner) else None
 
 
 def find_task_insert_index(
@@ -808,9 +854,16 @@ def _read_text_or_refuse(path: Path, file_ref: str, must_exist: bool) -> Optiona
         ) from exc
 
 
+def _recount_change_line(change: Dict[str, Any]) -> str:
+    """One recounted status line for the report: as it was written and as the
+    rows give it."""
+    written = change["written"] if change["written"] is not None else "no status line"
+    return f"Assignment {change['assignment']}: '{written}' -> '{change['status']}'"
+
+
 def _mode_of(args: argparse.Namespace) -> str:
     """The command mode: open | done | close | assignment-open |
-    assignment-close | assignment-mode."""
+    assignment-close | assignment-mode | assignment-recount."""
     if args.open:
         return "open"
     if args.done:
@@ -821,6 +874,8 @@ def _mode_of(args: argparse.Namespace) -> str:
         return "assignment-open"
     if args.assignment_mode is not None:
         return "assignment-mode"
+    if args.assignment_recount:
+        return "assignment-recount"
     return "assignment-close"
 
 
@@ -942,6 +997,17 @@ def _run_command(args: argparse.Namespace) -> int:
                     "the close commands read such a label in a telemetry row as a double "
                     "close; name the row without the colon",
                 )
+    if mode == "assignment-recount" and args.mode is not None:
+        # A mode passed here was meant for --assignment-mode: a silent no-op
+        # on the mode would hide the slip.
+        raise RecordStepRefusal(
+            TASKS_REF,
+            "--assignment-recount takes no --mode",
+            "no --mode: the command rewrites status lines, no mode",
+            f"--mode {args.mode}",
+            "to change the mode of an Assignment pass --assignment-mode <N> --mode <mode>; "
+            "for a recount drop the flag",
+        )
 
     # -- 2. Repo root + fail-closed identity. -------------------------------
     repo_root = resolve_repo_root(args.repo_root)
@@ -1021,6 +1087,8 @@ def _run_command(args: argparse.Namespace) -> int:
         number = args.assignment_mode
     elif mode == "assignment-open":
         number = next_assignment_number(tasks_text, archive_text)
+    elif mode == "assignment-recount":
+        pass  # no row is written
     elif args.step is not None:
         step = args.step
     else:
@@ -1036,11 +1104,13 @@ def _run_command(args: argparse.Namespace) -> int:
             )
         title = reconcile_title_step(title, step)
     status = ">" if mode in ("open", "assignment-open") else "x"
-    task_row = (
-        build_assignment_row(status, actor_id, stamp, number, title)
-        if number is not None
-        else build_task_row(status, actor_id, stamp, step, title)
-    )
+    task_row: Optional[str]
+    if number is not None:
+        task_row = build_assignment_row(status, actor_id, stamp, number, title)
+    elif step is not None:
+        task_row = build_task_row(status, actor_id, stamp, step, title)
+    else:
+        task_row = None  # the recount writes no row
 
     checkpoint_lines: Optional[List[str]] = None
     assignment_lines: Optional[List[str]] = None
@@ -1050,6 +1120,12 @@ def _run_command(args: argparse.Namespace) -> int:
     # split("\n"), not splitlines(): \x0c, \u2028 and the like inside a line
     # must survive the round trip as they are.
     lines = tasks_text.split("\n")
+    # A status line that is stale before this command is healed by the same
+    # write and named in the report.
+    stale_before = {
+        change["assignment"]: change["written"]
+        for change in recount_assignment_status(lines)[1]
+    }
     if mode == "assignment-open":
         # The newest unit of the ledger, after the last block; one blank line
         # above it, none under a heading that already has one.
@@ -1070,17 +1146,15 @@ def _run_command(args: argparse.Namespace) -> int:
     elif mode in ("open", "done"):
         # New row: inside the Execution Plan section only, under an open
         # Assignment when the ledger has one.
-        insert_idx, owner = find_task_insert_index(lines, args.assignment)
+        insert_idx, _owner = find_task_insert_index(lines, args.assignment)
         if mode == "open":
             checkpoint_lines = build_checkpoint_lines(
                 goal, decided, done_list, open_list, next_text
             )
-        new_lines = lines[:insert_idx] + [task_row, *(checkpoint_lines or [])] + lines[insert_idx:]
-        if owner is not None:
-            new_lines = set_assignment_status(
-                new_lines, owner, assignment_status(new_lines, owner)
-            )
-        new_tasks_text = _replace_lines(tasks_text, new_lines)
+        new_tasks_text = _replace_lines(
+            tasks_text,
+            lines[:insert_idx] + [task_row, *(checkpoint_lines or [])] + lines[insert_idx:],
+        )
         if mode == "done":
             profile_lines = profile_text.split("\n")
             _, _, append_idx = find_telemetry_append_index(profile_lines, profile_ref)
@@ -1138,12 +1212,6 @@ def _run_command(args: argparse.Namespace) -> int:
         flipped[row_idx] = STATUS_FLIP_RE.sub(r"\1x\2", flipped[row_idx], count=1)
         if updates:
             flipped = replace_checkpoint_lines(flipped, row_idx, updates)
-        # A step under an Assignment moves its count.
-        owner = enclosing_assignment(flipped, row_idx)
-        if owner is not None:
-            flipped = set_assignment_status(
-                flipped, owner, assignment_status(flipped, owner)
-            )
         # The reported row is the real ledger line, not a reconstruction.
         task_row = flipped[row_idx]
         new_tasks_text = _replace_lines(tasks_text, flipped)
@@ -1210,17 +1278,10 @@ def _run_command(args: argparse.Namespace) -> int:
             )
         flipped = list(lines)
         flipped[row_idx] = STATUS_FLIP_RE.sub(r"\1x\2", flipped[row_idx], count=1)
-        flipped = set_assignment_status(
-            flipped, row_idx, assignment_status(flipped, row_idx)
-        )
-        task_row = flipped[row_idx]
-        assignment_lines = flipped[
-            row_idx + 1 : _subline_block_end(flipped, row_idx, len(flipped))
-        ]
         new_tasks_text = _replace_lines(tasks_text, flipped)
         telemetry_row = build_telemetry_row(stamp[:10], actor_id, summary, result)
         new_profile_text = _insert_lines(profile_text, append_idx, [telemetry_row])
-    else:  # assignment-mode: the dispatcher rewrites the mode line of its own open Assignment.
+    elif mode == "assignment-mode":  # the dispatcher rewrites the mode line of its own open Assignment.
         hits = find_assignment_rows(lines, number)
         if not hits:
             raise RecordStepRefusal(
@@ -1276,14 +1337,41 @@ def _run_command(args: argparse.Namespace) -> int:
         _, _, append_idx = find_telemetry_append_index(profile_lines, profile_ref)
         # The line is replaced in place: the record of the change is the
         # telemetry row, not a fourth line under the Assignment.
-        flipped = set_assignment_mode(lines, row_idx, task_mode)
-        task_row = flipped[row_idx]
-        assignment_lines = flipped[
-            row_idx + 1 : _subline_block_end(flipped, row_idx, len(flipped))
-        ]
-        new_tasks_text = _replace_lines(tasks_text, flipped)
+        new_tasks_text = _replace_lines(
+            tasks_text, set_assignment_mode(lines, row_idx, task_mode)
+        )
         telemetry_row = build_telemetry_row(stamp[:10], actor_id, summary, result)
         new_profile_text = _insert_lines(profile_text, append_idx, [telemetry_row])
+    else:  # assignment-recount: the rows stay; the recount below is the work.
+        new_tasks_text = tasks_text
+
+    # The status line of every Assignment is derived from its rows: each write
+    # of the tool makes every line of the live ledger true again, whichever
+    # unit it writes in. Before, a line left stale by a hand edit or by a
+    # repair outside the tool healed only at a write under its own Assignment.
+    recounted_lines, recount_changes = recount_assignment_status(new_tasks_text.split("\n"))
+    new_tasks_text = _replace_lines(tasks_text, recounted_lines)
+    if number is not None:
+        # The Assignment block as the file holds it after the write.
+        block_idx = find_assignment_rows(recounted_lines, number)[0][0]
+        task_row = recounted_lines[block_idx]
+        assignment_lines = recounted_lines[
+            block_idx + 1 : _subline_block_end(recounted_lines, block_idx, len(recounted_lines))
+        ]
+    if mode == "assignment-recount":
+        recounted = recount_changes
+    else:
+        # Only a line that was stale before this command is news: the count
+        # of the unit the command writes in moves as a matter of course.
+        recounted = [
+            {
+                "assignment": change["assignment"],
+                "written": stale_before[change["assignment"]],
+                "status": change["status"],
+            }
+            for change in recount_changes
+            if change["assignment"] in stale_before
+        ]
 
     payload = {
         "ok": True,
@@ -1294,12 +1382,25 @@ def _run_command(args: argparse.Namespace) -> int:
         "task_row": task_row,
         "telemetry_row": telemetry_row,
     }
-    if number is not None:
-        payload.update({"assignment": number, "lines": assignment_lines})
-        if previous_mode is not None:
-            payload["previous_mode"] = previous_mode
+    if mode == "assignment-recount":
+        payload.update(
+            {
+                "ok": not (args.dry_run and recounted),
+                "checked": len(find_assignment_rows(recounted_lines)),
+                "stale": len(recounted),
+                "recounted": recounted,
+                "written": False,
+            }
+        )
     else:
-        payload.update({"step": step, "checkpoint": checkpoint_lines})
+        if number is not None:
+            payload.update({"assignment": number, "lines": assignment_lines})
+            if previous_mode is not None:
+                payload["previous_mode"] = previous_mode
+        else:
+            payload.update({"step": step, "checkpoint": checkpoint_lines})
+        if recounted:
+            payload["recounted"] = recounted
 
     # -- 4. Dry run: print rows and target paths, zero writes, no locks. ----
     if args.dry_run:
@@ -1308,20 +1409,33 @@ def _run_command(args: argparse.Namespace) -> int:
         else:
             print("[DRY-RUN] no files written")
             print(f"tasks_file: {tasks_path}")
-            print(f"task_row: {task_row}")
-            for line in checkpoint_lines or []:
-                print(f"checkpoint_line: {line}")
-            for line in assignment_lines or []:
-                print(f"assignment_line: {line}")
-            if telemetry_row is not None:
-                print(f"profile_file: {profile_path}")
-                print(f"telemetry_row: {telemetry_row}")
-        return 0
+            if mode == "assignment-recount":
+                # A gate for a commit service: 2 while a status line is stale.
+                if recounted:
+                    print(f"status: {len(recounted)} of {payload['checked']} Assignment status line(s) stale")
+                else:
+                    print(f"status: every status line is true ({payload['checked']} checked)")
+            else:
+                print(f"task_row: {task_row}")
+                for line in checkpoint_lines or []:
+                    print(f"checkpoint_line: {line}")
+                for line in assignment_lines or []:
+                    print(f"assignment_line: {line}")
+                if telemetry_row is not None:
+                    print(f"profile_file: {profile_path}")
+                    print(f"telemetry_row: {telemetry_row}")
+            prefix = "  * " if mode == "assignment-recount" else "status recounted: "
+            for change in recounted:
+                print(f"{prefix}{_recount_change_line(change)}")
+        return 2 if recounted and mode == "assignment-recount" else 0
 
     # -- 5. Atomic writes under the file lock: tasks.md first, then profile.
+    #       A recount that finds every line true takes neither.
     original_tasks_text = tasks_text
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
-    with file_lock(lock_path, blocking=True, cleanup=True):
+    writes = new_tasks_text != tasks_text or new_profile_text is not None
+    lock = file_lock(lock_path, blocking=True, cleanup=True) if writes else contextlib.nullcontext()
+    with lock:
         # The new content was computed before the lock: a concurrent writer
         # must never be overwritten, so refuse when either input changed.
         if tasks_path.read_text(encoding="utf-8") != tasks_text or (
@@ -1335,7 +1449,8 @@ def _run_command(args: argparse.Namespace) -> int:
                 "a concurrent writer modified the ledger or the profile",
                 "nothing was written; re-run the command",
             )
-        _atomic_write_text(tasks_path, new_tasks_text)
+        if writes:
+            _atomic_write_text(tasks_path, new_tasks_text)
         if new_profile_text is not None:
             try:
                 _atomic_write_text(profile_path, new_profile_text)
@@ -1361,14 +1476,24 @@ def _run_command(args: argparse.Namespace) -> int:
                 return 1
 
     # -- 6. Report. ---------------------------------------------------------
+    if mode == "assignment-recount":
+        payload["written"] = writes
     if args.json:
         print(json.dumps(payload, ensure_ascii=False))
+    elif mode == "assignment-recount":
+        line = f"[OK] status recount in {tasks_path}: {payload['checked']} Assignment(s) checked, "
+        line += f"{len(recounted)} line(s) recounted" if recounted else "every status line is true (nothing written)"
+        print(line)
+        for change in recounted:
+            print(f"  * {_recount_change_line(change)}")
     else:
         label = f"Assignment {number}" if number is not None else f"Step {step}"
         line = f"[OK] {label} recorded ({mode}) in {tasks_path}"
         if telemetry_row is not None:
             line += f"; telemetry row in {profile_path}"
         print(line)
+        for change in recounted:
+            print(f"status recounted: {_recount_change_line(change)}")
     return 0
 
 
@@ -1427,6 +1552,15 @@ def build_parser() -> argparse.ArgumentParser:
             "its mode line plus one telemetry row"
         ),
     )
+    mode_group.add_argument(
+        "--assignment-recount",
+        action="store_true",
+        help=(
+            "Recount the status line of every Assignment of tasks.md from its "
+            "rows: rewrites a stale line, writes nothing when every line is "
+            "true (--dry-run exits 2 while one is stale)"
+        ),
+    )
     parser.add_argument(
         "--title",
         default=None,
@@ -1483,7 +1617,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--step",
         type=int,
         default=None,
-        help="Explicit step number (default: 1 + max step in tasks.md and the archive)",
+        help="Explicit step number (default: 1 + the highest step row in tasks.md and the archive)",
     )
     parser.add_argument(
         "--at",
