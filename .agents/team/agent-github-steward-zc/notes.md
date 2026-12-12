@@ -42,3 +42,23 @@ dev @ `ab0ede5`:
   `[ЗАКРЫТО 2026-11-23]`) did not survive the `a1c523f` consolidation —
   no module under `tests/` asserts those markers anymore. Re-adding it
   in the appropriate domain module is a Guardian decision.
+
+## Standing rule: git identity in verification worktrees (closed 2026-12-12)
+
+`.git/config` of the main repository is SHARED by every linked
+worktree: `git config user.name ...` inside a temp worktree writes the
+main repo's identity unless `extensions.worktreeConfig` is enabled.
+Three sync-dist simulation rounds wrote the meta-project-sync-bot
+identity there this way; 54 commits since 9302d4d carry that author
+(~25 of them already pushed - rewriting is prohibited, they stay).
+
+Closed recipe, effective immediately:
+- NEVER run `git config user.*` inside a simulation worktree.
+- A scratch mirror commit needs no bot identity at all: the shared
+  vlv-code identity is fine for a disposable mirror commit, or scope
+  it per-command: `git -c user.name=X -c user.email=Y commit ...`, or
+  export GIT_AUTHOR_NAME/EMAIL and GIT_COMMITTER_NAME/EMAIL for the
+  sim command only - env propagates to the script's child git commit
+  without touching any config.
+- After any worktree session: `git config --show-origin --get
+  user.name` must resolve to `vlv-code` before the next real commit.
