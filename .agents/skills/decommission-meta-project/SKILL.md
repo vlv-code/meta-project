@@ -59,7 +59,7 @@ Before performing any file operations:
 4. **Orphaned Tasks Reassignment:**
    - Scan `.agents/project_knowledge/tasks.md`.
    - Reassign any pending subtasks delegated to this role to the default generalist (`agent-general-worker` / `agent-dev-lead`) or mark them as `[CANCELLED]`.
-   - The same for this role's open rows under an Assignment; the Assignment stays open — its rows are reassigned or cancelled, the Assignment row is not touched. Its `status:` count may be stale after a hand edit; the next `record_step.py` write under it recounts it. Name the Assignment and its rows in the report so the dispatcher can re-route them.
+   - The same for this role's open rows under an Assignment; the Assignment stays open — its rows are reassigned or cancelled, the Assignment row is not touched. Its `status:` count may be stale after a hand edit; the next `record_step.py` write recounts it and `--assignment-recount` does it on demand. Name the Assignment and its rows in the report so the dispatcher can re-route them.
    - Is the role the intake dispatcher? An open Assignment of a decommissioned dispatcher is closed by that dispatcher before the archive step, or it stays open for the successor dispatcher — the owner chooses. It is never closed under another identity.
 5. **Observation Logging:**
    - Record the role sunsetting fact into `.agents/project_knowledge/observations.md` via `record-observation`.

@@ -1024,6 +1024,30 @@ class TestAssignmentAwareSkills(unittest.TestCase):
         ):
             self.assertIn(phrase, register, f"the Task Register Check must carry {phrase!r}")
 
+    def test_scan_names_the_recount_as_the_remedy_of_a_stale_count(self):
+        # Plan row T6b (Step 214): since the second unit remainders (Step 211)
+        # every write of the tool recounts every Assignment and
+        # --assignment-recount does it on demand. The scan stays read-only on
+        # the rows of other roles and names the command instead.
+        register = _phase(
+            self.scan, "**Task Register Check (`tasks.md`):**", "### Phase 3:"
+        )
+        register = " ".join(register.split())
+        for phrase in (
+            "every write of the tool recounts every Assignment",
+            "`--assignment-recount` does it on demand",
+            "name `--assignment-recount` as the remedy",
+            "never rewrite the row of another role",
+        ):
+            self.assertIn(phrase, register, f"the Task Register Check must carry {phrase!r}")
+
+    def test_decommission_names_the_recount_for_a_stale_count(self):
+        text = " ".join(self.decommission.split())
+        self.assertIn(
+            "the next `record_step.py` write recounts it and `--assignment-recount` does it on demand",
+            text,
+        )
+
     def test_decommission_leaves_the_assignment_with_the_dispatcher(self):
         text = " ".join(self.decommission.split())
         for phrase in (
