@@ -13,9 +13,12 @@ recovery ladder and the human gates live there and apply here unchanged.
    user names the mode or it judges another mode more optimal for a task
    inside an already open Assignment, edited by no other role — the single
    source for every role of the task, whatever the installation's mode
-   becomes. The intake dispatcher's first handoff packet (`mode`) repeats
-   that mode; another mode in it is a discrepancy to report, never a choice
-   to make. A peer's packet carries no `mode` and is never a source. A
+   becomes. A role in flight when the line changes reads the current line at
+   its next grounding (the start of a session, `ground-meta-project`, the
+   read of a packet), never the mode it read before. The intake dispatcher's
+   first handoff packet (`mode`) repeats that mode; another mode in it is a
+   discrepancy to report, never a choice to make. A peer's packet carries no
+   `mode` and is never a source. A
    task-scoped `chain` therefore reaches every role of the chain: each one
    reads the same Assignment row, so a chain of several roles needs no
    switch of the installation (both halves of owner decision U4). A task

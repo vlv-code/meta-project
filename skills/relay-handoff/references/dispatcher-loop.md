@@ -62,9 +62,12 @@ from its Assignment row (step 1).
    `python scripts/record_step.py --actor-id <dispatcher actor_id> --assignment-mode <N> --mode <route|chain> --summary "<text>"`
    — because the user named the mode or the dispatcher judges it more
    optimal, and the first packet of the task carries `--mode` with the same
-   value; the installation default is unchanged. A task-scoped `chain`
-   reaches every role of the chain: each one reads the same Assignment row,
-   so a chain of several roles needs no switch of the installation.
+   value; the installation default is unchanged. A role in flight when the
+   line changes reads the current line at its next grounding (the start of a
+   session, `ground-meta-project`, the read of a packet), never the mode it
+   read before. A task-scoped `chain` reaches every role of the chain: each
+   one reads the same Assignment row, so a chain of several roles needs no
+   switch of the installation.
 2. Store the packet:
    ```bash
    python scripts/handoff_channel.py send --from-actor <dispatcher actor_id> --to-role <role_id> \

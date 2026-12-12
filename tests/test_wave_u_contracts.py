@@ -104,11 +104,20 @@ def _chain_tools(rule5: str) -> set:
 # dispatcher alone writes the line and changes it when the user names the
 # mode or it judges another mode more optimal for a task inside an already
 # open Assignment; the sentence on a packet without a mode names its order.
+# Plan row T6b (Step 214): a role in flight when the line changes takes the
+# current line at its next grounding — the sentence rides the rule and both
+# references, each next to the place where the line is the source.
+IN_FLIGHT = (
+    "A role in flight when the line changes reads the current line at its "
+    "next grounding (the start of a session, `ground-meta-project`, the read "
+    "of a packet), never the mode it read before."
+)
 RULE_15_SENTENCES = (
     "the `mode:` line of the Assignment",
     "written by the intake dispatcher alone, which changes the line when the "
     "user names the mode or it judges another mode more optimal for a task "
     "inside an already open Assignment, edited by no other role",
+    IN_FLIGHT,
     "The intake dispatcher's first handoff packet (`mode`) repeats that mode; "
     "another mode in it is a discrepancy to report, never a choice to make",
     "A task without an Assignment row takes its mode from the intake "
@@ -549,6 +558,16 @@ class TestChainProtocolReference(unittest.TestCase):
             "chain-protocol.md",
         )
 
+    def test_a_role_in_flight_reads_the_current_line(self):
+        # Plan row T6b (Step 214): the sentence rides the single source,
+        # before any packet is spoken of, as in rule 15.
+        flat = _flat(self.text)
+        self.assertIn(IN_FLIGHT, flat)
+        source = flat.index("single source for every role of the task, whatever the installation's mode becomes.")
+        self.assertLess(source, flat.index(IN_FLIGHT))
+        self.assertLess(flat.index(IN_FLIGHT), flat.index("first handoff packet"))
+        self.assertEqual(flat.count(IN_FLIGHT), 1, "said once")
+
     def test_the_one_role_limitation_is_gone(self):
         for old in (
             "reaches one role",
@@ -656,6 +675,17 @@ class TestDispatcherLoopWaveU(unittest.TestCase):
             ],
             "dispatcher-loop.md",
         )
+
+    def test_the_loop_says_what_a_role_in_flight_reads_after_the_line_changes(self):
+        # Plan row T6b (Step 214): the sentence follows the already-open case,
+        # where the dispatcher changes the line under roles that may be in
+        # flight, and comes before the chain sentence that closes the case.
+        flat = _flat(self.text)
+        self.assertIn(IN_FLIGHT, flat)
+        change = flat.index("--assignment-mode <N> --mode <route|chain> --summary")
+        self.assertLess(change, flat.index(IN_FLIGHT))
+        self.assertLess(flat.index(IN_FLIGHT), flat.index("reaches every role of the chain"))
+        self.assertEqual(flat.count(IN_FLIGHT), 1, "said once")
 
     def test_the_one_role_limitation_is_gone(self):
         for old in (
@@ -883,6 +913,31 @@ class TestRule15ReadsTheAssignmentRow(unittest.TestCase):
         self.assertIn("This prompt stores no dispatcher binding and no interaction mode.", self.rule)
         self.assertNotIn("`chain`", self.rule)
         self.assertEqual(self.rule.count("`route`"), 1)
+
+    def test_a_role_in_flight_reads_the_current_line_at_its_next_grounding(self):
+        # Plan row T6b (Step 214): the dispatcher may change the line while a
+        # role is in flight; the role takes the current line at its next
+        # grounding, never the mode it read before. The sentence rides the
+        # source itself — after the single-source clause, before any packet.
+        self.assertIn(IN_FLIGHT, self.rule)
+        source = self.rule.index("standing for the whole task whatever the installation's mode becomes.")
+        self.assertLess(source, self.rule.index(IN_FLIGHT))
+        self.assertLess(self.rule.index(IN_FLIGHT), self.rule.index("first handoff packet"))
+        self.assertEqual(self.rule.count(IN_FLIGHT), 1, "said once")
+        # The three groundings the task names, each in the sentence.
+        for grounding in ("the start of a session", "`ground-meta-project`", "the read of a packet"):
+            self.assertIn(grounding, IN_FLIGHT)
+        # A mode the role keeps from an earlier reading is no mode of the task.
+        self.assertIn("never the mode it read before.", IN_FLIGHT)
+
+    def test_both_copies_of_the_template_carry_the_sentence(self):
+        # The .agents/skills mirror exists only on the dogfood tree; the
+        # resource copy ships with the distribution.
+        copies = [MANAGE_PROMPT]
+        if DOGFOOD.is_file():
+            copies.append(MANAGE_PROMPT_MIRROR)
+        for path in copies:
+            self.assertEqual(_rule(_text(path), 15), self.rule, str(path))
 
     def test_every_stored_prompt_carries_the_line_as_the_template_has_it(self):
         stored = sorted(STORED_PROMPTS_DIR.glob("*/system_prompt.md"))
