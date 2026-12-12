@@ -62,3 +62,22 @@ Closed recipe, effective immediately:
   without touching any config.
 - After any worktree session: `git config --show-origin --get
   user.name` must resolve to `vlv-code` before the next real commit.
+
+## Lessons: shared ledger staging and drop-and-re-insert (owner directive, 2026-12-12)
+
+1. While another role has an open row in a shared ledger file, stage that
+file BY HUNK (index-level filtered patch), never as a whole. A whole-file
+`git add` sweeps in-flight rows - it happened three times (3479a00,
+906b584, c4f8ef0).
+2. After a drop-and-re-insert of a block, do not re-insert by hand:
+compare the working file with the blob of the commit that carried the
+block (`git diff <commit> -- <file>` must be empty) and restore from that
+commit (`git restore --source=<commit> --worktree -- <file>`) - the
+mechanism's own bytes, correct placement and true status lines included.
+Hand re-insertion put the Step 214 block inside the closed Assignment 2
+and left both status lines stale; the c4f8ef0 restore returned everything
+(true lines verified by --assignment-recount --dry-run).
+3. tasks.md stays uncommitted until the dev lead closes Step 214; the two
+HEAD defects (live rule 5 backfill vs committed template rule 7; Assignment
+1 count) heal when the T6b commit lands, or earlier by a forward commit
+restoring the old rule 5 line and the 8-of-8 count - no rewriting.
