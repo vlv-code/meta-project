@@ -1549,5 +1549,119 @@ class TestAssignmentTexts(unittest.TestCase):
         self.assertEqual(record_step.DISPATCHER_ROLE_ID, "agent-intake-dispatcher")
 
 
+class TestModeLineTexts(AssignmentFixtureTest):
+    """Plan row T6b of the first unit (owner routing 2026-12-11, Step 209):
+    the passports and the ledger rule name the commands the second unit gave
+    the ledger — ``--assignment-mode`` and ``--assignment-recount`` — and the
+    live rule of the ledger says what the template rule says. The live rule
+    is never hand-edited: it follows the template through the backfill of
+    ``scan-meta-project``."""
+
+    ROOT_PASSPORT = REPO_ROOT / "AGENTS.md"
+    TEMPLATE_PASSPORT = REPO_ROOT / "templates" / "AGENTS.md"
+    INIT_PASSPORT = REPO_ROOT / "skills" / "init-meta-project" / "resources" / "AGENTS.md"
+    PASSPORTS = (ROOT_PASSPORT, TEMPLATE_PASSPORT, INIT_PASSPORT)
+    MODE_COMMAND = (
+        "python scripts/record_step.py --actor-id <dispatcher_id> "
+        "--assignment-mode <N> --mode <route|chain> --summary <t>"
+    )
+    RECOUNT_COMMAND = (
+        "python scripts/record_step.py --actor-id <actor_id> --assignment-recount [--dry-run]"
+    )
+    TEMPLATE_RULES = REPO_ROOT / "templates" / "project_knowledge" / "tasks.md"
+    RULE_7_PHRASES = (
+        '`--assignment-mode <N> --mode <route|chain> --summary "<text>"`',
+        "the intake dispatcher alone writes the line and changes it with",
+        "when the user names the mode or it judges another mode more optimal for a task "
+        "inside an already open Assignment; no other role edits it",
+        "every write of the tool recounts the `status:` line and `--assignment-recount` does it on demand",
+    )
+    LIVE_RULE_START = "5. **Assignments (large changes):**"
+    TEMPLATE_RULE_START = "7. **Assignments (large changes):**"
+
+    @staticmethod
+    def _rule(text: str, start: str) -> str:
+        return next(line for line in text.split("\n") if line.startswith(start))
+
+    @staticmethod
+    def _assignment_block(path: Path) -> list:
+        """The Assignment bullets of a passport: from the Assignment Recording
+        title down to the next bullet of the section."""
+        lines = path.read_text(encoding="utf-8").split("\n")
+        start = lines.index(next(line for line in lines if line.startswith("- **Assignment Recording")))
+        end = start + 1
+        while end < len(lines) and not lines[end].startswith("- **Initialization"):
+            end += 1
+        return lines[start:end]
+
+    def _assert_block(self) -> None:
+        self.assertEqual(
+            self._assignment_block(self.ROOT_PASSPORT),
+            self._assignment_block(self.TEMPLATE_PASSPORT),
+            "the root passport and the template carry the same Assignment bullets",
+        )
+
+    def test_every_passport_names_the_mode_command_in_the_assignment_entry(self) -> None:
+        for path in self.PASSPORTS:
+            with self.subTest(passport=path.relative_to(REPO_ROOT).as_posix()):
+                block = "\n".join(self._assignment_block(path))
+                self.assertIn(self.MODE_COMMAND, block)
+                self.assertIn("changes the `mode:` line of an open Assignment", block)
+        self._assert_block()
+
+    def test_the_mode_command_is_the_dispatcher_s_in_every_passport(self) -> None:
+        for path in self.PASSPORTS:
+            with self.subTest(passport=path.relative_to(REPO_ROOT).as_posix()):
+                block = self._assignment_block(path)
+                self.assertIn("dispatcher only", block[0])
+                mode_lines = [line for line in block if "--assignment-mode" in line]
+                self.assertEqual(len(mode_lines), 1, "the command is named once, in its own line")
+                self.assertIn("<dispatcher_id>", mode_lines[0])
+                self.assertIn("--mode <route|chain>", mode_lines[0])
+                self.assertIn("--summary <t>", mode_lines[0])
+        self._assert_block()
+
+    def test_every_passport_names_the_recount_command_as_a_gate(self) -> None:
+        for path in self.PASSPORTS:
+            with self.subTest(passport=path.relative_to(REPO_ROOT).as_posix()):
+                block = "\n".join(self._assignment_block(path))
+                self.assertIn(self.RECOUNT_COMMAND, block)
+                self.assertIn("exits 2 while a `status:` line is stale", block)
+        self._assert_block()
+
+    def test_the_init_mirror_of_the_passport_is_the_template(self) -> None:
+        if not _dogfood.is_dogfood():
+            self.skipTest("the mirror exists only on the self-installation")
+        mirror = REPO_ROOT / ".agents" / "skills" / "init-meta-project" / "resources" / "AGENTS.md"
+
+        self.assertEqual(mirror.read_bytes(), self.TEMPLATE_PASSPORT.read_bytes())
+
+    def test_rule_7_names_who_changes_the_mode_line_and_how(self) -> None:
+        rule = self._rule(self.TEMPLATE_RULES.read_text(encoding="utf-8"), self.TEMPLATE_RULE_START)
+
+        for phrase in self.RULE_7_PHRASES[:3]:
+            self.assertIn(phrase, rule, f"rule 7 must carry {phrase!r}")
+        # The command rides the `mode:` line it changes, before the status line.
+        self.assertLess(rule.index("`mode:` ("), rule.index("--assignment-mode"))
+        self.assertLess(rule.index("--assignment-mode"), rule.index("`status:` ("))
+
+    def test_rule_7_names_the_recount_of_the_status_line(self) -> None:
+        rule = self._rule(self.TEMPLATE_RULES.read_text(encoding="utf-8"), self.TEMPLATE_RULE_START)
+
+        self.assertIn(self.RULE_7_PHRASES[3], rule)
+        # The count is said of the status line and of nothing else.
+        self.assertLess(rule.index("`status:` ("), rule.index("every write of the tool recounts"))
+
+    def test_the_live_rule_names_the_two_commands_as_the_template_rule_does(self) -> None:
+        if not _dogfood.is_dogfood():
+            self.skipTest("the live ledger exists only on the self-installation")
+        live = self._rule((REPO_ROOT / TASKS).read_text(encoding="utf-8"), self.LIVE_RULE_START)
+
+        for phrase in self.RULE_7_PHRASES:
+            self.assertIn(phrase, live, f"the live rule must carry {phrase!r}")
+        # The rule keeps its number until the whole header is backfilled.
+        self.assertNotIn("7. **Assignments", live)
+
+
 if __name__ == "__main__":
     unittest.main()

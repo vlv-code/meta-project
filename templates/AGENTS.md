@@ -88,6 +88,9 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
   `python scripts/record_step.py --actor-id <actor_id> (--open|--done|--close <N>) --title <text> [--assignment <N>] [--goal <t> --next <t>] [--summary <t>]`
 - **Assignment Recording (dispatcher only; a new step row lands under the newest open Assignment):**
   `python scripts/record_step.py --actor-id <dispatcher_id> (--assignment-open|--assignment-close <N>) --title <text> [--plan <t> --mode <route|chain>] [--summary <t>]`
+  `python scripts/record_step.py --actor-id <dispatcher_id> --assignment-mode <N> --mode <route|chain> --summary <t>` — changes the `mode:` line of an open Assignment
+- **Assignment Status Recount (`--dry-run` exits 2 while a `status:` line is stale):**
+  `python scripts/record_step.py --actor-id <actor_id> --assignment-recount [--dry-run]`
 - **Initialization & Management Report Audit:**
   `python scripts/manage_reports.py verify --report <path>`
 - **Epistemic Incident Triage:**
