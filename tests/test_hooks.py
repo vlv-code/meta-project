@@ -2081,6 +2081,73 @@ class _Tier2GuardCase(HooksTestBase):
     def _tree(self):
         return sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*"))
 
+    def _ledger(self, *assignments):
+        """A ledger in the shape scripts/record_step.py writes. Each argument
+        is (number, in flight, mode or None): one Assignment row with its
+        plan, mode and status lines, and one task row under it."""
+        lines = ["# Current and Active Project Tasks", "", "## Execution Plan and Checklist"]
+        for number, in_flight, mode in assignments:
+            lines += [
+                "",
+                f"- [{'>' if in_flight else 'x'}] [{self.relay.DISPATCHER} @ 2026-12-13 17:56] "
+                f"**Assignment {number}:** a fixture Assignment",
+                "  - plan: n/a",
+            ]
+            if mode is not None:
+                lines.append(f"  - mode: {mode}")
+            lines += [
+                "  - status: open - 0 of 1 tasks closed",
+                "",
+                f"- [>] [{self.relay.ALPHA} @ 2026-12-13 18:00] Step {number}01: a task of the fixture",
+                "  - goal: a fixture goal",
+            ]
+        path = self.root / ".agents" / "project_knowledge" / "tasks.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    def _green_agents(self):
+        """Zone .agents/** and templates/** of the fixture as Green, so that a
+        write no guard denies reaches the verdict allow."""
+        (self.pk_dir / "boundaries.md").write_text(
+            "# Boundaries\n\n## Green Zone\n- `scripts/**`\n- `.agents/**`\n- `templates/**`\n", encoding="utf-8"
+        )
+
+    @staticmethod
+    def _clear_path(path):
+        """Remove whatever sits at a path (a directory, or the file a former
+        iteration left) and wait until it is gone: on Windows a removed
+        directory can linger for a moment."""
+        for _ in range(50):
+            try:
+                if path.is_dir():
+                    shutil.rmtree(path)
+                elif path.exists() or path.is_symlink():
+                    path.unlink()
+                if not (path.exists() or path.is_symlink()):
+                    return
+            except OSError:
+                pass
+            time.sleep(0.1)
+        raise AssertionError(f"the path could not be cleared: {path}")
+
+    @property
+    def _reports(self):
+        """The reports directory of the fixture installation."""
+        return self.root / ".agents" / "reports" / self.relay.INSTALLATION / "manage"
+
+    def _break_reports_dir(self, state):
+        """Leave the reports directory of the fixture installation in a state
+        where the launch-record helper answers that there is no report."""
+        reports = self._reports
+        self._clear_path(reports)
+        if state == "file":
+            reports.parent.mkdir(parents=True, exist_ok=True)
+            reports.write_text("a file where the reports directory would be needed", encoding="utf-8")
+        else:
+            reports.mkdir(parents=True)
+        return reports
+
     # -- the subject: which chat the guard governs ---------------------------
 
 
@@ -2127,14 +2194,17 @@ class TestWaveUTier2GuardSubject(_Tier2GuardCase):
         self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER)), "allow")
         self.assertFalse((self.root / ".agents" / "reports" / self.relay.INSTALLATION / "manage").exists())
 
-    # -- the mode: first packet, then the registry --------------------------
+    # -- the fallback, without an open Assignment: the first packet, then the registry
 
 
 class TestWaveUTier2GuardMode(_Tier2GuardCase):
-    """The mode of the task: the dispatcher's first packet, then the registry."""
+    """The mode of a task without an open Assignment: the dispatcher's first
+    packet, then the registry. The Assignment mode line is the primary source
+    since task T7b (TestWaveUTier2GuardModeLine); these fixtures carry no ledger."""
 
     def test_a_running_chain_finishes_under_the_mode_it_started_with(self):
         self._repo()
+        self.assertFalse((self.root / ".agents" / "project_knowledge" / "tasks.md").exists())  # no Assignment row
         self._packet("agent-alpha", roster=self.peers, mode="chain")
         self._set_orchestration(self.relay.ROUTE)  # the installation switches mid-flight
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
@@ -2455,41 +2525,6 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
         self._set_orchestration(self.relay.STANDALONE_CHAIN)
         self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER)), "allow")
 
-    @staticmethod
-    def _clear_path(path):
-        """Remove whatever sits at a path (a directory, or the file a former
-        iteration left) and wait until it is gone: on Windows a removed
-        directory can linger for a moment."""
-        for _ in range(50):
-            try:
-                if path.is_dir():
-                    shutil.rmtree(path)
-                elif path.exists() or path.is_symlink():
-                    path.unlink()
-                if not (path.exists() or path.is_symlink()):
-                    return
-            except OSError:
-                pass
-            time.sleep(0.1)
-        raise AssertionError(f"the path could not be cleared: {path}")
-
-    @property
-    def _reports(self):
-        """The reports directory of the fixture installation."""
-        return self.root / ".agents" / "reports" / self.relay.INSTALLATION / "manage"
-
-    def _break_reports_dir(self, state):
-        """Leave the reports directory of the fixture installation in a state
-        where the launch-record helper answers that there is no report."""
-        reports = self._reports
-        self._clear_path(reports)
-        if state == "file":
-            reports.parent.mkdir(parents=True, exist_ok=True)
-            reports.write_text("a file where the reports directory would be needed", encoding="utf-8")
-        else:
-            reports.mkdir(parents=True)
-        return reports
-
     def test_a_reports_directory_without_a_readable_report_fails_closed_on_a_hosted_installation(self):
         # a file where the directory should be, or an empty directory, is no absence:
         # chats were launched there, and no record says which
@@ -2634,6 +2669,191 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
                 self.assertEqual(self._decision(out), "deny", out)
         rc, out, err = self._guard(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER), harness="zcode")
         self.assertEqual((rc, self._decision(out)), (0, "allow"))
+
+
+# ---------------------------------------------------------------------------
+# Wave U task T7b: the mode source of the guard (owner decision 2026-12-13).
+# ---------------------------------------------------------------------------
+
+
+class TestWaveUTier2GuardModeLine(_Tier2GuardCase):
+    """The mode line of the open Assignment is the primary source of the task
+    mode; the dispatcher's first packet and the installation stay the fallback."""
+
+    def _send(self, target=None):
+        return self._call("SendToSession", {"sessionId": self.beta if target is None else target}, self.alpha)
+
+    def test_the_assignment_mode_line_governs_over_the_first_packet(self):
+        self._repo()  # an installation where chain can run
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        self._ledger((3, True, "route"))  # the line says route: the packet's chain does not count
+        self.assertEqual(self._verdict(self._send()), "deny")
+
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        self._ledger((3, True, "chain"))  # the line says chain: the packet's route does not count
+        self.assertEqual(self._verdict(self._send()), "allow")
+        self.assertEqual(self._verdict(self._send(target=_TIER2_OWNER)), "deny")  # the roster still binds
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
+
+    def test_the_line_is_read_on_every_call(self):
+        self._repo(block=self.relay.ROUTE, launch="route")  # no packet: the installation says route
+        for mode, expected in (("route", "deny"), ("chain", "allow"), ("route", "deny")):
+            with self.subTest(mode=mode):
+                self._ledger((3, True, mode))  # the dispatcher changes the line between two calls
+                self.assertEqual(self._verdict(self._send()), expected)
+
+    def test_a_missing_or_malformed_mode_line_fails_closed_to_route(self):
+        # the first packet and the installation both say chain: the line still decides
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        for mode in (None, "", "chain-ish", "Chain", "chain route", "route chain"):
+            with self.subTest(mode=mode):
+                self._ledger((3, True, mode))
+                self.assertEqual(self._verdict(self._send()), "deny")
+        self._ledger((3, True, "chain"))
+        self.assertEqual(self._verdict(self._send()), "allow")
+
+    def test_a_closed_assignment_confers_nothing(self):
+        # a chat that still acts after its Assignment closed is a task without an
+        # Assignment row: the dispatcher's first packet, else the installation
+        self._repo()
+        self._ledger((2, False, "chain"))
+        self.assertEqual(self._verdict(self._send()), "allow")  # the installation says chain
+        self._set_orchestration(self.relay.ROUTE)
+        self.assertEqual(self._verdict(self._send()), "deny")
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        self.assertEqual(self._verdict(self._send()), "allow")  # the dispatcher's first packet
+        # ... and an open Assignment still governs over a closed one
+        self._ledger((2, False, "chain"), (3, True, "route"))
+        self.assertEqual(self._verdict(self._send()), "deny")
+
+    def test_with_two_open_assignments_the_newest_governs(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((3, True, "route"), (4, True, "chain"))
+        self.assertEqual(self._verdict(self._send()), "allow")
+        self._ledger((4, True, "chain"), (3, True, "route"))  # the higher number governs, not the lower line
+        self.assertEqual(self._verdict(self._send()), "allow")
+        self._ledger((4, True, "route"), (3, True, "chain"))
+        self.assertEqual(self._verdict(self._send()), "deny")
+
+    def test_an_unreadable_ledger_fails_closed_to_route(self):
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        ledger = self._ledger((3, True, "route"))
+        ledger.write_bytes(b"\xff\xfe\x00 not utf-8")
+        self.assertEqual(self._verdict(self._send()), "deny")
+        ledger.unlink()
+        ledger.mkdir()  # a directory where the ledger should be
+        self.assertEqual(self._verdict(self._send()), "deny")
+        ledger.rmdir()
+        # a ledger that is not there is no Assignment: the fallback decides
+        self.assertEqual(self._verdict(self._send()), "allow")
+
+    def test_an_installation_switch_leaves_the_task_under_its_line(self):
+        self._repo()  # chain
+        self._ledger((3, True, "chain"))
+        self._set_orchestration(self.relay.ROUTE)  # the installation switches mid-flight (U8)
+        self.assertEqual(self._verdict(self._send()), "allow")
+
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((3, True, "route"))
+        self._set_orchestration(self.relay.CHAIN)
+        self.assertEqual(self._verdict(self._send()), "deny")
+
+    def test_a_chain_line_counts_only_where_chain_can_run(self):
+        for label, block, relay_policy in (
+            ("standalone binding", self.relay.STANDALONE_CHAIN, "enabled"),
+            ("relay disabled", self.relay.CHAIN, "disabled"),
+        ):
+            with self.subTest(case=label):
+                self._repo(block=block, launch="chain", relay_policy=relay_policy)
+                self._ledger((3, True, "chain"))
+                self.assertEqual(self._verdict(self._send()), "deny")
+
+    def test_without_an_open_assignment_the_packet_then_the_installation_give_the_mode(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((2, False, "chain"))  # nothing open: no Assignment row for the task
+        self._packet("agent-alpha", roster=self.peers)  # a first packet that states no mode
+        self.assertEqual(self._verdict(self._send()), "deny")  # the installation says route
+        self._repo()  # ... and here it says chain
+        self._ledger((2, False, "chain"))
+        self._packet("agent-alpha", roster=self.peers)
+        self.assertEqual(self._verdict(self._send()), "allow")
+
+
+class TestWaveUTier2GuardLedger(_Tier2GuardCase):
+    """The ledger is written by scripts/record_step.py alone: a governed role
+    chat does not write it by hand (the second rule of the mode-source change)."""
+
+    LEDGER = ".agents/project_knowledge/tasks.md"
+
+    def setUp(self):
+        super().setUp()
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._green_agents()
+        self._ledger((3, True, "route"))
+
+    def test_a_governed_role_chat_cannot_write_the_ledger_by_hand(self):
+        before = self._tree()
+        calls = [
+            ("Edit", {"file_path": self.LEDGER, "old_string": "  - mode: route", "new_string": "  - mode: chain"}, {}),
+            ("Edit", {"file_path": self.LEDGER, "old_string": "Step 301:", "new_string": "Step 302:"}, {}),
+            ("Write", {"file_path": self.LEDGER, "content": "# rewritten"}, {}),
+            ("MultiEdit", {"file_path": self.LEDGER, "edits": [{"old_string": "route", "new_string": "chain"}]}, {}),
+            ("Edit", {"file_path": str(self.root / self.LEDGER), "old_string": "a", "new_string": "b"}, {}),
+            ("Edit", {"file_path": "./" + self.LEDGER, "old_string": "a", "new_string": "b"}, {}),
+            ("Edit", {"file_path": "../.agents/project_knowledge/tasks.md", "old_string": "a", "new_string": "b"}, {"cwd": str(self.root / "scripts")}),
+        ]
+        for tool, tool_input, extra in calls:
+            with self.subTest(tool=tool, path=tool_input["file_path"]):
+                self.assertEqual(self._verdict(self._call(tool, tool_input, self.alpha, **extra)), "deny")
+        reason = self._reason(self._call("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha))
+        self.assertIn("record_step.py", reason)
+        self.assertNotIn(self.alpha, reason)  # the caller's id is never echoed
+        self.assertEqual(self._tree(), before)
+
+    def test_the_ledger_stays_open_to_the_tool_path_the_read_tools_and_the_ungoverned_chats(self):
+        ledger_edit = {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}
+        # the tool path
+        command = "python scripts/record_step.py --actor-id x --close 301 --summary done"
+        self.assertEqual(self._verdict(self._call("Bash", {"command": command}, self.alpha)), "allow")
+        # reading is never restricted (ADR #15)
+        self.assertEqual(self._verdict(self._call("Read", {"file_path": self.LEDGER}, self.alpha)), "allow")
+        # a chat the guard does not govern
+        for caller in (self.dispatcher_chat, _TIER2_OWNER):
+            with self.subTest(caller=caller):
+                self.assertEqual(self._verdict(self._call("Edit", ledger_edit, caller)), "allow")
+        # another file, even one called tasks.md
+        for path in (".agents/project_knowledge/observations.md", "templates/project_knowledge/tasks.md"):
+            with self.subTest(path=path):
+                self.assertEqual(self._verdict(self._call("Edit", {"file_path": path, "old_string": "a", "new_string": "b"}, self.alpha)), "allow")
+        # ... and the same governed chat is denied the ledger
+        self.assertEqual(self._verdict(self._call("Edit", ledger_edit, self.alpha)), "deny")
+
+    def test_a_call_without_identity_or_a_broken_record_cannot_write_the_ledger(self):
+        edit = {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}
+        self.assertEqual(self._verdict(self._call("Edit", edit)), "deny")  # no session id anywhere
+        self.assertIn("no session id", self._reason(self._call("Edit", edit)))
+        # a launch record that cannot be read on a hosted installation
+        self._break_reports_dir("file")
+        self.assertEqual(self._verdict(self._call("Edit", edit, _TIER2_OWNER)), "deny")
+        # ... an installation that cannot host a dispatcher launches no chat
+        self._set_orchestration(self.relay.STANDALONE_CHAIN)
+        self.assertEqual(self._verdict(self._call("Edit", edit, _TIER2_OWNER)), "allow")
+
+    def test_an_internal_error_of_the_ledger_check_denies_instead_of_letting_the_call_through(self):
+        import hooks.dispatch as dispatch
+        from unittest import mock
+
+        payload = self._call("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha)
+        # hermetic: the guard runs in this process, so its session names are blanked here
+        with mock.patch.dict(os.environ, dict.fromkeys(_TIER2_SESSION_ENV, "")):
+            with mock.patch.object(dispatch, "_targets_ledger", side_effect=RuntimeError("supersecret-value-123")):
+                reason = dispatch._ledger_guard_reason(self.root, payload)
+        self.assertIsInstance(reason, str)  # a deny reason, never None: an unchecked write is not admitted
+        self.assertIn("internal error (RuntimeError)", reason)
+        self.assertNotIn("supersecret-value-123", reason)  # the text of the error is never echoed
 
 
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):

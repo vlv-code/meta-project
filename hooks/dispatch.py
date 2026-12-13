@@ -628,6 +628,9 @@ SESSION_RIDE_TOOLS = frozenset({"waitsessions", "readsession"})
 SESSION_PAYLOAD_KEYS = ("session_id", "sessionId", "conversationId")
 SESSION_ENV_NAMES = ("ZCODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID")
 SESSION_GUARD_PREFIX = "Meta-Project session-tool guard: "
+# The ledger, written by scripts/record_step.py alone
+LEDGER_REL = Path(".agents") / "project_knowledge" / "tasks.md"
+LEDGER_GUARD_PREFIX = "Meta-Project ledger guard: "
 
 
 def _is_session_tool_name(raw_name: str) -> bool:
@@ -821,32 +824,28 @@ def _roster_peers(
     return _launch_session_ids(launch)
 
 
-def _session_guard_decision(
-    repo_root: Path, payload: Any, name: str, tool_input: Dict[str, Any]
-) -> Optional[str]:
-    """The deny reason for a session-tool call, or None when the call is
-    admitted or the calling chat is no recorded role chat.
-
-    The subject is a chat the latest manage report records as a launched
-    role other than the intake dispatcher. The mode is the one of the task:
-    the ``mode`` of the dispatcher's first packet in the chat's own store
-    (rule T2, so a running chain finishes under the mode it started with),
-    else the installation's mode through the resolver (rule T3). Read-only
-    throughout; the payload's ``mode`` and ``permission_mode`` are the
-    chat's permission mode and are never read."""
+def _role_chat_subject(
+    repo_root: Path, payload: Any, denied: str
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """The governed chat of a payload and what a guard needs to judge it:
+    ``(context, None)`` for a chat the latest manage report records as a
+    launched role other than the intake dispatcher, ``(None, None)`` for a
+    chat no launch record names and for the dispatcher's own chat, and
+    ``(None, reason)`` when the caller cannot be checked and is denied (fail
+    closed). ``denied`` names what such a caller loses. Read-only throughout."""
     caller_id = _session_caller_id(payload)
     if not caller_id:
-        return SESSION_GUARD_PREFIX + (
+        return None, SESSION_GUARD_PREFIX + (
             "the call carries no session id: neither the PreToolUse payload nor the hook "
-            "environment names the calling chat. A chat without identity is denied session "
-            "tools (fail closed)."
+            f"environment names the calling chat. A chat without identity is denied {denied} "
+            "(fail closed)."
         )
 
     registry_path = repo_root / ".agents" / "meta-project.json"
     registry = _read_json_file(registry_path) if registry_path.is_file() else None
     installations = registry.get("installations") if isinstance(registry, dict) else None
     if not isinstance(installations, dict):
-        return SESSION_GUARD_PREFIX + (
+        return None, SESSION_GUARD_PREFIX + (
             ".agents/meta-project.json is missing or unreadable, so the calling chat cannot "
             "be checked against the recorded role chats. Denied (fail closed); report it to "
             "the intake dispatcher."
@@ -856,19 +855,24 @@ def _session_guard_decision(
     identity = _load_shared("verify_identity", repo_root)
     common = _load_shared("_common", repo_root)
     intake = _load_shared("_report_intake", repo_root)
+    ledger = _load_shared("record_step", repo_root)
     launch_record = getattr(store, "_launch_record", None)
     recorded_dispatcher = getattr(store, "_recorded_dispatcher_actor", None)
     resolve_mode = getattr(identity, "resolve_interaction_mode", None)
     dispatcher_role = getattr(common, "DISPATCHER_ROLE_ID", None)
     report_dir = getattr(intake, "get_report_dir", None)
+    assignment_rows = getattr(ledger, "find_assignment_rows", None)
+    assignment_mode = getattr(ledger, "assignment_mode", None)
     if not (
         callable(launch_record)
         and callable(recorded_dispatcher)
         and callable(resolve_mode)
         and callable(report_dir)
+        and callable(assignment_rows)
+        and callable(assignment_mode)
         and dispatcher_role
     ):
-        return SESSION_GUARD_PREFIX + (
+        return None, SESSION_GUARD_PREFIX + (
             "a framework helper could not be loaded, so the calling chat cannot be checked "
             "against the recorded role chats. Denied (fail closed); report it to the intake "
             "dispatcher."
@@ -909,17 +913,96 @@ def _session_guard_decision(
 
     if subject is None and broken:
         named = "; ".join(f"'{name}' ({_shown_path(path, repo_root)})" for name, path in broken)
-        return SESSION_GUARD_PREFIX + (
+        return None, SESSION_GUARD_PREFIX + (
             f"installation {named} has no readable latest manage report (unreadable, or missing "
             "from its existing reports directory), so it cannot be checked which chats are "
             "recorded role chats. Denied (fail closed). The owner restores the report or removes "
             "that directory, then relaunches the team."
         )
     if subject is None:
-        return None  # no launch record names the calling chat: no role chat to govern
+        return None, None  # no launch record names the calling chat: no role chat to govern
     installation_id, role_id, launch = subject
     if role_id == dispatcher_role:
-        return None  # the intake dispatcher's own chat is no role chat under this guard
+        return None, None  # the intake dispatcher's own chat is no role chat under this guard
+    return (
+        {
+            "registry": registry,
+            "installations": installations,
+            "installation": installation,
+            "installation_id": installation_id,
+            "role_id": role_id,
+            "launch": launch,
+            "resolve_mode": resolve_mode,
+            "recorded_dispatcher": recorded_dispatcher,
+            "dispatcher_role": dispatcher_role,
+            "assignment_rows": assignment_rows,
+            "assignment_mode": assignment_mode,
+        },
+        None,
+    )
+
+
+def _open_assignment_mode(repo_root: Path, assignment_rows: Any, assignment_mode: Any) -> Optional[str]:
+    """The mode line of the newest open Assignment of the ledger, read with
+    the ledger tool's own parsers. None when no Assignment is open (no ledger
+    file, or none open): the task has no Assignment row. ``route`` when the
+    line is missing or malformed, or the ledger exists but cannot be read
+    (fail closed). Else ``route`` or ``chain``."""
+    path = repo_root / LEDGER_REL
+    if not _path_present(path):
+        return None
+    try:
+        lines = path.read_text(encoding="utf-8").split("\n")
+        open_rows = [row for row in assignment_rows(lines) if row[2] not in ("x", "X")]
+        if not open_rows:
+            return None
+        mode = assignment_mode(lines, max(open_rows, key=lambda row: row[1])[0])
+    except Exception:
+        return "route"  # a ledger that is there but cannot be read is no absence
+    return mode if mode in ("route", "chain") else "route"
+
+
+def _chain_can_run(
+    registry: Dict[str, Any],
+    installations: Dict[str, Any],
+    installation: Dict[str, Any],
+    installation_id: str,
+    resolve_mode: Any,
+) -> bool:
+    """Rule T3 once more, on a registry that declares chain: a chain the
+    installation cannot run (no hosted dispatcher, relay off) is route."""
+    block = installation.get("orchestration")
+    probe = {
+        **registry,
+        "installations": {
+            **installations,
+            installation_id: {"orchestration": {**(block if isinstance(block, dict) else {}), "interaction_mode": "chain"}},
+        },
+    }
+    return resolve_mode(probe, installation_id).get("mode") == "chain"
+
+
+def _session_guard_decision(
+    repo_root: Path, payload: Any, name: str, tool_input: Dict[str, Any]
+) -> Optional[str]:
+    """The deny reason for a session-tool call, or None when the call is
+    admitted or the calling chat is no recorded role chat.
+
+    The mode is the one of the task (owner decision 2026-12-13, rule 15):
+    the ``mode`` line of the newest open Assignment of the ledger, read on
+    every call; without an open Assignment the ``mode`` of the dispatcher's
+    first packet in the chat's own store (rule T2); without that, the
+    installation's mode through the resolver (rule T3). Read-only throughout;
+    the payload's ``mode`` and ``permission_mode`` are the chat's permission
+    mode and are never read."""
+    context, reason = _role_chat_subject(repo_root, payload, "session tools")
+    if context is None:
+        return reason
+    registry = context["registry"]
+    installation_id = context["installation_id"]
+    launch = context["launch"]
+    resolve_mode = context["resolve_mode"]
+    dispatcher_role = context["dispatcher_role"]
 
     label = _extract_tool_name(payload) or "the call"
     if not name:
@@ -928,30 +1011,24 @@ def _session_guard_decision(
             "to a role chat (fail closed)."
         )
 
-    packets = _chain_packets(repo_root, role_id)
-    dispatcher_actor = recorded_dispatcher(registry, installation_id)
+    packets = _chain_packets(repo_root, context["role_id"])
+    dispatcher_actor = context["recorded_dispatcher"](registry, installation_id)
     anchor = next(
-        (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, dispatcher_role, installation_id)),
+        (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, context["dispatcher_role"], installation_id)),
         None,
     )
-    mode: Optional[str] = None
-    if anchor is not None and anchor.get("mode") in ("route", "chain"):
-        mode = anchor["mode"]
-        if mode == "chain":
-            # Rule T3 once more, on a registry that declares chain: the packet may be old or forged
-            block = installation.get("orchestration")
-            probe = {
-                **registry,
-                "installations": {
-                    **installations,
-                    installation_id: {"orchestration": {**(block if isinstance(block, dict) else {}), "interaction_mode": "chain"}},
-                },
-            }
-            if resolve_mode(probe, installation_id).get("mode") != "chain":
-                mode = "route"
+    mode = _open_assignment_mode(repo_root, context["assignment_rows"], context["assignment_mode"])
     if mode is None:
-        resolved = resolve_mode(registry, installation_id)
-        mode = resolved.get("mode") if isinstance(resolved, dict) and resolved.get("mode") in ("route", "chain") else "route"
+        # The fallback: the dispatcher's first packet (rule T2), else the installation
+        if anchor is not None and anchor.get("mode") in ("route", "chain"):
+            mode = anchor["mode"]
+        else:
+            resolved = resolve_mode(registry, installation_id)
+            mode = resolved.get("mode") if isinstance(resolved, dict) and resolved.get("mode") in ("route", "chain") else "route"
+    if mode == "chain" and not _chain_can_run(
+        registry, context["installations"], context["installation"], installation_id, resolve_mode
+    ):
+        mode = "route"
 
     if name not in SESSION_TARGET_TOOLS and name not in SESSION_RIDE_TOOLS:
         return SESSION_GUARD_PREFIX + (
@@ -1006,6 +1083,57 @@ def _session_guard_reason(repo_root: Path, payload: Any, name: str, tool_input: 
         return SESSION_GUARD_PREFIX + (
             f"the check stopped on an internal error ({type(exc).__name__}); an unchecked "
             "session-tool call is denied (fail closed). Report it to the intake dispatcher."
+        )
+
+
+def _targets_ledger(repo_root: Path, payload: Any) -> bool:
+    """True when a path the payload names is the ledger, under any spelling:
+    absolute, relative to the working directory of the call, through a link."""
+    ledger = repo_root / LEDGER_REL
+    try:
+        real = ledger.resolve()
+    except (OSError, ValueError):
+        real = ledger
+    cwd = payload.get("cwd") if isinstance(payload, dict) else None
+    base = Path(str(cwd)) if cwd else Path.cwd()
+    for raw in _extract_paths_from_payload(payload):
+        try:
+            candidate = Path(raw)
+            if not candidate.is_absolute():
+                candidate = base / candidate
+            if candidate.resolve() == real:
+                return True
+        except (OSError, ValueError):
+            continue  # a path that cannot be resolved is no path to the ledger
+    return False
+
+
+def _ledger_guard_decision(repo_root: Path, payload: Any) -> Optional[str]:
+    """The deny reason for a hand write of the ledger, or None when the call
+    does not name the ledger or the calling chat is no recorded role chat.
+    The ledger is written by scripts/record_step.py alone: its mode line of
+    an Assignment is the intake dispatcher's (Wave U task T7b)."""
+    if not _targets_ledger(repo_root, payload):
+        return None
+    context, reason = _role_chat_subject(repo_root, payload, "a hand write of the ledger")
+    if context is None:
+        return reason
+    return LEDGER_GUARD_PREFIX + (
+        f"{LEDGER_REL.as_posix()} is written by scripts/record_step.py alone: a role chat does "
+        "not edit it by hand, and the mode line of an Assignment is the intake dispatcher's. "
+        "Record the step with python scripts/record_step.py; a correction of the file itself "
+        "goes to the intake dispatcher."
+    )
+
+
+def _ledger_guard_reason(repo_root: Path, payload: Any) -> Optional[str]:
+    """``_ledger_guard_decision`` made fail closed, like ``_session_guard_reason``."""
+    try:
+        return _ledger_guard_decision(repo_root, payload)
+    except Exception as exc:
+        return LEDGER_GUARD_PREFIX + (
+            f"the check stopped on an internal error ({type(exc).__name__}); an unchecked write "
+            "of the ledger is denied (fail closed). Report it to the intake dispatcher."
         )
 
 
@@ -1104,6 +1232,13 @@ def _handle_pre_tool_use(
         # All target files were outside repo root -> allow
         _emit_response(harness, "pre-tool-use", decision="allow")
         sys.exit(0)
+
+    # Wave U task T7b: the ledger is written by scripts/record_step.py alone;
+    # a role chat does not edit it by hand. The guard reads only.
+    reason = _ledger_guard_reason(repo_root, payload)
+    if reason is not None:
+        _emit_response(harness, "pre-tool-use", decision="deny", reason=reason)
+        sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     # Load and parse boundaries.md
     boundaries_file = repo_root / ".agents" / "project_knowledge" / "boundaries.md"
