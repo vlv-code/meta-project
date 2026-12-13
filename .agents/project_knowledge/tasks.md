@@ -131,6 +131,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - evidence [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 15:08]: cmd=`Failure-journal oracle, no hook changed: CreateSession scratch chat sess_7523a5c8-a643-4d60-ab23-18aa3f90b1af on account:zai-individual-coding-plan/GLM-5.3-Flash$low printed ZCODE_SESSION_ID and CLAUDE_SESSION_ID from its shell and made one failing Read; then sha256(sha256(repo_root)[:12] + colon + the CreateSession id)[:16] was compared with the meta-project-failures-<token>.json names in the hook temp dir` | observed=`PARTIAL. Chat reply LINE1 and LINE2 both equal the CreateSession id sess_7523a5c8-a643-4d60-ab23-18aa3f90b1af; the journal meta-project-failures-145307866cbc2e77.json exists for exactly that id with the record tool=read at 2026-12-07 22:06:34 (journals 160 to 161); the same token match holds for the main session. So the PostToolUseFailure payload carries the session id that CreateSession reported. Not observed: no PreToolUse artifact exists for either session (no read-gate journal) and the hook-process environment value was not dumped.`
   - hypothesis [2]: The PreToolUse payload that the ZCode hook runner hands to a hook in a launched chat carries the same session id that CreateSession returned, and the hook process environment carries CLAUDE_SESSION_ID with that value, so a pre-tool-use hook can key a deny on the recorded role chat
   - discriminator [2]: Record one real PreToolUse payload: a configuration hook (workspace .zcode/config.json of a scratch project registered in ZCode, or a temporary user-level hook) that writes the payload keys and CLAUDE_SESSION_ID to a file; trigger one tool call in a scratch chat and compare both values with the CreateSession id. Owner action needed: an agent cannot register a project or edit the user-level hook config
+  - evidence [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-12 17:49]: cmd=`sha256sum of both capture.log copies in the scratch project meta-project-live-probe (outside the repository), then python capture_hook.py --summary over the log written by a workspace PreToolUse and PostToolUse hook in .zcode/config.json of that project, then the ZCode agent log of the same minutes for the trust and hook-run events` | observed=`VERIFIED LIVE 2026-12-12 21:14-21:16 +07:00, ZCode Desktop 4.2.0 build f472766a, a new chat of the scratch project in mode yolo: 12 records (6 PreToolUse, 6 PostToolUse) for Read, Read, Edit, Bash, ToolSearch and ListModels. Every PreToolUse payload carries the id of the calling chat in top-level session_id and sessionId, with turnId, traceId, tool_use_id and toolCallId. The hook-process environment holds the same id as ZCODE_SESSION_ID, CLAUDE_SESSION_ID and CLAUDE_CODE_SESSION_ID; CLAUDE_PROJECT_DIR and ZCODE_PROJECT_DIR hold the project directory. The id printed by the chat's own shell and the runner's expansion of the session variables in the hook command equal it: one id in all four sources. Evidence outside the repository, not copied in: capture.log (68628 bytes, 12 lines) with the note EVIDENCE-diag2.md in C:/Users/adm_zhuravlev/Documents/antigravity/meta-project-live-probe/.zcode/diag2/evidence. Not observed: payloads of SendToSession, CreateSession and the other session tools (ListModels arrived under its own name after a ToolSearch call), the zcode.json location, other builds.` | artifact=C:/Users/adm_zhuravlev/Documents/antigravity/meta-project-live-probe/.zcode/diag2/evidence/capture.log (size_bytes=68628, sha256=c9adda701290e2a61383177865ece4ed5903394b0f1208eb326095192559bcc7, mtime_utc=2026-12-12T14:16:02Z)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-07 18:26] Step 149: Wave S — S0b probe (launched-chat edits, hypothesis closed) and lanes S1-S3, S5 Tier 1
   - goal: Close the launched-chat edit hypothesis with a launched chat writing and editing a file in a scratch repository, then implement the non-gated lanes of the Wave S plan: S1 report fields, S2 launch procedure and manage skill, S3 init skill, S5 Tier 1 red line
   - decided: n/a
@@ -296,7 +297,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 09:54] **Assignment 1:** Wave U close-out: lanes U5 and U7
   - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
   - mode: route
-  - status: open — 10 of 10 tasks closed
+  - status: open — 19 of 20 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 10:56] Step 194: Wave U lane U5 Tier 1 - mode-qualified red line, rule 15 mode reading, locked tests, stored re-sync
   - goal: Land lane U5 Tier 1 of Wave U as text only (plan section 3.7, task T1 of section 10): rule 5 of the role prompt template keeps the dispatcher-only line under route and opens exactly four session tools to roster peers under chain; rule 15 reads the mode of a task from the mode line of its Assignment row; the locked tests follow; the 8 stored prompts are re-synced through the U3 mechanism.
   - decided: Owner 2026-12-10 (the ledger stage 2 talk), restated by the owner on 2026-12-11 and carried by the T1 prompt: neither option R nor option L - the mode of a task is written once by the intake dispatcher in the mode line of its Assignment row of tasks.md (template rule 7), a line no other role may edit, and a role reads it there, never from a peer's packet (weak_spots, the Wave U lane U4 entry). Dev lead 2026-12-11, rule 15 mechanics: the Assignment line is the single source of the mode of a task and stands for the whole task whatever the installation's mode becomes; the dispatcher's first packet repeats it, and another mode in it is a discrepancy the role reports by stopping and escalating, never a choice; a task without an Assignment row falls back to the dispatcher's first packet, then the installation's mode, absent means route. Dev lead 2026-12-11, wording: both rule titles stay and each new line is an insertion over the old one, because the U3 mechanism adds the words of the template and keeps the stored ones, so any other rewrite would leave the old sentence inside the 8 stored prompts (rehearsed in scratch: 8 of 8 clean renders).
@@ -347,6 +348,66 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Steward commit service for the 36 paths of T6b (with the dispatcher telemetry already waiting), then lane U5 Tier 2 behind DIAG-2 and the CHANGELOG/README parity lane - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-12 20:18] Step 216: E3 choice: the owner picks option A - the prep task routes to the dev lead
+  - goal: Record the owner's choice of 2026-12-12: E3 proceeds via option A - the dev lead prepares the DIAG-2 scratch project, the PreToolUse capture hook and the owner instruction; the owner registers and observes; T7-T9 follow the observation
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the dev lead carries the prep prompt; the owner registers the hook and runs the observation - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-12 20:49] Step 217: E3 option A prep: DIAG-2 scratch project, PreToolUse hook, owner instruction
+  - goal: Owner-side DIAG-2 observation ready to run from one page: capture hook, scratch files and instruction prepared outside the repository tree
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the owner registers the hook and runs the observation - executor: owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-12 21:29] Step 218: Routing after the DIAG-2 observation: record the evidence, then task T7
+  - goal: Route the two next steps of the close-out unit after the live E3 observation of 2026-12-12: (a) record the evidence in the repository and close DIAG-2, (b) build the mode-aware guard of task T7 - decide the order, the executors and the ledger rows
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the dev lead carries prompt A (evidence recording), then prompt T7 (the guard); the Steward's pending service may carry the recording and the pending records
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-12 21:39] Step 219: DIAG-2 evidence recording and probe closure
+  - goal: DIAG-2 recorded in the repository from the live observation of 2026-12-12: the observation base, the weak spots and the probe row, anchored by the evidence path and hash
+  - decided: The evidence files stay outside the repository: no copy of capture.log or of any other evidence file enters the tree, the record anchors by path and SHA-256
+  - done: n/a
+  - open: n/a
+  - next: task T7, the mode-aware guard in hooks/dispatch.py, on the dispatcher's prompt; apart from it the owner or the dispatcher decides the form of the DIAG-2 row, which no tool can close - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 00:58] Step 220: Routing: T7 goes with the recorded facts; the four open points find their homes
+  - goal: Route the T7 prompt (the mode-aware guard) with the observations.md facts as its input, and decide the homes of the four open points: the DIAG-2 row form, the mention-keyed audit, the trust-gate doc fix, the stamp divergence
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the dev lead carries the T7 prompt - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-13 01:14] Step 221: Wave U task T7 - mode-aware Tier 2 guard (hooks/dispatch.py)
+  - goal: The enforcement layer of the session-tool red line: a pre-tool-use guard in hooks/dispatch.py that reads the active mode and denies session tools to recorded role chats outside the chain allowance of plan section 3.7
+  - decided: (1) Subject: a caller is governed only when a latest manage report records its session id as a launched role other than the intake dispatcher; the recorded dispatcher chat is exempt, and a chat no launch record names (the owner's chat, a deployment run before the first launch) is not a role chat, so an installation without a launch record, zc-main today, has no subject. (2) Identity: the payload session_id first, then the environment names ZCODE_SESSION_ID, CLAUDE_SESSION_ID, CLAUDE_CODE_SESSION_ID; none means deny (Default Deny). (3) Active mode: the newest handoff packet in the caller's own store from the recorded dispatcher of its installation (rule T2) gives the mode of the chain, else the registry through resolve_interaction_mode; the payload mode and permission_mode are never read; a packet's chain counts only where chain can run (rule T3); a newer first packet replaces an older chain record. (4) Chain mode: SendToSession and OpenSession only to a roster peer (the roster of the newest packet since the chain record, else every role the launch record names, each entry checked against the launch record) and to the dispatcher's recorded chat; WaitSessions and ReadSession admitted without a target check, a limit recorded; every other session tool denied in both modes; route mode denies all. (5) Beyond the letter of 3.7: OpenSession under the target rule; an unknown session tool shape (any PascalCase name ending in Session or Sessions, Cron names, a payload with no tool name, a DeferredToolCall wrapper governed by its inner name) is denied to a governed chat; an unreadable registry or launch record on an orchestrator-hosted installation fails closed. (6) Residual risk for routing: .agents/handoffs is Green Zone and untracked, so a role chat can write a first packet into its own store; on an installation where chain can run a forged mode chain unlocks sends to recorded chats for that chat - candidates: the Assignment mode line of tasks.md as the source of the hook, or a signed packet store.
+  - done: n/a
+  - open: (1) Closed with --close 221: record_step.py refuses the routing's --done 221, and --done alone opens a new step; the close verb writes no done line, so what was built stands in the telemetry summary. (2) tests/test_hooks.py is slow, not hanging: 250 to 320 s serially on this host, and all 22 classes finish with a stdin that never reaches EOF; run it with python tests/run_parallel.py -p test_hooks.py. (3) hooks/install.py writes no session matcher into a local harness configuration; the guard reaches live chats only through the plugin manifest after a release and a plugin update. (4) architecture.md does not describe the guard (boundary gate: architecture drift), and templates/release_manifest.json omits scripts/handoff_channel.py and scripts/_report_intake.py from the requires of hooks/dispatch.py. (5) The observations.md row of 2026-12-12 on payload shapes names the Assignment line as the mode source; the build follows plan 3.7 and never reads tasks.md. (6) For a decision, beyond the letter of 3.7: OpenSession under the target rule, WaitSessions and ReadSession without a target check, any PascalCase name with the word Session denied in both modes; OffPeak, SendMessage and Workflow names are not classified. (7) Decided point 6 stands: a role chat can forge a first packet with mode chain in its own store, and a removed launch record leaves an installation without a subject. (8) HYPOTHESIS: session tools arrive under their own names (only ListModels was observed).
+  - next: Guardian acceptance of T7 (RED replay, teeth drivers, both batteries, the evidence cross-check) - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 15:44] Step 222: Routing: T7 closed with eight open items - triage and T8 dispatch
+  - goal: Triage the open items Step 221 recorded at close and route the next Wave U close-out lane
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of T7 on the dispatcher prompt - executor agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-13 15:48] Step 223: T8 acceptance of the T7 session-tool guard
+  - goal: Verify the T7 build against plan 3.7, the DIAG-2 evidence and both batteries
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: T9 commit service - executor agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 16:28] Step 224: Routing: T8 PASS accepted - T9 commit service dispatched to Steward
+  - goal: Accept the Guardian verdict of Step 223 and route the commit service with its path list and message draft
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service on the dispatcher prompt - executor agent-github-steward
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-13 16:48] Step 225: T9 commit service for the T7 build and the Wave U records
+  - goal: Commit the four build paths and the seven record paths after a green pre-commit gate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: third Assignment and the docs lane - dispatcher routing
 
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] **Assignment 2:** Ledger engine polish: mention-safe numbering, re-sync replaces retracted words
   - plan: n/a
