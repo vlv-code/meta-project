@@ -470,7 +470,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] **Assignment 3:** Wave U tail: guard mode source, docs lane, ledger engine items
   - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
   - mode: route
-  - status: open — 7 of 7 tasks closed
+  - status: open — 13 of 14 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] Step 226: Routing: owner mode-source and names decisions recorded - the mode-source task ordered ahead of the docs lane
   - goal: Record the owner decisions of 2026-12-13, sequence the mode-source task ahead of the T10 docs lane, and settle the second-rule question
   - decided: n/a
@@ -513,6 +513,48 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: T10 docs lane - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 21:13] Step 233: Routing: engine service verified - T10 docs lane dispatched with its full scope
+  - goal: Verify the Step 232 service, dispatch the T10 docs lane and note the record tail that rides the next service
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead builds the T10 docs lane on the dispatcher prompt - executor agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-13 21:16] Step 234: Wave U task T10 - Lane U7 docs: guard docs, engine docs, mirrors, manifest and locks
+  - goal: Land the full T10 doc scope with mirrors and locks green, docs only
+  - decided: n/a
+  - done: n/a
+  - open: (1) Not mine, by rule: the Antigravity copy of the dispatcher passport (.agents/team/agent-intake-dispatcher/profile.md) carries no competencies line - the Parallel Deployment Note of the zc-main passports forbids this installation to modify a role folder of ag-main; that copy is work of the Antigravity installation. (2) Left as found: the stack section of the zc-main dispatcher passport lists two skills while its catalog row lists five (the competencies line points at the row); the live header of the ledger still waits for the backfill of the ledger stage 2 entry, point b, and now also for the closure line of rule 6 (a Guardian lane on the owner's word); CHANGELOG and the Russian roadmap still name the ADR range up to 25 in entries of their own time (history, not corrected). (3) A finding for the next ADR lane: required_adrs is a presence check - the section heading alone satisfies it - so every new ADR needs a heading lock of its own (the lane test and a comment hold it for 27). (4) The working tree holds beside this lane the uncommitted records of the dispatcher (its routing row in tasks.md and two telemetry rows in the zc-main dispatcher passport); the same passport now also holds the content line of this lane, so the commit service reads its hunks one by one. (5) No live claim was written; the live acceptance and the cost measurement stay on the owner's schedule. (6) Unchanged by order: no code, no Red Zone file, no commit, no push.
+  - next: T11 Guardian acceptance and the T12 service - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 22:16] Step 235: Routing: T10 docs lane verified closed - T11 acceptance dispatched, backlog items noted
+  - goal: Verify the Step 234 closure, triage its six open items and dispatch the T11 Guardian acceptance
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of T10 on the dispatcher prompt - executor agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 22:35] Step 236: Routing: T11 acceptance absent from the repository - the fix-up dispatched to Guardian
+  - goal: Record the missing-acceptance evidence and route the re-run with recording
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian re-runs and records the T11 acceptance on the fix-up prompt
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-13 23:24] Step 237: T11 acceptance of the T10 docs lane
+  - goal: Verify the T10 scope, the truth parity, the mirrors, the locks and the gates, with the numbers in the row
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: T12 commit service - executor agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 23:49] Step 238: Routing: T11 PASS accepted as recorded - T12 commit service dispatched
+  - goal: Verify the Step 237 acceptance trace and dispatch the T12 commit service for the T10-T11 lane
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service on the dispatcher prompt - executor agent-github-steward
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-14 00:05] Step 239: Commit service for the T10-T11 lane and the Wave U records
+  - goal: Commit the T10 content, the records and the ledger tail in three commits after a green gate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: T13 compaction - dispatcher routing
 
 
 
