@@ -294,10 +294,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Wave U lane U5 Tier 1 (plan section 10, task T1) - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 09:54] **Assignment 1:** Wave U close-out: lanes U5 and U7
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 09:54] **Assignment 1:** Wave U close-out: lanes U5 and U7
   - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
   - mode: route
-  - status: open — 20 of 20 tasks closed
+  - status: closed — 20 of 20 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 10:56] Step 194: Wave U lane U5 Tier 1 - mode-qualified red line, rule 15 mode reading, locked tests, stored re-sync
   - goal: Land lane U5 Tier 1 of Wave U as text only (plan section 3.7, task T1 of section 10): rule 5 of the role prompt template keeps the dispatcher-only line under route and opens exactly four session tools to roster peers under chain; rule 15 reads the mode of a task from the mode line of its Assignment row; the locked tests follow; the 8 stored prompts are re-synced through the U3 mechanism.
   - decided: Owner 2026-12-10 (the ledger stage 2 talk), restated by the owner on 2026-12-11 and carried by the T1 prompt: neither option R nor option L - the mode of a task is written once by the intake dispatcher in the mode line of its Assignment row of tasks.md (template rule 7), a line no other role may edit, and a role reads it there, never from a peer's packet (weak_spots, the Wave U lane U4 entry). Dev lead 2026-12-11, rule 15 mechanics: the Assignment line is the single source of the mode of a task and stands for the whole task whatever the installation's mode becomes; the dispatcher's first packet repeats it, and another mode in it is a discrepancy the role reports by stopping and escalating, never a choice; a task without an Assignment row falls back to the dispatcher's first packet, then the installation's mode, absent means route. Dev lead 2026-12-11, wording: both rule titles stay and each new line is an insertion over the old one, because the U3 mechanism adds the words of the template and keeps the stored ones, so any other rewrite would leave the old sentence inside the 8 stored prompts (rehearsed in scratch: 8 of 8 clean renders).
@@ -465,6 +465,35 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Steward commit service for the 8 paths of Step 211, then the passports and scan text lane T6b (the two commands are still unnamed there) and the CHANGELOG/README parity lane - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-12 01:15] Step 213: Ledger stage 2 polish commit service (Step 211)
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] **Assignment 3:** Wave U tail: guard mode source, docs lane, ledger engine items
+  - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
+  - mode: route
+  - status: open — 3 of 4 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] Step 226: Routing: owner mode-source and names decisions recorded - the mode-source task ordered ahead of the docs lane
+  - goal: Record the owner decisions of 2026-12-13, sequence the mode-source task ahead of the T10 docs lane, and settle the second-rule question
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead builds the mode-source task on the dispatcher prompt - executor agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-13 18:06] Step 227: Wave U task T7b - the guard mode source from the Assignment mode line (RED first)
+  - goal: Switch the guard mode source to the Assignment mode line with the packet as fallback and deny mode-line edits from governed role chats
+  - decided: (1) The Assignment of a calling role chat is the newest open Assignment row of the ledger, the highest number among the rows marked in flight: the house keeps one open at a time, the governed chat can influence neither (it cannot open an Assignment and after this task cannot write the ledger), and a packet plan_ref is ambiguous because the first and the third Assignments link one plan and rests on a packet the chat can forge. (2) A closed Assignment confers nothing: with no open Assignment the chat is a task without an Assignment row and takes the mode of the dispatcher's first packet (T2 and T3 as built), else the installation mode. (3) The line is read on every call; the value must be exactly route or chain; a missing line, another value, or a ledger that exists but cannot be read fails closed to route; no ledger file is no Assignment; the T3 check applies to the line as to the packet. (4) The second rule in its strict form: any write tool called on .agents/project_knowledge/tasks.md from a governed role chat is denied, not only a change of a mode line, because the ledger is written by scripts/record_step.py alone, a mode-line-only rule must simulate every edit shape and fails open when the simulation misses, and the strict rule is one comparison; Bash stays the tool path; the same fail-closed answers as the session-tool rule apply. (5) The ledger is parsed with the tool's own functions find_assignment_rows and assignment_mode of scripts/record_step.py, never a second parser.
+  - done: n/a
+  - open: (1) Doc tail for T10, not edited in this task: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md section 3.7 still says that the guard reads the active chain mode from the mode field of the first packet, falling back to the registry, and needs the new order (the Assignment mode line first, the first packet and the installation as its fallback); skills/relay-handoff/references/chain-protocol.md (and its copy under .agents/skills), Preconditions item 1, already names the line as the single source for every role and needs two additions (the hook reads it first with the packet and the installation as fallback, and a role chat does not edit the ledger by hand); hooks/README.md item 8 describes the guard as of T7 and needs two rules (the mode source order and the hand write of the ledger); architecture.md does not describe the guard (the boundary gate reports architecture drift); templates/release_manifest.json names five scripts in the requires of hooks/dispatch.py and none of the four the hook loads through _load_shared (verify_identity, handoff_channel, _report_intake, and record_step new in T7b); the Wave U weak_spots entry (the forge path through a first packet stays open for a task without an open Assignment, and Bash stays the tool path of the ledger); the conversationId payload key is tested but never observed on a live call. (2) For routing: on the unmodified hook the internal-error test of the ledger rule errors (the seam it patches appears with the build) and two pin tests pass by design; all three are recorded in the telemetry summary. META_PROJECT_ALLOW_RED_ZONE is verified by a scratch probe only, no test of the tree pins it. (3) Not changed, as ordered: OffPeak, SendMessage and the Workflow names stay unclassified.
+  - next: Commit service for the T7b build, then the T10 docs lane - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 19:04] Step 228: Routing: T7b closed - commit service dispatched first, engine lane queued before the docs lane
+  - goal: Verify the T7b closure, set the order service first then engine then docs, and dispatch the Steward commit service
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service for the T7b build on the dispatcher prompt - executor agent-github-steward
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-13 19:09] Step 229: Commit service for the T7b build and the Wave U records
+  - goal: Commit the two build paths and the four record paths in three commits after a green pre-commit gate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: engine lane and the T10 docs lane - dispatcher routing
 
 
 
