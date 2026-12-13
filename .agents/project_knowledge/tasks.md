@@ -469,7 +469,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] **Assignment 3:** Wave U tail: guard mode source, docs lane, ledger engine items
   - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
   - mode: route
-  - status: open — 3 of 4 tasks closed
+  - status: open — 4 of 4 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] Step 226: Routing: owner mode-source and names decisions recorded - the mode-source task ordered ahead of the docs lane
   - goal: Record the owner decisions of 2026-12-13, sequence the mode-source task ahead of the T10 docs lane, and settle the second-rule question
   - decided: n/a
@@ -488,7 +488,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Steward commit service for the T7b build on the dispatcher prompt - executor agent-github-steward
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-13 19:09] Step 229: Commit service for the T7b build and the Wave U records
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-13 19:09] Step 229: Commit service for the T7b build and the Wave U records
   - goal: Commit the two build paths and the four record paths in three commits after a green pre-commit gate
   - decided: n/a
   - done: n/a
