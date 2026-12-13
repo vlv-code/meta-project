@@ -141,7 +141,11 @@
         "scripts/inspect_meta_project.py",
         "scripts/compact_memory.py",
         "scripts/triage_incident.py",
-        "scripts/_common.py"
+        "scripts/_common.py",
+        "scripts/verify_identity.py",
+        "scripts/handoff_channel.py",
+        "scripts/_report_intake.py",
+        "scripts/record_step.py"
       ]
     },
     {

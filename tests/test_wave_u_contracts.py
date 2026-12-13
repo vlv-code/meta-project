@@ -25,6 +25,10 @@ U5  Tier 1 (text only): rule 5 of the role prompt template is mode-qualified —
     tools to roster peers — and rule 15 reads the mode of a task from the
     `mode:` line of its Assignment row (owner, 2026-12-10: neither option R
     nor option L). The eight stored prompts follow through the U3 mechanism.
+
+U7  the doc tail of the wave (plan row T10): the two guards of
+    hooks/dispatch.py (tasks T7 and T7b), the ledger engine of Step 230,
+    ADR #27, the weak_spots closures and the manifest edge of the hook.
 """
 from __future__ import annotations
 
@@ -949,6 +953,537 @@ class TestRule15ReadsTheAssignmentRow(unittest.TestCase):
         for path in stored:
             with self.subTest(prompt=path.parent.name):
                 self.assertEqual(_rule(_text(path), 15), self.rule)
+
+
+# ---------------------------------------------------------------------------
+# Lane U7 (plan row T10, Step 234): the doc tail of the wave. A shipped copy
+# is read always; a mirror or a live slice only on the self-installation (the
+# distribution carries no `.agents/`).
+# ---------------------------------------------------------------------------
+ROOT_PASSPORT = REPO_ROOT / "AGENTS.md"
+TEMPLATE_PASSPORT = REPO_ROOT / "templates" / "AGENTS.md"
+INIT_PASSPORT = REPO_ROOT / "skills" / "init-meta-project" / "resources" / "AGENTS.md"
+INIT_PASSPORT_MIRROR = (
+    REPO_ROOT / ".agents" / "skills" / "init-meta-project" / "resources" / "AGENTS.md"
+)
+PASSPORT_COPIES = (ROOT_PASSPORT, TEMPLATE_PASSPORT, INIT_PASSPORT)
+TASKS_TEMPLATE = REPO_ROOT / "templates" / "project_knowledge" / "tasks.md"
+TASKS_RESOURCE = REPO_ROOT / "skills" / "init-meta-project" / "resources" / "tasks.md"
+TASKS_MIRROR = (
+    REPO_ROOT / ".agents" / "skills" / "init-meta-project" / "resources" / "tasks.md"
+)
+TRIAGE_SKILL_DIR = REPO_ROOT / "skills" / "triage-incident"
+TRIAGE_SKILL = TRIAGE_SKILL_DIR / "SKILL.md"
+TRIAGE_SKILL_MIRROR = REPO_ROOT / ".agents" / "skills" / "triage-incident" / "SKILL.md"
+HOOKS_README = REPO_ROOT / "hooks" / "README.md"
+HOOK_DISPATCH = REPO_ROOT / "hooks" / "dispatch.py"
+# The working plans stay on the dogfooding branch.
+WAVE_U_PLAN = (
+    REPO_ROOT / "docs" / "superpowers" / "plans"
+    / "2026-12-07-wave-u-interaction-topologies.md"
+)
+DECISIONS_EN = REPO_ROOT / "docs" / "decisions_and_roadmap.en.md"
+LIVE_SLICES = REPO_ROOT / ".agents" / "project_knowledge"
+DISPATCHER_PASSPORT_ZC = (
+    REPO_ROOT / ".agents" / "team" / "agent-intake-dispatcher-zc" / "profile.md"
+)
+TRIAGE_VERBS = "probe|record-evidence|promote|close-probe|check-tasks|artifact"
+CLOSURE_EXAMPLE = (
+    "- closure [{{ACTOR_ID}} @ {{CURRENT_DATE}}]: "
+    "conclusion=<what the evidence confirmed> | "
+    "evidence_ref=<command output/path> | "
+    "sha256=<digest the recorded evidence holds>"
+)
+
+
+def _shipped_and_mirror(test, source: Path, mirror: Path, label: str) -> list:
+    """The shipped copy always; on the self-installation the mirror too, and
+    equal in text — the pair is checked, not trusted."""
+    if not DOGFOOD.is_file():
+        return [source]
+    test.assertEqual(
+        _text(mirror), _text(source), f"{label}: the mirror drifts from the shipped copy"
+    )
+    return [source, mirror]
+
+
+def _skip_unless_dogfood(test, what: str) -> None:
+    if not DOGFOOD.is_file():
+        test.skipTest(
+            "dogfood-branch contract: "
+            f"{what} exists only on the live meta-project installation"
+        )
+
+
+def _line_starting(text: str, start: str, label: str) -> str:
+    """The one line of `text` that starts with `start`."""
+    lines = [line for line in text.split("\n") if line.startswith(start)]
+    if len(lines) != 1:
+        raise AssertionError(
+            f"{label}: expected exactly one line starting with {start!r}, "
+            f"found {len(lines)}"
+        )
+    return lines[0]
+
+
+class TestLaneU7GuardDocs(unittest.TestCase):
+    """Lane U7, family a: the two guards of `hooks/dispatch.py` as tasks T7
+    and T7b built them, written where a reader looks for them."""
+
+    def test_chain_protocol_names_the_hook_as_the_first_reader_and_bans_hand_writes(self):
+        # Step 227, open item 1: precondition 1 already names the line as the
+        # single source for every role; it also says what the hook does with
+        # it and that a role chat does not write the ledger.
+        mirror = RELAY_MIRROR_DIR / "references" / "chain-protocol.md"
+        for path in _shipped_and_mirror(self, CHAIN_PROTOCOL, mirror, "chain-protocol.md"):
+            flat = _flat(_text(path))
+            precondition = flat.split("1. The task runs as `chain`:", 1)[1]
+            precondition = precondition.split("2. The scenario", 1)[0]
+            for phrase in (
+                "The hook reads the line first",
+                "the Tier 2 guard of `hooks/dispatch.py`",
+                "from the `mode:` line of the newest open Assignment, read on every call",
+                "the intake dispatcher's first packet, then the installation's mode",
+                "is `route` for the guard",
+                "A role chat does not edit `.agents/project_knowledge/tasks.md` by hand",
+                "written by `scripts/record_step.py` alone",
+                "a write tool called on it from a launched role chat is denied by the hook",
+                "a correction of the file itself goes to the intake dispatcher",
+            ):
+                self.assertIn(
+                    phrase, precondition, f"chain-protocol.md precondition 1 must state {phrase!r}"
+                )
+
+    def _readme_item(self, start: str, end: str) -> str:
+        return _flat(_text(HOOKS_README)).split(start, 1)[1].split(end, 1)[0]
+
+    def test_hooks_readme_states_the_mode_source_order(self):
+        # Owner decision of 2026-12-13 (task T7b): the Assignment mode line
+        # first; the first packet and the installation are the fallback.
+        item = self._readme_item(
+            "8. **Session-Tool Guard (Wave U, Tier 2):**", "## 4. Red-Zone Policy"
+        )
+        line = (
+            "the `mode:` line of the newest open Assignment in "
+            "`.agents/project_knowledge/tasks.md` first"
+        )
+        packet = (
+            "with no open Assignment, the `mode` of the intake dispatcher's first "
+            "packet in the chat's own store"
+        )
+        installation = "else the installation's `interaction_mode`"
+        for phrase in (line, packet, installation):
+            self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
+        sources = [item.index(line), item.index(packet), item.index(installation)]
+        self.assertEqual(
+            sources,
+            sorted(sources),
+            "hooks/README.md item 8 must give the mode sources in the order the guard reads them",
+        )
+        for phrase in (
+            "read on every call",
+            "parsed with `find_assignment_rows` and `assignment_mode` of "
+            "`scripts/record_step.py`",
+            "must be exactly `route` or `chain`",
+            "a ledger that exists but cannot be read, is `route` for the guard",
+        ):
+            self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
+
+    def test_hooks_readme_states_the_ledger_rule_and_the_unobserved_key(self):
+        # The second rule of the guard (T7b), the payload key that is tested
+        # and never seen live, and no live claim for either rule.
+        item = self._readme_item(
+            "8. **Session-Tool Guard (Wave U, Tier 2):**", "## 4. Red-Zone Policy"
+        )
+        for phrase in (
+            "**No hand writes to the ledger:**",
+            "`scripts/record_step.py` alone",
+            "under any spelling of the path (absolute, relative to the call's working "
+            "directory, through a link)",
+            "`Bash` stays the tool path",
+            "a correction of the file itself goes to the intake dispatcher",
+            "`conversationId` is tested and was never seen on a live call",
+            "from the release that carries them, after the plugin is updated",
+        ):
+            self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
+
+    def test_hooks_readme_states_the_precompact_check_by_form(self):
+        # Step 230, part b: the advisory reads the form of a row through the
+        # tool, never a `DIAG-*` mention.
+        item = self._readme_item("3. **Pre-Compact & Grounding:**", "4. **Codex CLI Trust:**")
+        self.assertIn("by their form, through `scripts/triage_incident.py`", item)
+        self.assertIn("never a row that merely names a `DIAG-*` id", item)
+        self.assertNotIn(
+            "checks for unverified open diagnostic probes (`DIAG-*`)",
+            item,
+            "hooks/README.md still describes the advisory as keyed on a DIAG mention",
+        )
+
+    def test_hooks_readme_states_the_project_hook_trust_gate(self):
+        # Owner routing of 2026-12-13: zcode-guide 0.3.0 says configuration
+        # hooks have no trust gate; untrue for project hooks on Desktop
+        # 4.2.0 build f472766a (observations, 2026-12-12).
+        item = self._readme_item("5. **ZCode Verification:**", "6. **Antigravity Schema")
+        for phrase in (
+            "one-time trust",
+            "ZCode Desktop 4.2.0 build `f472766a`",
+            "`zcode-guide` skill (0.3.0) says configuration hooks have no trust gate",
+            "untrue for project hooks on that build",
+            "the upstream plugin fix is the owner's word",
+        ):
+            self.assertIn(phrase, item, f"hooks/README.md item 5 must state {phrase!r}")
+
+    def test_the_plan_states_the_mode_source_order(self):
+        # Step 227, open item 1: section 3.7 opened with the first packet.
+        if not WAVE_U_PLAN.is_file():
+            self.skipTest("the working plans do not ship with the distribution")
+        flat = _flat(_text(WAVE_U_PLAN))
+        tier2 = flat.split("- **Tier 2 (hook, mode-aware", 1)[1]
+        tier2 = tier2.split("- **`doctor:`**", 1)[0]
+        for phrase in (
+            "the `mode:` line of the newest open Assignment of the ledger first",
+            "with no open Assignment, the first packet's `mode` field for the current chain",
+            "then the registry `interaction_mode`",
+            "a write tool called on the ledger from a governed role chat is denied",
+        ):
+            self.assertIn(phrase, tier2, f"plan section 3.7 must state {phrase!r}")
+        self.assertNotIn(
+            "reads the ACTIVE mode — the first packet's `mode` field",
+            tier2,
+            "plan section 3.7 still opens with the first packet",
+        )
+        # Section 3.2 describes the packet field through the same order.
+        field = flat.split("- `mode` (optional, first packet only)", 1)[1]
+        field = field.split("- `kind` gains", 1)[0]
+        self.assertIn(
+            "reads the mode of a task from the `mode:` line of its Assignment first", field
+        )
+        self.assertNotIn(
+            "reads the active chain's mode from this field, falling back to the registry",
+            field,
+            "plan section 3.2 still names the packet field as the source of the mode",
+        )
+
+    def test_architecture_states_the_guards_and_the_engine_additions(self):
+        # The boundary gate reported architecture drift on the four code
+        # paths until this entry landed; the slice describes what they do.
+        _skip_unless_dogfood(self, "the architecture slice")
+        flat = _flat(_text(LIVE_SLICES / "architecture.md"))
+        dispatch = flat.split("`hooks/dispatch.py` — unified stdlib event dispatcher", 1)[1]
+        dispatch = dispatch.split("`hooks/install.py` — zero-dependency CLI utility", 1)[0]
+        for phrase in (
+            "Wave U Tier 2 (2026-12-13, tasks T7 and T7b)",
+            "the `mode:` line of the newest open Assignment of the ledger",
+            "the intake dispatcher's first packet in the chat's own store",
+            "then the installation's `interaction_mode`",
+            "The ledger guard denies a write tool called on "
+            "`.agents/project_knowledge/tasks.md`",
+            "`record_step.py` alone writes it",
+            "`Bash` stays the tool path",
+            "one classification for the Epistemic Alert and the advisory",
+            "`triage_incident.open_unverified_items`",
+        ):
+            self.assertIn(phrase, dispatch, f"architecture.md must state {phrase!r} of the hook")
+        common = flat.split("`scripts/_common.py` — shared helpers module", 1)[1]
+        common = common.split("`scripts/triage_incident.py` —", 1)[0]
+        for phrase in (
+            "`_local_now_hm`",
+            "the author stamp of every ledger row",
+            "imported by `record_step.py` (through `resolve_stamp`) and by "
+            "`triage_incident.py`",
+        ):
+            self.assertIn(phrase, common, f"architecture.md must state {phrase!r} of _common.py")
+        triage = flat.split(
+            "`scripts/triage_incident.py` — zero-dependency CLI for split-runtime epistemic "
+            "triage",
+            1,
+        )[1]
+        triage = triage.split("`scripts/verify_identity.py` —", 1)[0]
+        for phrase in (
+            "`close-probe`",
+            "closes a verified PROBE in place",
+            "classifies by form, never by a mention",
+            "`classify_task_blocks`",
+            "`open_unverified_items`",
+        ):
+            self.assertIn(phrase, triage, f"architecture.md must state {phrase!r} of the tool")
+
+
+class TestLaneU7EngineDocs(unittest.TestCase):
+    """Lane U7, family b: the ledger engine polish II (Step 230) in the
+    passports, the triage skill, the READMEs and the ledger template."""
+
+    def test_every_passport_names_close_probe_in_the_triage_entry(self):
+        for path in PASSPORT_COPIES:
+            with self.subTest(passport=path.relative_to(REPO_ROOT).as_posix()):
+                self.assertIn(
+                    f"python scripts/triage_incident.py [{TRIAGE_VERBS}]",
+                    _text(path),
+                    f"{path} must name every subcommand of the triage tool",
+                )
+        if DOGFOOD.is_file():
+            self.assertEqual(_text(INIT_PASSPORT_MIRROR), _text(TEMPLATE_PASSPORT))
+
+    def test_the_triage_skill_closes_a_verified_probe(self):
+        # Step 230, part a: promote is no longer the only exit of a verified
+        # probe; a confirmed fact is closed in place.
+        closing = "### Phase 6: Closing a Verified Probe (`close-probe`)"
+        for path in _shipped_and_mirror(
+            self, TRIAGE_SKILL, TRIAGE_SKILL_MIRROR, "triage-incident SKILL.md"
+        ):
+            text = _text(path)
+            self.assertIn(closing, text, f"{path} must carry the closing phase")
+            flat = _flat(text)
+            self.assertLess(
+                flat.index("### Phase 5: Gated Promotion to `FIX` (`promote`)"),
+                flat.index(closing),
+                "the closing phase follows the promotion",
+            )
+            phase = flat.split(closing, 1)[1]
+            for phrase in (
+                "triage_incident.py close-probe",
+                "close the probe in place instead of promoting it",
+                "its open mark becomes a closed mark",
+                "one closure line (conclusion, evidence reference, digest)",
+                "`[EVIDENCE_REQUIRED]`",
+                "`[EVIDENCE_MISMATCH]`",
+                "exactly one of the two",
+            ):
+                self.assertIn(phrase, phase, f"the closing phase must state {phrase!r}")
+
+    def test_the_triage_skill_audits_by_form(self):
+        # Step 230, part b: one classification for the three surfaces.
+        for path in _shipped_and_mirror(
+            self, TRIAGE_SKILL, TRIAGE_SKILL_MIRROR, "triage-incident SKILL.md"
+        ):
+            phase0 = _flat(_text(path)).split("### Phase 0:", 1)[1]
+            phase0 = phase0.split("### Step 1:", 1)[0]
+            for phrase in (
+                "classifies by form, never by a mention",
+                "a step row that merely names a diagnostic id is never one",
+                "the SessionStart banner and the pre-compact advisory read the same "
+                "classification",
+            ):
+                self.assertIn(phrase, phase0, f"triage-incident Phase 0 must state {phrase!r}")
+
+    def test_both_readmes_name_every_subcommand_of_the_triage_tool(self):
+        for name in ("README.md", "README.ru.md"):
+            line = _line_starting(
+                _text(REPO_ROOT / name), "  - `scripts/triage_incident.py`", name
+            )
+            for verb in TRIAGE_VERBS.split("|"):
+                self.assertIn(f"`{verb}`", line, f"{name} must name the subcommand {verb}")
+
+    def test_ledger_rule_6_shows_the_closure_line(self):
+        # Step 230, open item 1: a fresh project sees the form of a closure.
+        copies = _shipped_and_mirror(self, TASKS_TEMPLATE, TASKS_RESOURCE, "tasks.md")
+        if DOGFOOD.is_file():
+            self.assertEqual(_text(TASKS_MIRROR), _text(TASKS_TEMPLATE))
+            copies.append(TASKS_MIRROR)
+        for path in copies:
+            text = _text(path)
+            rule = _line_starting(text, "6. **Epistemic Triage", "tasks.md")
+            self.assertIn("`scripts/triage_incident.py close-probe`", rule)
+            block = text.split("6. **Epistemic Triage", 1)[1].split("7. **Assignments", 1)[0]
+            self.assertIn("closed in place by `close-probe`", block)
+            self.assertIn(CLOSURE_EXAMPLE, block, f"{path} must show the closure line")
+
+
+class TestLaneU7PlanRow(unittest.TestCase):
+    """Lane U7, family c: ADR #27, the weak_spots closures, the passport
+    lines, the dispatcher passport, the manifest and the catalog row."""
+
+    ADR27 = "### ADR #27: Interaction Topologies: `route` and `chain`"
+
+    def test_adr_27_records_the_wave(self):
+        # `required_adrs` (tests/test_docs_invariants.py) asks only whether
+        # the roadmap names the ADR anywhere: its section heading alone
+        # satisfies it — a teeth mutant that renumbered this entry survived
+        # that lock. The entry heading is pinned here, as ADR #26 is in
+        # tests/test_wave_s_contracts.py.
+        text = _text(DECISIONS_EN)
+        self.assertIn(
+            "## 1. Core Architectural Decisions "
+            "(ADR #14–#23, ADR #25, ADR #26, ADR #27)",
+            text,
+        )
+        self.assertIn(self.ADR27, text, "docs/decisions_and_roadmap.en.md must carry ADR #27")
+        body = text.split(self.ADR27, 1)[1]
+        body = re.split(r"\n#{2,3} ", body, maxsplit=1)[0]
+        for label in ("- **Context:**", "- **Decision:**", "- **Decision-RTL:**"):
+            self.assertIn(label, body, f"ADR #27 must carry {label}")
+        for phrase in (
+            "`orchestrator-hosted`",
+            "the `mode:` line of its Assignment row",
+            "the intake dispatcher alone",
+            "3 fix rounds",
+            "recovery ladder",
+            "Tier 1",
+            "Tier 2",
+            "hooks/dispatch.py",
+            "denies a hand write of the ledger",
+            "they stay on the owner's schedule",
+        ):
+            self.assertIn(phrase, body, f"ADR #27 must state {phrase!r}")
+        for field in (
+            "`Goal:`",
+            "`Affected North Stars:`",
+            "`Rationale:`",
+            "`Risks & Trade-offs:`",
+            "`Verification Result & Impact:`",
+        ):
+            self.assertIn(field, body, f"the Decision-RTL of ADR #27 must carry {field}")
+        # The live acceptance (Q1-Q5) and the cost measurement are not done:
+        # no doc claims them.
+        self.assertIn("not done", body)
+
+    def test_weak_spots_close_the_wave_u_entry_and_record_the_residuals(self):
+        # The entry opened with "Close with the guard": the guard landed, the
+        # mode source stands, DIAG-2 was closed by the tool and the audit
+        # classifies by form. What T7b and the engine leave open is recorded.
+        _skip_unless_dogfood(self, "the weak_spots slice")
+        text = _text(LIVE_SLICES / "weak_spots.md")
+        self.assertNotIn(
+            "`[OPEN 2026-12-09, Wave U]`",
+            text,
+            "the Wave U entry still reads open although the guard landed",
+        )
+        closed = _line_starting(
+            text,
+            "- `[RESOLVED 2026-12-13, Wave U tasks T7 and T7b]`",
+            "weak_spots.md",
+        )
+        for phrase in ("the guard landed", "closed by the tool", "classifies by form"):
+            self.assertIn(phrase, closed, f"the closed Wave U entry must state {phrase!r}")
+        residuals = _line_starting(
+            text,
+            "- `[OPEN 2026-12-13, Wave U tail: tasks T7, T7b and the ledger engine "
+            "polish II]`",
+            "weak_spots.md",
+        )
+        for phrase in (
+            "forge",
+            "`Bash` stays the tool path",
+            "`conversationId` is tested and was never observed on a live call",
+            "OffPeak",
+            "artifact digest",
+            "neither PROBE nor FIX",
+            "leaves its `status:` line stale",
+            "follows the installed plugin",
+        ):
+            self.assertIn(phrase, residuals, f"the residuals entry must record {phrase!r}")
+        # The sentences the landed guard made false.
+        for stale in (
+            "what still does not enforce it is the hook",
+            "the red line is text only until Tier 2",
+            "Close with the guard.",
+            "until the hook-level guard lands the session-tools red line is text only",
+        ):
+            self.assertNotIn(stale, text, f"weak_spots.md still carries {stale!r}")
+        self.assertIn("denies `CreateSession` in every mode", text)
+        self.assertIn(
+            "the guard admits the dispatcher's recorded chat beside the roster peers", text
+        )
+        # The deferred-debt note names the range the English reference holds.
+        self.assertIn("canonical English reference for ADRs (#14–#23, #25–#27)", text)
+
+    def test_the_passports_name_the_topology_and_the_launched_chats(self):
+        # Plan section 3.8: AGENTS sections 6 and 7 carry one line each.
+        topology_lines = []
+        for path in PASSPORT_COPIES:
+            text = _text(path)
+            label = path.relative_to(REPO_ROOT).as_posix()
+            section6 = text.split("## 6. Base Working Protocol", 1)[1]
+            section6 = section6.split("## 7. Project Agent Team", 1)[0]
+            topology = _line_starting(section6, "- **Interaction topology", f"{label}: section 6")
+            for phrase in (
+                "`orchestrator-hosted`",
+                "`mode:` line of its Assignment row",
+                "`route`",
+                "`chain`",
+                "skills/relay-handoff/references/chain-protocol.md",
+            ):
+                self.assertIn(phrase, topology, f"{label} section 6 must state {phrase!r}")
+            section7 = text.split("## 7. Project Agent Team", 1)[1]
+            section7 = section7.split("## 8. ", 1)[0]
+            chats = _line_starting(section7, "- **Launched Role Chats", f"{label}: section 7")
+            for phrase in (
+                "latest manage report's `launch` section",
+                "`ACTIVATED | <actor_id> | ...` verdict line",
+                "never a chat title",
+                "four session tools",
+            ):
+                self.assertIn(phrase, chats, f"{label} section 7 must state {phrase!r}")
+            self.assertEqual(section6.count("- **Interaction topology"), 1, label)
+            self.assertEqual(section7.count("- **Launched Role Chats"), 1, label)
+            topology_lines.append(topology)
+        self.assertEqual(len(set(topology_lines)), 1, "one line, the same in every passport")
+        if DOGFOOD.is_file():
+            self.assertEqual(_text(INIT_PASSPORT_MIRROR), _text(TEMPLATE_PASSPORT))
+
+    def test_the_dispatcher_passport_names_the_new_duties(self):
+        # Owner instruction U9 (plan section 3.9): the catalog row carries the
+        # new duties; the passport follows with one content line of section 1.
+        # The Antigravity copy of this passport belongs to that installation
+        # and is never modified from zc-main (the Parallel Deployment Note).
+        _skip_unless_dogfood(self, "the role passports")
+        text = _text(DISPATCHER_PASSPORT_ZC)
+        line = _line_starting(text, "- **Competencies (Wave U", "the dispatcher passport")
+        for phrase in (
+            "`route` loop",
+            "proposes the chain",
+            "egress cross-check",
+            "`mode:` line of its Assignment row",
+            "consolidates escalations",
+            "recovery ladder",
+            "skills/manage-meta-project/references/competencies.md",
+        ):
+            self.assertIn(phrase, line, f"the competencies line must name {phrase!r}")
+        # A content line above the telemetry table, said once.
+        self.assertLess(text.index(line), text.index("## 5. Role Invocation Log"))
+        self.assertEqual(text.count("- **Competencies (Wave U"), 1)
+
+    def test_the_manifest_declares_every_helper_the_hook_loads(self):
+        # Step 227, open item 1: the hook resolves its framework helpers by
+        # name, which the import graph of the scripts cannot see. The whole
+        # set is locked, in both directions.
+        manifest = json.loads(_text(MANIFEST))
+        by_path = {component["path"]: component for component in manifest["components"]}
+        requires = by_path["hooks/dispatch.py"]["requires"]
+        loaded = set(
+            re.findall(r'_load_shared\(\s*"([A-Za-z_][A-Za-z0-9_]*)"', _text(HOOK_DISPATCH))
+        )
+        self.assertTrue(
+            {"verify_identity", "handoff_channel", "_report_intake", "record_step"} <= loaded,
+            f"the hook no longer loads the four helpers of T7b by name: {sorted(loaded)}",
+        )
+        for name in sorted(loaded):
+            self.assertIn(
+                f"scripts/{name}.py",
+                requires,
+                f"hooks/dispatch.py loads {name} through _load_shared; the manifest must "
+                f"require scripts/{name}.py",
+            )
+        for required in requires:
+            self.assertIn(
+                required, by_path, f"hooks/dispatch.py requires {required}, not a component"
+            )
+
+    def test_the_dispatcher_row_reads_the_mode_from_the_assignment_line(self):
+        # The catalog row was written in lane U3 with the first packet as the
+        # source of the mode; the owner moved the source to the Assignment
+        # line (2026-12-10) and the passport line follows the row.
+        row = _line_starting(
+            _text(COMPETENCIES), "| `agent-intake-dispatcher` |", "competencies.md"
+        )
+        self.assertIn(
+            "reads the mode of a task from the `mode:` line of its Assignment row", row
+        )
+        self.assertNotIn(
+            "reads the active mode from the first packet's `mode` field",
+            row,
+            "the catalog row still names the first packet as the source of the mode",
+        )
 
 
 if __name__ == "__main__":

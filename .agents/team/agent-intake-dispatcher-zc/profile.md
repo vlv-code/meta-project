@@ -28,6 +28,7 @@ invocation_triggers:
 - **Project Registry:** `.agents/meta-project.json`
 - **Parallel Deployment Note:** This is the ZCode-owned parallel copy of the canonical `agent-intake-dispatcher` role; the Antigravity instance (`.agents/team/agent-intake-dispatcher/`) operates independently and is never modified by this installation. Dispatcher Runtime Binding for `zc-main`: `standalone` (default) unless re-declared via `set_orchestration`.
 - **Product Scope:** Primary intake, task decomposition, prompt preparation, and routing across team roles.
+- **Competencies (Wave U, owner instruction U9):** beside the intake duties the role operates the `route` loop (hop mediation, wait budgets, loop budget), proposes the chain, runs the egress cross-check with rework routing, reads the mode of a task from the `mode:` line of its Assignment row, consolidates escalations and drives the recovery ladder (ping ×3, forced ground, variant C); the stack skills and the red-zone defaults of the role are those of its row in `skills/manage-meta-project/references/competencies.md`.
 - **User Invocation Triggers:** "plan task", "decompose request", "intake", "route task", "prepare prompt for role"
 
 ---

@@ -94,7 +94,7 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
 - **Initialization & Management Report Audit:**
   `python scripts/manage_reports.py verify --report <path>`
 - **Epistemic Incident Triage:**
-  `python scripts/triage_incident.py [probe|record-evidence|promote|check-tasks|artifact]`
+  `python scripts/triage_incident.py [probe|record-evidence|promote|close-probe|check-tasks|artifact]`
 
 ### Read-Only Exploration Mode
 When tasked with code exploration, repository assessment, or architecture review without explicit instruction to implement changes:
@@ -122,11 +122,13 @@ When modifying project goals, North Stars, external dependencies, or component c
 - **normal** — several related changes with known contracts.
 - **extended** — migrations, ambiguous defects, architecture, protected components.
 - **Transient subagents** — a role's private assistants, allowed only when the scenario declares `subagents: enabled`; work moves between roles by the structured Handoff Packet only (see the `manage-meta-project` skill, Phase 2 "Dispatcher Runtime Binding").
+- **Interaction topology (`orchestrator-hosted` installations)** — handoffs between role chats follow the interaction mode of the task, read from the `mode:` line of its Assignment row: `route` (every hop mediated by the intake dispatcher) or `chain` (recorded roster peers exchange Handoff Packets directly, the dispatcher at the intake and the egress); see `skills/relay-handoff/references/chain-protocol.md`.
 
 ## 7. Project Agent Team & Multi-Harness Identity
 Project roles and multi-harness bindings are authoritative in `.agents/meta-project.json`.
 - **Identity Determination Protocol:** Every agent operating in the repository must resolve its qualified `actor_id` (`<project_id>::<harness_id>::<installation_id>::<role_id>`) from `.agents/meta-project.json` using `scripts/verify_identity.py`.
 - **Invariance of Identity:** Reading another role's passport (`profile.md`) or private workspace (`notes.md`) does NOT alter the active actor's identity. If identity cannot be verified, the agent must fail closed and report an unresolved identity.
+- **Launched Role Chats (`orchestrator-hosted`):** a role may run in a chat that `manage-meta-project` launched and recorded in the latest manage report's `launch` section; its identity is the `ACTIVATED | <actor_id> | ...` verdict line recorded at launch, never a chat title, and session tools stay with the intake dispatcher except the four session tools a role chat may call toward its roster peers under `chain`.
 - **Active Team Roster:**
 {{TEAM_ROSTER}}
 

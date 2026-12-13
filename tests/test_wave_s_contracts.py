@@ -390,8 +390,11 @@ class TestLaneS7(unittest.TestCase):
 
     def test_adr_26_records_the_wave(self):
         text = _text(DECISIONS_EN)
+        # Wave U lane U7 appended ADR #27 (Step 234): the heading names it.
         self.assertIn(
-            "## 1. Core Architectural Decisions (ADR #14–#23, ADR #25, ADR #26)", text
+            "## 1. Core Architectural Decisions "
+            "(ADR #14–#23, ADR #25, ADR #26, ADR #27)",
+            text,
         )
         self.assertIn(self.ADR_HEADING, text)
         body = text.split(self.ADR_HEADING, 1)[1]

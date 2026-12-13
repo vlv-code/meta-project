@@ -696,6 +696,9 @@ class TestWaveZ3HooksManifestAndPackaging(unittest.TestCase):
         self.assertIn("hooks/dispatch.py", components)
         disp = components["hooks/dispatch.py"]
         self.assertEqual(disp.get("kind"), "script")
+        # Wave U tasks T7 and T7b (Step 234): the guard resolves four more
+        # helpers by name (_load_shared); a subset deployment that selects
+        # the dispatcher must select them too.
         self.assertEqual(
             disp.get("requires"),
             [
@@ -704,6 +707,10 @@ class TestWaveZ3HooksManifestAndPackaging(unittest.TestCase):
                 "scripts/compact_memory.py",
                 "scripts/triage_incident.py",
                 "scripts/_common.py",
+                "scripts/verify_identity.py",
+                "scripts/handoff_channel.py",
+                "scripts/_report_intake.py",
+                "scripts/record_step.py",
             ],
         )
 

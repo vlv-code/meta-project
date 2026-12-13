@@ -29,6 +29,16 @@ recovery ladder and the human gates live there and apply here unchanged.
    the effective mode of the installation is read from the `interaction_mode`
    block of `python scripts/inspect_meta_project.py --json` (`mode`,
    `source`, `note`), never the raw registry key.
+   The hook reads the line first: the Tier 2 guard of `hooks/dispatch.py`
+   takes the mode of every session-tool call of a launched role chat from
+   the `mode:` line of the newest open Assignment, read on every call, and
+   falls back in the order above — the intake dispatcher's first packet,
+   then the installation's mode; a line that is missing or malformed, or a
+   ledger that exists but cannot be read, is `route` for the guard. A role
+   chat does not edit `.agents/project_knowledge/tasks.md` by hand: the
+   ledger is written by `scripts/record_step.py` alone, a write tool called
+   on it from a launched role chat is denied by the hook, and a correction
+   of the file itself goes to the intake dispatcher.
 2. The scenario declares `handoff_relay` as `enabled` and the installation
    `orchestrator-hosted`.
    `python scripts/handoff_channel.py doctor --from-actor <ACTOR_ID>` states
