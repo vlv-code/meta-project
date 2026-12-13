@@ -416,17 +416,10 @@ def _handle_session_start(
             except ImportError:
                 import triage_incident
 
+            # One classification for every surface (ledger engine polish II):
+            # the form of a row decides, never a diagnostic id it names.
             tasks_text = tasks_file.read_text(encoding="utf-8")
-            blocks = triage_incident._parse_task_blocks(tasks_text)
-            open_items: List[str] = []
-            for b in blocks:
-                diag = triage_incident._analyze_diagnostic_block(b)
-                if diag and not diag.get("verified"):
-                    open_items.append(diag.get("explicit_id") or diag.get("header") or diag.get("id"))
-                elif b.get("status_char") in ("?", " ") and any(
-                    k in b.get("header", "").lower() for k in ("hypothesis", "probe", "diag-", "unverified")
-                ):
-                    open_items.append(b.get("header", "")[:80])
+            open_items = triage_incident.open_unverified_items(tasks_text)
             if open_items:
                 context_parts.append(
                     f"Epistemic Alert: {len(open_items)} open unverified item(s) in tasks.md: "
@@ -1453,17 +1446,10 @@ def _handle_pre_compact(
             except ImportError:
                 import triage_incident
 
+            # One classification for every surface (ledger engine polish II):
+            # the form of a row decides, never a diagnostic id it names.
             tasks_text = tasks_file.read_text(encoding="utf-8")
-            blocks = triage_incident._parse_task_blocks(tasks_text)
-            open_items: List[str] = []
-            for b in blocks:
-                diag = triage_incident._analyze_diagnostic_block(b)
-                if diag and not diag.get("verified"):
-                    open_items.append(diag.get("explicit_id") or diag.get("header") or diag.get("id"))
-                elif b.get("status_char") in ("?", " ") and any(
-                    k in b.get("header", "").lower() for k in ("hypothesis", "probe", "diag-")
-                ):
-                    open_items.append(b.get("header", "")[:80])
+            open_items = triage_incident.open_unverified_items(tasks_text)
             if open_items:
                 advisories.append(
                     f"Pre-Compact Epistemic Advisory: {len(open_items)} unverified diagnostic item(s) pending: "

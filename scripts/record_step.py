@@ -60,6 +60,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         DISPATCHER_ROLE_ID,
         VALID_INTERACTION_MODES,
         _error_envelope,
+        _local_now_hm,
     )
     from scripts.record_obs import _atomic_write_text, file_lock
     from scripts.triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
@@ -70,7 +71,12 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         validate_identity_registry,
     )
 except ImportError:  # direct script execution: python scripts/record_step.py
-    from _common import DISPATCHER_ROLE_ID, VALID_INTERACTION_MODES, _error_envelope
+    from _common import (
+        DISPATCHER_ROLE_ID,
+        VALID_INTERACTION_MODES,
+        _error_envelope,
+        _local_now_hm,
+    )
     from record_obs import _atomic_write_text, file_lock
     from triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from verify_identity import (
@@ -398,9 +404,10 @@ def _validate_text(
 
 
 def resolve_stamp(at: Optional[str], file_ref: str) -> str:
-    """Local `YYYY-MM-DD HH:MM` stamp; --at overrides (deterministic tests)."""
+    """Local `YYYY-MM-DD HH:MM` stamp, on the one ledger clock of
+    scripts/_common.py; --at overrides (deterministic tests)."""
     if at is None:
-        return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        return _local_now_hm()
     value = at.strip()
     if not AT_STAMP_RE.match(value):
         raise RecordStepRefusal(

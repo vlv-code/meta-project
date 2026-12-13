@@ -8,6 +8,8 @@ Zero-dependency: Python 3.10+ stdlib only.
 
 from __future__ import annotations
 
+import ast
+import datetime
 import hashlib
 import json
 import os
@@ -37,6 +39,15 @@ def _run_triage(args, cwd=None) -> subprocess.CompletedProcess:
         text=True,
         encoding="utf-8",
     )
+
+
+def _names_imported_from_common(source: str) -> set:
+    """The names a script imports from the shared helpers module."""
+    names = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and node.module in ("_common", "scripts._common"):
+            names.update(alias.name for alias in node.names)
+    return names
 
 
 class TempWorkspaceTestCase(unittest.TestCase):
@@ -344,6 +355,440 @@ class TestRecordEvidenceAndPromoteGate(TempWorkspaceTestCase):
         self.assertEqual([item["id"] for item in data["verified_facts"]], ["INC-201"])
 
 
+class TestCloseProbe(TempWorkspaceTestCase):
+    """close-probe closes a verified PROBE row in place by the tool alone, on
+    an evidence anchor the row already holds (ledger engine polish II)."""
+
+    STAMP = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}"
+
+    def _probe(self, entry_id, hypothesis="H1: the first guess"):
+        return _run_triage([
+            "probe",
+            "--tasks", str(self.tasks_path),
+            "--actor", ACTOR,
+            "--id", entry_id,
+            "--symptom", "The hook sees no session id",
+            "--hypothesis", hypothesis,
+            "--discriminator", "Capture one payload",
+        ])
+
+    def _evidence(self, entry_id, artifact=None):
+        args = [
+            "record-evidence",
+            "--tasks", str(self.tasks_path),
+            "--actor", ACTOR,
+            "--id", entry_id,
+            "--command", "python capture_hook.py --summary",
+            "--observed", "exit=0 the payload carries the session id",
+        ]
+        if artifact is not None:
+            args += ["--artifact", str(artifact)]
+        return _run_triage(args)
+
+    def _close(self, entry_id, *extra, conclusion="Confirmed capability, not a defect: the payload carries the id",
+               evidence_ref="observations.md rows of the run and the capture note"):
+        return _run_triage([
+            "close-probe",
+            "--tasks", str(self.tasks_path),
+            "--actor", ACTOR,
+            "--id", entry_id,
+            "--conclusion", conclusion,
+            "--evidence-ref", evidence_ref,
+            *extra,
+        ])
+
+    def _artifact(self, name="capture.log", payload=b"capture-bytes-v1"):
+        path = self.root / name
+        path.write_bytes(payload)
+        return path, hashlib.sha256(payload).hexdigest()
+
+    def _seeded_probe(self, header, *extra_subs):
+        """A PROBE or FIX row written by hand, with evidence anchored on a digest."""
+        _, digest = self._artifact()
+        self._seed_tasks(
+            "# Tasks\n"
+            + header
+            + "  - revisions: 1\n"
+            "  - hypothesis [1]: H1\n"
+            "  - discriminator [1]: run the check\n"
+            f"  - evidence [{ACTOR} @ 2026-12-13 19:05]: cmd=`c` | observed=`exit=0 ok` | "
+            f"artifact=x (size_bytes=1, sha256={digest}, mtime_utc=2026-12-13T12:05:00Z)\n"
+            + "".join(f"{sub}\n" for sub in extra_subs)
+        )
+        return digest
+
+    def test_a_verified_probe_is_closed_in_place_with_its_conclusion_and_evidence(self):
+        foreign = "- [x] [acme/app::antigravity::ag-main::agent-other @ 2026-11-24 09:00] Keep me verbatim\n"
+        self._seed_tasks("# Current and Active Project Tasks\n\n## Execution Plan and Checklist\n" + foreign)
+        artifact, digest = self._artifact()
+        self.assertEqual(self._probe("INC-300").returncode, 0)
+        self.assertEqual(self._evidence("INC-300", artifact).returncode, 0)
+        before = self.tasks_path.read_text(encoding="utf-8")
+        header_before = next(line for line in before.splitlines() if line.startswith("- [?] PROBE"))
+
+        res = self._close("INC-300", "--artifact", str(artifact))
+
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("[OK] Closed probe INC-300", res.stdout)
+        after_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+        closed = [line for line in after_lines if line.startswith("- [x] PROBE")]
+        self.assertEqual(len(closed), 1, "the probe row carries the closed mark")
+        header_after = closed[0]
+        # the same row at the same place: only the mark changed in the header
+        self.assertEqual(header_after, header_before.replace("- [?]", "- [x]", 1))
+        self.assertEqual(after_lines.index(header_after), before.splitlines().index(header_before))
+        # everything the row held is still there, in order, and the closure is its last line
+        idx = after_lines.index(header_after)
+        block = after_lines[idx + 1:]
+        self.assertEqual(len(block), 5, block)
+        self.assertEqual(block[0], "  - revisions: 1")
+        self.assertTrue(block[1].startswith("  - hypothesis [1]: H1: the first guess"), block[1])
+        self.assertTrue(block[2].startswith("  - discriminator [1]: Capture one payload"), block[2])
+        self.assertTrue(block[3].startswith(f"  - evidence [{ACTOR} @ "), block[3])
+        self.assertRegex(
+            block[4],
+            rf"^  - closure \[{re.escape(ACTOR)} @ {self.STAMP}\]: "
+            r"conclusion=`Confirmed capability, not a defect: the payload carries the id` \| "
+            r"evidence_ref=`observations.md rows of the run and the capture note` \| "
+            rf"artifact=.*capture\.log \| sha256={digest}$",
+        )
+        # the rest of the file is untouched and no lock file stays behind
+        self.assertEqual(after_lines[:idx], before.splitlines()[:idx])
+        self.assertIn(foreign.strip(), after_lines)
+        self.assertFalse((self.root / "tasks.md.lock").exists())
+
+    def test_a_probe_closes_by_digest_when_the_artifact_is_gone(self):
+        artifact, digest = self._artifact()
+        self.assertEqual(self._probe("INC-301").returncode, 0)
+        self.assertEqual(self._evidence("INC-301", artifact).returncode, 0)
+        artifact.unlink()
+
+        res = self._close("INC-301", "--sha256", digest)
+
+        self.assertEqual(res.returncode, 0, res.stderr)
+        text = self.tasks_path.read_text(encoding="utf-8")
+        self.assertIn("- [x] PROBE [", text)
+        self.assertRegex(text, rf"  - closure \[{re.escape(ACTOR)} @ {self.STAMP}\]: .* \| sha256={digest}\n$")
+        self.assertNotIn("artifact=", text.split("- closure", 1)[1])
+
+    def test_a_probe_without_evidence_is_not_closed_and_nothing_is_written(self):
+        self.assertEqual(self._probe("INC-302").returncode, 0)
+        before = self.tasks_path.read_text(encoding="utf-8")
+
+        res = self._close("INC-302", "--sha256", "a" * 64)
+
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("[EVIDENCE_REQUIRED]", res.stderr)
+        self.assertIn("INC-302", res.stderr.splitlines()[0])
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+    def test_a_hypothesis_after_the_last_evidence_blocks_the_close_until_it_is_verified(self):
+        artifact, digest = self._artifact()
+        self.assertEqual(self._probe("INC-303").returncode, 0)
+        self.assertEqual(self._evidence("INC-303", artifact).returncode, 0)
+        self.assertEqual(self._probe("INC-303", hypothesis="H2: the revised guess").returncode, 0)
+        before = self.tasks_path.read_text(encoding="utf-8")
+
+        res = self._close("INC-303", "--sha256", digest)
+
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("[EVIDENCE_REQUIRED]", res.stderr)
+        self.assertIn("trailing unverified hypothesis", res.stderr.splitlines()[0])
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+        # the revised hypothesis verified: the same digest closes the row
+        self.assertEqual(self._evidence("INC-303").returncode, 0)
+        self.assertEqual(self._close("INC-303", "--sha256", digest).returncode, 0)
+        self.assertIn("- [x] PROBE [", self.tasks_path.read_text(encoding="utf-8"))
+
+    def test_a_digest_the_evidence_does_not_hold_is_refused(self):
+        artifact, digest = self._artifact()
+        self.assertEqual(self._probe("INC-304").returncode, 0)
+        self.assertEqual(self._evidence("INC-304", artifact).returncode, 0)
+        before = self.tasks_path.read_text(encoding="utf-8")
+
+        for wrong in (hashlib.sha256(b"other bytes").hexdigest(), digest[:60] + "0" * 4):
+            with self.subTest(digest=wrong):
+                res = self._close("INC-304", "--sha256", wrong)
+                self.assertEqual(res.returncode, 1, res.stdout)
+                self.assertIn("[EVIDENCE_MISMATCH]", res.stderr)
+                self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+    def test_an_artifact_that_changed_since_the_evidence_was_recorded_is_refused(self):
+        artifact, _ = self._artifact()
+        self.assertEqual(self._probe("INC-305").returncode, 0)
+        self.assertEqual(self._evidence("INC-305", artifact).returncode, 0)
+        artifact.write_bytes(b"capture-bytes-v2")
+        before = self.tasks_path.read_text(encoding="utf-8")
+
+        res = self._close("INC-305", "--artifact", str(artifact))
+
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("[EVIDENCE_MISMATCH]", res.stderr)
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+    def test_evidence_without_an_artifact_digest_cannot_anchor_a_close(self):
+        self.assertEqual(self._probe("INC-306").returncode, 0)
+        self.assertEqual(self._evidence("INC-306").returncode, 0)
+        before = self.tasks_path.read_text(encoding="utf-8")
+
+        res = self._close("INC-306", "--sha256", "b" * 64)
+
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("[EVIDENCE_MISMATCH]", res.stderr)
+        self.assertIn("no artifact digest", res.stderr.splitlines()[0])
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+    def test_the_close_needs_exactly_one_well_formed_anchor(self):
+        artifact, digest = self._artifact()
+        self.assertEqual(self._probe("INC-307").returncode, 0)
+        self.assertEqual(self._evidence("INC-307", artifact).returncode, 0)
+        before = self.tasks_path.read_text(encoding="utf-8")
+
+        for extra in ([], ["--artifact", str(artifact), "--sha256", digest]):
+            with self.subTest(extra=extra):
+                res = self._close("INC-307", *extra)
+                self.assertEqual(res.returncode, 1, res.stdout)
+                self.assertIn("[INVALID_INPUT]", res.stderr)
+
+        for bad in ("abc", digest[:63], digest + "0", digest.upper(), "g" * 64, "../" + digest[:60]):
+            with self.subTest(sha256=bad):
+                res = self._close("INC-307", "--sha256", bad)
+                self.assertEqual(res.returncode, 1, res.stdout)
+                self.assertIn("[INVALID_INPUT]", res.stderr)
+
+        res = self._close("../bad id", "--sha256", digest)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("[INVALID_INPUT]", res.stderr)
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+    def test_a_placeholder_conclusion_or_evidence_reference_is_refused(self):
+        artifact, digest = self._artifact()
+        self.assertEqual(self._probe("INC-308").returncode, 0)
+        self.assertEqual(self._evidence("INC-308", artifact).returncode, 0)
+        before = self.tasks_path.read_text(encoding="utf-8")
+
+        for bad in ("   ", "TBD", "n/a", "pending", "none", "N/A", "-", "..."):
+            with self.subTest(value=bad):
+                res = self._close("INC-308", "--sha256", digest, conclusion=bad)
+                self.assertEqual(res.returncode, 1, res.stdout)
+                self.assertIn("[INVALID_INPUT]", res.stderr)
+                res = self._close("INC-308", "--sha256", digest, evidence_ref=bad)
+                self.assertEqual(res.returncode, 1, res.stdout)
+                self.assertIn("[INVALID_INPUT]", res.stderr)
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+    def test_a_second_close_a_hand_closed_row_and_a_promoted_fix_are_refused(self):
+        artifact, digest = self._artifact()
+        self.assertEqual(self._probe("INC-309").returncode, 0)
+        self.assertEqual(self._evidence("INC-309", artifact).returncode, 0)
+        self.assertEqual(self._close("INC-309", "--sha256", digest).returncode, 0)
+        closed = self.tasks_path.read_text(encoding="utf-8")
+
+        res = self._close("INC-309", "--sha256", digest)
+
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("[INVALID_STATE]", res.stderr)
+        self.assertIn("already closed", res.stderr.splitlines()[0])
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), closed)
+
+        # a row whose mark is already closed takes no closure, whatever wrote the mark
+        digest = self._seeded_probe(f"- [x] PROBE [{ACTOR} @ 2026-12-13 19:00] INC-310: a symptom\n")
+        before = self.tasks_path.read_text(encoding="utf-8")
+        res = self._close("INC-310", "--sha256", digest)
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("[INVALID_STATE]", res.stderr)
+        self.assertIn("already closed", res.stderr.splitlines()[0])
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+        # a promoted FIX is a task of another kind
+        digest = self._seeded_probe(
+            f"- [ ] FIX [{ACTOR} @ 2026-12-13 19:00] INC-311: the root cause\n",
+            "  - root_cause: the root cause",
+            "  - fix_scope: none",
+            "  - target_role: agent-dev-lead",
+        )
+        before = self.tasks_path.read_text(encoding="utf-8")
+        res = self._close("INC-311", "--sha256", digest)
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("[INVALID_STATE]", res.stderr)
+        self.assertIn("promoted", res.stderr.splitlines()[0])
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+    def test_a_row_that_merely_names_the_id_is_no_probe_and_is_left_alone(self):
+        artifact, digest = self._artifact()
+        mention = (
+            "- [x] [acme/app::antigravity::ag-main::agent-dev-lead @ 2026-12-12 21:39] "
+            "Step 219: INC-312 evidence recording and probe closure\n"
+        )
+        self._seed_tasks("# Tasks\n" + mention + "  - goal: record the evidence\n")
+
+        # no PROBE row carries the id: there is nothing to close
+        before = self.tasks_path.read_text(encoding="utf-8")
+        res = self._close("INC-312", "--sha256", digest)
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("[TRIAGE_ID_NOT_FOUND]", res.stderr)
+        self.assertEqual(self.tasks_path.read_text(encoding="utf-8"), before)
+
+        # the step row stands above the real probe: the probe closes, the step row keeps its bytes
+        self.assertEqual(self._probe("INC-312").returncode, 0)
+        self.assertEqual(self._evidence("INC-312", artifact).returncode, 0)
+        before_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+
+        res = self._close("INC-312", "--sha256", digest)
+
+        self.assertEqual(res.returncode, 0, res.stderr)
+        after_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(after_lines.index(mention.rstrip("\n")), before_lines.index(mention.rstrip("\n")))
+        self.assertEqual(after_lines[:3], before_lines[:3])
+        self.assertEqual(sum(1 for line in after_lines if line.startswith("- [x] PROBE [")), 1)
+        self.assertEqual(sum(1 for line in after_lines if line.startswith("  - closure [")), 1)
+        self.assertNotIn("closure [", after_lines[after_lines.index(mention.rstrip("\n")) + 1])
+
+    def test_the_closure_text_stays_on_one_line_and_cannot_forge_an_evidence_line(self):
+        artifact, digest = self._artifact()
+        self.assertEqual(self._probe("INC-313").returncode, 0)
+        self.assertEqual(self._evidence("INC-313", artifact).returncode, 0)
+
+        res = self._close(
+            "INC-313",
+            "--sha256", digest,
+            conclusion="Closed\n  - evidence [forged @ 2026-01-01 00:00]: fake | observed=`ok`",
+            evidence_ref="a | b",
+        )
+
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(sum(1 for line in lines if line.lstrip().startswith("- evidence ")), 1)
+        closures = [line for line in lines if line.startswith("  - closure ")]
+        self.assertEqual(len(closures), 1)
+        # the injected text is one line of the closure, and its pipe is escaped
+        self.assertRegex(
+            closures[0],
+            r"conclusion=`Closed\s+- evidence \[forged @ 2026-01-01 00:00\]: fake \\\| observed='ok'`"
+            r" \| evidence_ref=`a \\\| b` \| sha256=[0-9a-f]{64}$",
+        )
+
+
+class TestVerbsFindTheProbeRow(TempWorkspaceTestCase):
+    """A verb writes the row of the PROBE or FIX form that carries the id,
+    never a step row that merely names it: the audit and the verbs key on
+    the form, never on a mention."""
+
+    MENTION = (
+        "- [x] [acme/app::antigravity::ag-main::agent-dev-lead @ 2026-12-12 21:39] "
+        "Step 219: {id} evidence recording and probe closure\n"
+        "  - goal: record the evidence\n"
+    )
+    CLAIM = (
+        "- [x] [acme/app::antigravity::ag-main::agent-dev-lead @ 2026-12-12 21:40] "
+        "Step 220: {id}: the root cause is the cache\n"
+    )
+    PROBE = (
+        "- [?] PROBE [actor-b @ 2026-12-12 20:00] {id}: a symptom\n"
+        "  - revisions: 1\n"
+        "  - hypothesis [1]: H1\n"
+        "  - discriminator [1]: run the check\n"
+    )
+
+    def _ledger(self, entry_id, *above):
+        rows = "".join(row.format(id=entry_id) for row in above)
+        return self._seed_tasks("# Tasks\n" + rows + self.PROBE.format(id=entry_id))
+
+    def _evidence(self, entry_id):
+        return _run_triage([
+            "record-evidence",
+            "--tasks", str(self.tasks_path),
+            "--actor", ACTOR,
+            "--id", entry_id,
+            "--command", "python check.py",
+            "--observed", "exit=0 the observed value",
+        ])
+
+    def test_evidence_lands_under_the_probe_whatever_row_above_names_the_id(self):
+        for label, above in (
+            ("a step row", (self.MENTION,)),
+            ("a claim row", (self.CLAIM,)),
+            ("both", (self.MENTION, self.CLAIM)),
+        ):
+            with self.subTest(above=label):
+                self._ledger("INC-401", *above)
+                before_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+                probe_idx = next(i for i, line in enumerate(before_lines) if line.startswith("- [?] PROBE"))
+
+                res = self._evidence("INC-401")
+
+                self.assertEqual(res.returncode, 0, res.stderr)
+                after_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(after_lines[:probe_idx], before_lines[:probe_idx], "the rows above keep their bytes")
+                self.assertEqual(len(after_lines), len(before_lines) + 1)
+                self.assertEqual(
+                    after_lines[-5:],
+                    before_lines[probe_idx:] + after_lines[-1:],
+                    "the evidence line follows the probe block it belongs to",
+                )
+                self.assertTrue(after_lines[-1].startswith(f"  - evidence [{ACTOR} @ "), after_lines[-1])
+
+    def test_a_revision_reaches_the_probe_row(self):
+        self._ledger("INC-402", self.MENTION)
+        # a revision needs evidence after the last hypothesis, or the Circuit Breaker trips
+        self.assertEqual(self._evidence("INC-402").returncode, 0)
+        before_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+        probe_idx = next(i for i, line in enumerate(before_lines) if line.startswith("- [?] PROBE"))
+
+        res = _run_triage([
+            "probe",
+            "--tasks", str(self.tasks_path),
+            "--actor", ACTOR,
+            "--id", "INC-402",
+            "--symptom", "a symptom",
+            "--hypothesis", "H2",
+            "--discriminator", "run again",
+        ])
+
+        self.assertEqual(res.returncode, 0, res.stderr)
+        after_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(after_lines[:probe_idx], before_lines[:probe_idx])
+        self.assertEqual(len(after_lines), len(before_lines) + 2)
+        # the probe keeps its header place, its first hypothesis and its evidence
+        self.assertTrue(after_lines[probe_idx].startswith(f"- [?] PROBE [{ACTOR} @ "), after_lines[probe_idx])
+        self.assertEqual(after_lines[-6], "  - revisions: 2")
+        self.assertEqual(after_lines[-5:-2], before_lines[-3:])
+        self.assertEqual(after_lines[-2:], ["  - hypothesis [2]: H2", "  - discriminator [2]: run again"])
+
+    def test_promote_reads_the_probe_row(self):
+        self._ledger("INC-403", self.MENTION)
+        self.assertEqual(self._evidence("INC-403").returncode, 0)
+        before_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+        probe_idx = next(i for i, line in enumerate(before_lines) if line.startswith("- [?] PROBE"))
+
+        res = _run_triage([
+            "promote",
+            "--tasks", str(self.tasks_path),
+            "--actor", ACTOR,
+            "--id", "INC-403",
+            "--root-cause", "the verified cause",
+            "--fix-scope", "scripts/pkg.py",
+            "--target-role", TARGET_ROLE,
+        ])
+
+        self.assertEqual(res.returncode, 0, res.stderr)
+        after_lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(after_lines[:probe_idx], before_lines[:probe_idx])
+        self.assertTrue(after_lines[probe_idx].startswith(f"- [ ] FIX [{ACTOR} @ "), after_lines[probe_idx])
+        self.assertIn("INC-403: the verified cause", after_lines[probe_idx])
+
+    def test_a_probe_written_as_leading_text_is_still_a_target(self):
+        self._seed_tasks("# Tasks\n- [?] PROBE: DIAG-404 investigate the leak\n  - hypothesis: path issue\n")
+
+        res = self._evidence("DIAG-404")
+
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = self.tasks_path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[1], "- [?] PROBE: DIAG-404 investigate the leak")
+        self.assertTrue(lines[-1].startswith(f"  - evidence [{ACTOR} @ "), lines[-1])
+
+
 class TestCheckTasksClassifier(TempWorkspaceTestCase):
     """check-tasks classifies verified_facts, unverified_hypotheses, and thrashing_ids."""
 
@@ -427,6 +872,266 @@ class TestCheckTasksClassifier(TempWorkspaceTestCase):
         data = json.loads(res.stdout)
         self.assertEqual(data["unverified_hypotheses"], [])
         self.assertEqual(data["thrashing_ids"], [])
+
+
+class TestAuditByFormNotByMention(TempWorkspaceTestCase):
+    """An open unverified item is a matter of form (ledger engine polish II):
+    a PROBE or FIX row still marked with a question mark or holding a
+    hypothesis no evidence follows, a row marked with a question mark, a
+    hypothesis line, or a claim in a title. A row that merely names a
+    diagnostic id is never one."""
+
+    OPEN_PROBE = (
+        "- [?] PROBE [actor-b @ 2026-12-07 15:08] DIAG-2: the session id in the PreToolUse payload\n"
+        "  - revisions: 2\n"
+        "  - hypothesis [1]: H1\n"
+        "  - discriminator [1]: the failure journal\n"
+        "  - evidence [actor-b @ 2026-12-07 15:08]: cmd=`c1` | observed=`PARTIAL`\n"
+        "  - hypothesis [2]: H2\n"
+        "  - discriminator [2]: a workspace hook\n"
+        "  - evidence [actor-b @ 2026-12-12 17:49]: cmd=`c2` | observed=`VERIFIED LIVE`\n"
+    )
+    CLOSED_PROBE = (
+        OPEN_PROBE.replace("- [?] PROBE", "- [x] PROBE", 1)
+        + "  - closure [actor-b @ 2026-12-13 20:15]: conclusion=`c` | evidence_ref=`r` | sha256="
+        + "c" * 64
+        + "\n"
+    )
+    MENTIONS = (
+        "- [x] [actor-a @ 2026-12-12 20:49] Step 217: DIAG-2 scratch project, PreToolUse hook, owner instruction\n"
+        "  - goal: g\n"
+        "- [x] [actor-a @ 2026-12-12 21:29] Step 218: Routing after the DIAG-2 observation: record the evidence\n"
+        "- [x] [actor-a @ 2026-12-12 21:39] Step 219: DIAG-2 evidence recording and probe closure\n"
+    )
+    NOISE = (
+        "- [ ] [actor-d @ 2026-12-13 09:00] probe the flaky test in the runner\n"
+        "- [ ] [actor-d @ 2026-12-13 09:05] DIAG-3: an ordinary open task that names an id\n"
+        "- [ ] [actor-d @ 2026-12-13 09:10] hypothesis review before the release\n"
+        "- [ ] [actor-d @ 2026-12-13 09:15] unverified assumption check\n"
+    )
+    OPEN_FIX = (
+        "- [ ] FIX [actor-c @ 2026-11-24 08:30] INC-11: a verified defect waiting for its fix\n"
+        "  - hypothesis [1]: H1\n"
+        "  - evidence [actor-c @ 2026-11-24 08:29]: cmd=`cli --check` | observed=`SyntaxError line 4`\n"
+    )
+
+    def _check(self, content, *flags):
+        self._seed_tasks("# Tasks\n" + content)
+        return _run_triage(["check-tasks", "--tasks", str(self.tasks_path), "--json", *flags])
+
+    def test_an_open_probe_with_evidence_is_the_one_open_item_and_mentions_are_none(self):
+        res = self._check(self.MENTIONS + self.NOISE + self.OPEN_PROBE + self.OPEN_FIX)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual([item["id"] for item in data["unverified_hypotheses"]], ["DIAG-2"])
+        item = data["unverified_hypotheses"][0]
+        self.assertEqual(item["status"], "[?]")
+        self.assertIn("verified", item, "an item says whether evidence is on record")
+        self.assertTrue(
+            item["verified"],
+            "the evidence is on record; the open mark keeps the probe an open item",
+        )
+        self.assertEqual(sorted(item["id"] for item in data["verified_facts"]), ["INC-11"])
+        self.assertEqual(data["thrashing_ids"], [])
+        self.assertEqual(data["summary"]["unverified_count"], 1)
+
+        strict = self._check(self.MENTIONS + self.NOISE + self.OPEN_PROBE + self.OPEN_FIX, "--strict")
+        self.assertEqual(strict.returncode, 1)
+        self.assertIn("unverified=1, thrashing=[]", strict.stderr.splitlines()[0])
+
+    def test_once_the_probe_is_closed_by_the_tool_the_ledger_is_clean(self):
+        res = self._check(self.MENTIONS + self.NOISE + self.CLOSED_PROBE + self.OPEN_FIX)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["unverified_hypotheses"], [])
+        self.assertEqual(sorted(item["id"] for item in data["verified_facts"]), ["DIAG-2", "INC-11"])
+        self.assertEqual(data["thrashing_ids"], [])
+
+        strict = self._check(self.MENTIONS + self.NOISE + self.CLOSED_PROBE + self.OPEN_FIX, "--strict")
+        self.assertEqual(strict.returncode, 0, strict.stderr)
+
+    def test_a_probe_closed_by_hand_without_evidence_stays_an_open_item(self):
+        res = self._check(
+            "- [x] PROBE [actor-b @ 2026-12-07 15:08] DIAG-7: a guess\n"
+            "  - revisions: 1\n"
+            "  - hypothesis [1]: H1\n"
+            "  - discriminator [1]: never run\n"
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual([item["id"] for item in data["unverified_hypotheses"]], ["DIAG-7"])
+        item = data["unverified_hypotheses"][0]
+        self.assertIn("verified", item, "an item says whether evidence is on record")
+        self.assertFalse(item["verified"])
+        self.assertEqual(data["verified_facts"], [])
+
+    def test_a_hypothesis_line_under_a_plain_row_is_a_form_of_its_own(self):
+        plain = "- [x] [actor-a @ 2026-12-13 09:00] A plain title that names nothing\n  - hypothesis: a guess that was never run\n"
+
+        res = self._check(plain)
+
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual([item["id"] for item in data["unverified_hypotheses"]], ["line-2"])
+        self.assertEqual(data["verified_facts"], [])
+
+        # ... and an evidence line after the hypothesis settles it
+        res = self._check(plain + "  - evidence [actor-a @ 2026-12-13 09:05]: cmd=`c` | observed=`exit=0 ok`\n")
+        data = json.loads(res.stdout)
+        self.assertEqual(data["unverified_hypotheses"], [])
+        self.assertEqual([item["id"] for item in data["verified_facts"]], ["line-2"])
+
+    def test_a_row_marked_with_a_question_mark_is_a_form_with_or_without_an_id(self):
+        res = self._check("- [?] [actor-a @ 2026-12-13 09:00] An open question with no diagnostic id\n")
+        data = json.loads(res.stdout)
+        self.assertEqual([item["id"] for item in data["unverified_hypotheses"]], ["line-2"])
+
+        res = self._check("- [?] [actor-a @ 2026-12-13 09:00] DIAG-9: an open question written without the PROBE word\n")
+        data = json.loads(res.stdout)
+        self.assertEqual([item["id"] for item in data["unverified_hypotheses"]], ["DIAG-9"])
+
+    def test_thrashing_never_feeds_on_mentions(self):
+        res = self._check(self.MENTIONS, "--strict")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["unverified_hypotheses"], [])
+        self.assertEqual(data["thrashing_ids"], [])
+
+    def test_one_function_names_the_open_items_for_every_surface(self):
+        from scripts import triage_incident
+
+        self.assertTrue(
+            hasattr(triage_incident, "open_unverified_items"),
+            "the hook reads the tool, never a loop of its own",
+        )
+        self.assertEqual(triage_incident.open_unverified_items("# Tasks\n" + self.MENTIONS + self.NOISE + self.OPEN_PROBE), ["DIAG-2"])
+        self.assertEqual(triage_incident.open_unverified_items("# Tasks\n" + self.MENTIONS + self.CLOSED_PROBE), [])
+        # a question-mark row without an id is named by its header
+        self.assertEqual(
+            triage_incident.open_unverified_items("# Tasks\n- [?] [actor-a @ 2026-12-13 09:00] An open question\n"),
+            ["- [?] [actor-a @ 2026-12-13 09:00] An open question"],
+        )
+        # a code fence is no ledger row
+        self.assertEqual(
+            triage_incident.open_unverified_items("# Tasks\n```md\n- [?] PROBE: DIAG-1 an example\n```\n"),
+            [],
+        )
+
+
+class TestOneClockForTheLedger(TempWorkspaceTestCase):
+    """Both ledger tools stamp a row on one clock, local time (ledger engine
+    polish II): the step and Assignment rows always did; the probe, evidence,
+    fix and closure rows of the triage tool join them. Machine time stays UTC
+    where the format says so."""
+
+    LOCAL = datetime.datetime(2026, 12, 13, 20, 15)
+    UTC = datetime.datetime(2026, 12, 13, 13, 15)
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+
+        from scripts import _common
+
+        patcher = mock.patch.object(_common, "datetime")
+        clock = patcher.start()
+        self.addCleanup(patcher.stop)
+        real = datetime.datetime
+        clock.datetime.now.side_effect = lambda tz=None: self.UTC if tz is not None else self.LOCAL
+        clock.datetime.fromtimestamp.side_effect = real.fromtimestamp
+        clock.datetime.strptime.side_effect = real.strptime
+        clock.datetime.timezone.utc = datetime.timezone.utc
+
+    def _triage(self, *args):
+        """A triage verb run in this process, on the frozen clock. ``@tasks``
+        stands for ``--tasks <the ledger of this workspace>``."""
+        from scripts import triage_incident
+
+        argv = []
+        for arg in args:
+            argv.extend(["--tasks", str(self.tasks_path)] if arg == "@tasks" else [arg])
+        code = triage_incident.main(argv)
+        return code, self.tasks_path.read_text(encoding="utf-8")
+
+    def test_a_probe_row_is_stamped_in_local_time(self):
+        code, text = self._triage(
+            "probe", "@tasks", "--actor", ACTOR, "--id", "INC-500",
+            "--symptom", "s", "--hypothesis", "h", "--discriminator", "d",
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn(f"- [?] PROBE [{ACTOR} @ 2026-12-13 20:15] INC-500: s", text)
+
+    def test_evidence_fix_and_closure_rows_are_stamped_on_the_same_clock(self):
+        artifact = self.root / "capture.log"
+        artifact.write_bytes(b"capture")
+        digest = hashlib.sha256(b"capture").hexdigest()
+        self._triage(
+            "probe", "@tasks", "--actor", ACTOR, "--id", "INC-501",
+            "--symptom", "s", "--hypothesis", "h", "--discriminator", "d",
+        )
+        code, text = self._triage(
+            "record-evidence", "@tasks", "--actor", ACTOR, "--id", "INC-501",
+            "--command", "c", "--observed", "exit=0 ok", "--artifact", str(artifact),
+        )
+        self.assertEqual(code, 0)
+        self.assertIn(f"  - evidence [{ACTOR} @ 2026-12-13 20:15]: cmd=`c` | observed=`exit=0 ok`", text)
+        # the artifact clause is machine time and stays UTC
+        expected_mtime = datetime.datetime.fromtimestamp(
+            artifact.stat().st_mtime, tz=datetime.timezone.utc
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertIn(f"mtime_utc={expected_mtime})", text)
+
+        code, text = self._triage(
+            "close-probe", "@tasks", "--actor", ACTOR, "--id", "INC-501",
+            "--conclusion", "c", "--evidence-ref", "r", "--sha256", digest,
+        )
+        self.assertEqual(code, 0)
+        self.assertIn(f"  - closure [{ACTOR} @ 2026-12-13 20:15]: conclusion=`c`", text)
+
+        self._triage(
+            "probe", "@tasks", "--actor", ACTOR, "--id", "INC-502",
+            "--symptom", "s", "--hypothesis", "h", "--discriminator", "d",
+        )
+        self._triage(
+            "record-evidence", "@tasks", "--actor", ACTOR, "--id", "INC-502",
+            "--command", "c", "--observed", "exit=0 ok",
+        )
+        code, text = self._triage(
+            "promote", "@tasks", "--actor", ACTOR, "--id", "INC-502",
+            "--root-cause", "the cause", "--fix-scope", "none", "--target-role", TARGET_ROLE,
+        )
+        self.assertEqual(code, 0)
+        self.assertIn(f"- [ ] FIX [{ACTOR} @ 2026-12-13 20:15] INC-502: the cause", text)
+
+    def test_both_tools_take_the_stamp_from_one_function_of_the_shared_helpers(self):
+        from scripts import _common, record_step, triage_incident
+
+        self.assertTrue(hasattr(_common, "_local_now_hm"), "the shared helpers hold the ledger stamp")
+        self.assertIs(getattr(triage_incident, "_local_now_hm", None), _common._local_now_hm)
+        self.assertIs(getattr(record_step, "_local_now_hm", None), _common._local_now_hm)
+        self.assertEqual(_common._local_now_hm(), "2026-12-13 20:15")
+        # the machine clock stays UTC where the format says so
+        self.assertEqual(_common._utc_now_iso(), "2026-12-13T13:15:00Z")
+
+    def test_record_step_keeps_its_local_stamp_through_the_shared_clock(self):
+        from scripts import record_step
+
+        self.assertEqual(record_step.resolve_stamp(None, "tasks.md"), "2026-12-13 20:15")
+        self.assertEqual(record_step.resolve_stamp("2026-12-01 10:30", "tasks.md"), "2026-12-01 10:30")
+
+    def test_no_ledger_tool_keeps_a_clock_of_its_own(self):
+        record_path = REPO_ROOT / "scripts" / "record_step.py"
+
+        for path in (SCRIPT_PATH, record_path):
+            with self.subTest(script=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn("_local_now_hm", _names_imported_from_common(text))
+                self.assertNotRegex(text, r"^def _local_now_hm\(", re.M)
+                self.assertNotIn("datetime.datetime.now(", text)
+
+        # the triage tool no longer derives its row stamp from the UTC helper
+        self.assertNotIn("_utc_now_iso", _names_imported_from_common(SCRIPT_PATH.read_text(encoding="utf-8")))
 
 
 class TestArtifactInspection(TempWorkspaceTestCase):
@@ -620,8 +1325,8 @@ class TestLaneK1ManifestAndSkillContract(unittest.TestCase):
     def test_script_imports_common_without_duplication(self):
         text = SCRIPT_PATH.read_text(encoding="utf-8")
         self.assertRegex(text, r"from (?:scripts\.)?_common import .*_error_envelope")
-        self.assertRegex(text, r"from (?:scripts\.)?_common import .*_utc_now_iso")
-        self.assertNotRegex(text, r"^def (_error_envelope|_utc_now_iso)\(", re.M)
+        self.assertRegex(text, r"from (?:scripts\.)?_common import .*_local_now_hm")
+        self.assertNotRegex(text, r"^def (_error_envelope|_utc_now_iso|_local_now_hm)\(", re.M)
 
     def test_manifest_registers_triage_script_and_skill(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))

@@ -175,3 +175,22 @@ def _utc_now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )
+
+
+def _local_now_hm() -> str:
+    """Author stamp of a ledger row: local time ``YYYY-MM-DD HH:MM``.
+
+    One clock for every tool that writes ``tasks.md`` (ADR #22 single
+    source): the step and Assignment rows of ``record_step.py``, and the
+    probe, evidence, fix and closure rows of ``triage_incident.py``. Ledger
+    engine polish II (2026-12-13): local, because the ledger reads on the
+    clock of its authors - the step rows, the Assignment rows, the telemetry
+    rows and the observation dates were always local, and two clocks in one
+    file made the order of events lie (an evidence note stamped in UTC read
+    as if it had been written before the step that had ordered its
+    recording). Rows the triage tool wrote before that date keep their UTC
+    stamps: nothing re-stamps a written row.
+    Machine time stays UTC where the format says so - ``_utc_now_iso``, the
+    ``mtime_utc`` of an artifact clause, the ``created_at`` of a packet.
+    """
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")

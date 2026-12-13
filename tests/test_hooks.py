@@ -1020,6 +1020,123 @@ class TestWaveZ32PostToolUseFailureAndPreCompact(HooksTestBase):
         self.assertEqual(d2, {})
 
 
+class TestEpistemicAuditByForm(HooksTestBase):
+    """The SessionStart banner and the pre-compact advisory count an open
+    unverified item by form only, on the classification of the triage tool: a
+    closed step row that names a diagnostic id keeps no alert alive."""
+
+    OPEN_PROBE = (
+        "- [?] PROBE [actor-b @ 2026-12-07 15:08] DIAG-2: the session id in the PreToolUse payload\n"
+        "  - revisions: 2\n"
+        "  - hypothesis [1]: H1\n"
+        "  - discriminator [1]: the failure journal\n"
+        "  - evidence [actor-b @ 2026-12-07 15:08]: cmd=`c1` | observed=`PARTIAL`\n"
+        "  - hypothesis [2]: H2\n"
+        "  - discriminator [2]: a workspace hook\n"
+        "  - evidence [actor-b @ 2026-12-12 17:49]: cmd=`c2` | observed=`VERIFIED LIVE`\n"
+    )
+    CLOSED_PROBE = (
+        OPEN_PROBE.replace("- [?] PROBE", "- [x] PROBE", 1)
+        + "  - closure [actor-b @ 2026-12-13 20:15]: conclusion=`c` | evidence_ref=`r` | sha256="
+        + "c" * 64
+        + "\n"
+    )
+    MENTIONS = (
+        "- [x] [actor-a @ 2026-12-12 20:49] Step 217: DIAG-2 scratch project, PreToolUse hook, owner instruction\n"
+        "  - goal: g\n"
+        "- [x] [actor-a @ 2026-12-12 21:29] Step 218: Routing after the DIAG-2 observation: record the evidence\n"
+        "- [x] [actor-a @ 2026-12-12 21:39] Step 219: DIAG-2 evidence recording and probe closure\n"
+    )
+    NOISE = (
+        "- [ ] [actor-d @ 2026-12-13 09:00] probe the flaky test in the runner\n"
+        "- [ ] [actor-d @ 2026-12-13 09:05] DIAG-3: an ordinary open task that names an id\n"
+        "- [ ] [actor-d @ 2026-12-13 09:10] hypothesis review before the release\n"
+        "- [ ] [actor-d @ 2026-12-13 09:15] unverified assumption check\n"
+    )
+    UNVERIFIED_PROBE = (
+        "- [?] PROBE [actor-b @ 2026-12-13 09:00] DIAG-4: a guess that was never run\n"
+        "  - revisions: 1\n"
+        "  - hypothesis [1]: H1\n"
+        "  - discriminator [1]: d\n"
+    )
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "AGENTS.md").write_text("# Project Passport: Test\n## 1. Concept\n", encoding="utf-8")
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps({
+                "schema_version": "1.1.0",
+                "project_id": "test-project",
+                "installations": {"ag-main": {"harness_id": "antigravity", "status": "active"}},
+            }),
+            encoding="utf-8",
+        )
+
+    def _ledger(self, content):
+        (self.pk_dir / "tasks.md").write_text("# Tasks\n" + content, encoding="utf-8")
+
+    def _context(self, event):
+        rc, out, err = self._run_dispatch(["--harness", "claude-code", "--event", event], {})
+        self.assertEqual(rc, 0, err)
+        return json.loads(out).get("hookSpecificOutput", {}).get("additionalContext") or ""
+
+    @staticmethod
+    def _count(context, pattern):
+        found = re.search(pattern, context or "")
+        return int(found.group(1)) if found else 0
+
+    def _tool_count(self):
+        res = subprocess.run(
+            [
+                sys.executable, str(REPO_ROOT / "scripts" / "triage_incident.py"), "check-tasks",
+                "--tasks", str(self.pk_dir / "tasks.md"), "--json",
+            ],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return json.loads(res.stdout)["summary"]["unverified_count"]
+
+    def test_the_banner_names_the_open_probe_and_no_row_that_merely_names_it(self):
+        self._ledger(self.MENTIONS + self.NOISE + self.OPEN_PROBE)
+
+        ctx = self._context("session-start")
+
+        self.assertIn("Epistemic Alert: 1 open unverified item(s) in tasks.md: DIAG-2", ctx)
+        self.assertNotIn("Step 217", ctx)
+        self.assertNotIn("probe the flaky test", ctx)
+
+    def test_the_banner_is_silent_once_the_probe_is_closed_by_the_tool(self):
+        self._ledger(self.MENTIONS + self.NOISE + self.CLOSED_PROBE)
+
+        ctx = self._context("session-start")
+
+        self.assertNotIn("Epistemic Alert", ctx)
+
+    def test_the_pre_compact_advisory_names_the_same_single_item_and_falls_silent_after_the_close(self):
+        self._ledger(self.MENTIONS + self.NOISE + self.OPEN_PROBE)
+        ctx = self._context("pre-compact")
+        self.assertIn("Pre-Compact Epistemic Advisory: 1 unverified diagnostic item(s) pending: DIAG-2", ctx)
+        self.assertNotIn("Step 219", ctx)
+
+        self._ledger(self.MENTIONS + self.NOISE + self.CLOSED_PROBE)
+        self.assertEqual(self._context("pre-compact"), "")
+
+    def test_the_banner_the_advisory_and_check_tasks_count_the_same_items(self):
+        for label, content, expected in (
+            ("open probe with evidence", self.MENTIONS + self.OPEN_PROBE, 1),
+            ("closed by the tool", self.MENTIONS + self.CLOSED_PROBE, 0),
+            ("probe without evidence", self.MENTIONS + self.UNVERIFIED_PROBE, 1),
+            ("mentions only", self.MENTIONS, 0),
+            ("keyword titles only", self.NOISE, 0),
+        ):
+            with self.subTest(ledger=label):
+                self._ledger(content)
+                tool = self._tool_count()
+                banner = self._count(self._context("session-start"), r"Epistemic Alert: (\d+) open unverified")
+                advisory = self._count(self._context("pre-compact"), r"(\d+) unverified diagnostic item")
+                self.assertEqual((tool, banner, advisory), (expected, expected, expected))
+
+
 class TestWaveZ32ManifestAndInstaller(HooksTestBase):
     """Wave Z3.2: hooks.json quotes, 4 events, install.py lifecycle and Probe 5."""
 
@@ -2854,6 +2971,57 @@ class TestWaveUTier2GuardLedger(_Tier2GuardCase):
         self.assertIsInstance(reason, str)  # a deny reason, never None: an unchecked write is not admitted
         self.assertIn("internal error (RuntimeError)", reason)
         self.assertNotIn("supersecret-value-123", reason)  # the text of the error is never echoed
+
+
+class TestWaveUTier2GuardOverride(_Tier2GuardCase):
+    """META_PROJECT_ALLOW_RED_ZONE=1 relaxes the boundary gate for a chat the
+    guard does not govern and reaches neither Tier 2 guard: the pin of the
+    scratch probe of Step 227, brought into the tree by the ledger engine
+    polish II."""
+
+    OVERRIDE = {"META_PROJECT_ALLOW_RED_ZONE": "1"}
+    LEDGER = ".agents/project_knowledge/tasks.md"
+    RED = ".github/workflows/ci.yml"
+
+    def setUp(self):
+        super().setUp()
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((3, True, "route"))
+        (self.pk_dir / "boundaries.md").write_text(
+            "# Boundaries\n\n## Green Zone\n- `scripts/**`\n- `.agents/**`\n- `templates/**`\n\n"
+            "## Red Zone\n- `.github/**`\n",
+            encoding="utf-8",
+        )
+
+    def test_the_override_reaches_neither_the_session_guard_nor_the_ledger_guard(self):
+        red_edit = {"file_path": self.RED, "old_string": "a", "new_string": "b"}
+        # control: the override is active in the hook on this fixture (a Red
+        # zone path is stopped without it and admitted with it)
+        without = self._verdict(self._call("Edit", red_edit, _TIER2_OWNER))
+        self.assertNotEqual(without, "allow")
+        self.assertEqual(self._verdict(self._call("Edit", red_edit, _TIER2_OWNER), env=self.OVERRIDE), "allow")
+
+        # ... and reaches neither guard: a recorded role chat is still denied
+        send = self._call("SendToSession", {"sessionId": self.beta}, self.alpha)
+        edit = self._call("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha)
+        self.assertEqual(self._verdict(send, env=self.OVERRIDE), "deny")
+        self.assertEqual(self._verdict(edit, env=self.OVERRIDE), "deny")
+        self.assertIn("session-tool guard", self._reason(send, env=self.OVERRIDE))
+        self.assertIn("ledger guard", self._reason(edit, env=self.OVERRIDE))
+
+    def test_only_the_exact_value_is_an_override(self):
+        red_edit = {"file_path": self.RED, "old_string": "a", "new_string": "b"}
+        without = self._verdict(self._call("Edit", red_edit, _TIER2_OWNER))
+        commit = {"command": "git commit --no-verify -m 'skip checks'"}
+        self.assertEqual(self._verdict(self._call("Bash", commit, _TIER2_OWNER)), "deny")
+
+        for value in ("true", "yes", "0", ""):
+            with self.subTest(value=value):
+                call = self._call("Edit", red_edit, _TIER2_OWNER)
+                self.assertEqual(self._verdict(call, env={"META_PROJECT_ALLOW_RED_ZONE": value}), without)
+                # the Bash guard takes the exact value too
+                call = self._call("Bash", commit, _TIER2_OWNER)
+                self.assertEqual(self._verdict(call, env={"META_PROJECT_ALLOW_RED_ZONE": value}), "deny")
 
 
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
