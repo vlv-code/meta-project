@@ -390,8 +390,36 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 16:18] **Assignment 5:** Post-wave cleanup and release 1.0.0-beta.7
   - plan: docs/superpowers/plans/2026-12-14-post-wave-hygiene-and-release.md
   - mode: route
-  - status: open — 1 of 1 tasks closed
+  - status: open — 9 of 9 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 16:22] Step 255: Routing: owner go on the cleanup and release plan - C1 records commit service dispatched to the Steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-14 16:29] Step 256: Lane C1 records commit service: E2 opt-in and plan records on dev, 8 paths, no push
+  - goal: Commit the uncommitted records of the E2 opt-in and of the plan drafting exactly as they stand on dev - four conventional commits (reports/knowledge/team/plan), staged-tree battery per commit, no push
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close the service with the hashes and battery numbers for the dispatcher - lanes C2+ follow on dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 16:53] Step 257: Routing: C1 verified landed (4 commits, 77 ahead, nothing pushed) - C2 release notes and version dispatched to the Steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-14 16:58] Step 258: Lane C2: release notes 1.0.0-beta.7, version in five carriers, README truth parity
+  - goal: Write the CHANGELOG section for the range a4495b9..HEAD from the ledger rows, bump 1.0.0-beta.7 in the five carriers and the two README badges, and bring both READMEs to truth parity (the two guards, the session-start budget, the interaction-mode vocabulary) - docs and manifests only, no commit (lane C5), no push, no tag
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Hand the section, the bumps and the parity edits to the C4 acceptance and the C5 commit service - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 17:10] Step 259: Routing: C2 verified in the tree (release notes, version, READMEs) - C3 E4 docs tail dispatched to the dev lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-14 17:16] Step 260: Lane C3: E4 docs tail - ADR #28 with heading lock, philosophy note, canon range, Wave U plan E4 line
+  - goal: Write TDD-First into the narrative docs: ADR #28 in docs/decisions_and_roadmap.en.md after #27 in the house shape (Context, Decision, five Decision-RTL labels) written from the Step 251 record; the TDD passage follows the North Star; section 1.2 of docs/framework_philosophy_and_vision.md gains the invariant in Russian; the weak_spots canon range gains #28; the E4 line of the Wave U plan resolves (owner 2026-12-14, Step 250; landed Step 251, fa13821). Locks RED first and moved never weakened: the ADR #28 heading lock beside the #27 lock, the section-1 heading pins in test_wave_s_contracts.py and test_wave_u_contracts.py, the weak_spots range pin, required_adrs in test_docs_invariants.py. Docs and tests only; no commit (lane C5), no push.
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: C4 Guardian acceptance of lane C3 - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 17:28] Step 261: Routing: C3 verified in the tree (ADR 28 with its lock, philosophy note, canon range) - C4 acceptance dispatched to the Guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-14 17:35] Step 262: Lane C4 acceptance of C2 and C3 on the uncommitted tree (packet h-32dfe497402a)
+  - goal: Independent read-only acceptance of lane C2 (release notes 1.0.0-beta.7, version in five carriers, README truth parity) and lane C3 (E4 docs tail with ADR #28 and its locks) per the seven criteria of the C4 packet: release-note truth against the ledger rows and the a4495b9..HEAD range, version parity under the release.yml rule, README parity EN/RU with the TDD-First open question decided, ADR #28 faithfulness with a mutant run and a RED replay of the locks, no foreign hunks, the full battery plus the dist battery plus the plan section 5 gates, and the breaking reading against the beta-line policy
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close the row with the verdict and every measured number, then the C5 commit service carries the lanes and these rows - executor: dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 17:46] Step 263: Routing: C4 PASS accepted as recorded - C5 commit service dispatched to the Steward, the push waits for the owner's word
 
 
 
