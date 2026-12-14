@@ -1053,5 +1053,90 @@ class TestRetiredWording(unittest.TestCase):
             self.assertIsNone(sync_templates._previous_template(root))
 
 
+class TestProfilePathFilling(unittest.TestCase):
+    """Lane C11 (cleanup plan section 4): the template names the telemetry
+    destination through the binding — `{{PROFILE_PATH}}`, the `profile_path`
+    the registry binds to the actor a stored prompt declares — and the
+    renderer fills it from that registry, refusing the file when the actor
+    names no binding. A stored prompt is never edited by hand: the line
+    lands as a render of the template, replacing the retired one."""
+
+    OLD_STEP_B = (
+        "   - *Step B (Telemetry Closeout):* Add one entry to the telemetry "
+        "log in `.agents/team/{{ROLE_ID}}/profile.md`.\n"
+    )
+    NEW_STEP_B = (
+        "   - *Step B (Telemetry Closeout):* Add one entry to the telemetry "
+        "log in `{{PROFILE_PATH}}` (the `profile_path` of your binding in "
+        "`.agents/meta-project.json`).\n"
+    )
+    TEMPLATE_OLD = TEMPLATE.replace(STEP_B, OLD_STEP_B)
+    TEMPLATE_NEW = TEMPLATE.replace(STEP_B, NEW_STEP_B)
+    ZC_PROFILE = ".agents/team/agent-dev-lead-zc/profile.md"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="c11-profile-path-")
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def _repo(self, template: str, stored: str, bindings: str) -> None:
+        canonical = self.root / "templates" / "team"
+        canonical.mkdir(parents=True)
+        (canonical / "system_prompt.md").write_bytes(_bytes(template))
+        path = self.root / ".agents" / "team" / ROLE_DIR / "system_prompt.md"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(_bytes(stored))
+        (self.root / ".agents" / "meta-project.json").write_text(
+            '{"roles": {"agent-dev-lead": {"bindings": ' + bindings + "}}}",
+            encoding="utf-8",
+        )
+
+    def _run(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = sync_templates.main(["--repo-root", str(self.root), *args])
+        return rc, out.getvalue(), err.getvalue()
+
+    def _text(self) -> str:
+        return (
+            self.root / ".agents" / "team" / ROLE_DIR / "system_prompt.md"
+        ).read_text(encoding="utf-8")
+
+    def test_the_binding_profile_path_fills_the_amended_step_line(self):
+        stored = _render(self.TEMPLATE_OLD)
+        self._repo(
+            self.TEMPLATE_NEW,
+            stored,
+            '{"zc-main": {"actor_id": "%s", "profile_path": "%s"}}'
+            % (ACTOR, self.ZC_PROFILE),
+        )
+        with _reading_previous(self.TEMPLATE_OLD):
+            rc, out, err = self._run("--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        text = self._text()
+        self.assertIn(
+            "log in `" + self.ZC_PROFILE + "` (the `profile_path` of your binding "
+            "in `.agents/meta-project.json`).",
+            text,
+        )
+        self.assertNotIn("{{", text)
+        self.assertNotIn("log in `.agents/team/agent-dev-lead/profile.md`.", text)
+        self.assertIn("replaced the retired line of a step", out)
+        self.assertIsNone(_drift(self.TEMPLATE_NEW, text))
+
+    def test_an_actor_without_a_binding_refuses_the_file(self):
+        stored = _render(self.TEMPLATE_OLD)
+        self._repo(self.TEMPLATE_NEW, stored, "{}")
+        with _reading_previous(self.TEMPLATE_OLD):
+            rc, out, err = self._run("--write", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self._text(), stored)
+        self.assertIn("{{PROFILE_PATH}}", err)
+        # The refusal is the existing one of the render: a placeholder the
+        # stored prompt does not reveal — the registry names no binding, so
+        # no value is guessed into the line.
+        self.assertIn("does not reveal", err)
+
+
 if __name__ == "__main__":
     unittest.main()
