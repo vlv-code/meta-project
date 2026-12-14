@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://www.python.org/)
-[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.6-orange.svg)](CHANGELOG.md)
+[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.7-orange.svg)](CHANGELOG.md)
 [![CI](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml/badge.svg)](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml)
 [![Boosty](https://img.shields.io/badge/Donate-Boosty-F15F2C.svg)](https://boosty.to/oovlvoo)
 [![USDT TON](https://img.shields.io/badge/Donate-USDT%20TON-26A17B.svg)](#support-the-project)
@@ -70,7 +70,7 @@ npx skills add vlv-code/meta-project
 ```
 
 > [!IMPORTANT]
-> Per-skill installers copy the skill folders only. `sync-architecture` is the single standalone skill; the other nine require the repository's `scripts/` and `templates/` to run — install the full plugin or package instead of cherry-picking individual skills.
+> Per-skill installers copy the skill folders only. `sync-architecture` is the single standalone skill; the other eleven require the repository's `scripts/` and `templates/` to run — install the full plugin or package instead of cherry-picking individual skills.
 
 ---
 
@@ -169,6 +169,7 @@ Project vocabulary used across this README, the skills, and the scripts — ever
 | Harness | An agent environment (Claude Code, Cursor, Windsurf, ZCode, ...) detected from environment signatures. | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
 | Installation | An entry in `.agents/meta-project.json` registering a harness in this repository. | [Architecture Decision Records and Roadmap (RU)](docs/decisions_and_roadmap.md) |
 | Deployment modes | Shared (committed to Git) / invisible overlay (local only). | [Deployment Modes (Quickstart #6)](#6-deployment-modes-shared-repo-level-vs-invisible-overlay) |
+| Interaction modes | The handoff topology of an `orchestrator-hosted` installation: `route` (every hop mediated by the intake dispatcher) or `chain` (recorded roster peers exchange Handoff Packets directly); declared in the registry (`orchestration.interaction_mode`), read by a role from the mode line of its task's Assignment, fail-closed to `route`. | [Canonical Architecture Decisions & Lessons Learned (EN) — ADR #27](docs/decisions_and_roadmap.en.md) |
 
 Zone mini-example (paths are illustrative):
 
@@ -216,7 +217,7 @@ Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zon
   - `scripts/triage_incident.py` — Zero-dependency epistemic triage CLI implementing deterministic subcommands: `probe`, `record-evidence`, `promote` (fail-closed gate preventing premature fix tasks), `close-probe` (closes a verified probe in place), `check-tasks`, and `artifact` comparison.
 - **`hooks/`**:
   - `hooks/install.py` — Zero-dependency multi-harness hook installer (`install`/`verify`/`uninstall` for Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex, and local Git `pre-commit`).
-  - `hooks/dispatch.py` — Zero-dependency event dispatcher mapping `pre-tool-use` (boundary gate + `Bash`/`run_command` anti-bypass guard), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation`, and `session-start` (<1500 tokens context injection) with strict stdout purity.
+  - `hooks/dispatch.py` — Zero-dependency event dispatcher mapping `pre-tool-use` (boundary gate, `Bash`/`run_command` anti-bypass guard, and — on `orchestrator-hosted` installations with launch records — the mode-aware session-tool red line and the ledger-write guard of the interaction topology, fail-closed), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation`, and `session-start` (<4000-character context injection) with strict stdout purity.
   - `hooks/hooks.json` — Native plugin hooks manifest for Claude Code / ZCode registering `SessionStart`, `PreToolUse` (`--red-policy ask`), `PostToolUseFailure`, and `PreCompact`.
   - `hooks.json` — Native Antigravity plugin-root hooks manifest (`meta-project-guard`: `SessionStart`, `PreToolUse` with `--red-policy ask`, `PostToolUse`, `PreInvocation`).
 - **`docs/`**:
