@@ -6,19 +6,28 @@ Before starting work, every agent MUST review the active task list and, if neces
 ---
 
 ## Team Task Management Rules
-1. **Authorship and Timestamp Logging:** Every task and subtask is logged in the format:
-   `- [ ] [agent-id @ YYYY-MM-DD HH:MM] Task description`
-2. **Delegation (Out-of-Scope Handoff):** If a subtask exceeds the current agent's boundaries, it is logged in "Delegated Subtasks" with the target role (`agent-<role>`).
+1. **Authorship and Timestamp Logging:** Every task and subtask is logged with qualified actor attribution in the format:
+   `- [ ] [<actor_id> @ YYYY-MM-DD HH:MM] Task description`
+2. **Delegation (Out-of-Scope Handoff):** If a subtask exceeds the current agent's boundaries, it is logged in "Delegated Subtasks" with explicit sender and recipient actors (`[<from_actor_id> -> <to_actor_id> @ YYYY-MM-DD HH:MM]`).
 3. **Step Completion:** Upon completing a task, change the status to `- [x]` and optionally append a 1-line summary result.
-4. **Sanctity of Other Agents' Notes:** Agents are prohibited from deleting or modifying entries written by others. Editing is restricted to own entries (status, details).
-5. **Assignments (large changes):** The intake dispatcher opens one Assignment per large change (`python scripts/record_step.py --actor-id <dispatcher_actor_id> --assignment-open --title "<text>" [--plan <path|url>] [--mode route|chain]`) and closes it with `--assignment-close <N> --summary "<text>"` only after every task under it is closed. The Assignment row is marked `**Assignment N:**` and carries `plan:` (the plan file, when there is one), `mode:` (the interaction mode of this task — the intake dispatcher alone writes the line and changes it with `--assignment-mode <N> --mode <route|chain> --summary "<text>"` when the user names the mode or it judges another mode more optimal for a task inside an already open Assignment; no other role edits it) and `status:` (how many of its task rows are closed; every write of the tool recounts the `status:` line and `--assignment-recount` does it on demand); the small changes that complete it are ordinary task rows standing at column 0 under it (never a heading, never a nested row: every reader of this file must see them). A role that receives a prompt reads the open Assignment and its plan, opens its own rows under it (`--open`; `--assignment <N>` names an older open Assignment) and closes them when done; unexpected work is one more task row under the same Assignment. Compaction keeps the newest three closed Assignments and everything open.
+4. **Sanctity of Other Agents' Notes:** Agents are prohibited from deleting or modifying entries written by others. Editing is restricted to own entries (status, details). Upon finding an error in another agent's note, present the conflict description with arguments to the user.
+5. **Checkpoint (pause/handoff):** An in-flight or handed-over task is marked `- [>]` and carries a compact checkpoint block (goal / decided / done: verified facts with links / open / next: single next step + executor). Update the checkpoint at milestones. On completion it collapses to `- [x]` (details go to telemetry/observations per DoD, not into this file). Context recovery (`ground-meta-project`) resumes from the last `- [>]` entry.
+6. **Epistemic Triage (Probe vs Fix):** Do NOT commit unverified diagnoses or speculative `FIX` tasks. Record investigative hypotheses as `- [?] PROBE:` items and promote them to `- [ ] FIX:` ONLY after attaching verified `evidence:` via `scripts/triage_incident.py`; a probe whose evidence confirms a fact rather than a defect is closed in place by `scripts/triage_incident.py close-probe`:
+   ```markdown
+   - [?] PROBE: [{{ACTOR_ID}} @ {{CURRENT_DATE}}] Hypothesis statement + 1-step discriminator
+   - [x] PROBE: [{{ACTOR_ID}} @ {{CURRENT_DATE}}] evidence: <command output/path/artifact>
+   - [ ] FIX: [{{ACTOR_ID}} @ {{CURRENT_DATE}}] Verified fix target (promoted from PROBE)
+   - [x] PROBE: [{{ACTOR_ID}} @ {{CURRENT_DATE}}] A confirmed fact, not a defect (closed in place by `close-probe`)
+     - closure [{{ACTOR_ID}} @ {{CURRENT_DATE}}]: conclusion=<what the evidence confirmed> | evidence_ref=<command output/path> | sha256=<digest the recorded evidence holds>
+   ```
+7. **Assignments (large changes):** The intake dispatcher opens one Assignment per large change (`python scripts/record_step.py --actor-id <dispatcher_actor_id> --assignment-open --title "<text>" [--plan <path|url>] [--mode route|chain]`) and closes it with `--assignment-close <N> --summary "<text>"` only after every task under it is closed. The Assignment row is marked `**Assignment N:**` and carries `plan:` (the plan file, when there is one), `mode:` (the interaction mode of this task — the intake dispatcher alone writes the line and changes it with `--assignment-mode <N> --mode <route|chain> --summary "<text>"` when the user names the mode or it judges another mode more optimal for a task inside an already open Assignment; no other role edits it) and `status:` (how many of its task rows are closed; every write of the tool recounts the `status:` line and `--assignment-recount` does it on demand); the small changes that complete it are ordinary task rows — author stamp, status and, while in flight, a checkpoint block — standing at column 0 under it (never a heading, never a nested row: every reader of this file must see them). A role that receives a prompt reads the open Assignment and its plan, opens its own rows under it (`--open`; `--assignment <N>` names an older open Assignment) and closes them when done; unexpected work is one more task row under the same Assignment. Compaction keeps the newest three closed Assignments and everything open.
 
 ---
 
 ## Active Objective
-- **Task:** Wave Z4 implementation — Final Backlog Closure (P1.3 Tier 0 Micro, P1.4 English ADRs/Lessons Learned Canon, P2.4 Decision-RTL in passports/skills, tasks.md hygiene) (docs/decisions_and_roadmap.md §7.3, §11)
+- **Task:** Wave U close-out, owner-side tail — the lanes T1-T13 are landed and accepted (the mode-aware session-tool guard with its docs, the ledger engine tail, the docs lane T10, the one-time compaction apply); what remains is the owner-side confirmation of E4 and the push of the local commit backlog (docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md, section 10 gates)
 - **Initiator:** User
-- **Start Date:** 2026-11-25
+- **Start Date:** 2026-12-07
 
 ---
 
@@ -199,10 +208,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Steward commit service for the 8 paths of Step 211, then the passports and scan text lane T6b (the two commands are still unnamed there) and the CHANGELOG/README parity lane - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-12 01:15] Step 213: Ledger stage 2 polish commit service (Step 211)
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] **Assignment 3:** Wave U tail: guard mode source, docs lane, ledger engine items
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] **Assignment 3:** Wave U tail: guard mode source, docs lane, ledger engine items
   - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
   - mode: route
-  - status: open — 20 of 20 tasks closed
+  - status: closed — 20 of 20 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] Step 226: Routing: owner mode-source and names decisions recorded - the mode-source task ordered ahead of the docs lane
   - goal: Record the owner decisions of 2026-12-13, sequence the mode-source task ahead of the T10 docs lane, and settle the second-rule question
   - decided: n/a
@@ -323,6 +332,59 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: the dispatcher closes the third Assignment and reports the wave tail - dispatcher routing
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 09:35] **Assignment 4:** Wave U tail: backfill records, push and release services
+  - plan: n/a
+  - mode: route
+  - status: open — 7 of 8 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 09:35] Step 246: Routing: backfill lane verified - tail Assignment opened, Guardian continuation dispatched
+  - goal: Verify the three lane items and the lock moves, open the tail Assignment the tool requires, and dispatch the two pending rows
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian records the Step 165 retro row and the lane report row under the tail Assignment
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-14 09:43] Step 247: Acceptance of the archived Step 165, recorded on the owner's word (E1 remainder)
+  - goal: Record retroactively the acceptance of the archived Step 165: the work verified standing in the tree on the owner's word of 2026-12-14
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the E4 confirmation and the push step - owner and dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-14 09:44] Step 248: Backfill lane report: live header, Step 165 pointer, DIAG-2 pointer, locks and batteries
+  - goal: Record the three items of the backfill lane with the numbers: the header verbatim to the template, the two lock moves, both batteries
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the E4 confirmation and the push step - owner and dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 09:56] Step 249: Routing: backfill records verified - E1 closed, E4 confirmation package prepared for the owner
+  - goal: Verify the two tail rows and present the North Star amendment with its Decision-RTL draft for the owner's confirmation
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the owner E4 confirmation, then the dev-lead lane amends the four AGENTS copies
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 09:59] Step 250: Routing: the owner confirmed E4 - the TDD-First North Star lane routes to the dev lead
+  - goal: Record the E4 confirmation with its attribution and dispatch the four-copy North Star amendment lane
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead amends the North Star on the dispatcher prompt - executor agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-14 10:07] Step 251: Wave U tail: the TDD-First North Star amendment (E4, owner word)
+  - goal: Amend section 1 of the four AGENTS copies with the confirmed TDD-First bullet and record the Decision-RTL
+  - decided: The owner confirmed E4 on 2026-12-14 with the wording the dispatcher proposed (its routing row of 09:56; the confirmation stands in the routing row of 09:59 and in the prompt of this lane): the TDD-First North Star bullet, word for word, immediately before the Adversarial Testing Invariant, which stays unchanged. Locks read before any edit: no test pins the North Star list or the section 1 wording by name (the passport locks are presence checks of other tokens and the parity of the sync), so none moves and no Red Zone file is touched. One word lock is born for the confirmed bullet in tests/test_wave_u_contracts.py, RED on the pre-amendment copies before the first edit. The init resource and its mirror are written by scripts/sync_templates.py alone.
+  - done: n/a
+  - open: Decision-RTL (E4). Goal: Make TDD-First a North Star of the framework passport - implementation work starts from a failing test (the contract RED before implementation code exists, adversarial cases in the same phase, GREEN only by making the test pass), docs-only and records work exempt where no testable contract exists; the conditional Adversarial Testing Invariant stays unchanged right after the new bullet. Affected North Stars: the North Stars list of section 1 grows by one bullet (No Context Bloat: the root passport gains one line); Structural Canonicity and Validation - the four copies stay in parity through scripts/sync_templates.py and the bullet is word-locked; the Adversarial Testing Invariant keeps its wording and its place; the Decision-RTL protocol of section 6 is applied as this record. Rationale: owner decision Q8 of 2026-12-07 (let us try it) and the separate confirmation of 2026-12-14, entry condition E4 of the Wave U plan - Waves S and U already worked adversarial RED-first, so the North Star costs nothing extra in practice and removes the conditional reading; the template carries the bullet too, so a new project inherits it. Risks and Trade-offs: (1) the boundary of the exemption (where no testable contract exists) is a judgement of the agent, and that RED truly came first is a process fact no hook can verify; (2) every new project inherits the North Star through the template while the init question and the tdd scenario key of owner decision Q6 are not built - a follow-up lane; (3) narrative docs still describe the list without TDD-First - the framework philosophy note (the README link for North Stars), the English ADR lesson on TDD, the E4 line of the Wave U plan, and a CHANGELOG entry to come; (4) the boundary gate reports an architecture drift warning for the synced resource under skills; no component, entrypoint or data flow changed, so architecture.md is untouched. Verification Result and Impact: the bullet stands word for word at line 15 of the four copies, the line right before the unchanged Adversarial Testing Invariant, one added line per copy against HEAD; the word lock was RED on the pre-amendment copies on the working tree and on a git archive export of 2729c6a and GREEN after the edit and the sync, with 10 of 10 mutants killed in scratch; sync drift 0 with and without prompts; battery 1413 tests in 299 classes, 0 failures, 0 errors, 2 skipped; pyflakes clean, identity 0 errors, boundary gate exit 0. Open points for routing: (a) the doc tail of item (3), with an ADR entry if the dispatcher wants one - not edited here, outside the four copies; (b) the draft of the dispatcher's package stood in no ledger row and in no telemetry row (both carry n/a), so the five fields above were composed from the memo of 2026-12-07 (sections 6.2 and 6.4), the E4 line of the plan and the confirmed wording; (c) the Q6 follow-up of item (2).
+  - next: the E2 opt-in step - owner and dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 10:40] Step 252: Routing: E4 verified landed - E2 opt-in route prepared, the decision list goes to the owner
+  - goal: Verify the North Star amendment lane and prepare the E2 opt-in route with its prerequisites and decisions
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the owner E2 go, then the dispatcher runs the manage flow in this chat
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 10:46] Step 253: E2 opt-in: the manage-meta-project flow for the zc-main binding switch
+  - goal: Run the manage flow for the orchestrator-hosted opt-in: binding declaration, model agreement, mode, quad launch
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the manage report and the launch records, then the owner entry point switch
 
 
 

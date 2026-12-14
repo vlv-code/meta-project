@@ -1510,21 +1510,15 @@ class TestAssignmentTexts(unittest.TestCase):
             self.assertIn(token, rules, f"the live ledger rules miss {token!r}")
 
         # Verbatim the template rule, so the live header cannot drift from
-        # it again. The live header predates the template (its rules 1 to 4
-        # are the old wording, the checkpoint rule was never backfilled),
-        # hence the other number and the missing checkpoint clause.
+        # it again. The header backfill lane (owner's word 2026-12-14) has
+        # aligned the live rules 1-7 with the template word for word.
         template_rule = next(
             line for line in self.TEMPLATE.read_text(encoding="utf-8").split("\n")
             if "7. **Assignments (large changes):**" in line
         )
-        live_rule = next(line for line in text.split("\n") if "5. **Assignments (large changes):**" in line)
-        self.assertEqual(
-            live_rule.replace("5. **Assignments", "7. **Assignments", 1),
-            template_rule.replace(
-                "ordinary task rows — author stamp, status and, while in flight, a checkpoint block — standing",
-                "ordinary task rows standing",
-            ),
-        )
+        live_rule = next(line for line in text.split("\n") if "7. **Assignments (large changes):**" in line)
+        # Verbatim now: the clause-strip deviation left with the pre-backfill header.
+        self.assertEqual(live_rule, template_rule)
 
     def test_the_dispatcher_role_id_has_one_source(self) -> None:
         definitions, importers = [], []
@@ -1576,7 +1570,7 @@ class TestModeLineTexts(AssignmentFixtureTest):
         "inside an already open Assignment; no other role edits it",
         "every write of the tool recounts the `status:` line and `--assignment-recount` does it on demand",
     )
-    LIVE_RULE_START = "5. **Assignments (large changes):**"
+    LIVE_RULE_START = "7. **Assignments (large changes):**"
     TEMPLATE_RULE_START = "7. **Assignments (large changes):**"
 
     @staticmethod
@@ -1660,7 +1654,7 @@ class TestModeLineTexts(AssignmentFixtureTest):
         for phrase in self.RULE_7_PHRASES:
             self.assertIn(phrase, live, f"the live rule must carry {phrase!r}")
         # The rule keeps its number until the whole header is backfilled.
-        self.assertNotIn("7. **Assignments", live)
+        self.assertIn("7. **Assignments", live)
 
 
 if __name__ == "__main__":

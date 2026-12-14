@@ -12,6 +12,7 @@
   - **Evidence-First Triage & Probe Discipline:** label unverified causes `HYPOTHESIS`; treat any leading user premise as a testable hypothesis verified by a 1-step discriminator before answering; promote to fixes only with verified `evidence:` via `triage-incident`.
   - **Default Deny Boundaries:** Any directory not explicitly mapped in boundaries is strictly Red Zone.
   - **Default Closed Tooling:** Core framework and agents operate in a zero-dependency closed loop by default. External tools and third-party dependencies are permitted ONLY when explicitly declared (opt-in) in project specification or requested by user. Liability for external tool failures rests on the project/operator.
+  - **TDD-First:** Implementation work starts from a failing test: the contract is written RED before implementation code exists, adversarial cases ride the same phase, and GREEN is reached only by making the test pass - no implementation lands without a test that failed first. Docs-only and records work are exempt where no testable contract exists.
   - **Adversarial Testing Invariant:** When applying TDD, write negative/adversarial tests (boundary conditions, malformed input, failure modes) and confirm RED before writing implementation code to transition to GREEN.
   *(Any decisions contradicting these principles are prohibited)*
 

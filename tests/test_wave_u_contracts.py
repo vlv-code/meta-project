@@ -29,6 +29,11 @@ U5  Tier 1 (text only): rule 5 of the role prompt template is mode-qualified —
 U7  the doc tail of the wave (plan row T10): the two guards of
     hooks/dispatch.py (tasks T7 and T7b), the ledger engine of Step 230,
     ADR #27, the weak_spots closures and the manifest edge of the hook.
+
+E4  the TDD-First North Star (entry condition E4, owner confirmation of
+    2026-12-14): the bullet the owner confirmed, word for word, in every
+    copy of the passport, right before the unchanged Adversarial Testing
+    Invariant.
 """
 from __future__ import annotations
 
@@ -1484,6 +1489,67 @@ class TestLaneU7PlanRow(unittest.TestCase):
             row,
             "the catalog row still names the first packet as the source of the mode",
         )
+
+
+# ---------------------------------------------------------------------------
+# The TDD-First North Star (Wave U entry condition E4; the owner confirmed the
+# wording on 2026-12-14). The bullet is a sub-bullet of the North Stars list of
+# section 1, the line right before the Adversarial Testing Invariant, which
+# stays as it was.
+# ---------------------------------------------------------------------------
+NORTH_STAR_INDENT = "  "
+TDD_FIRST_BULLET = (
+    "- **TDD-First:** Implementation work starts from a failing test: the "
+    "contract is written RED before implementation code exists, adversarial "
+    "cases ride the same phase, and GREEN is reached only by making the test "
+    "pass - no implementation lands without a test that failed first. Docs-only "
+    "and records work are exempt where no testable contract exists."
+)
+ADVERSARIAL_TESTING_INVARIANT = (
+    "- **Adversarial Testing Invariant:** When applying TDD, write "
+    "negative/adversarial tests (boundary conditions, malformed input, failure "
+    "modes) and confirm RED before writing implementation code to transition "
+    "to GREEN."
+)
+
+
+class TestTddFirstNorthStar(unittest.TestCase):
+    """Entry condition E4: the TDD-First bullet in the four copies of the
+    passport, word for word and at the place the owner chose. A shipped copy
+    is read always; the mirror only on the self-installation."""
+
+    def test_every_copy_carries_the_bullet_once_word_for_word(self):
+        line = NORTH_STAR_INDENT + TDD_FIRST_BULLET
+        for path in PASSPORT_COPIES:
+            with self.subTest(passport=path.relative_to(REPO_ROOT).as_posix()):
+                self.assertEqual(
+                    _text(path).split("\n").count(line),
+                    1,
+                    f"{path} must carry the TDD-First North Star once, word for word",
+                )
+        if DOGFOOD.is_file():
+            self.assertEqual(_text(INIT_PASSPORT_MIRROR), _text(TEMPLATE_PASSPORT))
+
+    def test_the_bullet_stands_right_before_the_unchanged_adversarial_invariant(self):
+        bullet = NORTH_STAR_INDENT + TDD_FIRST_BULLET
+        adversarial = NORTH_STAR_INDENT + ADVERSARIAL_TESTING_INVARIANT
+        for path in PASSPORT_COPIES:
+            with self.subTest(passport=path.relative_to(REPO_ROOT).as_posix()):
+                lines = _text(path).split("\n")
+                self.assertEqual(
+                    lines.count(bullet), 1, f"{path} must carry the TDD-First North Star once"
+                )
+                self.assertEqual(
+                    lines.count(adversarial),
+                    1,
+                    f"{path}: the Adversarial Testing Invariant must stand once, as it was",
+                )
+                self.assertEqual(
+                    lines[lines.index(bullet) + 1],
+                    adversarial,
+                    f"{path}: the TDD-First North Star must stand immediately before the "
+                    "Adversarial Testing Invariant",
+                )
 
 
 if __name__ == "__main__":
