@@ -2655,5 +2655,63 @@ class TestHandoffRelayPolicyInInitReport(unittest.TestCase):
                 )
 
 
+# ---------------------------------------------------------------------------
+# TestReportWritesLandLF (lane C13, owner gate G4)
+# ---------------------------------------------------------------------------
+class TestReportWritesLandLF(TempDirTestCase):
+    """Every write of the report engine lands LF on Windows too. Measured
+    2026-12-14: the two zc-main latest.json pointers held 8 CRLF each —
+    text-mode writes without a newline argument translate through
+    os.linesep (weak_spots, the 2026-11-30 entry); the engine writes the
+    run reports, the latest pointers and the deconflicted passports
+    through it."""
+
+    def test_save_report_lands_the_report_and_the_pointer_lf(self):
+        repo = _init_git_repo(self.base / "repo")
+        (repo / "AGENTS.md").write_text("# Passport\n", encoding="utf-8")
+        _commit_all(repo)
+        report = _base_init_report(repo, "init-20261214T120000Z-lf000001")
+        path = save_report(repo, "ag-main", "init", report)
+        for target in (path, path.parent / "latest.json"):
+            with self.subTest(file=target.name):
+                data = target.read_bytes()
+                self.assertGreater(data.count(b"\n"), 0, f"{target.name} is empty")
+                self.assertNotIn(b"\r\n", data, f"{target.name} carries CRLF on disk")
+                json.loads(data.decode("utf-8"))
+
+    def test_deconflict_apply_lands_the_profile_lf(self):
+        repo = self.base / "repo"
+        prof = repo / ".agents" / "team" / "agent-worker" / "profile.md"
+        prof.parent.mkdir(parents=True)
+        prof.write_text(
+            "---\n"
+            "name: General Worker\n"
+            "role_id: agent-worker\n"
+            "invocation_triggers:\n"
+            '  - "general task"\n'
+            '  - "plan task"\n'
+            "---\n"
+            "\n"
+            "# Agent Role Passport: General Worker\n"
+            "\n"
+            "## 1. Purpose and Scope of Responsibility\n"
+            '- **User Invocation Triggers:** "general task", "plan task".\n',
+            encoding="utf-8",
+        )
+        updated = apply_duty_reconciliation(
+            repo,
+            {
+                "agent-worker": {
+                    "profile_path": ".agents/team/agent-worker/profile.md",
+                    "retained_triggers": ["general task"],
+                }
+            },
+        )
+        self.assertEqual(len(updated), 1)
+        data = prof.read_bytes()
+        self.assertGreater(data.count(b"\n"), 0, "the passport is empty")
+        self.assertNotIn(b"\r\n", data, "the deconflicted passport carries CRLF")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -490,6 +490,147 @@ class TestStoredRolePrompts(unittest.TestCase):
         self.assertEqual(drifted, {}, "stored role prompts that drifted from the template")
 
 
+# --- Lane C11: the Step D path of the stored prompts --------------------------
+# Found 2026-12-14 (cleanup plan, section 1 item 11): the template rendered the
+# telemetry destination through the role id, and the stored prompt of
+# agent-intake-dispatcher-zc named the ag-main profile while the registry
+# binds the zc one. The profile belongs to the binding of the actor a prompt
+# declares, never to its role id.
+
+STEP_D_LABEL = "*Step D (Telemetry Closeout):*"
+STEP_D_ACTOR_RE = re.compile(r"actor identity `([^`]+)`")
+STEP_D_PROFILE_RE = re.compile(r"`(\.agents/team/[^`]+/profile\.md)`")
+
+
+def _binding_profile_path(registry: dict, actor_id: str, label: str) -> str:
+    """The `profile_path` the registry binds to the actor a prompt declares;
+    a LookupError when the id names no binding, no role or no registry entry —
+    the lock fails closed, it never skips silently."""
+    parts = actor_id.split("::")
+    binding = None
+    if len(parts) == 4:
+        binding = (
+            registry.get("roles", {}).get(parts[3], {}).get("bindings", {}).get(parts[2])
+        )
+    profile_path = binding.get("profile_path") if isinstance(binding, dict) else None
+    if not profile_path:
+        raise LookupError(
+            f"{label}: actor {actor_id!r} names no binding profile_path in the registry"
+        )
+    return profile_path
+
+
+def _step_d_profile_path(prompt_text: str, label: str) -> str:
+    """The one profile path the Step D line of a prompt names; a ValueError
+    when the prompt carries no Step D line or names no single profile path."""
+    lines = [line for line in prompt_text.split("\n") if STEP_D_LABEL in line]
+    if len(lines) != 1:
+        raise ValueError(f"{label}: expected exactly one Step D line, found {len(lines)}")
+    paths = STEP_D_PROFILE_RE.findall(lines[0])
+    if len(paths) != 1:
+        raise ValueError(
+            f"{label}: the Step D line names {len(paths)} profile paths, expected 1"
+        )
+    return paths[0]
+
+
+def _step_d_mismatch(label: str, prompt_text: str, registry: dict):
+    """None when the Step D line of a prompt names the profile of its own
+    binding, else the mismatch naming file, expected path and found path."""
+    actors = STEP_D_ACTOR_RE.findall(prompt_text)
+    if len(actors) != 1:
+        raise ValueError(
+            f"{label}: expected exactly one declared actor id, found {len(actors)}"
+        )
+    expected = _binding_profile_path(registry, actors[0], label)
+    found = _step_d_profile_path(prompt_text, label)
+    if found == expected:
+        return None
+    return f"{label}: Step D names {found!r}, its binding names {expected!r}"
+
+
+class TestStepDProfilePath(unittest.TestCase):
+    """Lane C11 (cleanup plan section 4): Step D of every stored prompt names
+    the telemetry table through the profile_path of the binding the prompt
+    itself declares — its rendered actor id. A missing Step D, a missing
+    binding or another role's profile fails the lock closed."""
+
+    def test_step_d_of_every_stored_prompt_names_its_own_binding_profile(self):
+        if not (REPO_ROOT / ".agents" / "meta-project.json").is_file():
+            self.skipTest(
+                "dogfood-branch contract: requires the live meta-project installation"
+            )
+        registry = json.loads(
+            (REPO_ROOT / ".agents" / "meta-project.json").read_text(encoding="utf-8")
+        )
+        paths = sorted(STORED_PROMPTS.glob("*/system_prompt.md"))
+        self.assertEqual(
+            len(paths),
+            8,
+            "the eight stored prompts; a topology change moves this count with it",
+        )
+        for path in paths:
+            with self.subTest(prompt=path.parent.name):
+                label = path.relative_to(REPO_ROOT).as_posix()
+                mismatch = _step_d_mismatch(label, _text(path), registry)
+                self.assertIsNone(mismatch, mismatch)
+
+    def test_a_step_d_naming_another_roles_profile_is_a_mismatch(self):
+        registry = {
+            "roles": {
+                "agent-alpha": {
+                    "bindings": {
+                        "zc-main": {
+                            "actor_id": "p::zcode::zc-main::agent-alpha",
+                            "profile_path": ".agents/team/agent-alpha/profile.md",
+                        }
+                    }
+                },
+                "agent-beta": {
+                    "bindings": {
+                        "zc-main": {
+                            "actor_id": "p::zcode::zc-main::agent-beta",
+                            "profile_path": ".agents/team/agent-beta/profile.md",
+                        }
+                    }
+                },
+            }
+        }
+        prompt = (
+            "You are a specialized repository agent with actor identity "
+            "`p::zcode::zc-main::agent-alpha`.\n"
+            "   - *Step D (Telemetry Closeout):* Add the entry to "
+            "`.agents/team/agent-beta/profile.md` upon closeout.\n"
+        )
+        mismatch = _step_d_mismatch("synthetic", prompt, registry)
+        self.assertIsNotNone(mismatch)
+        self.assertIn(".agents/team/agent-beta/profile.md", mismatch)
+        self.assertIn(".agents/team/agent-alpha/profile.md", mismatch)
+
+    def test_an_actor_without_a_binding_fails_closed(self):
+        prompt = (
+            "with actor identity `p::zcode::zc-main::ghost-role`\n"
+            "   - *Step D (Telemetry Closeout):* Add the entry to "
+            "`.agents/team/ghost-role/profile.md`.\n"
+        )
+        with self.assertRaises(LookupError):
+            _step_d_mismatch("synthetic", prompt, {"roles": {}})
+
+    def test_a_prompt_without_step_d_fails_closed(self):
+        prompt = "with actor identity `p::zcode::zc-main::agent-alpha`\nno step here.\n"
+        registry = {
+            "roles": {
+                "agent-alpha": {
+                    "bindings": {
+                        "zc-main": {"profile_path": ".agents/team/agent-alpha/profile.md"}
+                    }
+                }
+            }
+        }
+        with self.assertRaises(ValueError):
+            _step_d_mismatch("synthetic", prompt, registry)
+
+
 class TestRuleLockTeeth(unittest.TestCase):
     """The drift lock must fail on each kind of drift and pass a role clause."""
 

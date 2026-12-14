@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import json
 import os
 from pathlib import Path
 import re
@@ -520,6 +521,46 @@ def _recover_values(template_text: str, stored_text: str) -> Dict[str, Any]:
     return {"values": values, "conflicts": conflicts}
 
 
+def _binding_profile_path(repo_root: Path, actor_id: str) -> Optional[str]:
+    """The `profile_path` the registry binds to a qualified actor id —
+    `roles/<role>/bindings/<installation>`; None when the id names no binding,
+    no role, no installation or no readable registry."""
+    parts = actor_id.split("::")
+    if len(parts) != 4:
+        return None
+    try:
+        registry = json.loads(
+            (repo_root / ".agents" / "meta-project.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return None
+    binding = (
+        registry.get("roles", {}).get(parts[3], {}).get("bindings", {}).get(parts[2])
+    )
+    profile_path = binding.get("profile_path") if isinstance(binding, dict) else None
+    return profile_path if isinstance(profile_path, str) and profile_path else None
+
+
+def _inject_profile_path(
+    source: Dict[str, Any], repo_root: Path, template_text: str
+) -> None:
+    """The `{{PROFILE_PATH}}` filling (lane C11): the `profile_path` of the
+    binding the stored prompt declares — its recovered ACTOR_ID — read from
+    the registry; the binding names the profile, never the role id. A prompt
+    whose actor names no binding, or whose header names the actor two ways,
+    gets no value: a line that then needs the placeholder refuses the file
+    through the existing refusal — nothing is guessed, and a run that never
+    renders the placeholder is not refused for a value it does not use."""
+    if "PROFILE_PATH" not in PLACEHOLDER_RE.findall(template_text):
+        return
+    if "ACTOR_ID" in source.get("conflicts", {}):
+        return
+    actor_id = source.get("values", {}).get("ACTOR_ID", "")
+    profile_path = _binding_profile_path(repo_root, actor_id)
+    if profile_path is not None:
+        source.setdefault("values", {})["PROFILE_PATH"] = profile_path
+
+
 def _fill(
     text: str,
     values: Dict[str, str],
@@ -1009,11 +1050,16 @@ def _previous_template(repo_root: Path) -> Optional[str]:
 
 
 def _sync_prompt(
-    path: Path, template_text: str, write: bool, previous_text: Optional[str] = None
+    path: Path,
+    repo_root: Path,
+    template_text: str,
+    write: bool,
+    previous_text: Optional[str] = None,
 ) -> Tuple[List[str], List[str]]:
     """One stored prompt: (repair notes, findings). Without write only the
     findings are collected; a repair that cannot be completed leaves the
-    file as it is and reports why."""
+    file as it is and reports why. `repo_root` locates the registry the
+    `{{PROFILE_PATH}}` filling is read from (lane C11)."""
     raw = path.read_bytes()
     try:
         text = raw.decode("utf-8")
@@ -1034,6 +1080,7 @@ def _sync_prompt(
         return [], findings
     try:
         source = _recover_values(template_text, text)
+        _inject_profile_path(source, repo_root, template_text)
         new_text, notes = _merge_prompt(template_text, text, source, previous_text)
     except _PromptRefused as refused:
         return [], [str(refused)]
@@ -1092,7 +1139,7 @@ def sync_stored_prompts(repo_root: Path, write: bool = False) -> Dict[str, Any]:
     previous_text = _previous_template(repo_root)
     for path in paths:
         name = path.relative_to(repo_root).as_posix()
-        notes, findings = _sync_prompt(path, template_text, write, previous_text)
+        notes, findings = _sync_prompt(path, repo_root, template_text, write, previous_text)
         if findings:
             result["drifted"] += 1
             if write:

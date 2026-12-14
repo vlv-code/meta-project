@@ -182,8 +182,9 @@ def save_report(
         )
     temp_file = target_dir / f".tmp_{run_id}_{uuid.uuid4().hex[:6]}.json"
 
-    # 1. Atomic write of full report
-    with open(temp_file, "w", encoding="utf-8") as f:
+    # 1. Atomic write of full report (newline="\n": LF on every platform —
+    # lane C13, owner gate G4; text-mode translation landed CRLF on Windows)
+    with open(temp_file, "w", encoding="utf-8", newline="\n") as f:
         json.dump(report_data, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
@@ -229,7 +230,7 @@ def save_report(
         "installation_id": installation_id,
         "path": target_file.name,
     }
-    with open(temp_latest, "w", encoding="utf-8") as f:
+    with open(temp_latest, "w", encoding="utf-8", newline="\n") as f:
         json.dump(pointer_data, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
@@ -829,7 +830,7 @@ def apply_duty_reconciliation(
         )
 
         new_content = f"---\n{new_fm.strip()}\n---{new_body}"
-        prof_path.write_text(new_content, encoding="utf-8")
+        prof_path.write_text(new_content, encoding="utf-8", newline="\n")
         updated_paths.append(str(prof_path).replace("\\", "/"))
 
     return updated_paths
