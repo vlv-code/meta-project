@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "framework_version": "1.0.0-beta.6",
+  "framework_version": "1.0.0-beta.7",
   "channel": "preview",
   "supported_registry_schemas": [
     "1.0",
@@ -141,7 +141,11 @@
         "scripts/inspect_meta_project.py",
         "scripts/compact_memory.py",
         "scripts/triage_incident.py",
-        "scripts/_common.py"
+        "scripts/_common.py",
+        "scripts/verify_identity.py",
+        "scripts/handoff_channel.py",
+        "scripts/_report_intake.py",
+        "scripts/record_step.py"
       ]
     },
     {
@@ -351,7 +355,8 @@
       "requires": [
         "scripts/handoff_channel.py",
         "skills/relay-handoff/references/channel-protocol.md",
-        "skills/relay-handoff/references/dispatcher-loop.md"
+        "skills/relay-handoff/references/dispatcher-loop.md",
+        "skills/relay-handoff/references/chain-protocol.md"
       ]
     },
     {
@@ -363,6 +368,13 @@
     },
     {
       "path": "skills/relay-handoff/references/dispatcher-loop.md",
+      "kind": "resource",
+      "requires": [
+        "skills/relay-handoff/SKILL.md"
+      ]
+    },
+    {
+      "path": "skills/relay-handoff/references/chain-protocol.md",
       "kind": "resource",
       "requires": [
         "skills/relay-handoff/SKILL.md"

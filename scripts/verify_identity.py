@@ -21,6 +21,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         VALID_DELEGATION_LEVELS,
         VALID_DEPLOYMENT_MODES,
         VALID_DISPATCHER_BINDINGS,
+        VALID_INTERACTION_MODES,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
         VALID_HANDOFF_RELAY_POLICIES,
@@ -34,6 +35,7 @@ except ImportError:  # direct script execution: python scripts/verify_identity.p
         VALID_DELEGATION_LEVELS,
         VALID_DEPLOYMENT_MODES,
         VALID_DISPATCHER_BINDINGS,
+        VALID_INTERACTION_MODES,
         VALID_SCENARIO_PROFILES,
         VALID_SUBAGENT_POLICIES,
         VALID_HANDOFF_RELAY_POLICIES,
@@ -59,8 +61,10 @@ VALID_BINDING_STATUSES = {"planned", "active", "disabled", "archived"}
 # schema 1.1.0 — the schema version is NOT bumped. An absent block or an
 # explicit null means "not declared" (equivalent to standalone).
 # VALID_DISPATCHER_BINDINGS is imported from scripts._common (single source
-# of truth, shared with the Wave S init-report recommendation).
-ORCHESTRATION_FIELDS = ("native_orchestrator", "dispatcher_binding")
+# of truth, shared with the Wave S init-report recommendation). Wave U adds
+# the optional interaction_mode of the same block; VALID_INTERACTION_MODES
+# is single-sourced there too.
+ORCHESTRATION_FIELDS = ("native_orchestrator", "dispatcher_binding", "interaction_mode")
 
 
 def validate_orchestration_block(inst_id: str, block: Any) -> List[str]:
@@ -69,7 +73,8 @@ def validate_orchestration_block(inst_id: str, block: Any) -> List[str]:
 
         "orchestration": {
             "native_orchestrator": true,            # JSON boolean, optional
-            "dispatcher_binding": "orchestrator-hosted"  # optional
+            "dispatcher_binding": "orchestrator-hosted",  # optional
+            "interaction_mode": "route"             # optional (Wave U)
         }
 
     - native_orchestrator: the operator's declaration that this
@@ -80,6 +85,9 @@ def validate_orchestration_block(inst_id: str, block: Any) -> List[str]:
       subagents).
     - dispatcher_binding: how the agent-intake-dispatcher role is bound at
       runtime; absent means "standalone".
+    - interaction_mode: route or chain; absent means "route". Whether a
+      declared chain can actually run on this installation is resolved by
+      `resolve_interaction_mode`, not refused here.
     - "orchestrator-hosted" requires native_orchestrator = true in the same
       block (the dispatcher cannot be hosted by a harness without one).
 
@@ -93,7 +101,7 @@ def validate_orchestration_block(inst_id: str, block: Any) -> List[str]:
         errors.append(
             f"Installation '{inst_id}' orchestration carries unsupported "
             f"fields: {', '.join(sorted(unknown))} "
-            "(allowed: native_orchestrator, dispatcher_binding)"
+            f"(allowed: {', '.join(ORCHESTRATION_FIELDS)})"
         )
     native = block.get("native_orchestrator")
     if "native_orchestrator" in block and type(native) is not bool:
@@ -112,6 +120,12 @@ def validate_orchestration_block(inst_id: str, block: Any) -> List[str]:
         errors.append(
             f"Installation '{inst_id}' orchestration.dispatcher_binding "
             "'orchestrator-hosted' requires native_orchestrator = true"
+        )
+    mode = block.get("interaction_mode")
+    if "interaction_mode" in block and mode not in VALID_INTERACTION_MODES:
+        errors.append(
+            f"Installation '{inst_id}' orchestration.interaction_mode "
+            f"{mode!r} is unsupported (allowed: {', '.join(VALID_INTERACTION_MODES)})"
         )
     return errors
 
@@ -257,6 +271,66 @@ def resolve_handoff_relay_policy(registry: Any) -> Dict[str, str]:
     if isinstance(scenario, dict) and scenario.get("handoff_relay") in VALID_HANDOFF_RELAY_POLICIES:
         return {"policy": str(scenario["handoff_relay"]), "source": "registry"}
     return {"policy": "disabled", "source": "default"}
+
+
+def resolve_interaction_mode(registry: Any, installation_id: str) -> Dict[str, str]:
+    """Resolved interaction mode of one installation (Wave U, rule T3).
+
+    ``chain`` only when the installation's orchestration block declares
+    ``interaction_mode: chain``, its ``dispatcher_binding`` is
+    ``orchestrator-hosted`` and the scenario declares ``handoff_relay:
+    enabled``. Anything else is ``route`` (fail-closed): an absent key, a
+    value that is not a mode, or a declaration that cannot run.
+
+    Returns:
+        {"mode": "chain", "source": "registry", "note": ""} for a chain
+        that can run;
+        {"mode": "route", "source": "registry", "note": ""} when route is
+        the declared mode;
+        {"mode": "route", "source": "default", "note": ""} when nothing is
+        declared (absent key, missing installation, non-dict registry);
+        {"mode": "route", "source": "fallback", "note": "<reason>"} when
+        chain is declared but cannot run on this installation.
+    """
+    block: Any = None
+    if isinstance(registry, dict):
+        installations = registry.get("installations")
+        installation = (
+            installations.get(installation_id)
+            if isinstance(installations, dict)
+            else None
+        )
+        if isinstance(installation, dict):
+            block = installation.get("orchestration")
+    if (
+        not isinstance(block, dict)
+        or block.get("interaction_mode") not in VALID_INTERACTION_MODES
+    ):
+        return {"mode": "route", "source": "default", "note": ""}
+    mode = str(block["interaction_mode"])
+    if mode != "chain":
+        return {"mode": mode, "source": "registry", "note": ""}
+    binding = block.get("dispatcher_binding")
+    if binding != "orchestrator-hosted":
+        return {
+            "mode": "route",
+            "source": "fallback",
+            "note": (
+                "interaction_mode 'chain' is ignored: installation "
+                f"'{installation_id}' dispatcher_binding is {binding!r}, "
+                "not 'orchestrator-hosted'"
+            ),
+        }
+    if resolve_handoff_relay_policy(registry)["policy"] != "enabled":
+        return {
+            "mode": "route",
+            "source": "fallback",
+            "note": (
+                "interaction_mode 'chain' is ignored: scenario handoff_relay "
+                "is not 'enabled'"
+            ),
+        }
+    return {"mode": "chain", "source": "registry", "note": ""}
 
 
 def parse_yaml_frontmatter(content: str) -> Dict[str, str]:

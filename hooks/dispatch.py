@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from scripts._common import detect_host_harness
@@ -416,17 +416,10 @@ def _handle_session_start(
             except ImportError:
                 import triage_incident
 
+            # One classification for every surface (ledger engine polish II):
+            # the form of a row decides, never a diagnostic id it names.
             tasks_text = tasks_file.read_text(encoding="utf-8")
-            blocks = triage_incident._parse_task_blocks(tasks_text)
-            open_items: List[str] = []
-            for b in blocks:
-                diag = triage_incident._analyze_diagnostic_block(b)
-                if diag and not diag.get("verified"):
-                    open_items.append(diag.get("explicit_id") or diag.get("header") or diag.get("id"))
-                elif b.get("status_char") in ("?", " ") and any(
-                    k in b.get("header", "").lower() for k in ("hypothesis", "probe", "diag-", "unverified")
-                ):
-                    open_items.append(b.get("header", "")[:80])
+            open_items = triage_incident.open_unverified_items(tasks_text)
             if open_items:
                 context_parts.append(
                     f"Epistemic Alert: {len(open_items)} open unverified item(s) in tasks.md: "
@@ -608,6 +601,535 @@ READ_TOOLS = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Wave U lane U5 Tier 2 (plan section 3.7): the mode-aware session-tool guard
+# ---------------------------------------------------------------------------
+
+# A harness session tool, as the hook sees its name: a PascalCase name with
+# the word Session or Sessions, at its end (SendToSession, WaitSessions) or
+# inside (SetSessionArchived). An MCP tool (mcp__*) is a third-party tool and
+# never one of them.
+SESSION_TOOL_RE = re.compile(r"^[A-Z][A-Za-z0-9]*(?:Session|Sessions)(?:[A-Z0-9][A-Za-z0-9]*)?$")
+CRON_TOOL_RE = re.compile(r"^Cron[A-Za-z0-9]*$")
+# A deferred tool arrives wrapped; the inner name governs the call
+SESSION_WRAPPER_NAMES = frozenset({"deferredtoolcall", "deferred_tool_call"})
+# The two tools that address a chat (chain mode: roster peers and the
+# intake dispatcher's chat only) and the two that ride on them (no target)
+SESSION_TARGET_TOOLS = frozenset({"sendtosession", "opensession"})
+SESSION_RIDE_TOOLS = frozenset({"waitsessions", "readsession"})
+# The calling chat, by name: the payload first, then the hook environment
+SESSION_PAYLOAD_KEYS = ("session_id", "sessionId", "conversationId")
+SESSION_ENV_NAMES = ("ZCODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID")
+SESSION_GUARD_PREFIX = "Meta-Project session-tool guard: "
+# The ledger, written by scripts/record_step.py alone
+LEDGER_REL = Path(".agents") / "project_knowledge" / "tasks.md"
+LEDGER_GUARD_PREFIX = "Meta-Project ledger guard: "
+
+
+def _is_session_tool_name(raw_name: str) -> bool:
+    return bool(SESSION_TOOL_RE.match(raw_name) or CRON_TOOL_RE.match(raw_name))
+
+
+def _is_session_key(key: Any) -> bool:
+    """A key that names a session: ``session``, ``sessions``, or anything
+    ending in a session id (``session_id``, ``sessionId``, ``to_session_id``)."""
+    normalized = re.sub(r"[^a-z0-9]", "", key.lower()) if isinstance(key, str) else ""
+    return normalized in ("session", "sessions") or normalized.endswith("sessionid")
+
+
+def _target_session_ids(tool_input: Any) -> List[str]:
+    """Every session id a tool input names, at any depth."""
+    found: List[str] = []
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                _walk(value)
+                if not _is_session_key(key):
+                    continue
+                values = value if isinstance(value, (list, tuple)) else [value]
+                found.extend(item.strip() for item in values if isinstance(item, str) and item.strip())
+        elif isinstance(node, (list, tuple)):
+            for item in node:
+                _walk(item)
+
+    _walk(tool_input)
+    return found
+
+
+def _session_tool_call(payload: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """The session-tool call of a PreToolUse payload as ``(name, tool_input)``
+    with the name in lower case, or None when the payload is no such call.
+    The empty name is a call of unknown shape: a wrapper without an inner
+    name, or a payload that names no tool but acts on a chat."""
+    if not isinstance(payload, dict):
+        return None
+    raw_name = _extract_tool_name(payload)
+    tool_input = _extract_tool_input(payload)
+    name = raw_name.lower()
+    if name in SESSION_WRAPPER_NAMES:
+        inner = tool_input.get("name")
+        nested = tool_input.get("input")
+        if isinstance(nested, dict):
+            tool_input = nested
+        if isinstance(inner, str) and inner.strip():
+            return (inner.strip().lower(), tool_input) if _is_session_tool_name(inner.strip()) else None
+        return "", tool_input
+    if _is_session_tool_name(raw_name):
+        return name, tool_input
+    if not name and _target_session_ids(tool_input):
+        return "", tool_input
+    return None
+
+
+def _session_caller_id(payload: Any) -> Optional[str]:
+    """The id of the calling chat: the payload first, then the hook
+    environment. None when no source names it."""
+    if isinstance(payload, dict):
+        for key in SESSION_PAYLOAD_KEYS:
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    for name in SESSION_ENV_NAMES:
+        value = os.environ.get(name)
+        if value and value.strip():
+            return value.strip()
+    return None
+
+
+def _read_json_file(path: Path) -> Optional[Any]:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _path_present(path: Path) -> bool:
+    """True when a path exists in any form, a file where a directory should
+    be included. An error other than absence counts as present: such a path
+    cannot be called absent."""
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _shown_path(path: Path, repo_root: Path) -> str:
+    """A path of the repository as the repository names it: relative to the
+    root when it lies inside, absolute otherwise."""
+    try:
+        return path.resolve().relative_to(repo_root.resolve()).as_posix()
+    except (OSError, ValueError):
+        return path.as_posix()
+
+
+def _packet_created(doc: Dict[str, Any]) -> str:
+    created = doc.get("created_at")
+    return created if isinstance(created, str) else ""
+
+
+def _chain_packets(repo_root: Path, role_id: str) -> List[Dict[str, Any]]:
+    """The readable packets addressed to a role, inbox and delivered alike,
+    newest first (by ``created_at``, then by file name)."""
+    found: List[Tuple[str, str, Dict[str, Any]]] = []
+    for folder in ("inbox", "delivered"):
+        try:
+            files = sorted((repo_root / ".agents" / "handoffs" / role_id / folder).glob("*.json"))
+        except OSError:
+            continue
+        for path in files:
+            doc = _read_json_file(path)
+            addressee = doc.get("to") if isinstance(doc, dict) else None
+            if isinstance(addressee, dict) and addressee.get("role") == role_id:
+                found.append((_packet_created(doc), path.name, doc))
+    found.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [doc for _, _, doc in found]
+
+
+def _is_first_packet(
+    doc: Dict[str, Any], dispatcher_actor: Optional[str], dispatcher_role: str, installation_id: str
+) -> bool:
+    """A handoff packet from the actor the registry binds to the intake
+    dispatcher on this installation (rule T2): the only packet whose ``mode``
+    counts."""
+    sender = doc.get("from")
+    return (
+        doc.get("kind") == "handoff"
+        and isinstance(sender, dict)
+        and dispatcher_actor is not None
+        and sender.get("actor_id") == dispatcher_actor
+        and sender.get("role") == dispatcher_role
+        and sender.get("installation") == installation_id
+    )
+
+
+def _launch_session_ids(launch: Optional[Dict[str, Any]]) -> List[str]:
+    """The session ids of every role chat the launch record names."""
+    roles = launch.get("roles") if isinstance(launch, dict) else None
+    if not isinstance(roles, dict):
+        return []
+    ids: List[str] = []
+    for record in roles.values():
+        session_id = record.get("session_id") if isinstance(record, dict) else None
+        if isinstance(session_id, str) and session_id and session_id not in ids:
+            ids.append(session_id)
+    return ids
+
+
+def _valid_roster_entries(roster: List[Any], launch: Optional[Dict[str, Any]]) -> List[str]:
+    """The session ids of the roster entries the launch record confirms: the
+    role is recorded there with that very session id — the rule the relay
+    engine applies. A stale or misattributed entry names no peer."""
+    roles = launch.get("roles") if isinstance(launch, dict) else None
+    if not isinstance(roles, dict):
+        return []
+    peers: List[str] = []
+    for entry in roster:
+        if not isinstance(entry, dict):
+            continue
+        record = roles.get(entry.get("role"))
+        session_id = record.get("session_id") if isinstance(record, dict) else None
+        if isinstance(session_id, str) and session_id and session_id == entry.get("session_id"):
+            if session_id not in peers:
+                peers.append(session_id)
+    return peers
+
+
+def _roster_peers(
+    packets: List[Dict[str, Any]], anchor: Optional[Dict[str, Any]], launch: Optional[Dict[str, Any]]
+) -> List[str]:
+    """The recorded peers of the current chain: the roster of the
+    dispatcher's first packet, fixed for the chain; without one, the roster
+    of the newest packet since that first one (a role routed peer to peer);
+    without any roster, every chat the launch record names — the fallback
+    the plan names."""
+    if anchor is not None and isinstance(anchor.get("roster"), list):
+        return _valid_roster_entries(anchor["roster"], launch)
+    since = _packet_created(anchor) if anchor is not None else ""
+    for doc in packets:  # newest first
+        if doc is anchor or not isinstance(doc.get("roster"), list):
+            continue
+        if _packet_created(doc) >= since:
+            return _valid_roster_entries(doc["roster"], launch)
+    return _launch_session_ids(launch)
+
+
+def _role_chat_subject(
+    repo_root: Path, payload: Any, denied: str
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """The governed chat of a payload and what a guard needs to judge it:
+    ``(context, None)`` for a chat the latest manage report records as a
+    launched role other than the intake dispatcher, ``(None, None)`` for a
+    chat no launch record names and for the dispatcher's own chat, and
+    ``(None, reason)`` when the caller cannot be checked and is denied (fail
+    closed). ``denied`` names what such a caller loses. Read-only throughout."""
+    caller_id = _session_caller_id(payload)
+    if not caller_id:
+        return None, SESSION_GUARD_PREFIX + (
+            "the call carries no session id: neither the PreToolUse payload nor the hook "
+            f"environment names the calling chat. A chat without identity is denied {denied} "
+            "(fail closed)."
+        )
+
+    registry_path = repo_root / ".agents" / "meta-project.json"
+    registry = _read_json_file(registry_path) if registry_path.is_file() else None
+    installations = registry.get("installations") if isinstance(registry, dict) else None
+    if not isinstance(installations, dict):
+        return None, SESSION_GUARD_PREFIX + (
+            ".agents/meta-project.json is missing or unreadable, so the calling chat cannot "
+            "be checked against the recorded role chats. Denied (fail closed); report it to "
+            "the intake dispatcher."
+        )
+
+    store = _load_shared("handoff_channel", repo_root)
+    identity = _load_shared("verify_identity", repo_root)
+    common = _load_shared("_common", repo_root)
+    intake = _load_shared("_report_intake", repo_root)
+    ledger = _load_shared("record_step", repo_root)
+    launch_record = getattr(store, "_launch_record", None)
+    recorded_dispatcher = getattr(store, "_recorded_dispatcher_actor", None)
+    resolve_mode = getattr(identity, "resolve_interaction_mode", None)
+    dispatcher_role = getattr(common, "DISPATCHER_ROLE_ID", None)
+    report_dir = getattr(intake, "get_report_dir", None)
+    assignment_rows = getattr(ledger, "find_assignment_rows", None)
+    assignment_mode = getattr(ledger, "assignment_mode", None)
+    if not (
+        callable(launch_record)
+        and callable(recorded_dispatcher)
+        and callable(resolve_mode)
+        and callable(report_dir)
+        and callable(assignment_rows)
+        and callable(assignment_mode)
+        and dispatcher_role
+    ):
+        return None, SESSION_GUARD_PREFIX + (
+            "a framework helper could not be loaded, so the calling chat cannot be checked "
+            "against the recorded role chats. Denied (fail closed); report it to the intake "
+            "dispatcher."
+        )
+
+    # The subject is settled where the records are readable. A latest manage
+    # report that is missing from an existing reports directory, or
+    # unreadable, fails closed on an installation that hosts a dispatcher:
+    # chats were launched there, and no record says which. An installation
+    # without a reports directory launched none.
+    subject: Optional[Tuple[str, str, Optional[Dict[str, Any]]]] = None
+    installation: Dict[str, Any] = {}
+    broken: List[Tuple[str, Path]] = []
+    for installation_id, entry in installations.items():
+        try:
+            reports_dir = report_dir(repo_root, installation_id, "manage")
+        except Exception:
+            continue  # no report can be stored under this identifier
+        block = entry.get("orchestration") if isinstance(entry, dict) else None
+        hosted = isinstance(block, dict) and block.get("dispatcher_binding") == "orchestrator-hosted"
+        try:
+            report_path, report, launch = launch_record(repo_root, installation_id)
+            readable = report is not None or (report_path is None and not _path_present(reports_dir))
+        except Exception:
+            # Nothing of this installation was read: never the previous one
+            report_path, report, launch = None, None, None
+            readable = False
+        if subject is None:
+            roles = launch.get("roles") if isinstance(launch, dict) else None
+            if isinstance(roles, dict):
+                for role_id, record in roles.items():
+                    if isinstance(record, dict) and record.get("session_id") == caller_id:
+                        subject = (installation_id, role_id, launch)
+                        installation = entry if isinstance(entry, dict) else {}
+                        break
+        if not readable and hosted:
+            broken.append((installation_id, reports_dir))
+
+    if subject is None and broken:
+        named = "; ".join(f"'{name}' ({_shown_path(path, repo_root)})" for name, path in broken)
+        return None, SESSION_GUARD_PREFIX + (
+            f"installation {named} has no readable latest manage report (unreadable, or missing "
+            "from its existing reports directory), so it cannot be checked which chats are "
+            "recorded role chats. Denied (fail closed). The owner restores the report or removes "
+            "that directory, then relaunches the team."
+        )
+    if subject is None:
+        return None, None  # no launch record names the calling chat: no role chat to govern
+    installation_id, role_id, launch = subject
+    if role_id == dispatcher_role:
+        return None, None  # the intake dispatcher's own chat is no role chat under this guard
+    return (
+        {
+            "registry": registry,
+            "installations": installations,
+            "installation": installation,
+            "installation_id": installation_id,
+            "role_id": role_id,
+            "launch": launch,
+            "resolve_mode": resolve_mode,
+            "recorded_dispatcher": recorded_dispatcher,
+            "dispatcher_role": dispatcher_role,
+            "assignment_rows": assignment_rows,
+            "assignment_mode": assignment_mode,
+        },
+        None,
+    )
+
+
+def _open_assignment_mode(repo_root: Path, assignment_rows: Any, assignment_mode: Any) -> Optional[str]:
+    """The mode line of the newest open Assignment of the ledger, read with
+    the ledger tool's own parsers. None when no Assignment is open (no ledger
+    file, or none open): the task has no Assignment row. ``route`` when the
+    line is missing or malformed, or the ledger exists but cannot be read
+    (fail closed). Else ``route`` or ``chain``."""
+    path = repo_root / LEDGER_REL
+    if not _path_present(path):
+        return None
+    try:
+        lines = path.read_text(encoding="utf-8").split("\n")
+        open_rows = [row for row in assignment_rows(lines) if row[2] not in ("x", "X")]
+        if not open_rows:
+            return None
+        mode = assignment_mode(lines, max(open_rows, key=lambda row: row[1])[0])
+    except Exception:
+        return "route"  # a ledger that is there but cannot be read is no absence
+    return mode if mode in ("route", "chain") else "route"
+
+
+def _chain_can_run(
+    registry: Dict[str, Any],
+    installations: Dict[str, Any],
+    installation: Dict[str, Any],
+    installation_id: str,
+    resolve_mode: Any,
+) -> bool:
+    """Rule T3 once more, on a registry that declares chain: a chain the
+    installation cannot run (no hosted dispatcher, relay off) is route."""
+    block = installation.get("orchestration")
+    probe = {
+        **registry,
+        "installations": {
+            **installations,
+            installation_id: {"orchestration": {**(block if isinstance(block, dict) else {}), "interaction_mode": "chain"}},
+        },
+    }
+    return resolve_mode(probe, installation_id).get("mode") == "chain"
+
+
+def _session_guard_decision(
+    repo_root: Path, payload: Any, name: str, tool_input: Dict[str, Any]
+) -> Optional[str]:
+    """The deny reason for a session-tool call, or None when the call is
+    admitted or the calling chat is no recorded role chat.
+
+    The mode is the one of the task (owner decision 2026-12-13, rule 15):
+    the ``mode`` line of the newest open Assignment of the ledger, read on
+    every call; without an open Assignment the ``mode`` of the dispatcher's
+    first packet in the chat's own store (rule T2); without that, the
+    installation's mode through the resolver (rule T3). Read-only throughout;
+    the payload's ``mode`` and ``permission_mode`` are the chat's permission
+    mode and are never read."""
+    context, reason = _role_chat_subject(repo_root, payload, "session tools")
+    if context is None:
+        return reason
+    registry = context["registry"]
+    installation_id = context["installation_id"]
+    launch = context["launch"]
+    resolve_mode = context["resolve_mode"]
+    dispatcher_role = context["dispatcher_role"]
+
+    label = _extract_tool_name(payload) or "the call"
+    if not name:
+        return SESSION_GUARD_PREFIX + (
+            f"{label} is a session-tool call of unknown shape, and an unknown shape is denied "
+            "to a role chat (fail closed)."
+        )
+
+    packets = _chain_packets(repo_root, context["role_id"])
+    dispatcher_actor = context["recorded_dispatcher"](registry, installation_id)
+    anchor = next(
+        (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, context["dispatcher_role"], installation_id)),
+        None,
+    )
+    mode = _open_assignment_mode(repo_root, context["assignment_rows"], context["assignment_mode"])
+    if mode is None:
+        # The fallback: the dispatcher's first packet (rule T2), else the installation
+        if anchor is not None and anchor.get("mode") in ("route", "chain"):
+            mode = anchor["mode"]
+        else:
+            resolved = resolve_mode(registry, installation_id)
+            mode = resolved.get("mode") if isinstance(resolved, dict) and resolved.get("mode") in ("route", "chain") else "route"
+    if mode == "chain" and not _chain_can_run(
+        registry, context["installations"], context["installation"], installation_id, resolve_mode
+    ):
+        mode = "route"
+
+    if name not in SESSION_TARGET_TOOLS and name not in SESSION_RIDE_TOOLS:
+        return SESSION_GUARD_PREFIX + (
+            f"{label} stays with the intake dispatcher and the deployment flows in every mode; "
+            "a role chat is denied it (chain-protocol.md)."
+        )
+    if mode != "chain":
+        return SESSION_GUARD_PREFIX + (
+            f"{label} is denied to a role chat in route mode: packets reach other roles through "
+            "the intake dispatcher. Store the packet with python scripts/handoff_channel.py send."
+        )
+    if name in SESSION_RIDE_TOOLS:
+        return None  # rides on the chat's own sends: no target to check
+
+    targets = _target_session_ids(tool_input)
+    if not targets:
+        return SESSION_GUARD_PREFIX + (
+            f"{label} names no target session id, so the target cannot be checked against the "
+            "roster. Denied (fail closed)."
+        )
+    peers = _roster_peers(packets, anchor, launch)
+    admitted = set(peers)
+    dispatcher_record = (launch.get("roles") if isinstance(launch, dict) else None) or {}
+    dispatcher_chat = (
+        dispatcher_record.get(dispatcher_role, {}).get("session_id")
+        if isinstance(dispatcher_record.get(dispatcher_role), dict)
+        else None
+    )
+    if isinstance(dispatcher_chat, str) and dispatcher_chat:
+        admitted.add(dispatcher_chat)
+    if any(target not in admitted for target in targets):
+        if not peers:
+            return SESSION_GUARD_PREFIX + (
+                f"{label} is denied: the current chain record names no roster peer, so the only "
+                "admitted target is the intake dispatcher's chat. Stop and escalate."
+            )
+        return SESSION_GUARD_PREFIX + (
+            f"{label} to a chat that is not a roster peer of the current chain is denied. In "
+            "chain mode a role chat writes to its recorded roster peers and to the intake "
+            "dispatcher's chat (an escalation or a final report)."
+        )
+    return None
+
+
+def _session_guard_reason(repo_root: Path, payload: Any, name: str, tool_input: Dict[str, Any]) -> Optional[str]:
+    """``_session_guard_decision`` made fail closed: an error inside the
+    check denies the call instead of letting it through unchecked. The
+    message carries the class of the error only, never its text."""
+    try:
+        return _session_guard_decision(repo_root, payload, name, tool_input)
+    except Exception as exc:
+        return SESSION_GUARD_PREFIX + (
+            f"the check stopped on an internal error ({type(exc).__name__}); an unchecked "
+            "session-tool call is denied (fail closed). Report it to the intake dispatcher."
+        )
+
+
+def _targets_ledger(repo_root: Path, payload: Any) -> bool:
+    """True when a path the payload names is the ledger, under any spelling:
+    absolute, relative to the working directory of the call, through a link."""
+    ledger = repo_root / LEDGER_REL
+    try:
+        real = ledger.resolve()
+    except (OSError, ValueError):
+        real = ledger
+    cwd = payload.get("cwd") if isinstance(payload, dict) else None
+    base = Path(str(cwd)) if cwd else Path.cwd()
+    for raw in _extract_paths_from_payload(payload):
+        try:
+            candidate = Path(raw)
+            if not candidate.is_absolute():
+                candidate = base / candidate
+            if candidate.resolve() == real:
+                return True
+        except (OSError, ValueError):
+            continue  # a path that cannot be resolved is no path to the ledger
+    return False
+
+
+def _ledger_guard_decision(repo_root: Path, payload: Any) -> Optional[str]:
+    """The deny reason for a hand write of the ledger, or None when the call
+    does not name the ledger or the calling chat is no recorded role chat.
+    The ledger is written by scripts/record_step.py alone: its mode line of
+    an Assignment is the intake dispatcher's (Wave U task T7b)."""
+    if not _targets_ledger(repo_root, payload):
+        return None
+    context, reason = _role_chat_subject(repo_root, payload, "a hand write of the ledger")
+    if context is None:
+        return reason
+    return LEDGER_GUARD_PREFIX + (
+        f"{LEDGER_REL.as_posix()} is written by scripts/record_step.py alone: a role chat does "
+        "not edit it by hand, and the mode line of an Assignment is the intake dispatcher's. "
+        "Record the step with python scripts/record_step.py; a correction of the file itself "
+        "goes to the intake dispatcher."
+    )
+
+
+def _ledger_guard_reason(repo_root: Path, payload: Any) -> Optional[str]:
+    """``_ledger_guard_decision`` made fail closed, like ``_session_guard_reason``."""
+    try:
+        return _ledger_guard_decision(repo_root, payload)
+    except Exception as exc:
+        return LEDGER_GUARD_PREFIX + (
+            f"the check stopped on an internal error ({type(exc).__name__}); an unchecked write "
+            "of the ledger is denied (fail closed). Report it to the intake dispatcher."
+        )
+
+
 def _handle_pre_tool_use(
     repo_root: Optional[Path],
     harness: str,
@@ -621,6 +1143,15 @@ def _handle_pre_tool_use(
         sys.exit(0)
 
     tool_name = _extract_tool_name(payload).lower()
+
+    # Wave U lane U5 Tier 2: a recorded role chat loses every session tool
+    # outside the chain allowance (plan section 3.7). The guard reads only.
+    session_call = _session_tool_call(payload)
+    if session_call is not None:
+        reason = _session_guard_reason(repo_root, payload, session_call[0], session_call[1])
+        if reason is not None:
+            _emit_response(harness, "pre-tool-use", decision="deny", reason=reason)
+            sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     # ADR #15 (Read Permissions vs Write Restrictions):
     # Read-only and non-mutating inspection tools are NEVER restricted by boundary gates,
@@ -694,6 +1225,13 @@ def _handle_pre_tool_use(
         # All target files were outside repo root -> allow
         _emit_response(harness, "pre-tool-use", decision="allow")
         sys.exit(0)
+
+    # Wave U task T7b: the ledger is written by scripts/record_step.py alone;
+    # a role chat does not edit it by hand. The guard reads only.
+    reason = _ledger_guard_reason(repo_root, payload)
+    if reason is not None:
+        _emit_response(harness, "pre-tool-use", decision="deny", reason=reason)
+        sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     # Load and parse boundaries.md
     boundaries_file = repo_root / ".agents" / "project_knowledge" / "boundaries.md"
@@ -908,17 +1446,10 @@ def _handle_pre_compact(
             except ImportError:
                 import triage_incident
 
+            # One classification for every surface (ledger engine polish II):
+            # the form of a row decides, never a diagnostic id it names.
             tasks_text = tasks_file.read_text(encoding="utf-8")
-            blocks = triage_incident._parse_task_blocks(tasks_text)
-            open_items: List[str] = []
-            for b in blocks:
-                diag = triage_incident._analyze_diagnostic_block(b)
-                if diag and not diag.get("verified"):
-                    open_items.append(diag.get("explicit_id") or diag.get("header") or diag.get("id"))
-                elif b.get("status_char") in ("?", " ") and any(
-                    k in b.get("header", "").lower() for k in ("hypothesis", "probe", "diag-")
-                ):
-                    open_items.append(b.get("header", "")[:80])
+            open_items = triage_incident.open_unverified_items(tasks_text)
             if open_items:
                 advisories.append(
                     f"Pre-Compact Epistemic Advisory: {len(open_items)} unverified diagnostic item(s) pending: "

@@ -74,6 +74,12 @@ The skill operates in two modes:
    - If any unmapped files or directories are reported, treat them as Black Zone breaches. Flag them immediately for inclusion in `boundaries.md`.
 4. **Task Register Check (`tasks.md`):**
    - Verify that the active objective is clear and completed items are marked with `- [x]`.
+   - **Open Assignments:** a row marked `**Assignment N:**` with an open box (`- [>]`) is an open Assignment; its unit is every column-0 task row under it down to the next Assignment row. For each open Assignment check:
+     * its `plan:` line (a path of the repository, a URL, or `n/a`) — a path that names no file is a finding;
+     * the rows under it: an open `- [>]` row is in-flight work and a `- [?]` row an unverified probe — report them as such, never as stale rows to compact;
+     * its `status:` count against the rows: the count is maintained by `record_step.py` only — every write of the tool recounts every Assignment, and `--assignment-recount` does it on demand — so a hand-edited row leaves it stale until the next of those writes: report the difference and name `--assignment-recount` as the remedy, never rewrite the row of another role;
+     * a `- [>]` or `- [?]` row under a closed Assignment (`- [x]`) is a finding.
+   - List the open Assignments with their counts in the scan report.
 
 ---
 

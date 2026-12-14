@@ -22,8 +22,12 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+
+from tests import _dogfood  # noqa: E402  (the one dogfood sentinel of the test suite)
 
 
 def _heading_to_anchor(heading: str) -> str:
@@ -187,9 +191,9 @@ class TestDynamicAdrAndSkillsCounts(unittest.TestCase):
         ]
         self.assertTrue(len(actual_skills) >= 10, f"Expected >= 10 skills, found {len(actual_skills)}")
 
-        # Verify skills are mirrored in .agents/skills if .agents exists
+        # Verify skills are mirrored in .agents/skills on the live installation
         agents_skills = REPO_ROOT / ".agents" / "skills"
-        if agents_skills.is_dir():
+        if _dogfood.is_dogfood():
             for s in actual_skills:
                 self.assertTrue(
                     (agents_skills / s / "SKILL.md").is_file(),
@@ -266,7 +270,7 @@ class TestEnglishDecisionsAndRoadmapCanon(unittest.TestCase):
         required_adrs = [
             "ADR #14", "ADR #15", "ADR #16", "ADR #17", "ADR #18",
             "ADR #19", "ADR #20", "ADR #21", "ADR #22", "ADR #23",
-            "ADR #25", "ADR #26",
+            "ADR #25", "ADR #26", "ADR #27", "ADR #28",
         ]
         for adr in required_adrs:
             self.assertIn(adr, content, f"Missing {adr} in docs/decisions_and_roadmap.en.md")

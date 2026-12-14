@@ -877,11 +877,18 @@ class TestPureFunctions(unittest.TestCase):
         self.rs = record_step
 
     def test_next_step_number_variants(self):
+        # A step row leads with its number; a bare line that mentions one is
+        # no row and reserves nothing (the second unit remainders, Step 211).
         self.assertEqual(self.rs.next_step_number("", None), 1)
         self.assertEqual(self.rs.next_step_number("no steps here", None), 1)
-        self.assertEqual(self.rs.next_step_number("Step 3: a\nStep 4: b", None), 5)
-        self.assertEqual(self.rs.next_step_number("- [x] [a @ t] Step 3: x", "Step 7: archived"), 8)
-        self.assertEqual(self.rs.next_step_number("", "Step 2: archived only"), 3)
+        self.assertEqual(self.rs.next_step_number("Step 3: a\nStep 4: b", None), 1)
+        self.assertEqual(
+            self.rs.next_step_number("- [x] [a @ t] Step 3: x\n- [x] [b @ t] Step 4: y", None), 5
+        )
+        self.assertEqual(
+            self.rs.next_step_number("- [x] [a @ t] Step 3: x", "- [x] [b @ t] Step 7: archived"), 8
+        )
+        self.assertEqual(self.rs.next_step_number("", "Step 2: archived only"), 1)
 
     def test_locate_binding_found_and_missing(self):
         found = self.rs.locate_binding(REGISTRY, ACTOR_B2)

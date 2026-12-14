@@ -135,6 +135,18 @@ VALID_HANDOFF_RELAY_POLICIES = ("enabled", "disabled")
 # IMPORT it; never redefine a second copy.
 VALID_DISPATCHER_BINDINGS = ("standalone", "orchestrator-hosted")
 
+# Wave U: interaction mode of an installation — the registry block
+# `installations.<id>.orchestration.interaction_mode`, the init-report
+# recommendation of the same name and the launch echo of a manage report.
+# Fail-closed: an absent key = not declared = route. IMPORT it; never
+# redefine a second copy.
+VALID_INTERACTION_MODES = ("route", "chain")
+
+# Ledger stage 2 (2026-12-10): the role that writes an Assignment into
+# tasks.md (scripts/record_step.py) is the role an escalation addresses
+# (scripts/handoff_channel.py). IMPORT it; never redefine a second copy.
+DISPATCHER_ROLE_ID = "agent-intake-dispatcher"
+
 
 def _error_envelope(
     code: str,
@@ -163,3 +175,22 @@ def _utc_now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )
+
+
+def _local_now_hm() -> str:
+    """Author stamp of a ledger row: local time ``YYYY-MM-DD HH:MM``.
+
+    One clock for every tool that writes ``tasks.md`` (ADR #22 single
+    source): the step and Assignment rows of ``record_step.py``, and the
+    probe, evidence, fix and closure rows of ``triage_incident.py``. Ledger
+    engine polish II (2026-12-13): local, because the ledger reads on the
+    clock of its authors - the step rows, the Assignment rows, the telemetry
+    rows and the observation dates were always local, and two clocks in one
+    file made the order of events lie (an evidence note stamped in UTC read
+    as if it had been written before the step that had ordered its
+    recording). Rows the triage tool wrote before that date keep their UTC
+    stamps: nothing re-stamps a written row.
+    Machine time stays UTC where the format says so - ``_utc_now_iso``, the
+    ``mtime_utc`` of an artifact clause, the ``created_at`` of a packet.
+    """
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")

@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -1018,6 +1020,123 @@ class TestWaveZ32PostToolUseFailureAndPreCompact(HooksTestBase):
         self.assertEqual(d2, {})
 
 
+class TestEpistemicAuditByForm(HooksTestBase):
+    """The SessionStart banner and the pre-compact advisory count an open
+    unverified item by form only, on the classification of the triage tool: a
+    closed step row that names a diagnostic id keeps no alert alive."""
+
+    OPEN_PROBE = (
+        "- [?] PROBE [actor-b @ 2026-12-07 15:08] DIAG-2: the session id in the PreToolUse payload\n"
+        "  - revisions: 2\n"
+        "  - hypothesis [1]: H1\n"
+        "  - discriminator [1]: the failure journal\n"
+        "  - evidence [actor-b @ 2026-12-07 15:08]: cmd=`c1` | observed=`PARTIAL`\n"
+        "  - hypothesis [2]: H2\n"
+        "  - discriminator [2]: a workspace hook\n"
+        "  - evidence [actor-b @ 2026-12-12 17:49]: cmd=`c2` | observed=`VERIFIED LIVE`\n"
+    )
+    CLOSED_PROBE = (
+        OPEN_PROBE.replace("- [?] PROBE", "- [x] PROBE", 1)
+        + "  - closure [actor-b @ 2026-12-13 20:15]: conclusion=`c` | evidence_ref=`r` | sha256="
+        + "c" * 64
+        + "\n"
+    )
+    MENTIONS = (
+        "- [x] [actor-a @ 2026-12-12 20:49] Step 217: DIAG-2 scratch project, PreToolUse hook, owner instruction\n"
+        "  - goal: g\n"
+        "- [x] [actor-a @ 2026-12-12 21:29] Step 218: Routing after the DIAG-2 observation: record the evidence\n"
+        "- [x] [actor-a @ 2026-12-12 21:39] Step 219: DIAG-2 evidence recording and probe closure\n"
+    )
+    NOISE = (
+        "- [ ] [actor-d @ 2026-12-13 09:00] probe the flaky test in the runner\n"
+        "- [ ] [actor-d @ 2026-12-13 09:05] DIAG-3: an ordinary open task that names an id\n"
+        "- [ ] [actor-d @ 2026-12-13 09:10] hypothesis review before the release\n"
+        "- [ ] [actor-d @ 2026-12-13 09:15] unverified assumption check\n"
+    )
+    UNVERIFIED_PROBE = (
+        "- [?] PROBE [actor-b @ 2026-12-13 09:00] DIAG-4: a guess that was never run\n"
+        "  - revisions: 1\n"
+        "  - hypothesis [1]: H1\n"
+        "  - discriminator [1]: d\n"
+    )
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "AGENTS.md").write_text("# Project Passport: Test\n## 1. Concept\n", encoding="utf-8")
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps({
+                "schema_version": "1.1.0",
+                "project_id": "test-project",
+                "installations": {"ag-main": {"harness_id": "antigravity", "status": "active"}},
+            }),
+            encoding="utf-8",
+        )
+
+    def _ledger(self, content):
+        (self.pk_dir / "tasks.md").write_text("# Tasks\n" + content, encoding="utf-8")
+
+    def _context(self, event):
+        rc, out, err = self._run_dispatch(["--harness", "claude-code", "--event", event], {})
+        self.assertEqual(rc, 0, err)
+        return json.loads(out).get("hookSpecificOutput", {}).get("additionalContext") or ""
+
+    @staticmethod
+    def _count(context, pattern):
+        found = re.search(pattern, context or "")
+        return int(found.group(1)) if found else 0
+
+    def _tool_count(self):
+        res = subprocess.run(
+            [
+                sys.executable, str(REPO_ROOT / "scripts" / "triage_incident.py"), "check-tasks",
+                "--tasks", str(self.pk_dir / "tasks.md"), "--json",
+            ],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return json.loads(res.stdout)["summary"]["unverified_count"]
+
+    def test_the_banner_names_the_open_probe_and_no_row_that_merely_names_it(self):
+        self._ledger(self.MENTIONS + self.NOISE + self.OPEN_PROBE)
+
+        ctx = self._context("session-start")
+
+        self.assertIn("Epistemic Alert: 1 open unverified item(s) in tasks.md: DIAG-2", ctx)
+        self.assertNotIn("Step 217", ctx)
+        self.assertNotIn("probe the flaky test", ctx)
+
+    def test_the_banner_is_silent_once_the_probe_is_closed_by_the_tool(self):
+        self._ledger(self.MENTIONS + self.NOISE + self.CLOSED_PROBE)
+
+        ctx = self._context("session-start")
+
+        self.assertNotIn("Epistemic Alert", ctx)
+
+    def test_the_pre_compact_advisory_names_the_same_single_item_and_falls_silent_after_the_close(self):
+        self._ledger(self.MENTIONS + self.NOISE + self.OPEN_PROBE)
+        ctx = self._context("pre-compact")
+        self.assertIn("Pre-Compact Epistemic Advisory: 1 unverified diagnostic item(s) pending: DIAG-2", ctx)
+        self.assertNotIn("Step 219", ctx)
+
+        self._ledger(self.MENTIONS + self.NOISE + self.CLOSED_PROBE)
+        self.assertEqual(self._context("pre-compact"), "")
+
+    def test_the_banner_the_advisory_and_check_tasks_count_the_same_items(self):
+        for label, content, expected in (
+            ("open probe with evidence", self.MENTIONS + self.OPEN_PROBE, 1),
+            ("closed by the tool", self.MENTIONS + self.CLOSED_PROBE, 0),
+            ("probe without evidence", self.MENTIONS + self.UNVERIFIED_PROBE, 1),
+            ("mentions only", self.MENTIONS, 0),
+            ("keyword titles only", self.NOISE, 0),
+        ):
+            with self.subTest(ledger=label):
+                self._ledger(content)
+                tool = self._tool_count()
+                banner = self._count(self._context("session-start"), r"Epistemic Alert: (\d+) open unverified")
+                advisory = self._count(self._context("pre-compact"), r"(\d+) unverified diagnostic item")
+                self.assertEqual((tool, banner, advisory), (expected, expected, expected))
+
+
 class TestWaveZ32ManifestAndInstaller(HooksTestBase):
     """Wave Z3.2: hooks.json quotes, 4 events, install.py lifecycle and Probe 5."""
 
@@ -1877,6 +1996,1072 @@ class TestInstallRedPolicyDefaultAndVerifyOverride(HooksTestBase):
 
         rc_v, out_v, err_v = self._run_install(["verify", "--harness", "all"])
         self.assertEqual(rc_v, 0, f"verify with boundaries override failed:\n{out_v}\n{err_v}")
+
+
+# ---------------------------------------------------------------------------
+# Wave U lane U5 Tier 2 (plan section 3.7): the mode-aware session-tool guard
+# in hooks/dispatch.py. The payload shapes are the ones observed live on
+# 2026-12-12 (ZCode Desktop 4.2.0; evidence capture.log, sha256 c9adda70...):
+# every PreToolUse field in snake_case and camelCase, the session id in
+# session_id and sessionId, the tool under its own name.
+# ---------------------------------------------------------------------------
+
+_TIER2_SESSION_ENV = ("ZCODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID")
+_TIER2_ABSENT = object()
+_TIER2_OWNER = "sess_00000000-0000-4000-8000-0000000000ff"
+_TIER2_GAMMA = "sess_00000000-0000-4000-8000-000000000009"
+
+
+class _Tier2GuardCase(HooksTestBase):
+    """Fixtures of the Tier 2 guard tests: the relay repo, packets in the
+    store, the observed payload shape, and a runner that keeps the session
+    ids of the process running the tests away from the dispatcher."""
+
+    def setUp(self):
+        super().setUp()
+        import tests.test_wave_u_relay as relay  # fixture helpers only
+
+        self.relay = relay
+        self.alpha = relay.SESSION["agent-alpha"]
+        self.beta = relay.SESSION["agent-beta"]
+        self.dispatcher_chat = relay.SESSION[relay.DISPATCHER_ROLE]
+        self.peers = list(relay.PEER_ROSTER)
+
+    # -- fixtures -----------------------------------------------------------
+
+    def _repo(self, *, block=_TIER2_ABSENT, launch="chain", relay_policy="enabled"):
+        """The relay fixture (registry, profiles, launch record) in the temp repo."""
+        relay = self.relay
+        shutil.rmtree(self.root / ".agents" / "handoffs", ignore_errors=True)
+        relay._build_repo(
+            self.root,
+            relay=relay_policy,
+            block=relay.CHAIN if block is _TIER2_ABSENT else block,
+            launch=launch,
+        )
+
+    def _add_gamma(self):
+        """A third launched role chat in the launch record."""
+        relay = self.relay
+        role = "agent-gamma"
+        actor = f"{relay.PROJECT_ID}::claude-code::{relay.INSTALLATION}::{role}"
+        path = self.root / ".agents" / "reports" / relay.INSTALLATION / "manage" / "manage-1.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        report["launch"]["roles"][role] = {
+            "session_id": _TIER2_GAMMA,
+            "model": relay.MODEL,
+            "activation": "verified",
+            "attempts": 1,
+            "detail": f"ACTIVATED | {actor}",
+        }
+        report["launch"]["models"][role] = relay.MODEL
+        report["bindings"][role] = {
+            relay.INSTALLATION: {"status": "active", "actor_id": actor, "profile_path": f".agents/team/{role}/profile.md"}
+        }
+        report["roles"]["created"] = list(report["roles"]["created"]) + [role]
+        path.write_text(json.dumps(report), encoding="utf-8")
+
+    def _packet(
+        self,
+        role,
+        *,
+        sender="dispatcher",
+        kind="handoff",
+        roster=None,
+        mode=_TIER2_ABSENT,
+        created="2026-12-13T01:00:00Z",
+        folder="inbox",
+        to=None,
+        installation=None,
+    ):
+        """A packet file in ``role``'s store, in the shape the relay engine writes."""
+        relay = self.relay
+        senders = {
+            "dispatcher": (relay.DISPATCHER_ROLE, relay.DISPATCHER),
+            "alpha": ("agent-alpha", relay.ALPHA),
+            "beta": ("agent-beta", relay.BETA),
+            # another actor behind the dispatcher role: not the recorded one
+            "outsider": (relay.DISPATCHER_ROLE, f"{relay.PROJECT_ID}::claude-code::{relay.INSTALLATION}::someone-else"),
+            # the recorded actor of the dispatcher under the label of another role
+            "mislabelled": ("agent-alpha", relay.DISPATCHER),
+        }
+        from_role, actor = senders[sender]
+        self._seq = getattr(self, "_seq", 0) + 1
+        packet_id = f"h-{self._seq:012x}"
+        packet = {
+            "schema_version": "1.0.0",
+            "kind": kind,
+            "packet_id": packet_id,
+            "in_reply_to": None,
+            "from": {
+                "role": from_role,
+                "actor_id": actor,
+                "installation": relay.INSTALLATION if installation is None else installation,
+            },
+            "to": {"role": role if to is None else to},
+            "skill": None,
+            "authority": "notify_only",
+            "plan_ref": None,
+            "subject": "Wave U packet",
+            "body": "body",
+            "facts": {},
+            "created_at": created,
+        }
+        if mode is not _TIER2_ABSENT:
+            packet["mode"] = mode
+        if roster is not None:
+            packet["roster"] = roster
+        directory = self.root / ".agents" / "handoffs" / role / folder
+        directory.mkdir(parents=True, exist_ok=True)
+        stamp = created.replace("-", "").replace(":", "")
+        (directory / f"{stamp}-{packet_id}.json").write_text(json.dumps(packet, indent=2), encoding="utf-8")
+        return packet
+
+    def _call(self, tool, tool_input=None, session_id=_TIER2_ABSENT, **extra):
+        """A PreToolUse payload in the observed shape: 20 keys, no session id
+        unless one is given."""
+        tool_input = {} if tool_input is None else tool_input
+        payload = {
+            "cwd": str(self.root),
+            "hookEventName": "PreToolUse",
+            "hook_event_name": "PreToolUse",
+            "mode": "yolo",
+            "permission_mode": "yolo",
+            "riskLevel": "low",
+            "sessionId": session_id,
+            "session_id": session_id,
+            "sideEffectScope": "none",
+            "timestamp": "2026-12-12T14:14:51.198Z",
+            "toolCallId": "call_tier2",
+            "toolInput": tool_input,
+            "toolName": tool,
+            "tool_input": tool_input,
+            "tool_name": tool,
+            "tool_use_id": "call_tier2",
+            "traceId": "trace_tier2",
+            "transcriptPath": "N/A",
+            "transcript_path": "N/A",
+            "turnId": "turn_tier2",
+        }
+        if session_id is _TIER2_ABSENT:
+            del payload["sessionId"]
+            del payload["session_id"]
+        payload.update(extra)
+        return payload
+
+    def _guard(self, payload, *, harness="claude-code", env=None):
+        """Run the dispatcher on the payload; the session ids of the process
+        that runs the tests never reach it."""
+        run_env = {key: value for key, value in os.environ.items() if key not in _TIER2_SESSION_ENV}
+        run_env.update(env or {})
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "hooks" / "dispatch.py"), "--harness", harness, "--event", "pre-tool-use"],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            cwd=str(self.root),
+            env=run_env,
+        )
+        return proc.returncode, proc.stdout, proc.stderr
+
+    @staticmethod
+    def _decision(stdout):
+        """The decision of a dispatcher answer, whichever harness shape it has."""
+        data = json.loads(stdout)
+        for keys in (("hookSpecificOutput", "permissionDecision"), ("permissionDecision",), ("permission",), ("decision",)):
+            node = data
+            for key in keys:
+                node = node.get(key) if isinstance(node, dict) else None
+            if isinstance(node, str) and node:
+                return {"block": "deny"}.get(node, node)
+        return "allow"
+
+    def _verdict(self, payload, **kwargs):
+        rc, out, err = self._guard(payload, **kwargs)
+        self.assertEqual(err, "", out)
+        return self._decision(out)
+
+    def _reason(self, payload, **kwargs):
+        """The deny reason of a claude-code answer."""
+        rc, out, err = self._guard(payload, **kwargs)
+        self.assertEqual(err, "", out)
+        self.assertEqual(rc, 2, out)
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+
+    def _set_orchestration(self, block):
+        """Change the orchestration block of the fixture installation in place."""
+        path = self.root / ".agents" / "meta-project.json"
+        registry = json.loads(path.read_text(encoding="utf-8"))
+        registry["installations"][self.relay.INSTALLATION]["orchestration"] = block
+        path.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
+
+    def _tree(self):
+        return sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*"))
+
+    def _ledger(self, *assignments):
+        """A ledger in the shape scripts/record_step.py writes. Each argument
+        is (number, in flight, mode or None): one Assignment row with its
+        plan, mode and status lines, and one task row under it."""
+        lines = ["# Current and Active Project Tasks", "", "## Execution Plan and Checklist"]
+        for number, in_flight, mode in assignments:
+            lines += [
+                "",
+                f"- [{'>' if in_flight else 'x'}] [{self.relay.DISPATCHER} @ 2026-12-13 17:56] "
+                f"**Assignment {number}:** a fixture Assignment",
+                "  - plan: n/a",
+            ]
+            if mode is not None:
+                lines.append(f"  - mode: {mode}")
+            lines += [
+                "  - status: open - 0 of 1 tasks closed",
+                "",
+                f"- [>] [{self.relay.ALPHA} @ 2026-12-13 18:00] Step {number}01: a task of the fixture",
+                "  - goal: a fixture goal",
+            ]
+        path = self.root / ".agents" / "project_knowledge" / "tasks.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    def _green_agents(self):
+        """Zone .agents/** and templates/** of the fixture as Green, so that a
+        write no guard denies reaches the verdict allow."""
+        (self.pk_dir / "boundaries.md").write_text(
+            "# Boundaries\n\n## Green Zone\n- `scripts/**`\n- `.agents/**`\n- `templates/**`\n", encoding="utf-8"
+        )
+
+    @staticmethod
+    def _clear_path(path):
+        """Remove whatever sits at a path (a directory, or the file a former
+        iteration left) and wait until it is gone: on Windows a removed
+        directory can linger for a moment."""
+        for _ in range(50):
+            try:
+                if path.is_dir():
+                    shutil.rmtree(path)
+                elif path.exists() or path.is_symlink():
+                    path.unlink()
+                if not (path.exists() or path.is_symlink()):
+                    return
+            except OSError:
+                pass
+            time.sleep(0.1)
+        raise AssertionError(f"the path could not be cleared: {path}")
+
+    @property
+    def _reports(self):
+        """The reports directory of the fixture installation."""
+        return self.root / ".agents" / "reports" / self.relay.INSTALLATION / "manage"
+
+    def _break_reports_dir(self, state):
+        """Leave the reports directory of the fixture installation in a state
+        where the launch-record helper answers that there is no report."""
+        reports = self._reports
+        self._clear_path(reports)
+        if state == "file":
+            reports.parent.mkdir(parents=True, exist_ok=True)
+            reports.write_text("a file where the reports directory would be needed", encoding="utf-8")
+        else:
+            reports.mkdir(parents=True)
+        return reports
+
+    # -- the subject: which chat the guard governs ---------------------------
+
+
+class TestWaveUTier2GuardSubject(_Tier2GuardCase):
+    """Which chat the guard governs: a recorded role chat, nobody else."""
+
+    def test_route_mode_denies_every_session_tool_to_a_recorded_role_chat(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        tools = [
+            "SendToSession",
+            "OpenSession",
+            "WaitSessions",
+            "ReadSession",
+            "ListSessions",
+            "CreateSession",
+            "ForkSession",
+            "InterruptSession",
+            "CronCreate",
+        ]
+        for caller in (self.alpha, self.beta):
+            for tool in tools:
+                with self.subTest(caller=caller, tool=tool):
+                    self.assertEqual(self._verdict(self._call(tool, {"sessionId": self.beta}, caller)), "deny")
+
+    def test_the_recorded_dispatcher_chat_is_exempt_and_an_unrecorded_chat_is_no_role_chat(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        for caller, expected in ((self.dispatcher_chat, "allow"), (_TIER2_OWNER, "allow"), (self.alpha, "deny")):
+            with self.subTest(caller=caller):
+                self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, caller)), expected)
+        self.assertIn("in every mode", self._reason(self._call("CreateSession", {"prompt": "x"}, self.alpha)))
+
+    def test_an_installation_without_a_launch_record_has_no_subject(self):
+        # zc-main today: binding standalone, no chat ever recorded
+        self._repo(block=self.relay._NO_BLOCK, launch=None)
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER)), "allow")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        # ... but a call that names no chat anywhere is still denied
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"})), "deny")
+        self.assertIn("no session id", self._reason(self._call("CreateSession", {"prompt": "x"})))
+
+        # a hosted installation where manage never ran: the deployment chat
+        # that will launch the team is no role chat either
+        self._repo(launch=None)
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER)), "allow")
+        self.assertFalse((self.root / ".agents" / "reports" / self.relay.INSTALLATION / "manage").exists())
+
+    # -- the fallback, without an open Assignment: the first packet, then the registry
+
+
+class TestWaveUTier2GuardMode(_Tier2GuardCase):
+    """The mode of a task without an open Assignment: the dispatcher's first
+    packet, then the registry. The Assignment mode line is the primary source
+    since task T7b (TestWaveUTier2GuardModeLine); these fixtures carry no ledger."""
+
+    def test_a_running_chain_finishes_under_the_mode_it_started_with(self):
+        self._repo()
+        self.assertFalse((self.root / ".agents" / "project_knowledge" / "tasks.md").exists())  # no Assignment row
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        self._set_orchestration(self.relay.ROUTE)  # the installation switches mid-flight
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
+
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        self._set_orchestration(self.relay.CHAIN)  # the mirror switch
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
+        # a role that got no first packet follows the installation
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.alpha}, self.beta)), "allow")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.beta)), "deny")
+
+    def test_a_new_first_packet_replaces_an_older_chain_record(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="chain", created="2026-12-13T01:00:00Z")
+        self._packet("agent-alpha", created="2026-12-13T02:00:00Z")  # a new task: no mode, no roster
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
+
+        # the mirror: the older roster does not outlive the chain it belonged to
+        self._repo()
+        narrow = [{"role": "agent-alpha", "session_id": self.alpha}]
+        self._packet("agent-alpha", roster=narrow, mode="chain", created="2026-12-13T01:00:00Z")
+        self._packet("agent-alpha", created="2026-12-13T02:00:00Z")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+
+    def test_a_delivered_first_packet_still_gives_the_mode_and_the_roster(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="chain", folder="delivered")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha)), "deny")
+
+    def test_a_mode_from_a_sender_that_is_not_the_recorded_dispatcher_is_ignored(self):
+        # rule T2: a peer, another actor behind the dispatcher role, a non-handoff kind,
+        # the recorded actor under another role label, and the same actor of another installation
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", sender="beta", roster=self.peers, mode="chain", created="2026-12-13T01:00:00Z")
+        self._packet("agent-alpha", sender="outsider", roster=self.peers, mode="chain", created="2026-12-13T02:00:00Z")
+        self._packet("agent-alpha", kind="rework", roster=self.peers, mode="chain", created="2026-12-13T03:00:00Z")
+        self._packet("agent-alpha", sender="mislabelled", roster=self.peers, mode="chain", created="2026-12-13T04:00:00Z")
+        self._packet("agent-alpha", installation="ag-main", roster=self.peers, mode="chain", created="2026-12-13T05:00:00Z")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
+
+    def test_a_packet_addressed_to_another_role_is_no_chain_record(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", to="agent-beta", roster=self.peers, mode="chain")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
+
+    def test_a_chain_packet_cannot_switch_an_installation_where_chain_cannot_run(self):
+        # rule T3: the binding cannot host a dispatcher, or the relay is off
+        for label, block, relay_policy in (
+            ("standalone binding", self.relay.STANDALONE_CHAIN, "enabled"),
+            ("relay disabled", self.relay.CHAIN, "disabled"),
+        ):
+            with self.subTest(case=label):
+                self._repo(block=block, launch="chain", relay_policy=relay_policy)
+                self._packet("agent-alpha", roster=self.peers, mode="chain")
+                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
+
+    def test_the_payload_mode_fields_are_never_read_as_the_interaction_mode(self):
+        # `mode` and `permission_mode` in the payload are the chat's permission mode
+        self._repo(block=self.relay.ROUTE, launch="route")
+        payload = self._call("SendToSession", {"sessionId": self.beta}, self.alpha, mode="chain", permission_mode="chain")
+        self.assertEqual(self._verdict(payload), "deny")
+
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        payload = self._call("SendToSession", {"sessionId": self.beta}, self.alpha, mode="route", permission_mode="route")
+        self.assertEqual(self._verdict(payload), "allow")
+
+    # -- the targets in chain mode ------------------------------------------
+
+
+class TestWaveUTier2GuardTargets(_Tier2GuardCase):
+    """What a role chat may address in chain mode."""
+
+    def test_chain_mode_admits_a_roster_peer_and_denies_every_other_target(self):
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        for tool in ("SendToSession", "OpenSession"):
+            with self.subTest(tool=tool):
+                self.assertEqual(self._verdict(self._call(tool, {"sessionId": self.beta}, self.alpha)), "allow")
+                for stranger in ("sess_unknown", _TIER2_OWNER):
+                    self.assertEqual(self._verdict(self._call(tool, {"sessionId": stranger}, self.alpha)), "deny")
+        reason = self._reason(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha))
+        self.assertIn("not a roster peer", reason)
+
+    def test_escalation_to_the_dispatcher_chat_is_admitted_in_chain_mode_only(self):
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        for tool in ("SendToSession", "OpenSession"):
+            self.assertEqual(self._verdict(self._call(tool, {"sessionId": self.dispatcher_chat}, self.alpha)), "allow")
+
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha)), "deny")
+
+    def test_wait_and_read_ride_a_chain_without_a_target_check_and_stay_denied_in_route(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="chain")  # a task-scoped chain
+        wait = {"operations": [{"sessionId": _TIER2_OWNER, "commandId": "cmd-1"}]}
+        self.assertEqual(self._verdict(self._call("WaitSessions", wait, self.alpha)), "allow")
+        self.assertEqual(self._verdict(self._call("ReadSession", {"sessionId": _TIER2_OWNER, "view": "summary"}, self.alpha)), "allow")
+        # the same two tools from a role without a chain record stay route
+        self.assertEqual(self._verdict(self._call("WaitSessions", wait, self.beta)), "deny")
+        self.assertEqual(self._verdict(self._call("ReadSession", {"sessionId": self.alpha, "view": "summary"}, self.beta)), "deny")
+
+    def test_the_roster_restricts_the_peers_to_its_entries(self):
+        self._repo()
+        self._add_gamma()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")  # alpha and beta only
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        # recorded on the installation, outside the roster
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "deny")
+
+        # without a roster on the first packet the launch record names the peers
+        self._repo()
+        self._add_gamma()
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "allow")
+
+    def test_a_stale_roster_entry_names_no_peer(self):
+        # a stale id is a stop-and-escalate: never re-pointed, never replaced
+        self._repo()
+        stale = [{"role": "agent-beta", "session_id": "sess_stale_beta"}]
+        self._packet("agent-alpha", roster=stale, mode="chain")
+        for target in ("sess_stale_beta", self.beta):
+            with self.subTest(target=target):
+                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": target}, self.alpha)), "deny")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha)), "allow")
+
+    def test_a_misattributed_roster_entry_names_no_peer(self):
+        # the role and the session id must be the pair the launch record holds
+        self._repo()
+        swapped = [{"role": "agent-beta", "session_id": self.alpha}]
+        self._packet("agent-alpha", roster=swapped, mode="chain")
+        for target in (self.alpha, self.beta):
+            with self.subTest(target=target):
+                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": target}, self.alpha)), "deny")
+
+        # a valid entry keeps its peer beside a misattributed one
+        self._repo()
+        self._add_gamma()
+        mixed = self.peers + [{"role": "agent-gamma", "session_id": self.alpha}]
+        self._packet("agent-alpha", roster=mixed, mode="chain")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+
+    def test_a_peer_packet_supplies_the_roster_to_a_role_that_got_no_first_packet(self):
+        self._repo()
+        self._add_gamma()
+        narrow = [{"role": "agent-alpha", "session_id": self.alpha}]
+        self._packet("agent-beta", sender="alpha", roster=narrow)
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.alpha}, self.beta)), "allow")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.beta)), "deny")
+
+    def test_a_peer_roster_never_widens_the_dispatcher_s_roster(self):
+        self._repo()
+        self._add_gamma()
+        wide = self.peers + [{"role": "agent-gamma", "session_id": _TIER2_GAMMA}]
+        self._packet("agent-alpha", roster=self.peers, mode="chain", created="2026-12-13T01:00:00Z")
+        self._packet("agent-alpha", sender="beta", roster=wide, created="2026-12-13T02:00:00Z")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "deny")
+
+    def test_every_session_id_of_an_input_must_be_admitted(self):
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        call = self._call("OpenSession", {"sessionId": self.beta, "cc_session_id": _TIER2_OWNER}, self.alpha)
+        self.assertEqual(self._verdict(call), "deny")
+
+    # -- unknown shapes and tools the guard does not govern ------------------
+
+
+class TestWaveUTier2GuardShapes(_Tier2GuardCase):
+    """Unknown session-tool shapes, and tools that are no session tools."""
+
+    def test_unknown_session_tool_shapes_are_denied_to_a_recorded_role_chat(self):
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        calls = [
+            ("DeleteSession", {"sessionId": self.beta}),
+            ("PinSession", {"sessionId": self.beta}),
+            ("RenameSession", {"sessionId": self.beta, "title": "x"}),
+            ("CronList", {}),
+            ("CronCreate", {"prompt": "x"}),
+            ("DeferredToolCall", {"name": "CreateSession", "input": {"prompt": "x"}}),
+            ("DeferredToolCall", {"name": "InterruptSession", "input": {"sessionId": self.beta}}),
+            ("DeferredToolCall", {"input": {"sessionId": self.beta}}),
+            ("SendToSession", "not a dict"),
+            ("SendToSession", {"prompt": "x"}),
+            ("OpenSession", {}),
+        ]
+        for tool, tool_input in calls:
+            with self.subTest(tool=tool, tool_input=tool_input):
+                self.assertEqual(self._verdict(self._call(tool, tool_input, self.alpha)), "deny")
+        self.assertIn("names no target session id", self._reason(self._call("SendToSession", {"prompt": "x"}, self.alpha)))
+        self.assertIn("unknown shape", self._reason(self._call("DeferredToolCall", {"input": {}}, self.alpha)))
+
+        # a wrapper around an admitted peer send is admitted
+        wrapped = self._call("DeferredToolCall", {"name": "SendToSession", "input": {"sessionId": self.beta}}, self.alpha)
+        self.assertEqual(self._verdict(wrapped), "allow")
+
+    def test_a_payload_without_a_tool_name_is_judged_by_its_input(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        # acts on a chat: an unknown session-tool shape
+        call = self._call("SendToSession", {"sessionId": self.beta}, self.alpha)
+        del call["tool_name"]
+        del call["toolName"]
+        self.assertEqual(self._verdict(call), "deny")
+        self.assertIn("unknown shape", self._reason(call))
+        # names no chat: not a session call, the file gate decides (scripts/** is Green here)
+        call = self._call("Edit", {"file_path": "scripts/check_boundaries.py", "old_string": "# check", "new_string": "# check!"}, self.alpha)
+        del call["tool_name"]
+        del call["toolName"]
+        self.assertEqual(self._verdict(call), "allow")
+
+    def test_tools_that_are_not_session_tools_keep_their_verdict(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        calls = [
+            ("ListModels", {}),
+            ("ToolSearch", {"query": "select:ListModels", "max_results": 1}),
+            ("ListProjects", {}),
+            ("TaskStop", {"task_id": "task-1"}),
+            ("DeferredToolCall", {"name": "TodoRead", "input": {}}),
+            ("mcp__db__CreateSession", {"user": "u"}),
+            ("Bash", {"command": "git status"}),
+        ]
+        for tool, tool_input in calls:
+            with self.subTest(tool=tool):
+                self.assertEqual(self._verdict(self._call(tool, tool_input, self.alpha)), "allow")
+        # ... from a chat the guard does govern
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
+
+    def test_a_session_tool_with_the_word_in_the_middle_of_its_name_is_a_session_tool(self):
+        # the manifest matcher routes every name that contains Session to the guard
+        for launch in ("chain", "route"):
+            with self.subTest(launch=launch):
+                self._repo(launch=launch)
+                self._packet("agent-alpha", roster=self.peers, mode="chain")
+                for tool in ("SetSessionArchived", "SetSessionPinned"):
+                    self.assertEqual(self._verdict(self._call(tool, {"sessionId": self.beta}, self.alpha)), "deny")
+                reason = self._reason(self._call("SetSessionArchived", {"sessionId": self.beta}, self.alpha))
+                self.assertIn("in every mode", reason)
+        # a wrapper around one is governed by its inner name as well
+        wrapped = self._call("DeferredToolCall", {"name": "SetSessionArchived", "input": {"sessionId": self.beta}}, self.alpha)
+        self.assertEqual(self._verdict(wrapped), "deny")
+        # ... and a chat the launch record does not name keeps it
+        self.assertEqual(self._verdict(self._call("SetSessionArchived", {"sessionId": self.beta}, _TIER2_OWNER)), "allow")
+
+    # -- where the identity comes from --------------------------------------
+
+
+class TestWaveUTier2GuardIdentity(_Tier2GuardCase):
+    """The id of the calling chat: the payload first, then the environment."""
+
+    def test_the_hook_environment_supplies_the_identity_when_the_payload_has_none(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        call = self._call("CreateSession", {"prompt": "x"})
+        for name in _TIER2_SESSION_ENV:
+            with self.subTest(name=name):
+                self.assertEqual(self._verdict(call, env={name: self.alpha}), "deny")
+                self.assertEqual(self._verdict(call, env={name: _TIER2_OWNER}), "allow")
+        self.assertEqual(self._verdict(call), "deny")
+        # an empty value falls through to the next name
+        empty = {"ZCODE_SESSION_ID": "", "CLAUDE_SESSION_ID": self.alpha}
+        self.assertEqual(self._verdict(call, env=empty), "deny")
+        self.assertEqual(self._verdict(call, env={**empty, "CLAUDE_SESSION_ID": _TIER2_OWNER}), "allow")
+
+    def test_each_payload_key_alone_identifies_the_calling_chat(self):
+        # a deny alone would not tell a governed chat from a chat without identity
+        self._repo(block=self.relay.ROUTE, launch="route")
+        for key in ("sessionId", "conversationId"):
+            with self.subTest(key=key):
+                role = self._call("CreateSession", {"prompt": "x"}, self.alpha)
+                owner = self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER)
+                for payload in (role, owner):
+                    del payload["session_id"]
+                    del payload["sessionId"]
+                role[key] = self.alpha
+                owner[key] = _TIER2_OWNER
+                self.assertIn("in every mode", self._reason(role))
+                self.assertEqual(self._verdict(owner), "allow")
+
+    def test_the_payload_identity_wins_over_a_different_environment_value(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        owner = self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER)
+        self.assertEqual(self._verdict(owner, env={"ZCODE_SESSION_ID": self.alpha}), "allow")
+        role = self._call("CreateSession", {"prompt": "x"}, self.alpha)
+        self.assertEqual(self._verdict(role, env={"ZCODE_SESSION_ID": _TIER2_OWNER}), "deny")
+
+    # -- fail-closed states and the standing properties ----------------------
+
+
+class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
+    """Unreadable records, an internal error, zero writes, every harness."""
+
+    def test_an_unreadable_registry_or_launch_record_fails_closed(self):
+        self._repo()
+        registry = self.root / ".agents" / "meta-project.json"
+        good = registry.read_text(encoding="utf-8")
+        for broken in ("{not json", None):
+            with self.subTest(registry=broken):
+                if broken is None:
+                    registry.unlink()
+                else:
+                    registry.write_text(broken, encoding="utf-8")
+                for caller in (self.alpha, self.dispatcher_chat, _TIER2_OWNER):
+                    self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, caller)), "deny")
+        self.assertIn("unreadable", self._reason(self._call("CreateSession", {"prompt": "x"}, self.alpha)).lower())
+        registry.write_text(good, encoding="utf-8")
+
+        report = self.root / ".agents" / "reports" / self.relay.INSTALLATION / "manage" / "manage-1.json"
+        report.write_text("{not json", encoding="utf-8")
+        for caller in (self.alpha, _TIER2_OWNER):
+            with self.subTest(report="unreadable", caller=caller):
+                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, caller)), "deny")
+        reason = self._reason(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)).lower()
+        self.assertIn("unreadable", reason)
+
+        # ... but a broken report costs nothing where no chat is ever launched
+        self._set_orchestration(self.relay.STANDALONE_CHAIN)
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER)), "allow")
+
+    def test_a_reports_directory_without_a_readable_report_fails_closed_on_a_hosted_installation(self):
+        # a file where the directory should be, or an empty directory, is no absence:
+        # chats were launched there, and no record says which
+        for state in ("file", "empty"):
+            with self.subTest(state=state):
+                self._clear_path(self._reports)  # a former iteration may have left a file
+                self._repo()
+                reports = self._break_reports_dir(state)
+                for caller in (self.alpha, self.dispatcher_chat, _TIER2_OWNER):
+                    self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, caller)), "deny")
+                reason = self._reason(self._call("SendToSession", {"sessionId": self.beta}, self.alpha))
+                self.assertIn("no readable latest manage report", reason.lower())
+                self.assertIn(reports.relative_to(self.root).as_posix().lower(), reason.lower())
+                self._clear_path(reports)
+        # ... but it costs nothing where no chat is ever launched
+        self._set_orchestration(self.relay.STANDALONE_CHAIN)
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, _TIER2_OWNER)), "allow")
+
+    def test_a_broken_record_of_one_installation_does_not_govern_the_chats_of_another(self):
+        # the subject is settled where the records are readable; a broken record
+        # denies only a chat that no readable record identifies
+        broken = self.root / ".agents" / "reports" / "dd-main" / "manage"
+        for state in ("file", "corrupt"):
+            with self.subTest(state=state):
+                self._repo()
+                self._packet("agent-alpha", roster=self.peers, mode="chain")
+                registry_path = self.root / ".agents" / "meta-project.json"
+                registry = json.loads(registry_path.read_text(encoding="utf-8"))
+                registry["installations"]["dd-main"] = {
+                    "harness_id": "claude-code",
+                    "status": "active",
+                    "orchestration": dict(self.relay.CHAIN),
+                }
+                registry_path.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
+                if broken.exists() or broken.is_symlink():
+                    self._clear_path(broken)
+                broken.parent.mkdir(parents=True, exist_ok=True)
+                if state == "file":
+                    broken.write_text("a file where the reports directory would be needed", encoding="utf-8")
+                else:
+                    broken.mkdir()
+                    (broken / "latest.json").write_text(json.dumps({"path": "manage-1.json"}), encoding="utf-8")
+                    (broken / "manage-1.json").write_text("{not json", encoding="utf-8")
+
+                # the chats the readable record of cc-main names are judged by it alone
+                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha)), "deny")
+                self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
+                self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.dispatcher_chat)), "allow")
+                # a chat no readable record names may be a role chat of the broken installation
+                call = self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER)
+                self.assertEqual(self._verdict(call), "deny")
+                self.assertIn("dd-main", self._reason(call))
+
+    def test_a_launch_record_lookup_that_raises_fails_closed_like_an_unreadable_record(self):
+        # a directory the helper cannot list raises instead of answering
+        import hooks.dispatch as dispatch
+        from unittest import mock
+
+        self._repo()
+        store = dispatch._load_shared("handoff_channel", self.root)
+        call = ("sendtosession", {"sessionId": self.beta})
+        send = self._call("SendToSession", call[1], self.alpha)
+        owner = self._call("SendToSession", call[1], _TIER2_OWNER)
+        # hermetic: the guard runs in this process, so its session names are blanked here
+        with mock.patch.dict(os.environ, dict.fromkeys(_TIER2_SESSION_ENV, "")):
+            with mock.patch.object(store, "_launch_record", side_effect=PermissionError("supersecret-value-123")):
+                for payload in (send, owner):
+                    reason = dispatch._session_guard_reason(self.root, payload, *call)
+                    self.assertIsInstance(reason, str)  # a deny reason, never None
+                    self.assertIn("no readable latest manage report", reason)
+                    self.assertNotIn("internal error", reason)
+                    self.assertNotIn("supersecret-value-123", reason)  # the text of the error is never echoed
+            # ... an installation that cannot host a dispatcher launches no chat
+            self._set_orchestration(self.relay.STANDALONE_CHAIN)
+            self.assertIsNone(dispatch._session_guard_reason(self.root, owner, *call))
+
+    def test_an_internal_error_of_the_guard_denies_instead_of_letting_the_call_through(self):
+        import hooks.dispatch as dispatch
+        from unittest import mock
+
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        call = ("sendtosession", {"sessionId": self.beta})
+        send = self._call("SendToSession", call[1], self.alpha)
+        owner = self._call("SendToSession", call[1], _TIER2_OWNER)
+        # hermetic: the guard runs in this process, so its session names are blanked here
+        with mock.patch.dict(os.environ, dict.fromkeys(_TIER2_SESSION_ENV, "")):
+            # healthy: an admitted peer send
+            self.assertIsNone(dispatch._session_guard_reason(self.root, send, *call))
+
+            def _broken(*args, **kwargs):
+                raise RuntimeError("supersecret-value-123")
+
+            original = dispatch._chain_packets
+            dispatch._chain_packets = _broken
+            try:
+                reason = dispatch._session_guard_reason(self.root, send, *call)
+                # a chat the launch record does not name is checked against nothing: no error, no deny
+                self.assertIsNone(dispatch._session_guard_reason(self.root, owner, *call))
+            finally:
+                dispatch._chain_packets = original
+        self.assertIsInstance(reason, str)  # a deny reason, never None: an unchecked call is not admitted
+        self.assertIn("internal error (RuntimeError)", reason)
+        self.assertNotIn("supersecret-value-123", reason)  # the text of the error is never echoed
+
+    def test_the_guard_writes_nothing_and_never_echoes_the_environment(self):
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        before = self._tree()
+        secret = "supersecret-value-123"
+
+        rc, out, err = self._guard(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha), env={"DIAG_FAKE_SECRET": secret})
+        self.assertEqual((rc, self._decision(out), err), (2, "deny", ""))
+        rc, out_env, err_env = self._guard(
+            self._call("SendToSession", {"sessionId": _TIER2_OWNER}),  # identity from the environment
+            env={"ZCODE_SESSION_ID": self.alpha, "DIAG_FAKE_SECRET": secret},
+        )
+        self.assertEqual((rc, self._decision(out_env), err_env), (2, "deny", ""))
+
+        self.assertEqual(self._tree(), before)
+        for stream in (out, err, out_env, err_env):
+            self.assertNotIn(secret, stream)
+            self.assertNotIn(self.alpha, stream)  # the caller's id is never echoed
+
+    def test_the_deny_reaches_every_harness_in_its_own_shape(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        payload = self._call("CreateSession", {"prompt": "x"}, self.alpha)
+        for harness, rc in (
+            ("claude-code", 2),
+            ("zcode", 2),
+            ("codex", 2),
+            ("cursor", 2),
+            ("copilot", 2),
+            ("gemini", 0),
+            ("antigravity", 0),
+        ):
+            with self.subTest(harness=harness):
+                got_rc, out, err = self._guard(payload, harness=harness)
+                self.assertEqual(err, "", out)
+                self.assertEqual(got_rc, rc, out)
+                self.assertEqual(self._decision(out), "deny", out)
+        rc, out, err = self._guard(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER), harness="zcode")
+        self.assertEqual((rc, self._decision(out)), (0, "allow"))
+
+
+# ---------------------------------------------------------------------------
+# Wave U task T7b: the mode source of the guard (owner decision 2026-12-13).
+# ---------------------------------------------------------------------------
+
+
+class TestWaveUTier2GuardModeLine(_Tier2GuardCase):
+    """The mode line of the open Assignment is the primary source of the task
+    mode; the dispatcher's first packet and the installation stay the fallback."""
+
+    def _send(self, target=None):
+        return self._call("SendToSession", {"sessionId": self.beta if target is None else target}, self.alpha)
+
+    def test_the_assignment_mode_line_governs_over_the_first_packet(self):
+        self._repo()  # an installation where chain can run
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        self._ledger((3, True, "route"))  # the line says route: the packet's chain does not count
+        self.assertEqual(self._verdict(self._send()), "deny")
+
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        self._ledger((3, True, "chain"))  # the line says chain: the packet's route does not count
+        self.assertEqual(self._verdict(self._send()), "allow")
+        self.assertEqual(self._verdict(self._send(target=_TIER2_OWNER)), "deny")  # the roster still binds
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
+
+    def test_the_line_is_read_on_every_call(self):
+        self._repo(block=self.relay.ROUTE, launch="route")  # no packet: the installation says route
+        for mode, expected in (("route", "deny"), ("chain", "allow"), ("route", "deny")):
+            with self.subTest(mode=mode):
+                self._ledger((3, True, mode))  # the dispatcher changes the line between two calls
+                self.assertEqual(self._verdict(self._send()), expected)
+
+    def test_a_missing_or_malformed_mode_line_fails_closed_to_route(self):
+        # the first packet and the installation both say chain: the line still decides
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        for mode in (None, "", "chain-ish", "Chain", "chain route", "route chain"):
+            with self.subTest(mode=mode):
+                self._ledger((3, True, mode))
+                self.assertEqual(self._verdict(self._send()), "deny")
+        self._ledger((3, True, "chain"))
+        self.assertEqual(self._verdict(self._send()), "allow")
+
+    def test_a_closed_assignment_confers_nothing(self):
+        # a chat that still acts after its Assignment closed is a task without an
+        # Assignment row: the dispatcher's first packet, else the installation
+        self._repo()
+        self._ledger((2, False, "chain"))
+        self.assertEqual(self._verdict(self._send()), "allow")  # the installation says chain
+        self._set_orchestration(self.relay.ROUTE)
+        self.assertEqual(self._verdict(self._send()), "deny")
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        self.assertEqual(self._verdict(self._send()), "allow")  # the dispatcher's first packet
+        # ... and an open Assignment still governs over a closed one
+        self._ledger((2, False, "chain"), (3, True, "route"))
+        self.assertEqual(self._verdict(self._send()), "deny")
+
+    def test_with_two_open_assignments_the_newest_governs(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((3, True, "route"), (4, True, "chain"))
+        self.assertEqual(self._verdict(self._send()), "allow")
+        self._ledger((4, True, "chain"), (3, True, "route"))  # the higher number governs, not the lower line
+        self.assertEqual(self._verdict(self._send()), "allow")
+        self._ledger((4, True, "route"), (3, True, "chain"))
+        self.assertEqual(self._verdict(self._send()), "deny")
+
+    def test_an_unreadable_ledger_fails_closed_to_route(self):
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        ledger = self._ledger((3, True, "route"))
+        ledger.write_bytes(b"\xff\xfe\x00 not utf-8")
+        self.assertEqual(self._verdict(self._send()), "deny")
+        ledger.unlink()
+        ledger.mkdir()  # a directory where the ledger should be
+        self.assertEqual(self._verdict(self._send()), "deny")
+        ledger.rmdir()
+        # a ledger that is not there is no Assignment: the fallback decides
+        self.assertEqual(self._verdict(self._send()), "allow")
+
+    def test_an_installation_switch_leaves_the_task_under_its_line(self):
+        self._repo()  # chain
+        self._ledger((3, True, "chain"))
+        self._set_orchestration(self.relay.ROUTE)  # the installation switches mid-flight (U8)
+        self.assertEqual(self._verdict(self._send()), "allow")
+
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((3, True, "route"))
+        self._set_orchestration(self.relay.CHAIN)
+        self.assertEqual(self._verdict(self._send()), "deny")
+
+    def test_a_chain_line_counts_only_where_chain_can_run(self):
+        for label, block, relay_policy in (
+            ("standalone binding", self.relay.STANDALONE_CHAIN, "enabled"),
+            ("relay disabled", self.relay.CHAIN, "disabled"),
+        ):
+            with self.subTest(case=label):
+                self._repo(block=block, launch="chain", relay_policy=relay_policy)
+                self._ledger((3, True, "chain"))
+                self.assertEqual(self._verdict(self._send()), "deny")
+
+    def test_without_an_open_assignment_the_packet_then_the_installation_give_the_mode(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((2, False, "chain"))  # nothing open: no Assignment row for the task
+        self._packet("agent-alpha", roster=self.peers)  # a first packet that states no mode
+        self.assertEqual(self._verdict(self._send()), "deny")  # the installation says route
+        self._repo()  # ... and here it says chain
+        self._ledger((2, False, "chain"))
+        self._packet("agent-alpha", roster=self.peers)
+        self.assertEqual(self._verdict(self._send()), "allow")
+
+
+class TestWaveUTier2GuardLedger(_Tier2GuardCase):
+    """The ledger is written by scripts/record_step.py alone: a governed role
+    chat does not write it by hand (the second rule of the mode-source change)."""
+
+    LEDGER = ".agents/project_knowledge/tasks.md"
+
+    def setUp(self):
+        super().setUp()
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._green_agents()
+        self._ledger((3, True, "route"))
+
+    def test_a_governed_role_chat_cannot_write_the_ledger_by_hand(self):
+        before = self._tree()
+        calls = [
+            ("Edit", {"file_path": self.LEDGER, "old_string": "  - mode: route", "new_string": "  - mode: chain"}, {}),
+            ("Edit", {"file_path": self.LEDGER, "old_string": "Step 301:", "new_string": "Step 302:"}, {}),
+            ("Write", {"file_path": self.LEDGER, "content": "# rewritten"}, {}),
+            ("MultiEdit", {"file_path": self.LEDGER, "edits": [{"old_string": "route", "new_string": "chain"}]}, {}),
+            ("Edit", {"file_path": str(self.root / self.LEDGER), "old_string": "a", "new_string": "b"}, {}),
+            ("Edit", {"file_path": "./" + self.LEDGER, "old_string": "a", "new_string": "b"}, {}),
+            ("Edit", {"file_path": "../.agents/project_knowledge/tasks.md", "old_string": "a", "new_string": "b"}, {"cwd": str(self.root / "scripts")}),
+        ]
+        for tool, tool_input, extra in calls:
+            with self.subTest(tool=tool, path=tool_input["file_path"]):
+                self.assertEqual(self._verdict(self._call(tool, tool_input, self.alpha, **extra)), "deny")
+        reason = self._reason(self._call("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha))
+        self.assertIn("record_step.py", reason)
+        self.assertNotIn(self.alpha, reason)  # the caller's id is never echoed
+        self.assertEqual(self._tree(), before)
+
+    def test_the_ledger_stays_open_to_the_tool_path_the_read_tools_and_the_ungoverned_chats(self):
+        ledger_edit = {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}
+        # the tool path
+        command = "python scripts/record_step.py --actor-id x --close 301 --summary done"
+        self.assertEqual(self._verdict(self._call("Bash", {"command": command}, self.alpha)), "allow")
+        # reading is never restricted (ADR #15)
+        self.assertEqual(self._verdict(self._call("Read", {"file_path": self.LEDGER}, self.alpha)), "allow")
+        # a chat the guard does not govern
+        for caller in (self.dispatcher_chat, _TIER2_OWNER):
+            with self.subTest(caller=caller):
+                self.assertEqual(self._verdict(self._call("Edit", ledger_edit, caller)), "allow")
+        # another file, even one called tasks.md
+        for path in (".agents/project_knowledge/observations.md", "templates/project_knowledge/tasks.md"):
+            with self.subTest(path=path):
+                self.assertEqual(self._verdict(self._call("Edit", {"file_path": path, "old_string": "a", "new_string": "b"}, self.alpha)), "allow")
+        # ... and the same governed chat is denied the ledger
+        self.assertEqual(self._verdict(self._call("Edit", ledger_edit, self.alpha)), "deny")
+
+    def test_a_call_without_identity_or_a_broken_record_cannot_write_the_ledger(self):
+        edit = {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}
+        self.assertEqual(self._verdict(self._call("Edit", edit)), "deny")  # no session id anywhere
+        self.assertIn("no session id", self._reason(self._call("Edit", edit)))
+        # a launch record that cannot be read on a hosted installation
+        self._break_reports_dir("file")
+        self.assertEqual(self._verdict(self._call("Edit", edit, _TIER2_OWNER)), "deny")
+        # ... an installation that cannot host a dispatcher launches no chat
+        self._set_orchestration(self.relay.STANDALONE_CHAIN)
+        self.assertEqual(self._verdict(self._call("Edit", edit, _TIER2_OWNER)), "allow")
+
+    def test_an_internal_error_of_the_ledger_check_denies_instead_of_letting_the_call_through(self):
+        import hooks.dispatch as dispatch
+        from unittest import mock
+
+        payload = self._call("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha)
+        # hermetic: the guard runs in this process, so its session names are blanked here
+        with mock.patch.dict(os.environ, dict.fromkeys(_TIER2_SESSION_ENV, "")):
+            with mock.patch.object(dispatch, "_targets_ledger", side_effect=RuntimeError("supersecret-value-123")):
+                reason = dispatch._ledger_guard_reason(self.root, payload)
+        self.assertIsInstance(reason, str)  # a deny reason, never None: an unchecked write is not admitted
+        self.assertIn("internal error (RuntimeError)", reason)
+        self.assertNotIn("supersecret-value-123", reason)  # the text of the error is never echoed
+
+
+class TestWaveUTier2GuardOverride(_Tier2GuardCase):
+    """META_PROJECT_ALLOW_RED_ZONE=1 relaxes the boundary gate for a chat the
+    guard does not govern and reaches neither Tier 2 guard: the pin of the
+    scratch probe of Step 227, brought into the tree by the ledger engine
+    polish II."""
+
+    OVERRIDE = {"META_PROJECT_ALLOW_RED_ZONE": "1"}
+    LEDGER = ".agents/project_knowledge/tasks.md"
+    RED = ".github/workflows/ci.yml"
+
+    def setUp(self):
+        super().setUp()
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((3, True, "route"))
+        (self.pk_dir / "boundaries.md").write_text(
+            "# Boundaries\n\n## Green Zone\n- `scripts/**`\n- `.agents/**`\n- `templates/**`\n\n"
+            "## Red Zone\n- `.github/**`\n",
+            encoding="utf-8",
+        )
+
+    def test_the_override_reaches_neither_the_session_guard_nor_the_ledger_guard(self):
+        red_edit = {"file_path": self.RED, "old_string": "a", "new_string": "b"}
+        # control: the override is active in the hook on this fixture (a Red
+        # zone path is stopped without it and admitted with it)
+        without = self._verdict(self._call("Edit", red_edit, _TIER2_OWNER))
+        self.assertNotEqual(without, "allow")
+        self.assertEqual(self._verdict(self._call("Edit", red_edit, _TIER2_OWNER), env=self.OVERRIDE), "allow")
+
+        # ... and reaches neither guard: a recorded role chat is still denied
+        send = self._call("SendToSession", {"sessionId": self.beta}, self.alpha)
+        edit = self._call("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha)
+        self.assertEqual(self._verdict(send, env=self.OVERRIDE), "deny")
+        self.assertEqual(self._verdict(edit, env=self.OVERRIDE), "deny")
+        self.assertIn("session-tool guard", self._reason(send, env=self.OVERRIDE))
+        self.assertIn("ledger guard", self._reason(edit, env=self.OVERRIDE))
+
+    def test_only_the_exact_value_is_an_override(self):
+        red_edit = {"file_path": self.RED, "old_string": "a", "new_string": "b"}
+        without = self._verdict(self._call("Edit", red_edit, _TIER2_OWNER))
+        commit = {"command": "git commit --no-verify -m 'skip checks'"}
+        self.assertEqual(self._verdict(self._call("Bash", commit, _TIER2_OWNER)), "deny")
+
+        for value in ("true", "yes", "0", ""):
+            with self.subTest(value=value):
+                call = self._call("Edit", red_edit, _TIER2_OWNER)
+                self.assertEqual(self._verdict(call, env={"META_PROJECT_ALLOW_RED_ZONE": value}), without)
+                # the Bash guard takes the exact value too
+                call = self._call("Bash", commit, _TIER2_OWNER)
+                self.assertEqual(self._verdict(call, env={"META_PROJECT_ALLOW_RED_ZONE": value}), "deny")
+
+
+class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
+    """The plugin manifest routes the session tools to the dispatcher."""
+
+    MATCHER = "Session|Cron|DeferredToolCall"
+
+    def test_the_plugin_manifest_routes_session_tools_to_the_guard(self):
+        data = json.loads((REPO_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        entries = [entry for entry in data["hooks"]["PreToolUse"] if isinstance(entry, dict)]
+        guards = [entry for entry in entries if entry.get("matcher") == self.MATCHER]
+        self.assertEqual(len(guards), 1)
+        self.assertEqual(guards[0]["hooks"][0]["type"], "command")
+        command = guards[0]["hooks"][0]["command"]
+        self.assertIn("hooks/dispatch.py", command)
+        self.assertIn("--event pre-tool-use", command)
+
+    def test_the_matcher_covers_the_session_tools_and_no_other_tool(self):
+        pattern = re.compile(self.MATCHER)
+        for name in (
+            "SendToSession",
+            "OpenSession",
+            "WaitSessions",
+            "ReadSession",
+            "ListSessions",
+            "CreateSession",
+            "ForkSession",
+            "InterruptSession",
+            "RenameSession",
+            "SetSessionArchived",
+            "SetSessionPinned",
+            "CronCreate",
+            "CronDelete",
+            "DeferredToolCall",
+        ):
+            with self.subTest(name=name):
+                self.assertTrue(pattern.search(name))
+        for name in ("Read", "Edit", "Write", "MultiEdit", "Bash", "ListModels", "ToolSearch", "ListProjects", "TaskStop", "TodoRead"):
+            with self.subTest(name=name):
+                self.assertFalse(pattern.search(name))
 
 
 if __name__ == "__main__":

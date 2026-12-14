@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://www.python.org/)
-[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.6-orange.svg)](CHANGELOG.md)
+[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.7-orange.svg)](CHANGELOG.md)
 [![CI](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml/badge.svg)](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml)
 [![Boosty](https://img.shields.io/badge/Donate-Boosty-F15F2C.svg)](https://boosty.to/oovlvoo)
 [![USDT TON](https://img.shields.io/badge/Donate-USDT%20TON-26A17B.svg)](#поддержать-проект)
@@ -70,7 +70,7 @@ npx skills add vlv-code/meta-project
 ```
 
 > [!IMPORTANT]
-> Установщики отдельных навыков копируют только папки навыков. `sync-architecture` — единственный автономный навык; остальные девять требуют `scripts/` и `templates/` репозитория — устанавливайте полный плагин или пакет вместо выборочной установки отдельных навыков.
+> Установщики отдельных навыков копируют только папки навыков. `sync-architecture` — единственный автономный навык; остальные одиннадцать требуют `scripts/` и `templates/` репозитория — устанавливайте полный плагин или пакет вместо выборочной установки отдельных навыков.
 
 ---
 
@@ -169,6 +169,7 @@ python scripts/inspect_meta_project.py --harness zcode --installation zc-main --
 | Harness | Среда агента (Claude Code, Cursor, Windsurf, ZCode и т.д.), определяемая по сигнатурам окружения. | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
 | Installation | Запись в `.agents/meta-project.json`, регистрирующая харнесс в этом репозитории. | [Журнал архитектурных решений и роадмап (RU)](docs/decisions_and_roadmap.md) |
 | Deployment modes | Общий (коммитится в Git) / невидимый оверлей (только локально). | [Режимы развертывания (Quickstart #6)](#6-режимы-развертывания-открытый-стандарт-vs-невидимый-оверлей) |
+| Режимы взаимодействия | Топология передачи задач установки `orchestrator-hosted`: `route` (каждый переход опосредуется intake dispatcher) или `chain` (роли записанного roster обмениваются Handoff Packet напрямую); объявляется в реестре (`orchestration.interaction_mode`), роль читает его из строки mode Assignment своей задачи, при отказе — `route`. | [Канонические архитектурные решения и извлечённые уроки (EN) — ADR #27](docs/decisions_and_roadmap.en.md) |
 
 Мини-пример зон (пути иллюстративные):
 
@@ -213,10 +214,10 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
   - `scripts/verify_identity.py` — валидатор многохарнессной идентичности на Python stdlib, проверяющий реестр `.agents/meta-project.json`, квалифицированные привязки `actor_id` и синхронизацию профилей ролей.
   - `scripts/manage_reports.py` — автономный движок отчётов сценариев init/manage/update/tune: канонические схемы (`templates/reports/`), детерминированные run ID, проверка свежести и допуска (`latest`/`verify` принимают `--type {init,manage,update,tune}`).
   - `scripts/update_meta_project.py` — движок управляемого обновления (SHA-пиннинг, атомарность, журнал): чтение `check`/`plan`, атомарный `apply` с журналом отката, целостностью согласованного плана и update-отчётом, офлайн-фоллбэком кеша (мёртвый origin + точный SHA + интегральный кеш), маппингом на runtime-layout, маппингом `resource`-компонентов манифеста, `--adopt-existing` усыновлением по sha-match и `restore` собственных изменений движка.
-  - `scripts/triage_incident.py` — автономная CLI-утилита эпистемического триажа на Python stdlib с детерминированными подкомандами: `probe`, `record-evidence`, `promote` (fail-closed гейт против преждевременных задач на исправление), `check-tasks` и сравнение `artifact`.
+  - `scripts/triage_incident.py` — автономная CLI-утилита эпистемического триажа на Python stdlib с детерминированными подкомандами: `probe`, `record-evidence`, `promote` (fail-closed гейт против преждевременных задач на исправление), `close-probe` (закрывает проверенный probe на месте), `check-tasks` и сравнение `artifact`.
 - **`hooks/`**:
   - `hooks/install.py` — автономный установщик хуков харнессов (`install`/`verify`/`uninstall` для Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex и локального Git `pre-commit`).
-  - `hooks/dispatch.py` — диспетчер событий без зависимостей для `pre-tool-use` (проверка зон + anti-bypass гард `Bash`/`run_command`), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation` и `session-start` (контекст <1500 токенов) с чистым stdout.
+  - `hooks/dispatch.py` — диспетчер событий без зависимостей для `pre-tool-use` (проверка зон, anti-bypass гард `Bash`/`run_command` и — на установках `orchestrator-hosted` с записями запуска — красная линия сессионных инструментов по режиму взаимодействия и гард записи ledger, fail-closed), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation` и `session-start` (контекст <4000 символов) с чистым stdout.
   - `hooks/hooks.json` — нативный манифест хуков плагина для Claude Code / ZCode (`SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUseFailure`, `PreCompact`).
   - `hooks.json` — нативный корневой манифест плагина для Antigravity (`meta-project-guard`: `SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUse`, `PreInvocation`).
 - **`docs/`**:

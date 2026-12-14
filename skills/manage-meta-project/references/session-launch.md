@@ -17,6 +17,7 @@ One launch algorithm, three callers. It brings a role chat to life on this harne
 3. A model default exists for the role: `launch.models` of the latest manage report. A missing or disabled model is named to the user, never substituted silently.
 4. No live chat is recorded for the role, or this is an explicit relaunch.
 5. This session exposes the harness's session tools (ZCode: `ListProjects`, `ListModels`, `CreateSession`, `SendToSession`, `WaitSessions`, `ReadSession`, `InterruptSession`) and the user authorized the deployment.
+6. Every stored prompt to be sent still carries every rule of the template: `python scripts/sync_templates.py --check --prompts` reports 0 drift. A drift is repaired by `python scripts/sync_templates.py --write --prompts` before the launch, never by hand; a prompt the mechanism refuses is the user's decision, and that role is launched as `skipped` until it is taken.
 
 ## Per role
 
@@ -36,10 +37,22 @@ ACTIVATION (meta-project). Before any other work:
 2. Run: python scripts/verify_identity.py --check --actor <ACTOR_ID>
    and confirm that it resolves to your own actor_id.
 3. Reply with exactly one line:
-   ACTIVATED | <actor_id> | identity=<N> errors | state=<STATE>
+   ACTIVATED | <actor_id> | identity=<N> errors | state=<STATE> | session_tools=<comma-separated tool names, or none>
    or ACTIVATION_FAILED | <reason>.
 4. Then wait for the first task. Do not start work. Do not write telemetry.
 ```
+
+## Interaction mode at launch
+
+`route` is the shipped loop and needs no evidence. `chain` is admitted only on capability this launch has seen — no role chat exists at init, so the check cannot live there.
+
+1. Read the effective mode of the installation: the `interaction_mode` block of `python scripts/inspect_meta_project.py --json` (`mode`, `source`, `note`), never the raw registry key — the resolver has already turned a `chain` that cannot run into `route`. Under `route` go straight on; the verdict still carries the tools.
+2. The activation verdict of every chat ends with `session_tools=` and the session tools that chat can see. Under `chain` all four must be named by every chat of the deployment, dispatcher and roles alike: `SendToSession`, `OpenSession`, `WaitSessions`, `ReadSession`.
+3. All four everywhere: record `launch.interaction_mode: chain`. Any chat names fewer: the installation falls back to `route` — set `interaction_mode` back to `route` through `set_orchestration` (declared in `changes[]`), record `launch.interaction_mode: route`, name the chat and the missing tools under `remaining_manual_actions`, and tell the user explicitly that `chain` is unavailable on this installation until the capability is evidenced. The chat itself stays launched.
+
+A self-report is a declaration, not a proof: the first refused peer send in a chain stops and escalates (`relay-handoff`); it never falls back silently.
+
+A mode change on a live installation (`set_orchestration`) needs no relaunch — the stored prompt stores no mode. A task already in flight finishes under the mode it started with; the next launch under `chain` runs this check again.
 
 ## Rules
 
@@ -53,6 +66,7 @@ ACTIVATION (meta-project). Before any other work:
 ```json
 "launch": {
   "binding": "orchestrator-hosted",
+  "interaction_mode": "chain",
   "models": {"agent-intake-dispatcher": "<model id>", "agent-dev-lead": "<model id>"},
   "roles": {
     "agent-dev-lead": {
@@ -60,12 +74,13 @@ ACTIVATION (meta-project). Before any other work:
       "model": "<model id>",
       "activation": "verified",
       "attempts": 1,
-      "detail": "ACTIVATED | <actor_id> | identity=0 errors | state=HEALTHY_REGISTERED"
+      "detail": "ACTIVATED | <actor_id> | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=SendToSession, OpenSession, WaitSessions, ReadSession"
     }
   }
 }
 ```
 
+- `interaction_mode` is the mode actually launched, `route` or `chain`; it has to equal the effective mode the local registry resolves — `python scripts/manage_reports.py manage --action create` refuses a mismatch.
 - `activation` is one of `verified`, `needs_attention`, `failed`, `skipped`. A `skipped` role carries no `session_id`.
 - `models` and `roles` cover the same roles, each role's `model` equals its default, and every launched role is bound on the report's installation.
 - `python scripts/manage_reports.py manage --action create` refuses a malformed section (`validate_launch_section` in `scripts/_report_models.py`).

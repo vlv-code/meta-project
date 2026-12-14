@@ -11,7 +11,7 @@ for pushing packets into an interactive Claude Code session.
 Commands:
     send    Queue a validated handoff packet into a target role's inbox.
     list    List pending (and optionally delivered) packets for a role.
-    read    Print the body of a packet.
+    read    Print the body of a packet (the whole packet with --json).
     ack     Move a pending packet from inbox/ to delivered/.
     delivered  Sender-side: mark a packet the sender itself delivered.
     serve   Run the stdio JSON-RPC 2.0 channel provider for a role.
@@ -20,6 +20,14 @@ Commands:
 Wave S: ``delivered`` is the sender-side counterpart of ``ack`` for a provider
 that pushes the packet text into the receiver's session itself
 (``zcode-session``). A packet is sent before it is delivered (at-least-once).
+
+Wave U: the chain protocol (``skills/relay-handoff/references/
+chain-protocol.md``). ``send --kind handoff|escalation|rework`` names the kind
+of a packet; ``--attempt`` is its fix round inside a budget of three;
+``--roster`` names the launched role chats of the task; ``--mode`` is the
+interaction mode the recorded dispatcher sets on its first packet. A packet
+that names none of them is the Wave S packet. ``read --json`` prints the
+whole packet and ``doctor`` states the effective interaction mode.
 
 Fail-closed policy: every command except ``doctor`` requires a valid
 ``.agents/meta-project.json`` registry with ``scenario.handoff_relay`` set
@@ -47,21 +55,33 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, TextIO, Tuple
 
 try:  # shared helpers (ADR #22): package-style import
-    from scripts._common import VALID_DISPATCHER_BINDINGS, _error_envelope
+    from scripts._common import (
+        DISPATCHER_ROLE_ID,
+        VALID_DISPATCHER_BINDINGS,
+        VALID_INTERACTION_MODES,
+    )
+    from scripts._common import _error_envelope
     from scripts._report_intake import find_latest_report
     from scripts.verify_identity import (
         evaluate_actor_admission,
         load_registry,
         resolve_handoff_relay_policy,
+        resolve_interaction_mode,
         validate_identity_registry,
     )
 except ImportError:  # direct script execution: python scripts/handoff_channel.py
-    from _common import VALID_DISPATCHER_BINDINGS, _error_envelope
+    from _common import (
+        DISPATCHER_ROLE_ID,
+        VALID_DISPATCHER_BINDINGS,
+        VALID_INTERACTION_MODES,
+    )
+    from _common import _error_envelope
     from _report_intake import find_latest_report
     from verify_identity import (
         evaluate_actor_admission,
         load_registry,
         resolve_handoff_relay_policy,
+        resolve_interaction_mode,
         validate_identity_registry,
     )
 
@@ -81,6 +101,12 @@ PACKET_ID_RE = re.compile(r"^h-[0-9a-f]{12}$")
 # receiver's ``ack`` and the Claude channel server are the other two ways a
 # packet reaches ``delivered/``.
 SENDER_DELIVERY_PROVIDERS = ("zcode-session",)
+
+# Wave U: the chain protocol. A verdict allows at most FIX_ROUNDS fix
+# rounds; the round after them is an escalation to the intake dispatcher.
+PACKET_KINDS = ("handoff", "escalation", "rework")
+FIX_ROUNDS = 3
+ROSTER_ENTRY_FIELDS = frozenset({"role", "session_id"})
 
 MAX_SUBJECT_LEN = 200
 MAX_BODY_LEN = 16384
@@ -573,6 +599,263 @@ def _parse_facts(facts_arg: Optional[str]) -> Dict[str, str]:
     return facts
 
 
+def _recorded_dispatcher_actor(
+    registry: Dict[str, Any], installation_id: str
+) -> Optional[str]:
+    """Wave U: the actor the registry binds to the intake dispatcher role on
+    an installation by an active binding — the only sender whose ``--mode``
+    counts (rule T2: a mode named anywhere else is not a mode switch)."""
+    role = (registry.get("roles") or {}).get(DISPATCHER_ROLE_ID)
+    bindings = role.get("bindings") if isinstance(role, dict) else None
+    binding = bindings.get(installation_id) if isinstance(bindings, dict) else None
+    if not isinstance(binding, dict) or binding.get("status") != "active":
+        return None
+    actor_id = binding.get("actor_id")
+    return actor_id if isinstance(actor_id, str) and actor_id else None
+
+
+def _launch_record(
+    repo_root: Path, installation_id: str
+) -> Tuple[Optional[Path], Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    """Wave U: the latest manage report of an installation and its ``launch``
+    section — the record of the role chats manage launched. Returns
+    (path, report, launch): ``path`` is None without a report, ``report`` is
+    None when the latest attempt is unreadable, ``launch`` is None when a
+    valid report records no launched role."""
+    try:
+        report_path, report = find_latest_report(repo_root, installation_id, "manage")
+    except (ValueError, OSError):
+        return None, None, None
+    if report is None:
+        return report_path, None, None
+    launch = report.get("launch")
+    roles = launch.get("roles") if isinstance(launch, dict) else None
+    # find_latest_report returns validated reports only: a present launch
+    # section has the closed shape of Wave S (dict roles, dict records).
+    if not isinstance(roles, dict) or not roles:
+        return report_path, report, None
+    return report_path, report, launch
+
+
+def _read_json_document(raw: str, flag: str) -> Any:
+    """A JSON argument given inline or as a path to a UTF-8 file."""
+    text = raw
+    try:
+        is_file = Path(raw).is_file()
+    except OSError:
+        is_file = False
+    if is_file:
+        try:
+            text = Path(raw).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise HandoffRelayRefusal(
+                raw,
+                f"{flag} file is not readable UTF-8",
+                "a UTF-8 JSON file",
+                f"read/decode error: {exc}",
+                "fix the file encoding/permissions and re-run",
+            ) from exc
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            f"{flag} is not valid JSON",
+            "a JSON document",
+            f"JSON decode error: {exc}",
+            f"pass a valid JSON string or a path to a JSON file to {flag}",
+        ) from exc
+
+
+def _require_roster_launched(
+    roster: List[Dict[str, str]], repo_root: Path, from_inst: str
+) -> None:
+    """Every roster entry is a role chat manage launched on the sender's
+    installation and names the session its launch recorded (a stale session
+    id is refused, never re-pointed)."""
+    report_path, report, launch = _launch_record(repo_root, from_inst)
+    recorded = launch.get("roles") if launch is not None else None
+    if not isinstance(recorded, dict):
+        if report_path is None:
+            actual = f"no manage report for installation {from_inst}"
+        elif report is None:
+            actual = f"the latest manage report is unreadable: {report_path}"
+        else:
+            actual = "the latest manage report records no launch"
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            "--roster needs a manage report with a launch record",
+            f"a manage report of installation {from_inst} with launch.roles",
+            actual,
+            "launch the role chats via manage-meta-project, then re-run",
+        )
+    for entry in roster:
+        record = recorded.get(entry["role"])
+        session_id = record.get("session_id") if isinstance(record, dict) else None
+        if not session_id or session_id != entry["session_id"]:
+            raise HandoffRelayRefusal(
+                HANDOFFS_REF,
+                "--roster session id differs from the launch record",
+                f"the session id launch.roles.{entry['role']}.session_id records",
+                f"role '{entry['role']}' recorded {session_id!r}, "
+                f"roster names {entry['session_id']!r}",
+                "copy the roster from the latest manage report; a stale chat "
+                "is relaunched by relaunch-team, never re-pointed by hand",
+            )
+
+
+def _parse_roster(
+    roster_arg: Optional[str],
+    registry: Dict[str, Any],
+    repo_root: Path,
+    from_inst: str,
+) -> Optional[List[Dict[str, str]]]:
+    """Wave U: ``--roster`` — the role chats of a task under ``chain``, the
+    peers a role may send to. Each entry is a registered, launched role."""
+    if roster_arg is None:
+        return None
+    parsed = _read_json_document(roster_arg, "--roster")
+    if not isinstance(parsed, list) or not parsed:
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            "--roster must be a non-empty JSON array of {role, session_id} objects",
+            'a non-empty JSON array like [{"role": "...", "session_id": "..."}]',
+            f"got {type(parsed).__name__}"
+            + (" without entries" if isinstance(parsed, list) else ""),
+            "pass the roster inline or as a path to a JSON file",
+        )
+    roster: List[Dict[str, str]] = []
+    for index, entry in enumerate(parsed):
+        if (
+            not isinstance(entry, dict)
+            or set(entry) != ROSTER_ENTRY_FIELDS
+            or not all(isinstance(entry[field], str) for field in ROSTER_ENTRY_FIELDS)
+        ):
+            raise HandoffRelayRefusal(
+                HANDOFFS_REF,
+                f"--roster entry {index} must be an object with exactly the keys "
+                "role and session_id, both strings",
+                '{"role": "<role id>", "session_id": "<session id>"}',
+                f"entry {index} = {json.dumps(entry, ensure_ascii=False)}",
+                "drop every other key and give both values as strings",
+            )
+        role_id = _require_valid_role(registry, entry["role"], f"--roster entry {index}")
+        if any(item["role"] == role_id for item in roster):
+            raise HandoffRelayRefusal(
+                HANDOFFS_REF,
+                f"--roster names role '{role_id}' twice",
+                "every role once",
+                f"entry {index} repeats '{role_id}'",
+                "keep one entry per role chat",
+            )
+        roster.append({"role": role_id, "session_id": entry["session_id"]})
+    _require_roster_launched(roster, repo_root, from_inst)
+    return roster
+
+
+def _parse_attempt(attempt_arg: Optional[str], kind: str) -> Optional[int]:
+    """Wave U: ``--attempt`` — the fix round a packet belongs to. The first
+    packet of a task is no fix round, so the flag is refused on a handoff.
+    A rework carries its round and stays inside FIX_ROUNDS; an escalation
+    reports the round after the budget, so it carries any round from one."""
+    if attempt_arg is None:
+        if kind == "rework":
+            raise HandoffRelayRefusal(
+                HANDOFFS_REF,
+                "--kind rework requires --attempt",
+                f"--attempt 1..{FIX_ROUNDS}",
+                "no --attempt on a rework",
+                "name the fix round the rework belongs to",
+            )
+        return None
+    if kind == "handoff":
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            "--attempt rides a rework or an escalation",
+            "no --attempt on a handoff",
+            f"--attempt={attempt_arg!r} on a handoff",
+            "drop --attempt: the first packet of a task is not a fix round",
+        )
+    text = attempt_arg.strip()
+    if not re.fullmatch(r"[0-9]+", text) or int(text) < 1:
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            "--attempt must be a positive integer",
+            "a positive integer",
+            f"--attempt={attempt_arg!r}",
+            "pass the fix round as 1, 2, 3, ...",
+        )
+    attempt = int(text)
+    if attempt > FIX_ROUNDS and kind != "escalation":
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            f"--attempt exceeds the fix budget of {FIX_ROUNDS} rounds",
+            f"--attempt 1..{FIX_ROUNDS} on a {kind} packet",
+            f"--attempt={attempt} on a {kind} packet",
+            f"stop reworking: send an escalation to {DISPATCHER_ROLE_ID} "
+            f"--kind escalation --attempt {attempt}",
+        )
+    return attempt
+
+
+def _parse_mode(
+    mode_arg: Optional[str],
+    kind: str,
+    registry: Dict[str, Any],
+    from_role: str,
+    from_actor: str,
+    from_inst: str,
+    roster: Optional[List[Dict[str, str]]],
+) -> Optional[str]:
+    """Wave U: ``--mode`` — the interaction mode of a task. Only the actor
+    the registry binds to the intake dispatcher on the sender's installation
+    may set it (rule T2), on a handoff packet only, and ``chain`` only where
+    it can run: the ``orchestrator-hosted`` binding (the relay is already
+    required) and a roster of launched peers (rule T3)."""
+    if mode_arg is None:
+        return None
+    if kind != "handoff":
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            "--mode rides a handoff packet",
+            "--mode on --kind handoff only",
+            f"--kind {kind}",
+            "drop --mode: the mode is set once, by the dispatcher's first packet",
+        )
+    recorded = _recorded_dispatcher_actor(registry, from_inst)
+    if recorded != from_actor:
+        raise HandoffRelayRefusal(
+            REGISTRY_REF,
+            "--mode is admitted from the recorded dispatcher only",
+            f"the actor bound to {DISPATCHER_ROLE_ID} on installation {from_inst}",
+            f"sender {from_actor} (role '{from_role}')"
+            + ("" if recorded else f"; {DISPATCHER_ROLE_ID} has no active binding there"),
+            "drop --mode: a role reads the mode of a task from the dispatcher's "
+            "first packet; a mode named anywhere else is not a mode switch",
+        )
+    if mode_arg == "chain":
+        binding, source = _declared_dispatcher_binding(registry, from_inst)
+        if binding != "orchestrator-hosted":
+            raise HandoffRelayRefusal(
+                REGISTRY_REF,
+                "--mode chain requires dispatcher binding 'orchestrator-hosted'",
+                f"installations.{from_inst}.orchestration.dispatcher_binding "
+                "== 'orchestrator-hosted'",
+                f"binding={binding} (source: {source})",
+                "send the task as --mode route, or enable the binding via "
+                "manage-meta-project",
+            )
+        if not roster:
+            raise HandoffRelayRefusal(
+                HANDOFFS_REF,
+                "--mode chain requires --roster",
+                "the launched role chats of the task",
+                "no --roster on a chain packet",
+                "pass --roster with the role chats of the task",
+            )
+    return mode_arg
+
+
 def _generate_packet_id() -> str:
     return f"h-{secrets.token_hex(6)}"
 
@@ -593,7 +876,13 @@ def _build_packet(
     body: str,
     facts: Dict[str, str],
     now: Optional[datetime.datetime] = None,
+    roster: Optional[List[Dict[str, str]]] = None,
+    attempt: Optional[int] = None,
+    mode: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], str]:
+    """The packet and its file name. The Wave U fields (``roster``,
+    ``attempt``, ``mode``) are written only when supplied: a packet that
+    names none of them is the Wave S packet, key for key."""
     ts = now if now is not None else datetime.datetime.now(datetime.timezone.utc)
     created_at = ts.strftime("%Y-%m-%dT%H:%M:%SZ")
     file_prefix = ts.strftime("%Y%m%dT%H%M%SZ")
@@ -617,6 +906,12 @@ def _build_packet(
         "facts": facts,
         "created_at": created_at,
     }
+    if mode is not None:
+        packet["mode"] = mode
+    if attempt is not None:
+        packet["attempt"] = attempt
+    if roster is not None:
+        packet["roster"] = roster
     return packet, filename
 
 
@@ -703,11 +998,59 @@ def _cmd_send(args: argparse.Namespace) -> int:
     body = _resolve_body(args.body, args.body_file)
     facts = _parse_facts(args.facts_json)
     plan_ref = _validate_plan_ref(args.plan_ref)
-    authority = resolve_authority(registry, plan_ref)
+
+    # Wave U: kind, roster, attempt and mode of a packet (chain-protocol.md).
+    kind = args.kind
+    roster = None
+    if kind == "escalation":
+        if to_role != DISPATCHER_ROLE_ID:
+            raise HandoffRelayRefusal(
+                HANDOFFS_REF,
+                "--kind escalation addresses the intake dispatcher only",
+                f"--to-role {DISPATCHER_ROLE_ID}",
+                f"--to-role {to_role}",
+                f"address the escalation to {DISPATCHER_ROLE_ID}, or send a "
+                "--kind handoff",
+            )
+        if args.roster is not None:
+            raise HandoffRelayRefusal(
+                HANDOFFS_REF,
+                "--kind escalation carries no roster",
+                "no --roster on an escalation",
+                "--roster given",
+                "drop --roster: the escalation reaches the dispatcher's own chat",
+            )
+    else:
+        roster = _parse_roster(args.roster, registry, repo_root, from_inst)
+        if roster is not None and to_role not in {entry["role"] for entry in roster}:
+            raise HandoffRelayRefusal(
+                HANDOFFS_REF,
+                "--to-role is not a member of --roster",
+                "the target role named by one --roster entry",
+                f"--to-role {to_role}",
+                "add the target's launch record to --roster, or send to a "
+                "member role",
+            )
+    attempt = _parse_attempt(args.attempt, kind)
+    if kind == "rework" and from_role != DISPATCHER_ROLE_ID and roster is None:
+        raise HandoffRelayRefusal(
+            HANDOFFS_REF,
+            "--kind rework from a role that is not the dispatcher requires --roster",
+            "--roster naming the launched role chats of the task",
+            "no --roster on a rework between roles",
+            "pass --roster: a role sends only to its roster peers",
+        )
+    mode = _parse_mode(
+        args.mode, kind, registry, from_role, args.from_actor.strip(), from_inst, roster
+    )
+    # An escalation is a stop signal: it never carries execute authority.
+    authority = (
+        "notify_only" if kind == "escalation" else resolve_authority(registry, plan_ref)
+    )
 
     packet_id = _generate_packet_id()
     packet, filename = _build_packet(
-        kind="handoff",
+        kind=kind,
         packet_id=packet_id,
         in_reply_to=None,
         from_role=from_role,
@@ -720,6 +1063,9 @@ def _cmd_send(args: argparse.Namespace) -> int:
         subject=subject,
         body=body,
         facts=facts,
+        roster=roster,
+        attempt=attempt,
+        mode=mode,
     )
     inbox_dir, _ = _role_dirs(repo_root, to_role)
     target_path = inbox_dir / filename
@@ -735,7 +1081,7 @@ def _cmd_send(args: argparse.Namespace) -> int:
                         "path": str(target_path),
                         "authority": authority,
                         "to_role": to_role,
-                        "kind": "handoff",
+                        "kind": kind,
                         "packet": packet,
                     },
                     ensure_ascii=False,
@@ -748,19 +1094,19 @@ def _cmd_send(args: argparse.Namespace) -> int:
 
     written_path = _atomic_write_packet(inbox_dir, filename, packet)
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "ok": True,
-                    "packet_id": packet_id,
-                    "path": str(written_path),
-                    "authority": authority,
-                    "to_role": to_role,
-                    "kind": "handoff",
-                },
-                ensure_ascii=False,
-            )
-        )
+        result: Dict[str, Any] = {
+            "ok": True,
+            "packet_id": packet_id,
+            "path": str(written_path),
+            "authority": authority,
+            "to_role": to_role,
+            "kind": kind,
+        }
+        if mode is not None:
+            result["mode"] = mode
+        if attempt is not None:
+            result["attempt"] = attempt
+        print(json.dumps(result, ensure_ascii=False))
     else:
         print(
             f"[OK] Packet {packet_id} queued for {to_role} ({authority}): {written_path}"
@@ -827,6 +1173,11 @@ def _cmd_read(args: argparse.Namespace) -> int:
             "run 'list --include-delivered' to inspect available packet ids",
         )
     _, packet = found
+    if args.json:
+        # Wave U: the whole packet — the roster, the attempt and the mode a
+        # role reads from the envelope before it acts on the body.
+        print(json.dumps(packet, indent=2, ensure_ascii=False))
+        return 0
     body = str(packet.get("body") or "")
     sys.stdout.write(body if body.endswith("\n") else body + "\n")
     return 0
@@ -1549,6 +1900,39 @@ def _recorded_chats_lines(repo_root: Path, installation_id: str) -> List[str]:
     return lines
 
 
+def _launch_record_lines(
+    repo_root: Path, installation_id: str, effective: Dict[str, str]
+) -> List[str]:
+    """Wave U: the interaction mode of the latest launch record next to the
+    effective mode of the installation. Stated when it matters — under
+    chain, or when the two differ. A difference is reported, never repaired:
+    the registry and the launch record keep their values."""
+    report_path, report, launch = _launch_record(repo_root, installation_id)
+    if launch is not None:
+        # A validated report names a mode or no key; absent means route.
+        recorded = launch.get("interaction_mode", "route")
+        head = (
+            f"Launch record: {recorded} (run {report.get('run_id')}, "
+            f"installation {installation_id})"
+        )
+        if recorded == effective["mode"]:
+            return [f"{head} - matches the effective mode"]
+        return [
+            f"{head} - DIFFERS from the effective mode {effective['mode']}: the role "
+            "chats were launched under another mode; relaunch the team "
+            "(relaunch-team) or change the mode through manage-meta-project"
+        ]
+    if effective["mode"] != "chain":
+        return []
+    if report_path is None:
+        why = f"no manage report for installation {installation_id}"
+    elif report is None:
+        why = f"the latest manage report is unreadable: {report_path}"
+    else:
+        why = "the latest manage report records no launch"
+    return [f"Launch record: none ({why}) - chain needs role chats launched under chain"]
+
+
 def _native_provider_lines(
     repo_root: Optional[Path],
     registry: Optional[Dict[str, Any]],
@@ -1556,11 +1940,14 @@ def _native_provider_lines(
 ) -> List[str]:
     """Wave S: what ``doctor`` states about native sessions — the dispatcher
     binding of the actor's installation, the provider it enables, and the
-    chats manage launched on it. Read-only in every state."""
+    chats manage launched on it. Wave U adds the effective interaction mode
+    (resolved the way the inspector resolves it, never the raw registry key)
+    and the mode of the latest launch record. Read-only in every state."""
     if located is None or registry is None:
         context = "actor unresolved" if registry is not None else "no registry"
         return [
             f"Dispatcher binding: unknown ({context})",
+            f"Interaction mode: unknown ({context})",
             f"Native session provider: none ({context})",
             f"Recorded chats: none ({context})",
         ]
@@ -1570,14 +1957,22 @@ def _native_provider_lines(
         provider = "zcode-session (delivers into a launched role chat)"
     else:
         provider = "none (the dispatcher binding is not orchestrator-hosted)"
+    mode = resolve_interaction_mode(registry, inst_id)
+    mode_line = (
+        f"Interaction mode: {mode['mode']} (installation {inst_id}, source: {mode['source']})"
+    )
+    if mode["note"]:
+        mode_line += f" - {mode['note']}"
     lines = [
         f"Dispatcher binding: {binding} (installation {inst_id}, source: {source})",
+        mode_line,
         f"Native session provider: {provider}",
     ]
     if repo_root is None:
         lines.append("Recorded chats: none (no repository)")
     else:
         lines.extend(_recorded_chats_lines(repo_root, inst_id))
+        lines.extend(_launch_record_lines(repo_root, inst_id, mode))
     return lines
 
 
@@ -1686,6 +2081,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="JSON object string or path to a JSON file of scalar facts",
     )
     p_send.add_argument("--plan-ref", default=None, help="Optional plan reference")
+    # Wave U: the chain protocol (skills/relay-handoff/references/chain-protocol.md)
+    p_send.add_argument(
+        "--kind",
+        default="handoff",
+        choices=PACKET_KINDS,
+        help="Packet kind: handoff (default), escalation or rework",
+    )
+    p_send.add_argument(
+        "--roster",
+        default=None,
+        help=(
+            "Launched role chats of the task: JSON array of {role, session_id} "
+            "inline or as a path to a JSON file"
+        ),
+    )
+    p_send.add_argument(
+        "--attempt",
+        default=None,
+        help=f"Fix round of the packet, 1..{FIX_ROUNDS} (any round on an escalation)",
+    )
+    p_send.add_argument(
+        "--mode",
+        default=None,
+        choices=VALID_INTERACTION_MODES,
+        help=(
+            "Interaction mode of the task; set by the recorded dispatcher on "
+            "its first packet only"
+        ),
+    )
     p_send.add_argument("--repo-root", default=None, help="Repository root path")
     p_send.add_argument(
         "--dry-run", action="store_true", help="Print packet and target path without writing"
@@ -1706,6 +2130,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_read.add_argument("--role", required=True, help="Role id")
     p_read.add_argument("--packet", required=True, help="Packet id (h-...)")
     p_read.add_argument("--repo-root", default=None, help="Repository root path")
+    p_read.add_argument(
+        "--json", action="store_true", help="Print the whole packet, not only its body"
+    )
 
     p_ack = sub.add_parser("ack", help="Move a pending packet from inbox/ to delivered/")
     p_ack.add_argument("--role", required=True, help="Role id")

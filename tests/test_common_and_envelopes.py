@@ -38,8 +38,9 @@ from scripts.verify_identity import main as identity_main
 _IMPORT_RE = re.compile(r"^[ \t]*from (?:scripts\.)?_common import ", re.MULTILINE)
 
 # A local (duplicated) helper definition that must no longer exist in any
-# script once the consolidation landed.
-_DEF_RE = re.compile(r"^def (_error_envelope|_utc_now_iso)\(", re.MULTILINE)
+# script once the consolidation landed. The ledger stamp joined on
+# 2026-12-13 (ledger engine polish II): both ledger tools import it.
+_DEF_RE = re.compile(r"^def (_error_envelope|_utc_now_iso|_local_now_hm)\(", re.MULTILINE)
 
 # The scripts that historically carried duplicated copies of the shared
 # helpers (Wave E Lane E envelope x7; ``_utc_now_iso`` in the update engine,

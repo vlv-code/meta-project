@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 try:
     from scripts.verify_identity import (
         VALID_DISPATCHER_BINDINGS,
+        resolve_interaction_mode,
         resolve_subagent_policy,
         validate_identity_registry,
     )
@@ -33,12 +34,14 @@ except ImportError:  # direct script execution: python scripts/inspect_meta_proj
     try:
         from verify_identity import (
             VALID_DISPATCHER_BINDINGS,
+            resolve_interaction_mode,
             resolve_subagent_policy,
             validate_identity_registry,
         )
     except ImportError:
         validate_identity_registry = None
         resolve_subagent_policy = None
+        resolve_interaction_mode = None
         VALID_DISPATCHER_BINDINGS = ("standalone", "orchestrator-hosted")
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
@@ -612,6 +615,19 @@ def inspect_repository(
             )
             else None
         ),
+        # Wave U lane U3: the EFFECTIVE interaction mode of the target
+        # installation (rule T3 lives in the resolver). A launch reads this,
+        # never the raw registry key.
+        "interaction_mode": (
+            resolve_interaction_mode(registry_data, target_installation)
+            if (
+                resolve_interaction_mode is not None
+                and registry_data is not None
+                and not registry_corrupted
+                and target_installation
+            )
+            else None
+        ),
         "latest_init_report": latest_init_report,
         "installations": installations,
         "cross_harness_divergence": divergence_info["divergence_detected"],
@@ -671,6 +687,19 @@ def format_human_report(report: Dict[str, Any]) -> str:
     else:
         sub_text = "disabled (not declared in the scenario; default)"
     lines.append(f"Transient Subagents:  {sub_text}")
+
+    # Wave U lane U3: the effective interaction mode of the target
+    # installation (fail-closed: anything that cannot run is route).
+    resolved_mode = report.get("interaction_mode")
+    if resolved_mode is None:
+        mode_text = "unresolved (no registry context)"
+    elif resolved_mode.get("source") == "default":
+        mode_text = "route (default: not declared in the registry)"
+    elif resolved_mode.get("source") == "fallback":
+        mode_text = f"route (fallback: {resolved_mode.get('note', '')})"
+    else:
+        mode_text = f"{resolved_mode.get('mode')} (declared in the registry)"
+    lines.append(f"Interaction Mode:   {mode_text}")
 
     if len(report.get("installations", {})) >= 2:
         if report.get("cross_harness_divergence"):

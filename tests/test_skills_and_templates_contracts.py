@@ -18,6 +18,8 @@ ROOT_DIR = REPO_ROOT
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tests import _dogfood  # noqa: E402  (the one dogfood sentinel of the test suite)
+
 TEMPLATES_DIR = REPO_ROOT / "templates"
 SKILL = REPO_ROOT / "skills" / "manage-meta-project" / "SKILL.md"
 INIT_SKILL_PATH = REPO_ROOT / "skills" / "init-meta-project" / "SKILL.md"
@@ -86,7 +88,7 @@ class TestSystemPromptAndProfileContracts(unittest.TestCase):
             res_path.read_bytes(),
             "skills/manage-meta-project/resources/system_prompt.md drifted from template",
         )
-        if (REPO_ROOT / ".agents/skills").is_dir():
+        if _dogfood.is_dogfood():
             self.assertTrue(ag_path.is_file(), "missing .agents mirror for system_prompt.md")
             self.assertEqual(
                 tpl_bytes,
@@ -120,7 +122,7 @@ class TestSystemPromptAndProfileContracts(unittest.TestCase):
 
         tpl_bytes = tpl_path.read_bytes()
         self.assertEqual(tpl_bytes, res_path.read_bytes())
-        if (REPO_ROOT / ".agents/skills").is_dir():
+        if _dogfood.is_dogfood():
             self.assertTrue(ag_path.is_file())
             self.assertEqual(tpl_bytes, ag_path.read_bytes())
 
@@ -128,8 +130,8 @@ class TestSystemPromptAndProfileContracts(unittest.TestCase):
 
     def test_active_team_prompts_and_profiles_match_wave_k_invariants(self) -> None:
         team_dir = REPO_ROOT / ".agents/team"
-        if not team_dir.is_dir():
-            self.skipTest("dogfood-branch contract: requires .agents/team/")
+        if not _dogfood.is_dogfood():
+            self.skipTest("dogfood-branch contract: requires the live registry")
 
         active_roles = (
             ("agent-intake-dispatcher", "vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher", False),
@@ -146,8 +148,11 @@ class TestSystemPromptAndProfileContracts(unittest.TestCase):
             "Fallback-Masking",
             "Probe Bundle",
             "mode: investigate",
-            "12. **Toolchain Handoff Tripwire:**",
-            "13. **Evidence-First Triage & Anti-Sycophancy:**",
+            # Titles, not numbers: the stored prompts follow the template's
+            # numbering, and the drift lock in tests/test_wave_s_contracts.py
+            # owns it (Step 175 moved both rules by one).
+            "**Toolchain Handoff Tripwire:**",
+            "**Evidence-First Triage & Anti-Sycophancy:**",
             "HYPOTHESIS",
             "discriminator",
         )
@@ -216,7 +221,7 @@ class TestManageSkillParityAndBudget(unittest.TestCase):
         ):
             self.assertIn(token, text, f"Missing {token!r} in manage-meta-project/SKILL.md")
 
-        if (REPO_ROOT / ".agents/skills").is_dir():
+        if _dogfood.is_dogfood():
             ag_skill = REPO_ROOT / ".agents/skills/manage-meta-project/SKILL.md"
             self.assertTrue(ag_skill.is_file())
             self.assertEqual(skill_path.read_bytes(), ag_skill.read_bytes())
@@ -256,7 +261,7 @@ class TestTasksAndGroundContracts(unittest.TestCase):
         text = tpl_path.read_text(encoding="utf-8")
 
         self.assertEqual(tpl_path.read_bytes(), res_path.read_bytes())
-        if (REPO_ROOT / ".agents/skills").is_dir():
+        if _dogfood.is_dogfood():
             ag_res = REPO_ROOT / ".agents/skills/init-meta-project/resources/tasks.md"
             self.assertTrue(ag_res.is_file())
             self.assertEqual(tpl_path.read_bytes(), ag_res.read_bytes())
@@ -301,7 +306,7 @@ class TestTasksAndGroundContracts(unittest.TestCase):
         ):
             self.assertIn(token, text, f"Missing {token!r} in skills/ground-meta-project/SKILL.md")
 
-        if (REPO_ROOT / ".agents/skills").is_dir():
+        if _dogfood.is_dogfood():
             ag_skill = REPO_ROOT / ".agents/skills/ground-meta-project/SKILL.md"
             self.assertTrue(ag_skill.is_file())
             self.assertEqual(skill_path.read_bytes(), ag_skill.read_bytes())
@@ -324,7 +329,7 @@ class TestManifestAndInspectorInvariance(unittest.TestCase):
             ["scripts/triage_incident.py"],
         )
 
-        if (REPO_ROOT / ".agents/skills").is_dir():
+        if _dogfood.is_dogfood():
             src_skill = REPO_ROOT / "skills/triage-incident/SKILL.md"
             mir_skill = REPO_ROOT / ".agents/skills/triage-incident/SKILL.md"
             self.assertTrue(mir_skill.is_file())
@@ -377,7 +382,7 @@ class TestManifestAndInspectorInvariance(unittest.TestCase):
             msg="ground-meta-project Phase 2 must state manual fallback when triage_incident.py is absent",
         )
         self.assertEqual(ground_path.read_bytes(), res_ground_path.read_bytes())
-        if (REPO_ROOT / ".agents/skills").is_dir():
+        if _dogfood.is_dogfood():
             ag_ground = REPO_ROOT / ".agents/skills/ground-meta-project/SKILL.md"
             self.assertEqual(ground_path.read_bytes(), ag_ground.read_bytes())
 
@@ -584,15 +589,21 @@ class TestBindingClausesInPhases(unittest.TestCase):
         self.assertIn("Dispatcher binding", phase4)
         self.assertIn("default `standalone`", phase4)
 
-    def test_phase5_appends_binding_clause_under_hosted(self):
+    def test_phase5_stores_no_binding_in_the_prompt(self):
+        # Wave U lane U3 (plan section 3.7) supersedes the Wave S clause that
+        # appended a binding line under `orchestrator-hosted`: a launched chat
+        # sees only its stored file and is never regenerated, so a mid-life
+        # switch could not reach it. The template's rule makes a chat read the
+        # binding at runtime instead.
         step5 = [
             line
             for line in self.lines
             if line.startswith("5. Generate the initial ready-to-use system prompt")
         ]
         self.assertEqual(len(step5), 1, "expected exactly one Phase 5 step 5 line")
-        self.assertIn("orchestrator-hosted", step5[0])
-        self.assertIn("append to every generated prompt", step5[0])
+        self.assertIn("stores no binding and no mode", step5[0])
+        self.assertIn("never by hand", step5[0])
+        self.assertNotIn("append to every generated prompt", step5[0])
 
     def test_phase6_treats_orchestrator_load_as_manual_step(self):
         target = [
@@ -960,6 +971,113 @@ class TestSubagentPolicyContracts(unittest.TestCase):
             self.assertIn(token, phase2, f"missing {token!r} in init Phase 2")
         # Repeat Run Invariant stays untouched.
         self.assertIn("Repeat Run Invariant", text)
+
+
+class TestAssignmentAwareSkills(unittest.TestCase):
+    """Task T4 of the Wave U close-out (ledger stage 2, Step 192): the three
+    lifecycle and inspection skills name the Assignment mechanism the way the
+    ledger rule does (templates/project_knowledge/tasks.md, rule 7)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ground = _read("skills/ground-meta-project/SKILL.md")
+        cls.scan = _read("skills/scan-meta-project/SKILL.md")
+        cls.decommission = _read("skills/decommission-meta-project/SKILL.md")
+
+    def test_ground_recovers_the_open_assignment_and_its_plan(self):
+        phase2 = _phase(self.ground, "### Phase 2:", "### Phase 3:")
+        phase2 = " ".join(phase2.split())  # a phrase may wrap in the file
+        for phrase in (
+            "**Assignment N:**",
+            "`plan:` link",
+            "`status:` count",
+            "when two Assignments are open, the request names the one",
+            "--open --assignment <N>",
+            "names an older open Assignment",
+            "never from a peer's packet",
+        ):
+            self.assertIn(phrase, phase2, f"ground Phase 2 must carry {phrase!r}")
+        # The superseded guidance is gone; with no Assignment open the last
+        # open row of the role stays the place to resume.
+        self.assertNotIn("the last `- [>]` checkpoint", self.ground)
+        self.assertIn("with no Assignment open", phase2)
+        # Grounding itself still writes nothing.
+        self.assertIn("grounding itself opens none", phase2)
+        self.assertIn("Grounding itself stays read-only", self.ground)
+
+    def test_scan_checks_the_open_assignments_and_their_counts(self):
+        register = _phase(
+            self.scan, "**Task Register Check (`tasks.md`):**", "### Phase 3:"
+        )
+        register = " ".join(register.split())
+        for phrase in (
+            "**Open Assignments:**",
+            "**Assignment N:**",
+            "its unit is every column-0 task row under it down to the next Assignment row",
+            "`plan:` line",
+            "`status:` count",
+            "maintained by `record_step.py` only",
+            "under a closed Assignment (`- [x]`) is a finding",
+            "never rewrite the row of another role",
+            "never as stale rows to compact",
+            "List the open Assignments with their counts in the scan report",
+        ):
+            self.assertIn(phrase, register, f"the Task Register Check must carry {phrase!r}")
+
+    def test_scan_names_the_recount_as_the_remedy_of_a_stale_count(self):
+        # Plan row T6b (Step 214): since the second unit remainders (Step 211)
+        # every write of the tool recounts every Assignment and
+        # --assignment-recount does it on demand. The scan stays read-only on
+        # the rows of other roles and names the command instead.
+        register = _phase(
+            self.scan, "**Task Register Check (`tasks.md`):**", "### Phase 3:"
+        )
+        register = " ".join(register.split())
+        for phrase in (
+            "every write of the tool recounts every Assignment",
+            "`--assignment-recount` does it on demand",
+            "name `--assignment-recount` as the remedy",
+            "never rewrite the row of another role",
+        ):
+            self.assertIn(phrase, register, f"the Task Register Check must carry {phrase!r}")
+
+    def test_decommission_names_the_recount_for_a_stale_count(self):
+        text = " ".join(self.decommission.split())
+        self.assertIn(
+            "the next `record_step.py` write recounts it and `--assignment-recount` does it on demand",
+            text,
+        )
+
+    def test_decommission_leaves_the_assignment_with_the_dispatcher(self):
+        text = " ".join(self.decommission.split())
+        for phrase in (
+            "An Assignment row belongs to the intake dispatcher",
+            "--assignment-close <N> --summary",
+            "only once no row under it is open",
+            "never closes, moves or rewrites an Assignment row",
+            "never writes under another actor's identity",
+            "the Assignment stays open",
+            "may be stale after a hand edit",
+            "closed by that dispatcher before the archive step",
+            "never closed under another identity",
+            "nobody may close them by tool",
+            "the tool admits the `actor_id` that opened it",
+        ):
+            self.assertIn(phrase, text, f"decommission must carry {phrase!r}")
+        self.assertIn("| Open Assignments |", text)
+
+    def test_the_three_skills_and_their_copies_are_identical(self):
+        # The .agents/skills mirrors exist only on the dogfood tree.
+        if not _dogfood.is_dogfood():
+            self.skipTest("dogfood-branch contract: requires the live meta-project installation")
+        for skill in ("ground-meta-project", "scan-meta-project", "decommission-meta-project"):
+            canonical = (REPO_ROOT / "skills" / skill / "SKILL.md").read_bytes()
+            mirror = (REPO_ROOT / ".agents" / "skills" / skill / "SKILL.md").read_bytes()
+            self.assertEqual(canonical, mirror, skill)
+        self.assertEqual(
+            (REPO_ROOT / "skills/ground-meta-project/SKILL.md").read_bytes(),
+            (REPO_ROOT / "skills/init-meta-project/resources/ground-meta-project-SKILL.md").read_bytes(),
+        )
 
 
 if __name__ == '__main__':

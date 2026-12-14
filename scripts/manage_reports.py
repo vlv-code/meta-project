@@ -168,6 +168,7 @@ try:
         evaluate_manage_intake,
         find_latest_report,
         get_report_dir,
+        launch_mode_errors_in,
         resolve_team_topology,
         save_report,
         verify_declared_registry_delta,
@@ -189,10 +190,22 @@ except ImportError:
         evaluate_manage_intake,
         find_latest_report,
         get_report_dir,
+        launch_mode_errors_in,
         resolve_team_topology,
         save_report,
         verify_declared_registry_delta,
     )
+
+
+def _validate_report_in(data, expected_type, repo_root):
+    """Schema errors plus the checks that need the local registry: the
+    launch echo of a manage report must match the effective interaction
+    mode of its installation (Wave U). The report's own type decides, so a
+    manage report verified without --type is checked as well."""
+    errors = validate_report(data, expected_type=expected_type)
+    if isinstance(data, dict) and data.get("report_type") == "manage":
+        errors = errors + launch_mode_errors_in(data, repo_root)
+    return errors
 
 
 def build_cli_parser() -> argparse.ArgumentParser:
@@ -343,6 +356,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
         "--type",
         choices=["init", "manage", "update", "tune"],
         help="Expected report type (optional)",
+    )
+    p_verify.add_argument(
+        "--repo-root",
+        default=".",
+        help="Target repository root path (the local registry of a manage report's launch echo)",
     )
     p_verify.add_argument(
         "--json", action="store_true", help="Output machine-readable JSON"
@@ -550,7 +568,7 @@ def main() -> int:
             try:
                 with open(report_path, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                errors = validate_report(data, expected_type="manage")
+                errors = _validate_report_in(data, "manage", Path(args.repo_root))
                 if errors:
                     _emit_invalid_report_envelope(report_path, errors)
                     if args.json:
@@ -967,7 +985,7 @@ def main() -> int:
         try:
             with open(report_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            errors = validate_report(data, expected_type=args.type)
+            errors = _validate_report_in(data, args.type, Path(args.repo_root))
             if errors:
                 _emit_invalid_report_envelope(report_path, errors)
                 if args.json:

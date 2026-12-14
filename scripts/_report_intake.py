@@ -24,6 +24,7 @@ try:
         evaluate_actor_admission,
         load_registry,
         resolve_actor_binding,
+        resolve_interaction_mode,
         validate_identity_registry,
     )
 except ImportError:
@@ -33,12 +34,14 @@ except ImportError:
             evaluate_actor_admission,
             load_registry,
             resolve_actor_binding,
+            resolve_interaction_mode,
             validate_identity_registry,
         )
     except ImportError:
         evaluate_actor_admission = None
         load_registry = None
         resolve_actor_binding = None
+        resolve_interaction_mode = None
         validate_identity_registry = None
         VALID_DISPATCHER_BINDINGS = ("standalone", "orchestrator-hosted")
 
@@ -98,6 +101,47 @@ def get_report_dir(
     return repo_root / ".agents" / "reports" / installation_id / report_type
 
 
+def launch_mode_errors(report_data: Dict[str, Any], registry: Any) -> List[str]:
+    """
+    Wave U: `launch.interaction_mode` of a manage report is the echo of the
+    mode the roles were launched under, so it must equal the effective mode
+    of the report's installation — the registry declaration with the
+    fail-closed fallbacks of `resolve_interaction_mode`. A report without
+    the key adds nothing: reports from before the wave stay valid.
+
+    Returns a list of error strings (empty when the echo matches).
+    """
+    launch = report_data.get("launch") if isinstance(report_data, dict) else None
+    if not isinstance(launch, dict) or "interaction_mode" not in launch:
+        return []
+    echo = launch["interaction_mode"]
+    if resolve_interaction_mode is None:
+        return [
+            "launch.interaction_mode cannot be verified: identity engine "
+            "unavailable in this environment"
+        ]
+    resolved = resolve_interaction_mode(
+        registry, str(report_data.get("installation_id", ""))
+    )
+    if echo == resolved["mode"]:
+        return []
+    note = f" ({resolved['note']})" if resolved["note"] else ""
+    return [
+        f"launch.interaction_mode {echo!r} does not match the effective "
+        f"interaction mode of the installation ({resolved['mode']}, source: "
+        f"{resolved['source']}){note}"
+    ]
+
+
+def launch_mode_errors_in(report_data: Dict[str, Any], repo_root: Path) -> List[str]:
+    """`launch_mode_errors` against the local registry of ``repo_root``
+    (None when there is no registry or the identity engine is unavailable)."""
+    registry: Any = None
+    if load_registry is not None:
+        registry, _ = load_registry(Path(repo_root))
+    return launch_mode_errors(report_data, registry)
+
+
 def save_report(
     repo_root: Path,
     installation_id: str,
@@ -114,6 +158,13 @@ def save_report(
     errors = validate_report(report_data, expected_type=report_type)
     if errors:
         raise ValueError(f"Cannot save invalid report: {'; '.join(errors)}")
+
+    # Wave U: the schema is registry-agnostic; the launch echo is checked
+    # against the local registry here, before anything is written.
+    if report_type == "manage":
+        errors = launch_mode_errors_in(report_data, repo_root)
+        if errors:
+            raise ValueError(f"Cannot save invalid report: {'; '.join(errors)}")
 
     run_id = str(report_data["run_id"])
     # Path safety (audit §5, Wave F SEC-3): identifiers must not escape
