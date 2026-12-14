@@ -94,6 +94,8 @@
 | C13 | CRLF writer | dev lead (G4) | `scripts/_report_intake.py`: `save_report` and the `deconflict --apply` passport writes with `newline="\n"`; a byte-level test on Windows | RED first on Windows; battery; `git diff` stops warning about the two `latest.json` files |
 | C14 | Commit service and push | Steward; the second push on the owner's word | The content and the records of C10–C13 | as C1 and C6 |
 
+**Owner additions (2026-12-14, evening, after lane C9), outside the lane table:** on the dispatcher's report the owner added two items, both executed by the dispatcher (Step 276) and carried to `dev` by the commit service of C14 with the records of stage 2 — the ledger compaction the Memory Advisory asked for (one run of `scripts/compact_memory.py` with the default flags; Assignment 1 moved to `archive/tasks_archive.md`) and the git pre-commit hook of the clone (`python scripts/check_boundaries.py --install-hook`; the session hooks keep reaching the chats through the installed plugin alone, so no harness configuration was written).
+
 ## 5. Verification plan
 
 - Before every commit service: the battery; `sync_templates.py --check` 0 and `--check --prompts` 0; `verify_identity.py --check` 0 errors; `check_boundaries.py --diff HEAD`; `record_step.py --assignment-recount --dry-run` exit 0; `triage_incident.py check-tasks` names no silent role.
