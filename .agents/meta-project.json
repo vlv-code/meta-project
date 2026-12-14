@@ -26,7 +26,12 @@
       "harness_id": "zcode",
       "status": "active",
       "collaboration_model": "triad",
-      "description": "Primary ZCode environment (3 roles: canonical triad)"
+      "description": "Primary ZCode environment (3 roles: canonical triad)",
+      "orchestration": {
+        "native_orchestrator": true,
+        "dispatcher_binding": "orchestrator-hosted",
+        "interaction_mode": "route"
+      }
     }
   },
   "roles": {

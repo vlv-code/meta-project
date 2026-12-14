@@ -1722,7 +1722,7 @@ class TestAgentsMdSection7Annotations(unittest.TestCase):
     def test_section_7_role_annotations(self):
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn(
-            "[Intake Dispatcher](.agents/team/agent-intake-dispatcher/profile.md) [ag-main, zc-main]",
+            "[Intake Dispatcher](.agents/team/agent-intake-dispatcher/profile.md) [ag-main: standalone, zc-main: orchestrator-hosted]",
             agents_md,
         )
         self.assertIn(
