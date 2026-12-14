@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "manage",
+  "project_id": "vlv-code/meta-project",
+  "installation_id": "zc-main",
+  "harness_id": "zcode",
+  "actor_id": "vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher",
+  "run_id": "manage-20261214T043335Z-ce74e4b4",
+  "init_run_id": "init-20261214T042133Z-338853e4",
+  "created_at": "2026-12-14T04:33:35Z",
+  "status": "completed",
+  "git_state": {
+    "commit_sha": "0c74c69c8e929c8834a6935cfd4205239e70d8d2",
+    "branch": "dev",
+    "is_clean": false,
+    "modified_files": [
+      ".agents/reports/zc-main/init/latest.json",
+      ".agents/reports/zc-main/init/init-20261214T042133Z-338853e4.json"
+    ],
+    "git_state_error": null
+  },
+  "input_fingerprints": {
+    ".agents/meta-project.json": "e5015cc6caeb05c8184c7a06a9ddce22d5f1440652715c3c60f4a9ca58112481",
+    ".agents/project_knowledge/boundaries.md": "f4d788709bc8230c86a22e6015e65a14ad199a96b5182b95281e392691bb0c97",
+    "AGENTS.md": "04147908cf3d0294533bc54cf28e5a08b49669ef2867b6ef798e89456be71133"
+  },
+  "scenario": {},
+  "roles": {
+    "preserved": [
+      "agent-intake-dispatcher",
+      "agent-dev-lead",
+      "agent-quality-guardian",
+      "agent-github-steward"
+    ],
+    "created": [],
+    "adapted": [],
+    "archived": []
+  },
+  "bindings": {
+    "agent-intake-dispatcher": {
+      "zc-main": {
+        "status": "active"
+      }
+    },
+    "agent-dev-lead": {
+      "zc-main": {
+        "status": "active"
+      }
+    },
+    "agent-quality-guardian": {
+      "zc-main": {
+        "status": "active"
+      }
+    },
+    "agent-github-steward": {
+      "zc-main": {
+        "status": "active"
+      }
+    }
+  },
+  "changes": [
+    {
+      "kind": "set_orchestration",
+      "installation": "zc-main"
+    }
+  ],
+  "effective_capabilities": {
+    "team_readiness": "ready"
+  },
+  "checks": [],
+  "remaining_manual_actions": [],
+  "launch": {
+    "binding": "orchestrator-hosted",
+    "interaction_mode": "route",
+    "models": {
+      "agent-intake-dispatcher": "account:zai-individual-coding-plan/GLM-5.4",
+      "agent-dev-lead": "new-provider/qwen3.8_BF16",
+      "agent-quality-guardian": "new-provider/qwen3.8_BF16",
+      "agent-github-steward": "new-provider/qwen3.8_BF16"
+    },
+    "roles": {
+      "agent-intake-dispatcher": {
+        "session_id": "sess_f77d9e8e-5308-46b2-a307-e988b8e84e31",
+        "model": "account:zai-individual-coding-plan/GLM-5.4",
+        "activation": "verified",
+        "attempts": 1,
+        "detail": "ACTIVATED | vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher | identity=0 errors | state=HEALTHY_REGISTERED (repository inspector and repository hook agree on zc-main; the session banner's PARTIAL_CORRUPTED / Installation=unbound comes from the installed plugin 1.0.0-beta.5, whose validator rejects the interaction_mode key that commit 0c74c69 added to the registry) | session_tools=ListProjects, ListModels, CreateSession, SendToSession, WaitSessions, ReadSession, InterruptSession, OpenSession, ForkSession, ListSessions, RenameSession, SetSessionArchived, SetSessionPinned, CronCreate, CronUpdate, CronList, CronDelete"
+      },
+      "agent-dev-lead": {
+        "session_id": "sess_52beb578-a5dc-4a58-8b15-01db895812ff",
+        "model": "new-provider/qwen3.8_BF16",
+        "activation": "verified",
+        "attempts": 2,
+        "detail": "ACTIVATED | vlv-code/meta-project::zcode::zc-main::agent-dev-lead | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=none. Attempt 1 (sess_d4790046-9f85-4a57-b075-3a09d438fe7e) returned ACTIVATED, but its delivered first message deviated from the stored system_prompt.md by one duplicated word in the rule 7 data-path list; the session was archived and the launch re-run verbatim."
+      },
+      "agent-quality-guardian": {
+        "session_id": "sess_0718d254-e673-42e9-938f-0de60d483277",
+        "model": "new-provider/qwen3.8_BF16",
+        "activation": "verified",
+        "attempts": 1,
+        "detail": "ACTIVATED | vlv-code/meta-project::zcode::zc-main::agent-quality-guardian | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=none"
+      },
+      "agent-github-steward": {
+        "session_id": "sess_f431dc4e-da86-48d0-81b5-4f9b2ee41d81",
+        "model": "new-provider/qwen3.8_BF16",
+        "activation": "verified",
+        "attempts": 1,
+        "detail": "ACTIVATED | vlv-code/meta-project::zcode::zc-main::agent-github-steward | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=none"
+      }
+    }
+  }
+}
