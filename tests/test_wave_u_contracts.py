@@ -1299,6 +1299,7 @@ class TestLaneU7PlanRow(unittest.TestCase):
     lines, the dispatcher passport, the manifest and the catalog row."""
 
     ADR27 = "### ADR #27: Interaction Topologies: `route` and `chain`"
+    ADR28 = "### ADR #28: TDD-First North Star (RED Before GREEN)"
 
     def test_adr_27_records_the_wave(self):
         # `required_adrs` (tests/test_docs_invariants.py) asks only whether
@@ -1307,9 +1308,11 @@ class TestLaneU7PlanRow(unittest.TestCase):
         # that lock. The entry heading is pinned here, as ADR #26 is in
         # tests/test_wave_s_contracts.py.
         text = _text(DECISIONS_EN)
+        # The E4 docs tail (cleanup plan lane C3) appended ADR #28: the
+        # section heading names it, as it names #27.
         self.assertIn(
             "## 1. Core Architectural Decisions "
-            "(ADR #14–#23, ADR #25, ADR #26, ADR #27)",
+            "(ADR #14–#23, ADR #25, ADR #26, ADR #27, ADR #28)",
             text,
         )
         self.assertIn(self.ADR27, text, "docs/decisions_and_roadmap.en.md must carry ADR #27")
@@ -1341,6 +1344,37 @@ class TestLaneU7PlanRow(unittest.TestCase):
         # The live acceptance (Q1-Q5) and the cost measurement are not done:
         # no doc claims them.
         self.assertIn("not done", body)
+
+    def test_adr_28_records_tdd_first(self):
+        # Lane C3 of the 2026-12-14 cleanup plan (owner gate G3): the
+        # TDD-First North Star (entry condition E4, landed Step 251,
+        # `fa13821`) gains an ADR of its own. As with #27, the entry
+        # heading is pinned here: `required_adrs` is a presence check that
+        # the section heading alone satisfies.
+        text = _text(DECISIONS_EN)
+        self.assertIn(self.ADR28, text, "docs/decisions_and_roadmap.en.md must carry ADR #28")
+        body = text.split(self.ADR28, 1)[1]
+        body = re.split(r"\n#{2,3} ", body, maxsplit=1)[0]
+        for label in ("- **Context:**", "- **Decision:**", "- **Decision-RTL:**"):
+            self.assertIn(label, body, f"ADR #28 must carry {label}")
+        for phrase in (
+            "Step 251",
+            "`fa13821`",
+            "owner decision Q8",
+            "failing test",
+            "exempt where no testable contract exists",
+            "Adversarial Testing Invariant",
+            "not built",
+        ):
+            self.assertIn(phrase, body, f"ADR #28 must state {phrase!r}")
+        for field in (
+            "`Goal:`",
+            "`Affected North Stars:`",
+            "`Rationale:`",
+            "`Risks & Trade-offs:`",
+            "`Verification Result & Impact:`",
+        ):
+            self.assertIn(field, body, f"the Decision-RTL of ADR #28 must carry {field}")
 
     def test_weak_spots_close_the_wave_u_entry_and_record_the_residuals(self):
         # The entry opened with "Close with the guard": the guard landed, the
@@ -1390,7 +1424,7 @@ class TestLaneU7PlanRow(unittest.TestCase):
             "the guard admits the dispatcher's recorded chat beside the roster peers", text
         )
         # The deferred-debt note names the range the English reference holds.
-        self.assertIn("canonical English reference for ADRs (#14–#23, #25–#27)", text)
+        self.assertIn("canonical English reference for ADRs (#14–#23, #25–#28)", text)
 
     def test_the_passports_name_the_topology_and_the_launched_chats(self):
         # Plan section 3.8: AGENTS sections 6 and 7 carry one line each.

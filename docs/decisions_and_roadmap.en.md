@@ -6,7 +6,7 @@ For the full chronological history, historical proposals, Russian notes, and det
 
 ---
 
-## 1. Core Architectural Decisions (ADR #14–#23, ADR #25, ADR #26, ADR #27)
+## 1. Core Architectural Decisions (ADR #14–#23, ADR #25, ADR #26, ADR #27, ADR #28)
 
 ### ADR #14: Unified Stdlib Core and Thin Harness Adapters
 - **Context:** Maintaining separate repositories or writing disparate boundary checks for each agent harness (Claude Code, Cursor, Codex, Gemini CLI) leads to policy drift and security loopholes.
@@ -38,7 +38,7 @@ For the full chronological history, historical proposals, Russian notes, and det
 - **Decision:** For compact projects, Meta-Project formalizes **Tier 0 (Micro)**:
   - **Solo:** Single agent under deterministic boundary gates.
   - **Tier 0 Duo:** `Developer` (implementation) ➔ `Inspector/Guardian` (combined independent test verification and git commit).
-  In addition, TDD mandates an **Adversarial Testing Invariant**: agents must write negative/boundary checks, confirm failure (RED), and verify non-trivial behavior before transition to GREEN.
+  In addition, TDD mandates an **Adversarial Testing Invariant**: agents must write negative/boundary checks, confirm failure (RED), and verify non-trivial behavior before transition to GREEN. TDD-First has since become a North Star of its own (ADR #28, landed Step 251 `fa13821`): implementation work starts from a failing test, and the invariant above stands unchanged.
 
 ### ADR #20: Scenario Agreement and Formal Hand-off Reports
 - **Context:** The handoff between initial inspection (`init-meta-project`) and team orchestration (`manage-meta-project`) previously relied on informal prompt text, risking state loss across sessions.
@@ -76,6 +76,16 @@ For the full chronological history, historical proposals, Russian notes, and det
   - `Rationale:` ADR #26 is reused wholesale (sessions, launch, store, guards, provider) and gains addressing and loop accounting only; shared intake and egress mean one dispatcher protocol and two routing modes. Alternatives: a per-task mode asked at every intake (friction) — a hybrid suggestion only on an obvious mismatch was chosen instead (owner decision U4); a standing third "mixed" mode — rejected.
   - `Risks & Trade-offs:` chain mode loses live observability (the packet store is the trail); stall detection covers a role's own sends, while foreign-role liveness and stage-boundary audits stay user-driven (owner decision U6); two modes to document and test; a task without an open Assignment takes its mode from a packet file the chat itself can write (`weak_spots.md`, the Wave U tail entry).
   - `Verification Result & Impact:` lanes U1–U7 landed RED-first on the development tree; the contracts sit in `tests/test_wave_u_*`, `tests/test_ledger_assignments.py` and `tests/test_hooks.py`. The live acceptance (Q1–Q5), the two-mode cost measurement and the rerun through an installed plugin are not done: they stay on the owner's schedule, and `chain` stays off live installations until then.
+
+### ADR #28: TDD-First North Star (RED Before GREEN)
+- **Context:** Waves S and U already worked adversarial RED-first — every lane that changed code or a template wrote negative checks and confirmed failure before the implementation — but the passport carried TDD only as the conditional Adversarial Testing Invariant ("When applying TDD ..."), so implementation work could start from code and the invariant rode along only when TDD happened to be applied. Owner decision Q8 of 2026-12-07 ("let us try it") and the separate confirmation of 2026-12-14 (Wave U entry condition E4, Step 250) made the practice itself a principle; the Decision-RTL is on record in the Step 251 row of `.agents/project_knowledge/tasks.md`.
+- **Decision:** TDD-First joins the North Stars of section 1 of every passport copy (root, template, the init resource and its mirror), word for word, immediately before the unchanged Adversarial Testing Invariant: implementation work starts from a failing test — the contract is written RED before implementation code exists, adversarial cases ride the same phase, and GREEN is reached only by making the test pass; no implementation lands without a test that failed first. Docs-only and records work are exempt where no testable contract exists. The four copies stay in parity through `scripts/sync_templates.py`, and the bullet is word-locked in `tests/test_wave_u_contracts.py` (RED on the pre-amendment copies, GREEN after the edit and the sync).
+- **Decision-RTL:**
+  - `Goal:` Make TDD-First a North Star of the framework passport — implementation work starts from a failing test (the contract RED before implementation code exists, adversarial cases in the same phase, GREEN only by making the test pass), docs-only and records work exempt where no testable contract exists; the conditional Adversarial Testing Invariant stays unchanged right after the new bullet.
+  - `Affected North Stars:` the North Stars list of section 1 grows by one bullet (No Context Bloat: the root passport gains one line); Structural Canonicity and Validation — the four copies stay in parity through `scripts/sync_templates.py` and the bullet is word-locked; the Adversarial Testing Invariant keeps its wording and its place; the Decision-RTL protocol of section 6 is applied as this record.
+  - `Rationale:` owner decision Q8 of 2026-12-07 ("let us try it") and the separate confirmation of 2026-12-14, entry condition E4 of the Wave U plan — Waves S and U already worked adversarial RED-first, so the North Star costs nothing extra in practice and removes the conditional reading; the template carries the bullet too, so a new project inherits it.
+  - `Risks & Trade-offs:` the boundary of the exemption (where no testable contract exists) is a judgement of the agent, and that RED truly came first is a process fact no hook can verify; every new project inherits the North Star through the template while the init question and the `tdd` scenario key of owner decision Q6 are not built — a follow-up lane; the narrative docs described the list without TDD-First until this entry and the docs tail of lane C3 (the philosophy note, the ADR #19 lesson, the E4 line of the Wave U plan, the CHANGELOG entry).
+  - `Verification Result & Impact:` the bullet stands word for word in the four copies, the line right before the unchanged Adversarial Testing Invariant, one added line per copy against HEAD, landed at Step 251 (`fa13821`); the word lock was RED on the pre-amendment copies on the working tree and on a git archive export of `2729c6a` and GREEN after the edit and the sync, with 10 of 10 mutants killed in scratch; sync drift 0 with and without prompts; battery 1413 tests in 299 classes, 0 failures, 0 errors, 2 skipped; pyflakes clean, identity 0 errors, boundary gate exit 0.
 
 ---
 
