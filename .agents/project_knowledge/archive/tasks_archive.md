@@ -479,3 +479,184 @@
   - done: n/a
   - open: n/a
   - next: third Assignment and the docs lane - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 14:28] **Assignment 2:** Ledger engine polish: mention-safe numbering, re-sync replaces retracted words
+  - plan: n/a
+  - mode: route
+  - status: closed — 12 of 12 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 17:11] Step 201: Routing: the owner's mode: line decision - home, split and order
+  - goal: Route the owner decision of 2026-12-11 (the dispatcher changes the mode: line of an open Assignment when the user names the mode or judges it more optimal; no other role edits it) into the second unit as one task of three parts: the dispatcher-only command, the texts, the contract tests
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: task row under the second unit after the first unit's T6 commit - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 18:07] Step 203: Wave U task T4 commit service (Step 200)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 18:20] Step 205: Second unit consolidated task - mode-line command, re-sync fix, safe numbering, texts, locks
+  - goal: Land the consolidated task of ledger Assignment 2 (owner, 2026-12-11): a dispatcher-only command that changes the mode line of an open Assignment, the re-sync fix that replaces an exact render of a retired template line, mention-safe Assignment numbering, the texts of rule 15 and both relay references, and their contract tests
+  - decided: Owner 2026-12-11 (Step 204): the three parts are one task in one step. (1) Re-sync fix: the previous line is the template as the last commit has it (git show HEAD:templates/team/system_prompt.md, read where the run happens); a stored rule line, heading or step, is replaced by the current template render only when it is word for word the render of that previous line, and any other stored line - a hand-added word, a partially edited line - is kept and woven as before; without git or without a committed template the mechanism keeps its behaviour of today. Known limit: an amendment committed before its re-sync is no longer seen as retired. (2) Wording: a replacement, not the Step 194 insertion, because (1) lands first; rule 15 and both references carry one sentence on who writes the line, and the sentence on a packet without a mode is made unambiguous as Step 194 recorded it. (3) Command --assignment-mode N with --mode and --summary: the dispatcher role and the actor that opened the row, an open row only, the mode line replaced in place (no extra line - the record is the telemetry row), the same mode refused, a summary that carries a 'Step N:' or 'Assignment N:' label refused because the close commands read such a label as a double close. (4) Numbering counts the rows the close command finds (author stamp and the Assignment marker), live and archive. (5) Tests: the command and the numbering in tests/test_ledger_assignments.py, the re-sync fix in tests/test_wave_u_prompt_sync.py, the texts in tests/test_wave_u_contracts.py. (6) Not touched, to route: AGENTS.md section 5 and ledger rule 7 name no mode command (the live rule is locked verbatim to the template rule and the ledger header is not hand-edited).
+  - done: n/a
+  - open: (1) Routed, not done here: AGENTS.md section 5 (root and template) and ledger rule 7 name no mode command; the live rule 5 is locked verbatim to the template rule and the ledger header is not hand-edited. (2) No text says what a role in flight does when the mode line changes under it; it reads the current line at its next grounding. (3) weak_spots keeps the stored-prompt entry open for what the re-sync fix does not cover: a mixed line, a dropped step, an amendment committed before its re-sync, a tree without git or a commit, the thirteen rules without a line-for-line lock. (4) The T6 commit service row of the Steward stands physically inside this Assignment - placement only, reported to the owner, not moved. (5) next_step_number still counts any mention of a numbered step (out of scope). (6) Nothing is committed; the push stays on the owner's word.
+  - next: Guardian acceptance (RED replay, teeth drivers, both batteries) - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 18:08] Step 204: Owner decision: the second unit's three parts become one task
+  - goal: Record the owner decision of 2026-12-11: the three tasks of the second unit (the mode-line change command, the re-sync fix, the mention-safe numbering) are done as ONE task in ONE step by the dev lead, starting after the first unit's T6 commit; no separate prompts for the re-sync fix and the numbering fix
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: task row under this unit after the first unit's T6 commit - executor: vlv-code/meta-project::zcode::zc-main::agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-11 20:17] Step 206: Guardian acceptance of the consolidated second-unit task (Step 205)
+  - goal: Independent acceptance of Step 205: the assignment-mode command, the row-count numbering, the re-sync retired-line fix, the rule 15 re-render across template, mirrors and eight prompts, both references, the contract locks
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service for the 27 paths of Step 205 (plus the two profile telemetry files), then lane U5 Tier 2 behind DIAG-2 - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 22:34] Step 207: Wave U lane U3+T4 follow-up commit service (Step 205, Assignment 2)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 22:39] Step 208: Wave U Step 205 commit service closed; sweep and identity incidents fixed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-11 23:20] Step 209: Routing 2026-12-11: hold the second unit open, the remainders commit, the texts task, the E3 recommendation
+  - goal: Route the owner's four intake items: keep or close the second unit, the Steward commit service for the three uncommitted files, the mode-line texts into T10 or a text task, and the E3 choice A or B
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the Steward commits the three remainders, then the dev lead opens the remainders row under this unit and the texts row under the first unit; the E3 choice is the owner's - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-11 23:29] Step 210: Remainders commit service - the 2026-12-11 ledger and telemetry records
+  - goal: Commit the four routed paths as they stand: the dispatcher Step 204 block, the Step 209 routing row, both telemetry profiles, and the plan section 10 routing additions (T6b row, marked gates sentence)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close of this service with the commit hashes in the summary
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-11 23:41] Step 211: Second unit remainders - status recount at every write and row-only step numbering
+  - goal: Land the remainders of ledger Assignment 2 (owner routing 2026-12-11, Step 209): the status count of an Assignment cannot stay stale (a recount at every tool write and a recount command), and the next step number counts step rows, never a mention
+  - decided: Diagnosis first, measured read-only on the live ledger at a520d60. (1) Status count: the status line is a derived value stored with its rows, and record_step recomputed it only for the Assignment it wrote under; any other change of the rows leaves it as it was - a hand edit, or a git-level repair: commits f733d3e and 0da4d95 carry a line that says six of six over five rows (the fixes that dropped the swept block), and the line healed only at the next tool write under that unit. Design: every write of the tool recounts every Assignment of the live ledger, and a new command --assignment-recount does it on demand - any admitted actor (derived data, no decision), no telemetry row, nothing written when every line is true, the archive never recounted; --dry-run exits 2 when a line is stale, so a commit service can use it as a gate; the report names each line it changed. (2) Step numbering: the live ledger holds 142 textual mentions against 87 step rows; both readings give 211 today, so no number was eaten yet; one row, Step 129 with a word of its own before the colon, carries a number the close command cannot address. Design: a step row is a top-level row with its author stamp whose text leads with its number, colon or not - live and archive, the Assignment rule mirrored; the explicit --step guard stays as it is. (3) Tests in tests/test_ledger_assignments.py (TestStatusRecount, TestStepNumbersCountRows); one existing test of tests/test_record_step.py is rewritten - it encoded the any-mention contract with bare lines. (4) Left to route: the passports, ledger rule 7 and the scan Task Register Check name neither the mode command nor the recount command (task T6b carries the texts).
+  - done: n/a
+  - open: (1) Routed, not done here: the passports (AGENTS.md section 5, root and template), ledger rule 7 of the template, the init resources and the scan Task Register Check name neither the mode command nor the recount command - task T6b carries the texts; the dry-run recount is a ready gate for a commit service. (2) Left as it is by design: the archive is never recounted; a row with two status lines gets its first line recounted and the second is neither detected nor repaired. (3) CHANGELOG and README parity is the Steward's lane. (4) Nothing is committed; the push stays on the owner's word.
+  - next: Guardian acceptance - executor: vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-12 00:53] Step 212: Guardian acceptance of the second-unit remainders (Step 211)
+  - goal: Independent acceptance of Step 211: the every-write status recount with the new --assignment-recount command, the row-only step numbering, the stamp deviation judgement, the contract locks
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service for the 8 paths of Step 211, then the passports and scan text lane T6b (the two commands are still unnamed there) and the CHANGELOG/README parity lane - executor: vlv-code/meta-project::zcode::zc-main::agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-12 01:15] Step 213: Ledger stage 2 polish commit service (Step 211)
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] **Assignment 3:** Wave U tail: guard mode source, docs lane, ledger engine items
+  - plan: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md
+  - mode: route
+  - status: closed — 20 of 20 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 17:56] Step 226: Routing: owner mode-source and names decisions recorded - the mode-source task ordered ahead of the docs lane
+  - goal: Record the owner decisions of 2026-12-13, sequence the mode-source task ahead of the T10 docs lane, and settle the second-rule question
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead builds the mode-source task on the dispatcher prompt - executor agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-13 18:06] Step 227: Wave U task T7b - the guard mode source from the Assignment mode line (RED first)
+  - goal: Switch the guard mode source to the Assignment mode line with the packet as fallback and deny mode-line edits from governed role chats
+  - decided: (1) The Assignment of a calling role chat is the newest open Assignment row of the ledger, the highest number among the rows marked in flight: the house keeps one open at a time, the governed chat can influence neither (it cannot open an Assignment and after this task cannot write the ledger), and a packet plan_ref is ambiguous because the first and the third Assignments link one plan and rests on a packet the chat can forge. (2) A closed Assignment confers nothing: with no open Assignment the chat is a task without an Assignment row and takes the mode of the dispatcher's first packet (T2 and T3 as built), else the installation mode. (3) The line is read on every call; the value must be exactly route or chain; a missing line, another value, or a ledger that exists but cannot be read fails closed to route; no ledger file is no Assignment; the T3 check applies to the line as to the packet. (4) The second rule in its strict form: any write tool called on .agents/project_knowledge/tasks.md from a governed role chat is denied, not only a change of a mode line, because the ledger is written by scripts/record_step.py alone, a mode-line-only rule must simulate every edit shape and fails open when the simulation misses, and the strict rule is one comparison; Bash stays the tool path; the same fail-closed answers as the session-tool rule apply. (5) The ledger is parsed with the tool's own functions find_assignment_rows and assignment_mode of scripts/record_step.py, never a second parser.
+  - done: n/a
+  - open: (1) Doc tail for T10, not edited in this task: docs/superpowers/plans/2026-12-07-wave-u-interaction-topologies.md section 3.7 still says that the guard reads the active chain mode from the mode field of the first packet, falling back to the registry, and needs the new order (the Assignment mode line first, the first packet and the installation as its fallback); skills/relay-handoff/references/chain-protocol.md (and its copy under .agents/skills), Preconditions item 1, already names the line as the single source for every role and needs two additions (the hook reads it first with the packet and the installation as fallback, and a role chat does not edit the ledger by hand); hooks/README.md item 8 describes the guard as of T7 and needs two rules (the mode source order and the hand write of the ledger); architecture.md does not describe the guard (the boundary gate reports architecture drift); templates/release_manifest.json names five scripts in the requires of hooks/dispatch.py and none of the four the hook loads through _load_shared (verify_identity, handoff_channel, _report_intake, and record_step new in T7b); the Wave U weak_spots entry (the forge path through a first packet stays open for a task without an open Assignment, and Bash stays the tool path of the ledger); the conversationId payload key is tested but never observed on a live call. (2) For routing: on the unmodified hook the internal-error test of the ledger rule errors (the seam it patches appears with the build) and two pin tests pass by design; all three are recorded in the telemetry summary. META_PROJECT_ALLOW_RED_ZONE is verified by a scratch probe only, no test of the tree pins it. (3) Not changed, as ordered: OffPeak, SendMessage and the Workflow names stay unclassified.
+  - next: Commit service for the T7b build, then the T10 docs lane - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 19:04] Step 228: Routing: T7b closed - commit service dispatched first, engine lane queued before the docs lane
+  - goal: Verify the T7b closure, set the order service first then engine then docs, and dispatch the Steward commit service
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service for the T7b build on the dispatcher prompt - executor agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-13 19:09] Step 229: Commit service for the T7b build and the Wave U records
+  - goal: Commit the two build paths and the four record paths in three commits after a green pre-commit gate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: engine lane and the T10 docs lane - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-13 19:34] Step 230: Ledger engine polish II - probe-close verb, form-based audit, stamp consistency, RED_ZONE pin
+  - goal: Four engine fixes, RED first in each part, under one row per the A2 precedent
+  - decided: (1) Part a: the verb close-probe lives in scripts/triage_incident.py beside probe, record-evidence and promote. It flips the mark of an open PROBE row in place (the header text and its author stamp stay), refuses a row without active evidence (the gate of promote), a promoted FIX row and a second close, and needs a checkable evidence anchor: --artifact hashed now, or --sha256, equal to a digest the evidence of the row already holds, else EVIDENCE_MISMATCH; the closure is one subline closure [actor @ stamp] with the conclusion, the free-text evidence reference and the digest. (2) Part b: one classification for check-tasks, the SessionStart banner and the pre-compact advisory, by form only: a PROBE or FIX row (structured or leading text) is an open unverified item when its mark is a question mark or its last hypothesis has no evidence after it; a row marked with a question mark that is neither PROBE nor FIX, a row with a hypothesis line, or a header that claims a root cause or a proof is one while it holds no evidence after its last hypothesis; a row that merely names a diagnostic id or a keyword never is; the hook keeps no loop of its own, and the verbs target a PROBE or FIX row only. (3) Part c: local time for both tools through one helper of scripts/_common.py, because the step rows, the Assignment rows, the telemetry rows and the observation dates of the ledger are local and one file must read on one clock; rows already written are never re-stamped, so the triage rows of 2026-12-07 and 2026-12-12 keep their UTC stamps; artifact mtime_utc and packet created_at stay UTC by their formats. (4) Part d: the pin lands in tests/test_hooks.py with the control that proves the override active.
+  - done: n/a
+  - open: (1) Doc tail for T10, not edited in this task: the verb list of the triage tool gains close-probe in AGENTS.md section 5, templates/AGENTS.md and skills/init-meta-project/resources/AGENTS.md with its .agents mirror; skills/triage-incident/SKILL.md and its mirror (a byte-equal pair) get a closing phase for a verified probe that is a confirmed fact and one sentence on the audit by form; README.md and README.ru.md name the subcommands of scripts/triage_incident.py; hooks/README.md says PreCompact checks for open diagnostic probes by DIAG (now by form, through the tool); architecture.md: scripts/_common.py holds the local ledger stamp, scripts/triage_incident.py closes a probe and classifies by form, hooks/dispatch.py reads one classification for the banner and the advisory; templates/project_knowledge/tasks.md rule 6 and skills/init-meta-project/resources/tasks.md with its mirror may show the closure line; weak_spots: the Wave U entry (DIAG-2 closed by the tool, the audit by form) and the T7b residuals; the plan with the T7b doc tail (plan section 3.7, chain-protocol.md precondition 1, hooks/README.md item 8, the four helpers missing from the requires of hooks/dispatch.py in templates/release_manifest.json). The role prompt template and the eight stored prompts name the tool and no verb, so they stay valid. (2) Residuals for routing: a probe verified by command output alone needs an artifact-backed evidence line before close-probe; a question-mark row that is neither PROBE nor FIX cannot be closed by a tool; a triage write under an open Assignment leaves its status line stale until the next record_step write; a probe closed by hand with evidence on record is not told from a tool closure; the live banner of a session follows the installed plugin and reads 3 on this ledger until a release and a plugin update. (3) Unchanged by order: no doc, no commit, no push; compaction in apply mode stays on the owner's word.
+  - next: second commit service and the T10 docs lane - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 20:56] Step 231: Routing: engine polish II verified closed - second commit service dispatched, T10 scope confirmed
+  - goal: Verify the Step 230 closure, dispatch the Steward service for the engine build, and fix the T10 scope with the widened doc tail
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service for the engine build on the dispatcher prompt - executor agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-13 21:01] Step 232: Commit service for the engine polish II build and the Wave U records
+  - goal: Commit the seven build paths and the three record paths in three commits after a green pre-commit gate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: T10 docs lane - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 21:13] Step 233: Routing: engine service verified - T10 docs lane dispatched with its full scope
+  - goal: Verify the Step 232 service, dispatch the T10 docs lane and note the record tail that rides the next service
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead builds the T10 docs lane on the dispatcher prompt - executor agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-13 21:16] Step 234: Wave U task T10 - Lane U7 docs: guard docs, engine docs, mirrors, manifest and locks
+  - goal: Land the full T10 doc scope with mirrors and locks green, docs only
+  - decided: n/a
+  - done: n/a
+  - open: (1) Not mine, by rule: the Antigravity copy of the dispatcher passport (.agents/team/agent-intake-dispatcher/profile.md) carries no competencies line - the Parallel Deployment Note of the zc-main passports forbids this installation to modify a role folder of ag-main; that copy is work of the Antigravity installation. (2) Left as found: the stack section of the zc-main dispatcher passport lists two skills while its catalog row lists five (the competencies line points at the row); the live header of the ledger still waits for the backfill of the ledger stage 2 entry, point b, and now also for the closure line of rule 6 (a Guardian lane on the owner's word); CHANGELOG and the Russian roadmap still name the ADR range up to 25 in entries of their own time (history, not corrected). (3) A finding for the next ADR lane: required_adrs is a presence check - the section heading alone satisfies it - so every new ADR needs a heading lock of its own (the lane test and a comment hold it for 27). (4) The working tree holds beside this lane the uncommitted records of the dispatcher (its routing row in tasks.md and two telemetry rows in the zc-main dispatcher passport); the same passport now also holds the content line of this lane, so the commit service reads its hunks one by one. (5) No live claim was written; the live acceptance and the cost measurement stay on the owner's schedule. (6) Unchanged by order: no code, no Red Zone file, no commit, no push.
+  - next: T11 Guardian acceptance and the T12 service - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 22:16] Step 235: Routing: T10 docs lane verified closed - T11 acceptance dispatched, backlog items noted
+  - goal: Verify the Step 234 closure, triage its six open items and dispatch the T11 Guardian acceptance
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of T10 on the dispatcher prompt - executor agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 22:35] Step 236: Routing: T11 acceptance absent from the repository - the fix-up dispatched to Guardian
+  - goal: Record the missing-acceptance evidence and route the re-run with recording
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian re-runs and records the T11 acceptance on the fix-up prompt
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-13 23:24] Step 237: T11 acceptance of the T10 docs lane
+  - goal: Verify the T10 scope, the truth parity, the mirrors, the locks and the gates, with the numbers in the row
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: T12 commit service - executor agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-13 23:49] Step 238: Routing: T11 PASS accepted as recorded - T12 commit service dispatched
+  - goal: Verify the Step 237 acceptance trace and dispatch the T12 commit service for the T10-T11 lane
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service on the dispatcher prompt - executor agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-14 00:05] Step 239: Commit service for the T10-T11 lane and the Wave U records
+  - goal: Commit the T10 content, the records and the ledger tail in three commits after a green gate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: T13 compaction - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 00:15] Step 240: Routing: T12 service verified landed - T13 dry-run phase dispatched, apply gate stays with the owner
+  - goal: Verify the three T12 commits and the clean tree, dispatch the T13 dry-run and hold the apply for the owner's word
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead runs the T13 dry-run on the dispatcher prompt - executor agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-14 00:19] Step 241: Wave U task T13 - memory compaction, dry-run phase
+  - goal: Produce the dry-run report for the one-time compaction; apply waits for the owner's word
+  - decided: n/a
+  - done: n/a
+  - open: (1) The owner decision: apply or not. Recommendation: apply once, without flags, both files in one run, on a stable tree, after the records of this phase are committed or together with them; the run writes four paths (tasks.md, observations.md, archive/tasks_archive.md and a new archive file named by the month of the apply) and a commit service follows. (2) What the default costs: 74 observation rows leave the live file - among them all rows from 2026-12-07 to 2026-12-11 and three of the four rows of the DIAG-2 run of 2026-12-12 - and DIAG-1 and DIAG-2 leave the live ledger too, so the live audit lists no verified fact afterwards and the evidence reference of the DIAG-2 closure is read across two archives. Nothing is lost; no pin exists for task rows, and a pin for an observation row is a hand edit of the slice. A softer cut exists only as a flag of each run (a higher keep count, or observations left alone through a high maximum). (3) Not changed by the compaction: the header of the live ledger (rules 1 to 4 in the pre-hygiene wording, the Active Objective still naming Wave Z4 - the backfill lane, on the owner's word) and the Epistemic Alert of the installed plugin, which keeps its 3 items until a release and a plugin update because the rows it counts stay live in Assignment 2. (4) The dry-run of the tool names only the two archive targets and has no JSON or verbose form; the composition above was read from its library functions. (5) Side finding: the Bash guard of the installed plugin refused one compound command of this phase because a grep with its line-number flag followed a commit of the scratch copy on the same line; the command did not run and was split, no guard flag was used and nothing was bypassed; no observation row was written in this read-only phase. (6) Unchanged by order: nothing applied, no commit, no push.
+  - next: the owner decision on apply - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 00:53] Step 242: Routing: the owner apply word received - T13 apply phase dispatched with default flags
+  - goal: Record the owner decision and dispatch the apply phase with its verification sequence
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead runs the apply and records it - executor agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-14 01:04] Step 243: Wave U task T13 - memory compaction, apply phase
+  - goal: Apply the one-time compaction on the owner's word and record the result
+  - decided: The owner's word of 2026-12-14 is apply, relayed by the dispatcher: it is carried by the routing row of the dispatcher of 2026-12-14 00:53 and by the prompt of this phase. Without modifiers, so the default flags of the tool: one run, both files (tasks.md and observations.md), the shape recommended in the dry-run report row of 2026-12-14 00:19. The run writes four paths: the two live slices, archive/tasks_archive.md and the new monthly archive file of the month of the apply. A red sanity check or battery stops the phase: the compacted files are never hand-fixed.
+  - done: n/a
+  - open: (1) Readable only across archives now: the closure line of DIAG-2, in archive/tasks_archive.md beside the DIAG-1 block, names the observations.md rows of 2026-12-12 as its evidence reference, and three of those four rows now sit in archive/observations_202612.md while the fourth stays live; no text was changed by order, so a pointer (a line in the archive header or a note in the knowledge slice) is for the dispatcher to route. (2) The live audit lists 0 verified facts after the apply; the same audit on archive/tasks_archive.md reads 2 verified, 0 unverified. (3) Not changed by the apply: the live header (the rules and the Active Objective naming Wave Z4 - the backfill lane, on the owner's word) and, until a release and a plugin update, the banner of the installed plugin; the repository hook itself prints no Memory Advisory and no Epistemic Alert on the compacted slices, and what the installed plugin prints is seen at the next session start, not in this one. (4) For the commit service: six paths - the four written paths (the new archive/observations_202612.md is untracked and must be added), the dev-lead passport with this telemetry and the dispatcher passport with its own records. (5) Side finding: a scratch driver that installs the test write guard must run Python without bytecode writes (python -B, as tests/run_parallel.py does), else the guard turns the blocked cache write into a RuntimeError at import; the analysis driver of this phase hit it once before the apply, no file was written and the tree was verified unchanged. (6) Unchanged by order: no hand fix of the compacted files, no commit, no push, no session tools.
+  - next: commit service for the records and the compacted files - dispatcher routing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 01:36] Step 244: Routing: T13 apply verified - commit service dispatched, the evidence pointer routes to the backfill lane
+  - goal: Verify the apply phase and dispatch the commit service for the compacted files and the records
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward commit service on the dispatcher prompt - executor agent-github-steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-14 01:45] Step 245: Commit service for the T13 compaction and the Wave U records
+  - goal: Commit the four written paths and the two record passports in three commits after a green gate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the dispatcher closes the third Assignment and reports the wave tail - dispatcher routing
