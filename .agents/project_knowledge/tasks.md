@@ -333,10 +333,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: the dispatcher closes the third Assignment and reports the wave tail - dispatcher routing
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 09:35] **Assignment 4:** Wave U tail: backfill records, push and release services
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 09:35] **Assignment 4:** Wave U tail: backfill records, push and release services
   - plan: n/a
   - mode: route
-  - status: open — 7 of 8 tasks closed
+  - status: closed — 9 of 9 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 09:35] Step 246: Routing: backfill lane verified - tail Assignment opened, Guardian continuation dispatched
   - goal: Verify the three lane items and the lock moves, open the tail Assignment the tool requires, and dispatch the two pending rows
   - decided: n/a
@@ -379,12 +379,19 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: the owner E2 go, then the dispatcher runs the manage flow in this chat
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 10:46] Step 253: E2 opt-in: the manage-meta-project flow for the zc-main binding switch
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 10:46] Step 253: E2 opt-in: the manage-meta-project flow for the zc-main binding switch
   - goal: Run the manage flow for the orchestrator-hosted opt-in: binding declaration, model agreement, mode, quad launch
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: the manage report and the launch records, then the owner entry point switch
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 16:03] Step 254: Plan: post-wave cleanup and release 1.0.0-beta.7 drafted - the owner gates go to the owner
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 16:18] **Assignment 5:** Post-wave cleanup and release 1.0.0-beta.7
+  - plan: docs/superpowers/plans/2026-12-14-post-wave-hygiene-and-release.md
+  - mode: route
+  - status: open — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 16:22] Step 255: Routing: owner go on the cleanup and release plan - C1 records commit service dispatched to the Steward
 
 
 
