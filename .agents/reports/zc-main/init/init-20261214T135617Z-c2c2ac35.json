@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "init",
+  "project_id": "vlv-code/meta-project",
+  "installation_id": "zc-main",
+  "harness_id": "zcode",
+  "actor_id": "vlv-code/meta-project::zcode::zc-main::agent-dev-lead",
+  "run_id": "init-20261214T135617Z-c2c2ac35",
+  "created_at": "2026-12-14T13:56:17Z",
+  "status": "completed",
+  "git_state": {
+    "commit_sha": "06948b1fa9c6bfa0429050931bb18e41beb97896",
+    "branch": "dev",
+    "is_clean": false,
+    "modified_files": [
+      ".agents/meta-project.json",
+      ".agents/project_knowledge/archive/tasks_archive.md",
+      ".agents/project_knowledge/observations.md",
+      ".agents/project_knowledge/tasks.md",
+      ".agents/project_knowledge/weak_spots.md",
+      ".agents/skills/manage-meta-project/resources/system_prompt.md",
+      ".agents/team/agent-dev-lead-zc/profile.md",
+      ".agents/team/agent-dev-lead-zc/system_prompt.md",
+      ".agents/team/agent-dev-lead/system_prompt.md",
+      ".agents/team/agent-github-steward-zc/profile.md",
+      ".agents/team/agent-github-steward-zc/system_prompt.md",
+      ".agents/team/agent-github-steward/system_prompt.md",
+      ".agents/team/agent-intake-dispatcher-zc/profile.md",
+      ".agents/team/agent-intake-dispatcher-zc/system_prompt.md",
+      ".agents/team/agent-intake-dispatcher/system_prompt.md",
+      ".agents/team/agent-quality-guardian-zc/profile.md",
+      ".agents/team/agent-quality-guardian-zc/system_prompt.md",
+      ".agents/team/agent-quality-guardian/system_prompt.md",
+      "docs/superpowers/plans/2026-12-14-post-wave-hygiene-and-release.md",
+      "scripts/_report_intake.py",
+      "scripts/sync_templates.py",
+      "skills/manage-meta-project/resources/system_prompt.md",
+      "templates/team/system_prompt.md",
+      "tests/test_manage_reports.py",
+      "tests/test_wave_s_contracts.py",
+      "tests/test_wave_u_prompt_sync.py"
+    ],
+    "git_state_error": null
+  },
+  "input_fingerprints": {
+    ".agents/meta-project.json": "876e2b3913d103033e2c8be1f47a7222890e1776361c93ec373b3dd886bbb71e",
+    ".agents/project_knowledge/boundaries.md": "f4d788709bc8230c86a22e6015e65a14ad199a96b5182b95281e392691bb0c97",
+    "AGENTS.md": "04147908cf3d0294533bc54cf28e5a08b49669ef2867b6ef798e89456be71133"
+  },
+  "references": {
+    "registry": ".agents/meta-project.json",
+    "passport": "AGENTS.md",
+    "boundaries": ".agents/project_knowledge/boundaries.md"
+  },
+  "scenario": {
+    "profile": "active_development",
+    "deployment_mode": "shared_repo",
+    "collaboration_model": "triad",
+    "verification_policy": "strict_independent",
+    "delegation_level": "controlled",
+    "subagents": "enabled",
+    "handoff_relay": "enabled",
+    "constraints": [
+      "zero_dependency_core",
+      "fail_closed_boundaries"
+    ],
+    "unresolved_questions": []
+  },
+  "environment": {
+    "capabilities": {
+      "native_sessions": {
+        "status": "available",
+        "detail": "zcode: ListProjects, ListModels, ListSessions, CreateSession, SendToSession, WaitSessions, ReadSession, InterruptSession, ForkSession, OpenSession, SetSessionArchived, SetSessionPinned - observed as deferred tools in the dev-lead session (route mode), 2026-12-14; no session tool called"
+      }
+    }
+  },
+  "components": {
+    "created": [],
+    "modified": [],
+    "preserved": []
+  },
+  "checks": [],
+  "recommendations_for_manage": {
+    "suggested_roles": [],
+    "target_topology": "",
+    "dispatcher_binding": "orchestrator-hosted",
+    "interaction_mode": "route",
+    "rationale": "Refresh re-run (Scenario 3, repeat-run invariant) of the initialized zc-main installation: the scenario is reused from the registry without re-interview; the binding and mode are the owner decisions of 2026-12-14 (E2 opt-in) already recorded in the registry; the native session tools were observed available in this session; the re-run exists because the lane C12 registry label edit (owner gate G2) made the previous init report stale by fingerprint."
+  },
+  "blockers_and_unresolved": [],
+  "next_step_readiness": {
+    "ready_for_manage": true,
+    "details": "Initialization complete"
+  }
+}

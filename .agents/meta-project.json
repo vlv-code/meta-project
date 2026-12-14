@@ -25,8 +25,8 @@
     "zc-main": {
       "harness_id": "zcode",
       "status": "active",
-      "collaboration_model": "triad",
-      "description": "Primary ZCode environment (3 roles: canonical triad)",
+      "collaboration_model": "quad",
+      "description": "Primary ZCode environment (4 roles: triad + agent-intake-dispatcher, orchestrator-hosted)",
       "orchestration": {
         "native_orchestrator": true,
         "dispatcher_binding": "orchestrator-hosted",
