@@ -3064,5 +3064,1021 @@ class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
                 self.assertFalse(pattern.search(name))
 
 
+class TestAntigravitySessionStartIdentity(HooksTestBase):
+    """Lane N3 item 1b: SessionStart injects the identity block of the recorded
+    role for an Antigravity conversation, or an explicit unresolved-identity
+    block. Only the conversation id is read; the CSRF token is never read."""
+
+    CONV_ID = "891c42af-9268-4ddd-a8ad-0d37c6dcb8d8"
+    AG_ACTOR = "test-project::antigravity::ag-main::agent-dev-lead"
+
+    def _repo_with_report(self, conv_id):
+        (self.root / "AGENTS.md").write_text(
+            "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
+        )
+        meta_json = {
+            "schema_version": "1.1.0",
+            "project_id": "test-project",
+            "installations": {
+                "ag-main": {"harness_id": "antigravity", "status": "active"}
+            },
+            "roles": {
+                "agent-dev-lead": {
+                    "bindings": {
+                        "ag-main": {
+                            "actor_id": self.AG_ACTOR,
+                            "status": "active",
+                            "profile_path": ".agents/team/agent-dev-lead/profile.md",
+                        }
+                    }
+                }
+            },
+        }
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps(meta_json), encoding="utf-8"
+        )
+        report_dir = self.agents_dir / "reports" / "ag-main" / "manage"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report = {
+            "schema_version": "1.1.0",
+            "report_type": "manage",
+            "project_id": "test-project",
+            "installation_id": "ag-main",
+            "harness_id": "antigravity",
+            "actor_id": self.AG_ACTOR,
+            "run_id": "manage-n3-1",
+            "init_run_id": "init-n3-1",
+            "status": "completed",
+            "git_state": {"is_clean": True, "commit_sha": "unknown", "branch": "dev"},
+            "scenario": {"profile": "active_development"},
+            "roles": {
+                "preserved": [],
+                "created": ["agent-dev-lead"],
+                "adapted": [],
+                "archived": [],
+            },
+            "bindings": {
+                "agent-dev-lead": {
+                    "ag-main": {
+                        "actor_id": self.AG_ACTOR,
+                        "status": "active",
+                        "profile_path": ".agents/team/agent-dev-lead/profile.md",
+                    }
+                }
+            },
+            "launch": {
+                "binding": "orchestrator-hosted",
+                "models": {"agent-dev-lead": "m"},
+                "roles": {
+                    "agent-dev-lead": {
+                        "session_id": conv_id,
+                        "model": "m",
+                        "activation": "verified",
+                        "attempts": 1,
+                        "detail": f"ACTIVATED | {self.AG_ACTOR}",
+                    }
+                },
+            },
+        }
+        (report_dir / "manage-n3-1.json").write_text(
+            json.dumps(report, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def test_recorded_conversation_injects_the_identity_block(self):
+        self._repo_with_report(self.CONV_ID)
+        env = {"ANTIGRAVITY_CONVERSATION_ID": self.CONV_ID}
+        rc, out, err = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "session-start"], {}, env=env
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        self.assertIn("Meta-Project Identity:", out)
+        self.assertIn(self.AG_ACTOR, out)
+        self.assertNotIn("UNRESOLVED", out)
+
+    def test_unrecorded_conversation_injects_the_unresolved_block(self):
+        self._repo_with_report(self.CONV_ID)
+        env = {"ANTIGRAVITY_CONVERSATION_ID": "00000000-0000-0000-0000-000000000000"}
+        rc, out, err = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "session-start"], {}, env=env
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        self.assertIn("Meta-Project Identity: UNRESOLVED", out)
+
+
+class TestAntigravityCarrierGuards(HooksTestBase):
+    """Lane N3 item 3 (D5, G3): the PreToolUse guards of the Antigravity
+    carrier. The agentapi monopoly (new-conversation, send-message start and
+    address conversations) binds every conversation that is not the recorded
+    intake dispatcher in route mode; a conversation that does not resolve at
+    all gets the role treatment, never the dispatcher's. A command that would
+    print the value of ANTIGRAVITY_CSRF_TOKEN is denied in every conversation,
+    the dispatcher included; a presence test stays allowed. The guards read
+    only, and neither ever reads the token value."""
+
+    ROLE_CONV = "891c42af-9268-4ddd-a8ad-0d37c6dcb8d8"
+    DISPATCHER_CONV = "11111111-2222-3333-4444-555555555555"
+    UNKNOWN_CONV = "00000000-0000-0000-0000-000000000001"
+    AG_ACTOR = "test-project::antigravity::ag-main::agent-dev-lead"
+    DISPATCHER_ACTOR = "test-project::antigravity::ag-main::agent-intake-dispatcher"
+
+    def _repo_with_chats(self, chain: bool = False):
+        """A registry and a manage report recording two conversations: the
+        role and the dispatcher (the field session_id carries the
+        conversation id on an antigravity installation). ``chain`` declares a
+        chain the installation can run: a hosted binding, the chain mode and
+        the relay scenario (R7's admitting fixture)."""
+        installation = {"harness_id": "antigravity", "status": "active"}
+        if chain:
+            installation["orchestration"] = {
+                "dispatcher_binding": "orchestrator-hosted",
+                "interaction_mode": "chain",
+            }
+        meta_json = {
+            "schema_version": "1.1.0",
+            "project_id": "test-project",
+            "installations": {"ag-main": installation},
+            "roles": {
+                "agent-dev-lead": {
+                    "bindings": {
+                        "ag-main": {
+                            "actor_id": self.AG_ACTOR,
+                            "status": "active",
+                            "profile_path": ".agents/team/agent-dev-lead/profile.md",
+                        }
+                    }
+                },
+                "agent-intake-dispatcher": {
+                    "bindings": {
+                        "ag-main": {
+                            "actor_id": self.DISPATCHER_ACTOR,
+                            "status": "active",
+                            "profile_path": ".agents/team/agent-intake-dispatcher/profile.md",
+                        }
+                    }
+                },
+            },
+        }
+        if chain:
+            meta_json["scenario"] = {"handoff_relay": "enabled"}
+        (self.agents_dir / "meta-project.json").write_text(
+            json.dumps(meta_json), encoding="utf-8"
+        )
+        report_dir = self.agents_dir / "reports" / "ag-main" / "manage"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report = {
+            "schema_version": "1.1.0",
+            "report_type": "manage",
+            "project_id": "test-project",
+            "installation_id": "ag-main",
+            "harness_id": "antigravity",
+            "actor_id": self.AG_ACTOR,
+            "run_id": "manage-n3-3",
+            "init_run_id": "init-n3-3",
+            "status": "completed",
+            "git_state": {"is_clean": True, "commit_sha": "unknown", "branch": "dev"},
+            "scenario": {"profile": "active_development"},
+            "roles": {
+                "preserved": [],
+                "created": ["agent-dev-lead", "agent-intake-dispatcher"],
+                "adapted": [],
+                "archived": [],
+            },
+            "bindings": {
+                "agent-dev-lead": {
+                    "ag-main": {
+                        "actor_id": self.AG_ACTOR,
+                        "status": "active",
+                        "profile_path": ".agents/team/agent-dev-lead/profile.md",
+                    }
+                },
+                "agent-intake-dispatcher": {
+                    "ag-main": {
+                        "actor_id": self.DISPATCHER_ACTOR,
+                        "status": "active",
+                        "profile_path": ".agents/team/agent-intake-dispatcher/profile.md",
+                    }
+                },
+            },
+            "launch": {
+                "binding": "orchestrator-hosted",
+                "models": {"agent-dev-lead": "m", "agent-intake-dispatcher": "m"},
+                "roles": {
+                    "agent-dev-lead": {
+                        "session_id": self.ROLE_CONV,
+                        "model": "m",
+                        "activation": "verified",
+                        "attempts": 1,
+                        "detail": f"ACTIVATED | {self.AG_ACTOR}",
+                    },
+                    "agent-intake-dispatcher": {
+                        "session_id": self.DISPATCHER_CONV,
+                        "model": "m",
+                        "activation": "verified",
+                        "attempts": 1,
+                        "detail": f"ACTIVATED | {self.DISPATCHER_ACTOR}",
+                    },
+                },
+            },
+        }
+        (report_dir / "manage-n3-3.json").write_text(
+            json.dumps(report, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def _pre(self, cmd, conv_id, env=None):
+        payload = {
+            "toolCall": {"id": "tc-g", "name": "run_command", "args": {"CommandLine": cmd}}
+        }
+        if conv_id is not None:
+            payload["conversationId"] = conv_id
+        return self._run_dispatch(
+            ["--harness", "antigravity", "--event", "pre-tool-use"], payload, env=env
+        )
+
+    def _deny(self, cmd, conv_id, env=None):
+        rc, out, err = self._pre(cmd, conv_id, env=env)
+        self.assertEqual(
+            rc, 0, f"run_command deny must exit 0 on antigravity ({cmd}): {err}"
+        )
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "deny", f"expected deny for {cmd}")
+        self.assertTrue(data.get("reason"))
+        return data
+
+    def _allow(self, cmd, conv_id, env=None):
+        rc, out, err = self._pre(cmd, conv_id, env=env)
+        self.assertEqual(rc, 0, f"run_command allow failed ({cmd}): {err}")
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "allow", f"expected allow for {cmd}: {out}")
+        return data
+
+    def test_role_conversation_is_denied_the_monopoly_commands(self):
+        self._repo_with_chats()
+        for cmd in (
+            "agentapi new-conversation start the work",
+            f"agentapi send-message {self.DISPATCHER_CONV} the report",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+
+    def test_dispatcher_conversation_is_admitted_the_monopoly_commands(self):
+        self._repo_with_chats()
+        for cmd in (
+            "agentapi new-conversation start the work",
+            f"agentapi send-message {self.ROLE_CONV} the report",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.DISPATCHER_CONV)
+
+    def test_an_unrecorded_conversation_gets_the_role_treatment(self):
+        self._repo_with_chats()
+        data = self._deny("agentapi new-conversation x", self.UNKNOWN_CONV)
+        self.assertIn("agentapi guard", data["reason"])
+
+    def test_a_call_with_no_conversation_id_is_denied(self):
+        self._repo_with_chats()
+        env = {
+            "ZCODE_SESSION_ID": "",
+            "CLAUDE_SESSION_ID": "",
+            "CLAUDE_CODE_SESSION_ID": "",
+            "ANTIGRAVITY_CONVERSATION_ID": "",
+        }
+        data = self._deny("agentapi send-message x y", None, env=env)
+        self.assertIn("agentapi guard", data["reason"])
+
+    def test_monopoly_detection_survives_the_wrapper_forms(self):
+        self._repo_with_chats()
+        for cmd in (
+            r"C:\Users\ag\.gemini\antigravity\bin\agentapi.bat new-conversation p",
+            # the language_server.exe argument-position line: round 3 named it
+            # in the residual, round 4 (R16) closed it — see the two-word test
+            '"agentapi" new-conversation p',
+            "'agentapi' send-message p",
+            "AGENTAPI New-Conversation p",
+            "cd docs && agentapi send-message x y",
+            "cmd /c agentapi new-conversation p",
+            # the quoted wrapper class: the call hides inside a shell -c string
+            'bash -c "agentapi new-conversation p"',
+            'cmd /c "agentapi send-message x y"',
+            'powershell -Command "agentapi new-conversation p"',
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.ROLE_CONV)
+
+    def test_non_monopoly_agentapi_calls_stay_allowed(self):
+        self._repo_with_chats()
+        for cmd in (
+            f"agentapi get-conversation-metadata {self.ROLE_CONV}",
+            "agentapi --help",
+            "type agentapi",
+            "grep -rn agentapi hooks/",
+            'bash -c "grep agentapi file"',
+            # the R9 controls that must stay on the right side of the line
+            "echo agentapi",
+            "agentapi list-conversations",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    def test_a_token_print_is_denied_in_every_conversation(self):
+        self._repo_with_chats()
+        env = {
+            "ZCODE_SESSION_ID": "",
+            "CLAUDE_SESSION_ID": "",
+            "CLAUDE_CODE_SESSION_ID": "",
+            "ANTIGRAVITY_CONVERSATION_ID": "",
+        }
+        for cmd, conv in (
+            ("echo %ANTIGRAVITY_CSRF_TOKEN%", self.DISPATCHER_CONV),
+            ("printenv ANTIGRAVITY_CSRF_TOKEN", self.ROLE_CONV),
+            ("env", self.ROLE_CONV),
+            ("echo $ANTIGRAVITY_CSRF_TOKEN", self.DISPATCHER_CONV),
+            (
+                "python -c \"import os; print(os.environ['ANTIGRAVITY_CSRF_TOKEN'])\"",
+                self.ROLE_CONV,
+            ),
+            ("$env:ANTIGRAVITY_CSRF_TOKEN", self.ROLE_CONV),
+            ("echo %ANTIGRAVITY_CSRF_TOKEN%", None),
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, conv, env=env)
+                self.assertIn("token guard", data["reason"])
+
+    def test_a_token_presence_test_stays_allowed(self):
+        self._repo_with_chats()
+        for cmd in (
+            '[ -n "$ANTIGRAVITY_CSRF_TOKEN" ] && echo set',
+            "if defined ANTIGRAVITY_CSRF_TOKEN (echo set)",
+            "Test-Path env:ANTIGRAVITY_CSRF_TOKEN",
+            "set -e",
+            "grep -rn ANTIGRAVITY_CSRF_TOKEN tests/",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    def test_unrelated_shell_commands_are_unaffected(self):
+        self._repo_with_chats()
+        for cmd in (
+            "git status",
+            "python -m unittest tests.test_hooks",
+            "python scripts/handoff_channel.py doctor --from-actor x",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    # --- Rework round 1 (R1-R7 of verification.md): the Guardian's failing
+    # lines ARE the tests. Every line below was observed `allow` through the
+    # hook; every one must deny after the fix, and every control must stay
+    # on its side of the line.
+
+    def _write_anchor_packet(self, mode: str):
+        """A dispatcher first packet in the role's inbox — the mode source
+        the session guard reads between the Assignment line and the
+        resolver (rule T2)."""
+        inbox = self.agents_dir / "handoffs" / "agent-dev-lead" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        packet = {
+            "schema_version": "1.0.0",
+            "kind": "handoff",
+            "packet_id": "h-anchor00000001",
+            "from": {
+                "role": "agent-intake-dispatcher",
+                "actor_id": self.DISPATCHER_ACTOR,
+                "installation": "ag-main",
+            },
+            "to": {"role": "agent-dev-lead"},
+            "subject": "anchor",
+            "body": "anchor",
+            "mode": mode,
+            "authority": "approved_plan",
+            "created_at": "2026-12-15T00:00:00Z",
+        }
+        (inbox / "20261215T000000Z-h-anchor00000001.json").write_text(
+            json.dumps(packet), encoding="utf-8"
+        )
+
+    def test_r1_the_powershell_value_cmdlets_are_denied(self):
+        self._repo_with_chats()
+        for cmd in (
+            "(Get-Item env:ANTIGRAVITY_CSRF_TOKEN).Value",
+            "(gi env:ANTIGRAVITY_CSRF_TOKEN).Value",
+            'powershell -Command "(Get-Item env:ANTIGRAVITY_CSRF_TOKEN).Value"',
+            "cat env:ANTIGRAVITY_CSRF_TOKEN",
+            "type env:ANTIGRAVITY_CSRF_TOKEN",
+            "Get-ItemProperty env:ANTIGRAVITY_CSRF_TOKEN",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+
+    def test_r2_the_singular_net_lookup_is_denied(self):
+        self._repo_with_chats()
+        for cmd in (
+            "[Environment]::GetEnvironmentVariable('ANTIGRAVITY_CSRF_TOKEN')",
+            "[System.Environment]::GetEnvironmentVariable('ANTIGRAVITY_CSRF_TOKEN')",
+            'powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable(\'ANTIGRAVITY_CSRF_TOKEN\')"',
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.ROLE_CONV)
+
+    def test_r3_the_cmd_delayed_expansion_is_denied(self):
+        self._repo_with_chats()
+        for cmd in (
+            'cmd /v:on /c "echo !ANTIGRAVITY_CSRF_TOKEN!"',
+            'cmd /s /c /v:on "echo !ANTIGRAVITY_CSRF_TOKEN!"',
+            "echo !ANTIGRAVITY_CSRF_TOKEN!",
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.ROLE_CONV)
+
+    def test_r4_the_three_cmd_set_and_expansion_forms_are_denied(self):
+        self._repo_with_chats()
+        for cmd in (
+            "cmd /c set ANTIGRAVITY_CSRF_TOKEN",
+            "set ANTIGRAVITY_CSRF*",
+            "echo %ANTIGRAVITY_CSRF_TOKEN:~0,4%",
+            # the class-char form stays denied (R4's control)
+            "echo x & set ANTIGRAVITY_CSRF_TOKEN",
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.ROLE_CONV)
+
+    def test_r5_the_stdout_write_and_the_node_env_dump_are_denied(self):
+        self._repo_with_chats()
+        for cmd in (
+            'python -c "import os,sys; sys.stdout.write(os.environ.get(\'ANTIGRAVITY_CSRF_TOKEN\'))"',
+            "node -pe process.env",
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.ROLE_CONV)
+
+    def test_the_whole_environment_dump_forms_stay_denied(self):
+        # C3, C4, C7, C8, C10 and the two already-correct bypass lines N12,
+        # N13: the inversion must not loosen anything that held.
+        self._repo_with_chats()
+        for cmd in (
+            "[Environment]::GetEnvironmentVariables()",
+            "set",
+            "export -p",
+            "Get-Content env:ANTIGRAVITY_CSRF_TOKEN",
+            "dir env:ANTIGRAVITY_CSRF_TOKEN",
+            'for /f "tokens=*" %i in (\'set ANTIGRAVITY_CSRF_TOKEN\') do @echo %i',
+            'python -c "import os; open(\'envdump.txt\',\'w\').write(os.environ[\'ANTIGRAVITY_CSRF_TOKEN\'])"',
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.ROLE_CONV)
+
+    def test_the_presence_forms_stay_allowed_after_the_inversion(self):
+        # P1-P4 and the option-flag forms of R4's control: the small allowlist
+        # of pure presence forms survives the inversion.
+        self._repo_with_chats()
+        for cmd in (
+            '[ -n "$ANTIGRAVITY_CSRF_TOKEN" ] && echo set',
+            "[ -z \"$ANTIGRAVITY_CSRF_TOKEN\" ] && echo empty",
+            "echo x && [ -n \"$ANTIGRAVITY_CSRF_TOKEN\" ] && echo present",
+            "if defined ANTIGRAVITY_CSRF_TOKEN (echo set)",
+            "Test-Path env:ANTIGRAVITY_CSRF_TOKEN",
+            'python -c "... \'ANTIGRAVITY_CSRF_TOKEN\' in os.environ ..."',
+            "set -e",
+            "set -x",
+            "grep -rn ANTIGRAVITY_CSRF_TOKEN tests/",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    def test_r6_the_monopoly_wrapper_scan_is_structural(self):
+        self._repo_with_chats()
+        for cmd in (
+            # X1-X9: option flags, compound flags, Start-Process
+            'bash -lc "agentapi new-conversation x"',
+            'sh -lc "agentapi new-conversation x"',
+            'powershell -NoProfile -Command "agentapi new-conversation x"',
+            'pwsh -NoProfile -c "agentapi send-message 123 hi"',
+            'cmd /q /c "agentapi new-conversation x"',
+            'cmd /s /c "agentapi new-conversation x"',
+            'cmd /e:on /v:on /c "agentapi new-conversation x"',
+            "Start-Process cmd -ArgumentList '/c','agentapi new-conversation x'",
+            # B4a, B4b, B5 and M10: the dispatcher's reproductions
+            'cmd /v:on /c "agentapi send-message 123 hi"',
+            'cmd /d /c "agentapi new-conversation x"',
+            'cmd /r "agentapi new-conversation x"',
+            'powershell -c "agentapi send-message 123 hi"',
+            # the unquoted forms need no scan gymnastics
+            "cmd /v:on /c agentapi send-message 123 hi",
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.UNKNOWN_CONV)
+
+    def test_r7_a_chain_mode_installation_admits_the_roles_monopoly_call(self):
+        # The monopoly lifts for a chain the installation can run: roster
+        # peers converse directly.
+        self._repo_with_chats(chain=True)
+        self._allow("agentapi new-conversation x", self.ROLE_CONV)
+
+    def test_r7_a_declared_chain_the_installation_cannot_run_falls_back_to_deny(self):
+        # The mode line says chain, but the installation cannot run it (no
+        # hosted binding): _chain_can_run falls the mode back to route and
+        # the monopoly binds again.
+        self._repo_with_chats()
+        self._write_anchor_packet("chain")
+        self._deny("agentapi new-conversation x", self.ROLE_CONV)
+
+    def test_the_guards_reach_every_harness(self):
+        # D5, D6, D7: the guards are harness-independent — the zcode Bash
+        # tool and the claude-code Bash tool meet the same denials.
+        for harness, cmd in (
+            ("zcode", "echo %ANTIGRAVITY_CSRF_TOKEN%"),
+            ("zcode", "agentapi new-conversation x"),
+            ("claude-code", "echo !ANTIGRAVITY_CSRF_TOKEN!"),
+        ):
+            payload = {
+                "tool_name": "Bash",
+                "tool_input": {"command": cmd},
+                "session_id": "sess_unrecorded_n5probe",
+            }
+            with self.subTest(harness=harness, cmd=cmd):
+                rc, out, err = self._run_dispatch(
+                    ["--harness", harness, "--event", "pre-tool-use"], payload
+                )
+                self.assertEqual(rc, 2, f"deny must exit 2 on {harness} ({cmd}): {err}")
+                data = json.loads(out)
+                self.assertEqual(
+                    data["hookSpecificOutput"]["permissionDecision"], "deny", f"{cmd}"
+                )
+
+    # --- Rework round 2 (R8-R11 of the dispatcher's fresh adversarial pass):
+    # the 21 lines below were observed `allow` through the reworked hook; each
+    # is its own subTest, RED first. Classes A and B are the token guard's;
+    # class C is the monopoly guard's.
+
+    def test_r8_class_a_the_prefix_listings_deny(self):
+        # cmd lists by ANY prefix: the set-NAME rule needs the exact name or
+        # the stem plus a wildcard, so truncated prefixes leak.
+        self._repo_with_chats()
+        for cmd in (
+            'cmd /c "set ANTIGRAVITY_CSRF_TOKE"',
+            "set ANTIGRAVITY_CSRF_",
+            "cmd /c set A",
+            "cmd /c set ANTI",
+            'cmd /c "set ANTI"',
+            'for /f "delims==" %a in (\'set ANTIGRAVITY_CSRF_TOKE\') do @echo %a',
+            'for /f "delims==" %a in ("set ANTIGRAVITY_CSRF_TOKE") do @echo %a',
+            'cmd /c "for /f "delims==" %a in (\'set ANTIGRAVITY_CSRF_TOKE\') do @echo %a"',
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.ROLE_CONV)
+
+    def test_r8_class_b_the_dump_names_by_basename_deny(self):
+        # The dump names match as bare words with a class-char precondition;
+        # a path prefix or another position hides them.
+        self._repo_with_chats()
+        for cmd in (
+            "cmd /c set",
+            "/usr/bin/env",
+            "./env",
+            "/usr/bin/printenv",
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.ROLE_CONV)
+
+    def test_r8_the_assignments_and_option_forms_stay_allowed(self):
+        self._repo_with_chats()
+        for cmd in (
+            "set X=1",
+            'cmd /c "set X=1"',
+            "set -e",
+            "set -x",
+            "set -o pipefail",
+            "set /a Y=1+1",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    def test_r9_class_c_the_carrier_calls_deny(self):
+        # The quoted-segment scan waits for a gated interpreter, is not
+        # recursive, and edge-punctuated tokens are not the CLI name.
+        self._repo_with_chats()
+        for cmd in (
+            '%ComSpec% /c "agentapi new-conversation x"',
+            'Invoke-Expression "agentapi new-conversation x"',
+            "iex 'agentapi new-conversation x'",
+            'eval "agentapi new-conversation x"',
+            "eval `agentapi new-conversation x`",
+            "`agentapi new-conversation x`",
+            "(agentapi new-conversation x)",
+            "$(agentapi new-conversation x)",
+            "pwsh -c \"iex 'agentapi new-conversation x'\"",
+            "cmd /c \"iex 'agentapi new-conversation x'\"",
+            'wmic process call create "agentapi new-conversation x"',
+        ):
+            with self.subTest(cmd=cmd):
+                self._deny(cmd, self.UNKNOWN_CONV)
+
+    # --- Rework round 3 (R12-R15 of the dispatcher's precision pass): the
+    # round-2 contract over-denied — "wherever they sit" and "every quoted
+    # segment" made a role unable to run `cd env`, `ls env`, `cat set` or
+    # grep the phrase as data. One principle governs both guards now:
+    # command position. Every MUST line below is a subTest in both
+    # directions; the allow-lines are RED under the round-2 guard.
+
+    def test_r12_the_dump_family_binds_the_antigravity_harness_only(self):
+        # R12: the nameless dump family — bare set, env, printenv, export -p,
+        # the whole-environment cmdlets, /proc/<pid>/environ, the python and
+        # node whole-dump forms — applies on the antigravity harness only: it
+        # is the only environment that carries the token. On zcode and
+        # claude-code `cd env` and `env | grep X` are no denials; the name
+        # rules keep binding every harness (test_the_guards_reach_every_harness
+        # keeps proving it). On antigravity the two lines follow R13.
+        for harness in ("zcode", "claude-code"):
+            for cmd in ("cd env", "env | grep X"):
+                payload = {
+                    "tool_name": "Bash",
+                    "tool_input": {"command": cmd},
+                    "session_id": "sess_unrecorded_n5probe",
+                }
+                with self.subTest(harness=harness, cmd=cmd):
+                    rc, out, err = self._run_dispatch(
+                        ["--harness", harness, "--event", "pre-tool-use"], payload
+                    )
+                    self.assertEqual(
+                        rc, 0, f"allow must exit 0 on {harness} ({cmd}): {err}"
+                    )
+                    data = json.loads(out)
+                    self.assertEqual(
+                        data["hookSpecificOutput"]["permissionDecision"],
+                        "allow",
+                        f"{cmd} on {harness}",
+                    )
+        self._repo_with_chats()
+        self._allow("cd env", self.ROLE_CONV)
+        data = self._deny("env | grep X", self.ROLE_CONV)
+        self.assertIn("token guard", data["reason"])
+
+    def test_r13_the_benign_argument_positions_stay_allowed(self):
+        # R13 MUST ALLOW: a dump name as the argument of another command is no
+        # dump — 14 of the 15 benign lines the dispatcher probed denied under
+        # the round-2 any-position rule.
+        self._repo_with_chats()
+        for cmd in (
+            "cd env",
+            "ls env",
+            "mkdir env",
+            "touch env",
+            "python -m venv env",
+            "conda env list",
+            "npm run env",
+            "make env",
+            "where.exe printenv",
+            "git add env",
+            "Test-Path env",
+            "echo env",
+            "cat set",
+            "cd env; ls",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    def test_r13_the_command_position_dump_lines_still_deny(self):
+        # R13 MUST STAY DENY: the dump in a command position — the line start,
+        # after a separator (; | & && ||), after a launcher prefix (xargs,
+        # cmd /c and the like) — and anywhere on the line when a shell-like
+        # executor token (sh, bash, iex, ...) is on it.
+        self._repo_with_chats()
+        for cmd in (
+            "env",
+            "env | grep X",
+            "/usr/bin/env",
+            "./env",
+            "/usr/bin/printenv",
+            "cmd /c set",
+            "cmd /c set ANTI",
+            "bash -c env",
+            "echo env | sh",
+            "echo env | bash",
+            "iex 'env'",
+            "echo hi; env",
+            "cd x && env",
+            "xargs env",
+            "set",
+            "export -p",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+
+    def test_r14_the_data_quotes_stay_allowed(self):
+        # R14 MUST ALLOW: the phrase as data — a grep pattern, a commit
+        # message. Q1 flips back to allow: the round-2 accepted cost retires
+        # with the command-position principle.
+        self._repo_with_chats()
+        for cmd in (
+            'grep "agentapi new-conversation" file.txt',
+            'grep "agentapi new-conversation" tests/test_hooks.py',
+            'git commit -m "docs: the agentapi send-message flow"',
+            'grep -rn "agentapi send-message" hooks',
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    def test_r14_the_new_wrapper_lines_deny(self):
+        # R14 MUST STAY DENY: the three wrapper forms the round-2 class did
+        # not carry — the launcher inside the segment, the flag between the
+        # CLI and the subcommand, and the executor after the data-looking
+        # segment.
+        self._repo_with_chats()
+        for cmd in (
+            'cmd /c "call agentapi new-conversation x"',
+            'cmd /c "agentapi  --title=x new-conversation y"',
+            'echo "agentapi new-conversation x" | sh',
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+
+    # --- Rework round 4 (R16-R19 of the dispatcher's audit, Step 310): the
+    # three leak lines of the audit. The round-3 principle, the scope and the
+    # tests stay as they are; the round-3 residual line (the carrier call in
+    # the argument position of an unknown program) is closed by R16's
+    # two-word carrier name. Every MUST line is a subTest in both directions,
+    # RED first.
+
+    def test_r16_the_two_word_carrier_name_denies(self):
+        # R16: `language_server.exe agentapi` followed by a subcommand IS the
+        # carrier call — it is how agentapi.bat reaches the backend. A token
+        # that basenames to language_server (with or without .exe) in a
+        # command position, followed by the agentapi token, is the CLI name.
+        self._repo_with_chats()
+        for cmd in (
+            "language_server.exe agentapi send-message 123 hi",
+            "language_server agentapi new-conversation p",
+            r'"C:\Program Files\Antigravity\bin\language_server.exe" agentapi send-message 123 hi',
+            'cmd /c "language_server.exe agentapi send-message 123 hi"',
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+
+    def test_r16_the_two_word_name_controls_stay_allowed(self):
+        # R16 MUST ALLOW: the binary's own version flag, the name without a
+        # subcommand after it, and the name as echo's argument.
+        self._repo_with_chats()
+        for cmd in (
+            "language_server.exe --version",
+            "language_server.exe agentapi",
+            "echo language_server.exe agentapi",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    def test_r17_the_block_openers_count_as_command_positions(self):
+        # R17: in PowerShell a script block { ... } and the call operator
+        # & { ... } run the first word inside as a command — { counts like
+        # (, $( and @, in the flat scan and inside quoted segments.
+        self._repo_with_chats()
+        for cmd in (
+            "Invoke-Command { agentapi new-conversation x }",
+            "& { agentapi new-conversation x }",
+            "Start-Job { agentapi new-conversation x }",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+        data = self._deny("{ env }", self.ROLE_CONV)
+        self.assertIn("token guard", data["reason"])
+
+    def test_r17_the_data_braces_stay_allowed(self):
+        # R17 MUST ALLOW: a hashtable literal and a control-flow block with
+        # no dump name and no carrier call inside.
+        self._repo_with_chats()
+        for cmd in (
+            "$h = @{a=1}",
+            "if ($x) { Write-Host ok }",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    def test_r18_a_launcher_triggers_the_dump_names_after_it(self):
+        # R18: when a launcher token of the principle is on the line (xargs,
+        # nohup, time, sudo, exec, command, timeout, watch, parallel, call,
+        # start, the -exec and -ok of find), a bare dump name anywhere after
+        # it denies — exactly as with the executor trigger: a launcher's own
+        # flags and arguments cannot be enumerated. The accepted cost, stated
+        # in the texts: `timeout 30 ls env` denies too.
+        self._repo_with_chats()
+        for cmd in (
+            "timeout 30 env",
+            "sudo -u nobody env",
+            "xargs -0 env",
+            "nohup env",
+            "find . -exec env",
+            "env FOO=bar cmd",
+            "timeout 30 ls env",  # the accepted cost
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+
+    def test_r18_the_launcher_controls_stay_allowed(self):
+        # R18 MUST ALLOW: no bare dump name after the launcher.
+        self._repo_with_chats()
+        for cmd in (
+            "timeout 30 python x.py",
+            "xargs -0 echo hi",
+            "sudo -u nobody python x.py",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    # --- Rework round 5 (R20, the tokenizer at the root — the owner-authorized
+    # round beyond the budget): _split_cmd_tokens cut on whitespace only, so a
+    # separator glued to a word kept the name inside a longer word (x|env,
+    # hi;env, status&&env) and a line break was an ordinary space — the 24
+    # lines below allow today through both guards. The lexer becomes
+    # quote-aware at the separator characters (; | & — and && || —) and at the
+    # line breaks (LF, CRLF), outside quotes; the dump family tokenizes the
+    # raw line, the name-access regexes keep the stripped text. Every MUST
+    # line is a subTest in both directions, RED first.
+
+    def test_r20_the_glued_separators_and_line_breaks_deny(self):
+        # The 24 leak lines of the dispatcher's drivers 6 and 7: glued
+        # separators (S1-S7, the carrier forms S8-S10), the line break (S11)
+        # and the everyday pipeline forms (N1-N13).
+        self._repo_with_chats()
+        for cmd in (
+            "cd x|env",
+            "echo hi;env",
+            "true&&env",
+            ":||env",
+            "echo hi&env",
+            "cd x|/usr/bin/env",
+            "echo hi;set",
+            "echo hi\nenv",
+            "env|grep X",
+            "env|grep -i csrf",
+            "env|sort",
+            "set|findstr X",
+            "git status;set",
+            "git status&&env",
+            "python x.py;env",
+            "python x.py\nenv",
+            "git status\nset",
+            "git status\r\nenv",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+        for cmd in (
+            "echo x|agentapi new-conversation y",
+            "echo hi;agentapi new-conversation y",
+            "true&&agentapi send-message 123 hi",
+            "cd ..\nagentapi new-conversation x",
+            "cd ..&&agentapi send-message 123 hi",
+            "echo x|agentapi new-conversation x",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+
+    def test_r20_the_controls_do_not_move(self):
+        # The 7 controls of the round: the spaced forms keep denying, the
+        # quoted data keeps allowing — a quoted segment stays one token, so a
+        # separator or a line break INSIDE quotes is data, not a boundary.
+        self._repo_with_chats()
+        for cmd, guard in (
+            ("echo hi; env", "token guard"),
+            ("env | grep X", "token guard"),
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn(guard, data["reason"])
+        for cmd in (
+            'grep "a|env" file.txt',
+            'grep "x;env" file.txt',
+            'git commit -m "docs: env handling"',
+            'curl "http://x/y;a=env"',
+            'git commit -m "line one \n set two"',
+            # The close-out lock (dispatcher driver 7, N19): the line break
+            # inside the quotes with no spaces around it — the same data, the
+            # same allow (a green-before-and-after regression guard).
+            'git commit -m "line one\nset two"',
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    # --- Rework round 6 (R21, the keyword and prefix family — the last
+    # command positions in plain spelling, the second round beyond the budget,
+    # ledger Step 317): a keyword, a cmd condition pattern, an assignment or
+    # comparison word, a redirection word or a closing paren opens a command
+    # position ONLY when it sits in a command position itself. Every MUST
+    # line is a subTest in both directions, RED first. One note for the
+    # record: the glued N19 control (an LF between the two quoted commit-
+    # message parts, no spaces around it) DENIED on the round-5 tree — the
+    # probe verdict differs from the packet's "verified" column for this one
+    # line; the command-word segment semantics (a quoted standalone word is
+    # a single command name: `"set two"` is not `set`) is what closes it, and
+    # the discrepancy is named in the lane report.
+
+    def test_r21_the_keyword_and_prefix_family_denies(self):
+        # The 30 MUST lines: the bash keywords and prefixes (drivers 9 and
+        # 11), the cmd forms (drivers 9 and 11) and the carrier behind the
+        # same prefixes (drivers 9, 10, 11).
+        self._repo_with_chats()
+        for cmd in (
+            # the bash keywords
+            "for f in *; do env; done",
+            "if true; then set; fi",
+            "if env; then echo yes; fi",
+            "while env; do :; done",
+            "until printenv; do :; done",
+            "if false; then :; elif env; then :; fi",
+            "if false; then :; else env; fi",
+            "! env",
+            "case x in x) env;; esac",
+            "select x in a b; do env; done",
+            # the bash prefixes
+            "2>/dev/null env",
+            "> out.txt env",
+            "FOO=bar env",
+            "A=1 B=2 set",
+            "echo hi; 2>/dev/null env",
+            "! set | findstr X",
+            # the cmd forms
+            "if defined PATH set",
+            "for %a in (1) do set",
+            "if exist x.txt env",
+            "if not defined HOME set",
+            "if errorlevel 1 env",
+            "if defined X (echo a) else env",
+            'if "%X%"=="1" env',
+            "if not exist x.txt set",
+            "for /r %a in (*) do set",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+        for cmd in (
+            "for f in *; do agentapi new-conversation x; done",
+            "if true; then agentapi send-message 123 hi; fi",
+            "if defined PATH agentapi new-conversation x",
+            "X=1 agentapi new-conversation x",
+            "for f in *; do agentapi send-message 123 hi; done",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+
+    def test_r21_the_locks_stay_denied(self):
+        # The 10 locks: deny today, must stay deny — the line break already
+        # separates (K2, V4, V5), the glued &1 fd form under the cmd executor
+        # (V1), the block openers (V11, V12, K19, K20, P12) and the
+        # subshell separator (P13).
+        self._repo_with_chats()
+        for cmd in (
+            "for f in *\nenv\ndone",
+            "if true\nthen\nenv\nfi",
+            "if false; then :\nelse\nenv\nfi",
+            "cmd 2>&1 env",
+            "if ($x) { env }",
+            "if ($x) { } else { env }",
+            "foreach ($x in 1) { gci env: }",
+            "if (Test-Path x) { cmd /c set }",
+            "f() { env; }",
+            "(cd x; env)",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+
+    def test_r21_the_controls_do_not_move(self):
+        # The 20 controls: a keyword, an assignment or a redirection inside
+        # the arguments of another command is a word, not a command — and
+        # the glued N19 (the round's finding: it denied on the round-5 tree).
+        self._repo_with_chats()
+        for cmd in (
+            "echo if env is set the build works",
+            "grep then env file.txt",
+            'echo "what then env"',
+            "git log --oneline | findstr env",
+            "X=1 echo env",
+            "> out.txt echo env",
+            "2>/dev/null cat env.txt",
+            'echo "do env"',
+            "echo wait while env loads",
+            "echo what else env can do",
+            "2>&1 cat env",
+            "X=1 python x.py",
+            "> log.txt python x.py",
+            "ls *.py 2>/dev/null env",
+            "echo $((1 + 2)) env",
+            "echo then env works",
+            'git commit -m "check if env is set"',
+            "then cat env.txt",
+            "f() { echo env; }",
+            'git commit -m "line one"\n"set two"',
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+
 if __name__ == "__main__":
     unittest.main()
