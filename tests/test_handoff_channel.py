@@ -1369,8 +1369,10 @@ class TestDeliveryOrderHardening(HandoffFixtureTest):
 # ---------------------------------------------------------------------------
 # 11. Antigravity native carrier (lane N1, Assignment 8): the antigravity-agentapi
 #     sender provider and the push helper. No live Antigravity call, no network:
-#     the carrier is a fake agentapi.bat the test writes onto PATH. The CSRF
-#     token is a sentinel the helper must never read, print or log.
+#     the carrier is a fake agentapi the test writes onto PATH — agentapi.bat
+#     (CRLF batch) on Windows, a file named exactly agentapi (LF only,
+#     #!/bin/sh first line, mode 0755) on POSIX, one neutral spec behind both.
+#     The CSRF token is a sentinel the helper must never read, print or log.
 # ---------------------------------------------------------------------------
 AG_PROJECT = "acme/app"
 AG_INSTALL = "ag-main"
@@ -1455,13 +1457,83 @@ def _build_ag_repo(root: Path, *, harness: str = "antigravity", binding: str = "
     _write_text(root / BOUNDARIES_REL, "# Boundaries\n\n## Green Zone\n- `scripts/**`\n")
 
 
-def _fake_ag_dir(base: Path, echo_lines: List[str]) -> Path:
-    """Write a purpose-built fake agentapi.bat (CRLF) under base/fakebin and
-    return that directory. The helper resolves it through shutil.which."""
+def _ag_spec(
+    stdout: Optional[List[str]] = None,
+    stderr: Optional[List[str]] = None,
+    exit_code: int = 0,
+    sleep: int = 0,
+) -> Dict[str, Any]:
+    """The platform-neutral description of the fake agentapi: what to print
+    on stdout, what on stderr, the exit code, a sleep. The two translators
+    below render it in each script language; no test passes script syntax of
+    its own to the fixture."""
+    return {
+        "stdout": list(stdout or ()),
+        "stderr": list(stderr or ()),
+        "exit_code": exit_code,
+        "sleep": sleep,
+    }
+
+
+def _ag_batch_body(spec: Dict[str, Any]) -> str:
+    """The cmd.exe batch body (Windows) of one spec: CRLF, @echo off first,
+    the sleep as a ping, the stdout lines as echo, the stderr lines through
+    1>&2, the exit code through exit /b — the bytes the fixture wrote before
+    the N1 follow-up lane, shape for shape."""
+    lines = ["@echo off"]
+    if spec.get("sleep"):
+        lines.append(f"ping -n {int(spec['sleep'])} 127.0.0.1 > nul")
+    for line in spec.get("stdout", ()):
+        lines.append("echo " + line)
+    for line in spec.get("stderr", ()):
+        lines.append("echo " + line + " 1>&2")
+    if spec.get("exit_code"):
+        lines.append(f"exit /b {int(spec['exit_code'])}")
+    return "".join(line + "\r\n" for line in lines)
+
+
+def _ag_sh_body(spec: Dict[str, Any]) -> str:
+    """The /bin/sh body (POSIX) of one spec: LF only, the shebang first,
+    printf '%s\\n' as the printer (the /bin/sh may interpret echo escapes),
+    single quotes escaped, no cmd syntax anywhere. The sleep is terminal:
+    `exec sleep` replaces the script process, so the carrier's timeout kill
+    reaches the sleeper itself and no orphan child is left behind (the
+    design note of the packet) — the lines after it are unreachable by
+    design: the only sleeping spec is the hanging CLI, whose answer must
+    never arrive."""
+    lines = ["#!/bin/sh"]
+    if spec.get("sleep"):
+        lines.append(f"exec sleep {int(spec['sleep'])}")
+        return "\n".join(lines) + "\n"
+    for line in spec.get("stdout", ()):
+        lines.append("printf '%s\\n' '" + line.replace("'", "'\\''") + "'")
+    for line in spec.get("stderr", ()):
+        lines.append("printf '%s\\n' '" + line.replace("'", "'\\''") + "' >&2")
+    if spec.get("exit_code"):
+        lines.append(f"exit {int(spec['exit_code'])}")
+    return "\n".join(lines) + "\n"
+
+
+def _fake_ag_dir(base: Path, spec: Dict[str, Any], *, platform_name: Optional[str] = None) -> Path:
+    """Write the purpose-built fake agentapi for one neutral spec under
+    base/fakebin and return that directory; the carrier resolves it through
+    shutil.which("agentapi"). The target platform is an explicit argument
+    (the default the real one): Windows gets agentapi.bat (CRLF batch, as
+    before); POSIX gets a file named exactly agentapi — LF only, #!/bin/sh
+    first line, mode 0o755 — because which() on POSIX needs an executable
+    of exactly that name; PATHEXT is a Windows habit."""
     d = base / "fakebin"
     d.mkdir(parents=True, exist_ok=True)
-    body = "@echo off\r\n" + "".join(line + "\r\n" for line in echo_lines)
-    (d / "agentapi.bat").write_bytes(body.encode("utf-8"))
+    if platform_name is None:
+        platform_name = "windows" if sys.platform == "win32" else "posix"
+    if platform_name == "windows":
+        (d / "agentapi.bat").write_bytes(_ag_batch_body(spec).encode("utf-8"))
+    elif platform_name == "posix":
+        script = d / "agentapi"
+        script.write_bytes(_ag_sh_body(spec).encode("utf-8"))
+        os.chmod(script, 0o755)
+    else:
+        raise ValueError(f"unknown fake-agentapi platform: {platform_name}")
     return d
 
 
@@ -1482,6 +1554,83 @@ def _ag_env(
     elif fake_dir is not None:
         env["PATH"] = str(fake_dir) + os.pathsep + os.environ["PATH"]
     return env
+
+
+class TestAntigravityFakeFixture(unittest.TestCase):
+    """The fixture contract (lane N1 follow-up, packet h-a1b885709fdb): the
+    fake agentapi is platform-aware from one neutral spec. The POSIX artifact
+    can be requested and asserted on any host — the name, the shebang, the
+    LF-only bytes and the exec-bit call — and the two translators are pure
+    functions of the spec with their own tests. These run on Windows too:
+    the artifact is asked for explicitly, never assumed from the host."""
+
+    def test_the_posix_artifact_is_named_agentapi_with_a_shebang_and_lf_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = _fake_ag_dir(Path(tmp), _ag_spec(stdout=["x"]), platform_name="posix")
+            script = d / "agentapi"
+            self.assertTrue(script.exists(), "POSIX: a file named exactly agentapi")
+            self.assertFalse((d / "agentapi.bat").exists(), "POSIX: no batch file beside it")
+            raw = script.read_bytes()
+            self.assertNotIn(b"\r", raw, "POSIX: LF-only bytes, no carriage return anywhere")
+            self.assertTrue(raw.startswith(b"#!/bin/sh\n"), "POSIX: the shebang is the first line")
+
+    def test_the_posix_artifact_carries_the_exec_bit_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from unittest import mock
+
+            with mock.patch("os.chmod") as chmod:
+                _fake_ag_dir(Path(tmp), _ag_spec(stdout=["x"]), platform_name="posix")
+            calls = [c for c in chmod.call_args_list if c.args]
+            self.assertTrue(calls, "the exec bit is set through an os.chmod call")
+            self.assertIn(0o755, [c.args[1] for c in calls], "the mode is 0o755")
+            self.assertTrue(
+                all(str(c.args[0]).replace("\\", "/").endswith("/agentapi") for c in calls),
+                "the chmod targets the agentapi file, not a batch",
+            )
+
+    def test_the_translators_render_one_plain_spec_in_both_script_languages(self):
+        spec = _ag_spec(stdout=['say "hi"'], stderr=["warn"], exit_code=1)
+        batch = _ag_batch_body(spec)
+        sh = _ag_sh_body(spec)
+        # Windows: the CRLF batch as today — @echo off first, the lines in
+        # order, the stderr through 1>&2, the exit through exit /b.
+        self.assertTrue(batch.startswith("@echo off\r\n"))
+        self.assertNotIn("\n", batch.replace("\r\n", ""), "every LF belongs to a CRLF")
+        self.assertIn('echo say "hi"\r\n', batch)
+        self.assertIn("echo warn 1>&2\r\n", batch)
+        self.assertIn("exit /b 1\r\n", batch)
+        self.assertNotIn("ping -n", batch, "no sleep in the spec, no ping")
+        # POSIX: the shebang, LF only, printf as the printer, no cmd syntax.
+        self.assertTrue(sh.startswith("#!/bin/sh\n"))
+        self.assertNotIn("\r", sh, "the POSIX body is LF-only")
+        for cmd_syntax in ("@echo off", "exit /b", "ping -n", "> nul", "1>&2"):
+            self.assertNotIn(cmd_syntax, sh, f"the POSIX branch carries no {cmd_syntax}")
+        self.assertIn("printf '%s\\n' 'say \"hi\"'\n", sh)
+        self.assertIn("printf '%s\\n' 'warn' >&2\n", sh)
+        self.assertIn("exit 1\n", sh)
+
+    def test_the_sleep_spec_shapes_the_posix_kill_to_reach_the_sleeper(self):
+        spec = _ag_spec(stdout=[AG_NEW_ANSWER], sleep=6)
+        batch = _ag_batch_body(spec)
+        sh = _ag_sh_body(spec)
+        # Windows: the ping first, the answer after — as today.
+        body_lines = batch.split("\r\n")
+        self.assertEqual(body_lines[0], "@echo off")
+        self.assertEqual(body_lines[1], "ping -n 6 127.0.0.1 > nul")
+        self.assertTrue(body_lines[2].startswith("echo "), "the answer follows the sleep")
+        # POSIX: exec sleep is terminal — the script process IS the sleeper,
+        # so the carrier's timeout kill reaches it and no orphan child is
+        # left behind (the design note of the packet). The answer lines are
+        # unreachable by design: the only sleeping spec is the hanging CLI,
+        # whose answer must never arrive.
+        self.assertEqual(sh, "#!/bin/sh\nexec sleep 6\n")
+
+    def test_the_default_platform_is_the_real_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = _fake_ag_dir(Path(tmp), _ag_spec(stdout=["x"]))
+            expected = "agentapi.bat" if sys.platform == "win32" else "agentapi"
+            self.assertTrue((d / expected).exists(), f"the default writes {expected} on this host")
+            self.assertFalse((d / ("agentapi" if expected == "agentapi.bat" else "agentapi.bat")).exists())
 
 
 class AntigravityFixture(HandoffFixtureTest):
@@ -1577,7 +1726,7 @@ class TestAntigravityProviderPrecondition(AntigravityFixture):
 class TestAntigravityPushContract(AntigravityFixture):
     def test_new_conversation_path_prints_the_id_and_leaves_the_packet_pending(self) -> None:
         packet_id = self.send_packet()
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_NEW_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
@@ -1592,7 +1741,7 @@ class TestAntigravityPushContract(AntigravityFixture):
 
     def test_send_message_path_prints_the_target_id(self) -> None:
         packet_id = self.send_packet()
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_SEND_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_SEND_ANSWER]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
@@ -1606,7 +1755,7 @@ class TestAntigravityPushContract(AntigravityFixture):
 
     def test_json_output_carries_the_conversation_id_and_response(self) -> None:
         packet_id = self.send_packet()
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_NEW_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
@@ -1668,7 +1817,7 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
 
     def test_absent_ls_address_is_refused_before_any_call(self) -> None:
         packet_id = self.send_packet()
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_NEW_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
@@ -1684,7 +1833,7 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         packet_id = self.send_packet()
         fake = _fake_ag_dir(
             Path(self.temp_dir),
-            ['echo {"error": "fake agentapi failure"} 1>&2', "exit /b 1"],
+            _ag_spec(stderr=['{"error": "fake agentapi failure"}'], exit_code=1),
         )
         res = _run_cli(
             [
@@ -1701,7 +1850,7 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
 
     def test_garbage_answer_is_refused(self) -> None:
         packet_id = self.send_packet()
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo this is not json"])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=["this is not json"]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
@@ -1718,7 +1867,7 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         packet_id = self.send_packet()
         fake = _fake_ag_dir(
             Path(self.temp_dir),
-            ['echo {"response":{"newConversation":{"conversationId":""}}}'],
+            _ag_spec(stdout=['{"response":{"newConversation":{"conversationId":""}}}']),
         )
         res = _run_cli(
             [
@@ -1734,7 +1883,7 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
 
     def test_over_limit_full_body_is_refused_never_truncated(self) -> None:
         packet_id = self.send_packet(body="a" * 8001)
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_NEW_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
@@ -1751,7 +1900,7 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         packet_id = self.send_packet()
         fake = _fake_ag_dir(
             Path(self.temp_dir),
-            ["ping -n 6 127.0.0.1 > nul", "echo " + AG_NEW_ANSWER],
+            _ag_spec(stdout=[AG_NEW_ANSWER], sleep=6),
         )
         res = _run_cli(
             [
@@ -1769,7 +1918,7 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
 
 class TestAntigravityPushAdversarial(AntigravityFixture):
     def test_each_cmd_metacharacter_in_the_subject_is_refused(self) -> None:
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_NEW_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
         for char in AG_REFUSED_CHARS:
             with self.subTest(char=char):
@@ -1790,7 +1939,7 @@ class TestAntigravityPushAdversarial(AntigravityFixture):
 
     def test_a_newline_in_the_full_body_is_refused(self) -> None:
         packet_id = self.send_packet(body="line one\nline two")
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_NEW_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
@@ -1804,7 +1953,7 @@ class TestAntigravityPushAdversarial(AntigravityFixture):
 
     def test_a_cyrillic_subject_is_not_refused(self) -> None:
         packet_id = self.send_packet(subject="Проверить шов C11")
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_NEW_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
@@ -1818,7 +1967,7 @@ class TestAntigravityPushAdversarial(AntigravityFixture):
 
     def test_the_token_never_appears_in_any_output_on_the_success_path(self) -> None:
         packet_id = self.send_packet()
-        fake = _fake_ag_dir(Path(self.temp_dir), ["echo " + AG_NEW_ANSWER])
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
                 "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
