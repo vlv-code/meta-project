@@ -97,6 +97,24 @@ _COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 # Wave S: launch role session ids ("sess_..." / "session_..." followed by
 # at least one safe character).
 _SESSION_ID_RE = re.compile(r"^(?:sess|session)_[A-Za-z0-9._-]+$")
+# Lane N2 (D4, plan 10.10): an Antigravity conversation id is a UUID. The
+# launch section records the harness's session/conversation handle under the
+# same session_id key; the harness knowledge is this table, not a branch.
+_CONVERSATION_ID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
+LAUNCH_ID_PATTERNS = {"antigravity": _CONVERSATION_ID_RE}
+
+
+def _launch_session_id_re(harness: Optional[str]):
+    """The session-id pattern a harness's launch records must match. An
+    antigravity installation records a conversation id (UUID); any other known
+    harness the Wave S session id; None (absent or unknown) accepts either."""
+    if harness == "antigravity":
+        return _CONVERSATION_ID_RE
+    if harness is None:
+        return None
+    return _SESSION_ID_RE
 
 # Essential decision inputs fingerprinted into every report (audit §5
 # freshness). Reports and runtime logs are intentionally excluded.
@@ -491,6 +509,7 @@ def validate_launch_section(
     launch: Any,
     bindings: Any,
     installation_id: str,
+    harness: Optional[str] = None,
 ) -> List[str]:
     """
     Wave S: closed-shape validation of the optional manage-report `launch`
@@ -583,17 +602,27 @@ def validate_launch_section(
                     f"unsupported (allowed: {sorted(VALID_LAUNCH_ACTIVATIONS)})"
                 )
             session_id = record.get("session_id")
+            id_re = _launch_session_id_re(harness)
             if activation == "skipped":
                 # No launch was attempted, so no chat exists.
                 session_ok = "session_id" not in record or session_id is None
-            else:
+            elif id_re is None:
                 session_ok = isinstance(session_id, str) and bool(
                     _SESSION_ID_RE.fullmatch(session_id)
+                    or _CONVERSATION_ID_RE.fullmatch(session_id)
+                )
+            else:
+                session_ok = isinstance(session_id, str) and bool(
+                    id_re.fullmatch(session_id)
                 )
             if not session_ok:
+                handle = (
+                    "conversation id" if harness == "antigravity" else "session id"
+                )
+                shown = (id_re or _SESSION_ID_RE).pattern
                 errors.append(
-                    f"launch.roles[{name!r}].session_id must be a session id "
-                    f"matching {_SESSION_ID_RE.pattern} for every activation "
+                    f"launch.roles[{name!r}].session_id must be a {handle} "
+                    f"matching {shown} for every activation "
                     f"but 'skipped', and must be absent or null when the "
                     f"activation is 'skipped', got {session_id!r}"
                 )
@@ -829,6 +858,7 @@ def validate_report(
                     data.get("launch"),
                     data.get("bindings"),
                     str(data.get("installation_id", "")),
+                    data.get("harness_id"),
                 )
             )
 

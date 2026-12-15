@@ -904,5 +904,111 @@ class TestHandoffRelayPolicy(unittest.TestCase):
                 )
 
 
+class TestAntigravityConversationCheck(unittest.TestCase):
+    """Lane N3 item 1: --check inside an Antigravity conversation of an
+    antigravity installation resolves the conversation id and reports the actor;
+    for every other harness, and when ANTIGRAVITY_CONVERSATION_ID is absent,
+    --check is unchanged. No live Antigravity call."""
+
+    CONV_ID = "891c42af-9268-4ddd-a8ad-0d37c6dcb8d8"
+    AG_ACTOR = "vlv-code/meta-project::antigravity::ag-main::agent-dev-lead"
+
+    def _build_repo(self, root: Path, conv_id: str) -> None:
+        agents = root / ".agents"
+        agents.mkdir(parents=True, exist_ok=True)
+        (agents / "meta-project.json").write_text(
+            json.dumps(SAMPLE_VALID_REGISTRY, indent=2), encoding="utf-8"
+        )
+        profile_dir = agents / "team" / "agent-dev-lead"
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        (profile_dir / "profile.md").write_text(SAMPLE_ACTIVE_PROFILE, encoding="utf-8")
+        report_dir = agents / "reports" / "ag-main" / "manage"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report = {
+            "schema_version": "1.1.0",
+            "report_type": "manage",
+            "project_id": "vlv-code/meta-project",
+            "installation_id": "ag-main",
+            "harness_id": "antigravity",
+            "actor_id": self.AG_ACTOR,
+            "run_id": "manage-n3-ag-1",
+            "init_run_id": "init-n3-1",
+            "status": "completed",
+            "git_state": {"is_clean": True, "commit_sha": "unknown", "branch": "dev"},
+            "scenario": {"profile": "active_development"},
+            "roles": {
+                "preserved": [],
+                "created": ["agent-dev-lead"],
+                "adapted": [],
+                "archived": [],
+            },
+            "bindings": {
+                "agent-dev-lead": {
+                    "ag-main": {
+                        "actor_id": self.AG_ACTOR,
+                        "status": "active",
+                        "profile_path": ".agents/team/agent-dev-lead/profile.md",
+                    }
+                }
+            },
+            "launch": {
+                "binding": "orchestrator-hosted",
+                "models": {"agent-dev-lead": "m"},
+                "roles": {
+                    "agent-dev-lead": {
+                        "session_id": conv_id,
+                        "model": "m",
+                        "activation": "verified",
+                        "attempts": 1,
+                        "detail": f"ACTIVATED | {self.AG_ACTOR}",
+                    }
+                },
+            },
+        }
+        (report_dir / "manage-n3-ag-1.json").write_text(
+            json.dumps(report, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def _run_check(self, root: Path, conv_id_env):
+        env = os.environ.copy()
+        for var in ("ANTIGRAVITY_AGENT", "ZCODE_AGENT", "CURSOR_AGENT", "CLAUDE_CODE", "CODEX_AGENT"):
+            env.pop(var, None)
+        if conv_id_env is None:
+            env.pop("ANTIGRAVITY_CONVERSATION_ID", None)
+        else:
+            env["ANTIGRAVITY_CONVERSATION_ID"] = conv_id_env
+        return subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "--check", "--repo-root", str(root)],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def test_check_resolves_a_recorded_conversation_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root, self.CONV_ID)
+            res = self._run_check(root, self.CONV_ID)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn(self.AG_ACTOR, res.stdout)
+
+    def test_check_fails_closed_on_an_unrecorded_conversation_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root, self.CONV_ID)
+            res = self._run_check(root, "00000000-0000-0000-0000-000000000000")
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("conversation", (res.stderr + res.stdout).lower())
+
+    def test_check_is_unchanged_without_the_conversation_variable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root, self.CONV_ID)
+            res = self._run_check(root, None)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("Identity verification passed", res.stdout)
+            self.assertNotIn(self.AG_ACTOR, res.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

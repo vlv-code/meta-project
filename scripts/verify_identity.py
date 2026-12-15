@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -586,6 +587,74 @@ def resolve_actor_binding(
     return False, None
 
 
+def resolve_conversation_identity(
+    repo_root: Path, conversation_id: str
+) -> Tuple[str, str, str]:
+    """
+    Lane N2 (D4, plan 10.10): resolve an Antigravity conversation id to the
+    role, installation and actor that record it in the latest manage report.
+
+    The conversation id is the Antigravity analogue of the ZCode session id:
+    the launch section records it per role (the handle ``push`` printed), and a
+    role conversation proves its actor by it. This reads the latest manage
+    report of every installation in the registry and returns
+    ``(role_id, installation_id, actor_id)``.
+
+    Raises ``ValueError`` when the id is recorded nowhere (stale after a newer
+    launch, or a forged ACTIVATED-style line with no recorded id), on more than
+    one role or installation (ambiguous), or on a non-antigravity installation.
+    ``sourceMetadata`` is provenance the dispatcher may check on demand; this
+    resolver reads no live harness and makes no network call.
+    """
+    try:  # local import: _report_intake imports this module, so a module-level
+        from scripts._report_intake import find_latest_report  # import would cycle
+    except ImportError:
+        from _report_intake import find_latest_report
+
+    registry, _ = load_registry(repo_root)
+    if not registry:
+        raise ValueError("no readable registry; cannot resolve a conversation identity")
+    installations = registry.get("installations") or {}
+    matches: List[Tuple[str, str]] = []
+    for inst_id in installations:
+        _path, data = find_latest_report(repo_root, inst_id, "manage")
+        launch = data.get("launch") if isinstance(data, dict) else None
+        roles = launch.get("roles") if isinstance(launch, dict) else None
+        if not isinstance(roles, dict):
+            continue
+        for role_id, record in roles.items():
+            if isinstance(record, dict) and record.get("session_id") == conversation_id:
+                matches.append((role_id, inst_id))
+    if not matches:
+        raise ValueError(
+            f"conversation id {conversation_id!r} is not recorded in any "
+            "latest manage report"
+        )
+    if len(matches) > 1:
+        raise ValueError(
+            f"conversation id {conversation_id!r} is recorded on more than one "
+            f"role or installation (ambiguous): {matches}"
+        )
+    role_id, inst_id = matches[0]
+    inst = installations.get(inst_id) or {}
+    if inst.get("harness_id") != "antigravity":
+        raise ValueError(
+            f"conversation id {conversation_id!r} is bound on a "
+            f"non-antigravity installation ({inst_id!r}, harness "
+            f"{inst.get('harness_id')!r})"
+        )
+    binding = (
+        ((registry.get("roles") or {}).get(role_id, {}) or {}).get("bindings", {}) or {}
+    ).get(inst_id, {})
+    actor_id = binding.get("actor_id") if isinstance(binding, dict) else None
+    if not actor_id:
+        raise ValueError(
+            f"role {role_id!r} carries no actor binding on installation "
+            f"{inst_id!r}"
+        )
+    return role_id, inst_id, actor_id
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """CLI entrypoint for verify_identity."""
     parser = argparse.ArgumentParser(
@@ -677,6 +746,43 @@ def main(argv: Optional[List[str]] = None) -> int:
             for err in errors:
                 sys.stderr.write(f"  * {err}\n")
             return 1
+        # Lane N3 item 1: inside an Antigravity conversation of an antigravity
+        # installation, resolve the conversation id to its actor and report it;
+        # fail closed on an unrecorded, ambiguous or non-antigravity id. For
+        # every other harness, and when the variable is absent, --check is
+        # unchanged: no manage-report read, no changed output.
+        conversation_id = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
+        if conversation_id:
+            conversation_registry, _ = load_registry(root)
+            installations = (conversation_registry or {}).get("installations") or {}
+            on_antigravity = any(
+                isinstance(inst, dict) and inst.get("harness_id") == "antigravity"
+                for inst in installations.values()
+            )
+            if on_antigravity:
+                try:
+                    role_id, inst_id, actor_id = resolve_conversation_identity(
+                        root, conversation_id
+                    )
+                except ValueError as exc:
+                    sys.stderr.write(_error_envelope(
+                        "IDENTITY_UNRESOLVED",
+                        str(DEFAULT_REGISTRY_REL).replace("\\", "/"),
+                        "the conversation identity could not be resolved",
+                        "a conversation id recorded on exactly one antigravity "
+                        "installation",
+                        str(exc),
+                        "record the conversation in the manage report launch "
+                        "section (the field session_id carries the conversation "
+                        "id on antigravity), or run --check outside the "
+                        "conversation",
+                    ) + "\n")
+                    sys.stderr.write(f"[ERROR] {exc}\n")
+                    return 1
+                sys.stdout.write(
+                    f"[OK] Conversation identity resolved: {actor_id} -> "
+                    f"role={role_id}, installation={inst_id}\n"
+                )
         sys.stdout.write("[OK] Identity verification passed: 0 errors detected. Registry and profiles in sync.\n")
         return 0
 
