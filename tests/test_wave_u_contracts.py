@@ -855,6 +855,23 @@ class TestTier1RedLine(unittest.TestCase):
             with self.subTest(prompt=path.parent.name):
                 self.assertEqual(_rule(_text(path), 5), self.rule)
 
+    def test_the_red_line_names_both_carriers_behind_one_wording(self):
+        # Lane N3 item 2 (D6): the monopoly names both carriers — the ZCode
+        # session tools and the Antigravity agentapi commands — behind one
+        # wording, and the route branch denies the carrier commands to a
+        # role too; the D5 guard keys on the same monopoly.
+        _assert_phrases(
+            self,
+            self.rule,
+            [
+                "through the session carrier of the harness",
+                "on ZCode the session tools (`CreateSession`, `SendToSession`, `InterruptSession` and their like)",
+                "on Antigravity the `agentapi` commands (`new-conversation`, `send-message`)",
+                "On Antigravity the monopoly binds the carrier commands the same way: a role never runs `agentapi new-conversation` or `agentapi send-message` — the dispatcher alone starts and addresses conversations.",
+            ],
+            "rule 5",
+        )
+
 
 class TestRule15ReadsTheAssignmentRow(unittest.TestCase):
     """Lane U5 Tier 1: the mode of a task is the intake dispatcher's `mode:`
