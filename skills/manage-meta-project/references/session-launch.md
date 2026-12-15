@@ -42,6 +42,44 @@ ACTIVATION (meta-project). Before any other work:
 4. Then wait for the first task. Do not start work. Do not write telemetry.
 ```
 
+## Per role — the Antigravity carrier
+
+The steps above are the ZCode session-tools path. On an Antigravity
+installation the launcher has no session tools: the launch is a push, and the
+algorithm keeps its shape — compose, start, confirm, record.
+
+1. Preconditions 1-4 and 6 stand unchanged; precondition 5 is read against
+   the carrier: the launcher runs inside an Antigravity agent terminal
+   (`ANTIGRAVITY_LS_ADDRESS` set, `agentapi` on PATH — `handoff_channel.py
+   doctor` states the provider), and the user authorized the deployment.
+2. Compose the role's first packet: the subject names the role, the body
+   carries the activation block above with `<ACTOR_ID>` filled in. The packet
+   is stored by the ordinary `send` — the packet is the file, the message is
+   the doorbell (`relay-handoff`).
+3. Start: `python scripts/handoff_channel.py push --from-actor <launcher
+   actor> --role <role_id> --packet <packet_id>` — the helper runs
+   `agentapi new-conversation` with the doorbell (the role and the files it
+   activates from) and answers with the conversation id. There is no
+   `RenameSession` step: findability lives in the manage report, never in a
+   title. A missing CLI, an absent environment or an unexpected answer fails
+   closed with the error envelope; the role is recorded `failed` with the
+   refusal text, and no other start is attempted on its own.
+4. Confirm: the role's `ACTIVATED | ...` verdict arrives in the launcher
+   conversation — the carrier's return path — or as its ledger row; the
+   verdict line stays the contract. Inside the conversation
+   `verify_identity.py --check` resolves the conversation id to the actor.
+   One idle nudge stands in for the `SendToSession` retry: a short packet
+   pushed to the recorded conversation (`push ... --conversation <id>`),
+   once.
+5. Record: the `launch` section of the manage report as the ZCode path
+   records it, with one difference to state: on an Antigravity installation
+   the field `session_id` carries the conversation id (a UUID), not a `sess_`
+   id (`LAUNCH_ID_PATTERNS` of `scripts/_report_models.py`).
+
+A spawned conversation names no session tools, so the mode check below
+resolves this installation to `route`; `chain` stays a ZCode session-tools
+topology until a live run evidences otherwise.
+
 ## Interaction mode at launch
 
 `route` is the shipped loop and needs no evidence. `chain` is admitted only on capability this launch has seen — no role chat exists at init, so the check cannot live there.

@@ -492,7 +492,10 @@ class TestBindingReadAgreesWithInspector(unittest.TestCase):
         self.assertEqual(binding, "standalone")
 
     def test_sender_side_providers_are_a_closed_tuple(self):
-        self.assertEqual(handoff_channel.SENDER_DELIVERY_PROVIDERS, ("zcode-session",))
+        self.assertEqual(
+            handoff_channel.SENDER_DELIVERY_PROVIDERS,
+            ("zcode-session", "antigravity-agentapi"),
+        )
 
 
 class TestRelaySkillWaveS(unittest.TestCase):
