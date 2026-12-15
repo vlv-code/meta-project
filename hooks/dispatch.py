@@ -678,6 +678,13 @@ AG_CLI_BASENAME = "agentapi"
 AG_LS_BASENAME = "language_server"
 AG_CLI_EXTENSIONS = (".bat", ".cmd", ".exe")
 AG_MONOPOLY_SUBCOMMANDS = ("new-conversation", "send-message")
+# R22 rule E: the long flags that take one value and the short -m. After the
+# CLI name a flag of this set consumes the separated value (`--model x`); a
+# boolean flag (--as-user) consumes nothing; an unknown dash token fails
+# closed — it consumes the next token unless that token is the monopoly
+# subcommand. The documented order (the subcommand first, in either flag
+# spelling) matched before this round and matches after it.
+AG_FLAGS_WITH_VALUE = frozenset({"--model", "--title", "--profile", "-m"})
 CSRF_TOKEN_VAR = "ANTIGRAVITY_CSRF_TOKEN"
 
 # The token guard, inverted to Default Deny (rework R1-R5): the list of print
@@ -1275,7 +1282,11 @@ def _split_cmd_tokens(cmd: str) -> List[str]:
     stays one token with its quotes removed, and the quote characters do not
     break the word around them (`('set ...')` keeps its `(` with the segment):
     `grep "a|env" f` names no token. The guards scan the segments a command
-    string carries recursively, as they did before the lexer moved."""
+    string carries recursively, as they did before the lexer moved. R22:
+    outside quotes `<(` and `>(` — the process substitution — are standalone
+    tokens that open a command exactly like `$(` (rule B); inside quotes the
+    characters are literal and no split happens (`grep "<(env)" f` names the
+    token `<(env)`, one word, no opener)."""
     tokens: List[str] = []
     current: List[str] = []
     quote: Optional[str] = None
@@ -1293,6 +1304,15 @@ def _split_cmd_tokens(cmd: str) -> List[str]:
         if char in ("'", '"'):
             quote = char
             index += 1
+            continue
+        if char in "<>" and index + 1 < length and cmd[index + 1] == "(":
+            # R22 rule B: `<(` and `>(` open a command like `$(` — the token
+            # stands alone and its content tokenizes inside it.
+            if current:
+                tokens.append("".join(current))
+                current = []
+            tokens.append(cmd[index : index + 2])
+            index += 2
             continue
         if char in _SEPARATOR_CHARS:
             if current:
@@ -1329,6 +1349,33 @@ def _split_cmd_tokens(cmd: str) -> List[str]:
 # backtick segments.
 _QUOTED_SEGMENT_RE = re.compile(r'"([^"]*)"|\'([^\']*)\'|`([^`]*)`')
 _MONOPOLY_SCAN_DEPTH = 4
+# R22 rule A: the three quotations the segment regex carries, by group
+# index. A backtick pair outside single quotes is a command substitution —
+# its content is a command string scanned regardless of the data gate, at
+# the top level and inside a double-quoted segment; a single-quoted span is
+# literal data and its backticks are never substitutions. A backtick inside
+# a word (`e`nv`) stays obfuscation, out of scope (R10).
+_SEG_DOUBLE, _SEG_SINGLE, _SEG_BACKTICK = 0, 1, 2
+# R22 completion (the dispatcher's Ruling 2): inside a double-quoted
+# segment a single quote is a literal in bash — nothing there is
+# single-quoted — so the three-alternative segment regex is the wrong tool
+# for the sub-scan: its single-quote alternative pairs apostrophes and
+# swallows the backtick pairs between them (`don't run ` + backtick +
+# `env` + backtick + ` here, it's noisy`). The backtick-pair finder pairs
+# backticks directly, by their parity — what bash does inside double
+# quotes. It is rule A's own backtick alternative, alone: no new family.
+# A backtick pair inside a single-quoted span stays protected one level
+# up — the single-quoted segment never reaches the sub-scan.
+_BACKTICK_PAIR_RE = re.compile(r"`([^`]*)`")
+
+
+def _segment_kind(match) -> int:
+    """Which quotation a segment match carries: 0 double, 1 single, 2
+    backtick (the index of the first non-None group of the regex)."""
+    for i, group in enumerate(match.groups()):
+        if group is not None:
+            return i
+    return -1
 
 
 # The edge punctuation a token can carry around the name it runs (R9):
@@ -1384,6 +1431,24 @@ AG_TOKEN_HARNESS = "antigravity"
 # lexer reads as `2>`, `&`, `1`) opens the following word as a command only
 # when it sits in a command position itself — inside another command's
 # arguments it is a word, not an opener.
+# Round 7 (R22) extends it once more: `<(` and `>(` open a command exactly
+# like `$(` (the lexer emits them as standalone tokens outside quotes —
+# rule B); `coproc` joins the keywords (rule D); and inside a cmd condition
+# after `if [not]` the spaced comparison `lhs op rhs` (== EQU NEQ LSS LEQ
+# GTR GEQ, any case) is consumed as a unit — the command follows its
+# right-hand side (rule C). A backtick pair outside single quotes is a
+# command substitution for both guards wherever it sits: its content is
+# scanned as a command string regardless of the data gate, at the top level
+# and inside a double-quoted segment (rule A); a backtick inside single
+# quotes is a literal, and a backtick inside a word stays obfuscation
+# outside this boundary. In the monopoly scan a flag with a separated value
+# consumes that value (rule E).
+# Round 7 (R23) made the machinery total: the pass returns no positions for
+# an empty token list instead of crashing on it, every guard reason on the
+# pre-tool-use path is computed fail closed — an internal error of a guard
+# denies with a reason, and the hook never passes a line because a guard
+# crashed (the harness reads an empty stdout as allow, so a crash was a
+# pass; Default Closed).
 _CMD_SEPARATORS = frozenset({";", "|", "&", "&&", "||"})
 # R20: the characters the lexer splits on, outside quotes — the separators and
 # the line breaks (LF, CRLF) the principle's comment already names: a glued
@@ -1456,8 +1521,16 @@ _LAUNCH_TRIGGERS = frozenset(
 # from a command position — the loop and case headers (`for`, `select`,
 # `case`, `in`) need no rule of their own: the command follows their `do`,
 # their `then` or their closing paren, and the pass sees those.
-_KEYWORDS = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!"})
+# R22: `coproc` joins the keywords (rule D — it runs its word as a command
+# from a command position, like the loop keywords); the cmd comparison
+# operators complete the condition family (rule C — inside `if [not]` the
+# comparison `lhs op rhs` is consumed as a unit and the command follows the
+# right-hand side; the glued `LHS==RHS` token keeps the round-6 rule).
+_KEYWORDS = frozenset(
+    {"if", "then", "elif", "else", "while", "until", "do", "!", "coproc"}
+)
 _CMD_CONDITION_WORDS = frozenset({"defined", "exist", "errorlevel"})
+_CMD_COMPARE_OPS = frozenset({"==", "equ", "neq", "lss", "leq", "gtr", "geq"})
 
 
 def _is_launcher(token: str) -> bool:
@@ -1515,7 +1588,26 @@ def _command_positions(tokens: List[str], executor_on_line: bool) -> frozenset:
     `>file`, the fd-duplication `2>&1` the lexer reads as `2>`, `&`, `1`).
     Inside another command's arguments every one of them is a word, not an
     opener. Rule (b): an executor token on the line puts every index in a
-    command position."""
+    command position. R23 made the pass total: an empty token list has no
+    positions — the early return replaced the `expect[0]` IndexError (an
+    empty command, the hook's `.strip()` making "" and a lone newline
+    empty, or the content of an empty backtick pair reaching the pass
+    through the rule A gate lift), and the fd-duplication branch writes
+    `expect[index + 3]` only under an `index + 3 < n` guard. R22 extends
+    the pass three ways: `<(` and `>(` — the
+    standalone tokens the lexer emits outside quotes — open the following
+    word exactly like a separator (rule B); `coproc` joins the keywords
+    (rule D); and inside a cmd condition after `if [not]` the spaced
+    comparison `lhs op rhs` (`==`, `EQU`, `NEQ`, `LSS`, `LEQ`, `GTR`, `GEQ`,
+    any case) is consumed as a unit and the word after its right-hand side
+    is in a command position (rule C)."""
+    if not tokens:
+        # R23: an empty command has no positions — the crash was here
+        # (`expect[0]` on an empty list, IndexError, exit 1 with an empty
+        # stdout the harness reads as allow): the hook's `.strip()` makes
+        # "" and a lone newline empty, and the content of an empty backtick
+        # pair reaches the pass through the rule A gate lift.
+        return frozenset()
     n = len(tokens)
     if executor_on_line:
         return frozenset(range(n))
@@ -1531,6 +1623,11 @@ def _command_positions(tokens: List[str], executor_on_line: bool) -> frozenset:
             opens_next = True  # a separator, a run of them, or a line break
         elif token == "{":
             opens_next = True  # a block opener (R17)
+        elif token in ("<(", ">("):
+            opens_next = True  # R22 rule B: a process substitution opens a
+            # command exactly like `$(` — the standalone token the lexer
+            # emits outside quotes; inside quotes the characters are literal
+            # and never reach here as a token of their own.
         elif _is_launcher(token):
             opens_next = True  # a launcher prefix (rounds 1-5)
         elif expect[index]:
@@ -1548,6 +1645,17 @@ def _command_positions(tokens: List[str], executor_on_line: bool) -> frozenset:
                     and cursor + 2 < n
                 ):
                     expect[cursor + 2] = True  # the command follows the condition
+                # R22 rule C: inside the cmd condition the spaced comparison
+                # `lhs op rhs` (== EQU NEQ LSS LEQ GTR GEQ, any case) is
+                # consumed as a unit and the command follows the
+                # right-hand side; the glued `LHS==RHS` token keeps the
+                # comparison rule below.
+                if (
+                    cursor + 1 < n
+                    and tokens[cursor + 1].lower() in _CMD_COMPARE_OPS
+                    and cursor + 3 < n
+                ):
+                    expect[cursor + 3] = True
             elif token in _KEYWORDS:
                 opens_next = True
             elif _is_assignment_word(token) or "==" in token:
@@ -1559,7 +1667,8 @@ def _command_positions(tokens: List[str], executor_on_line: bool) -> frozenset:
                     if not bare:
                         opens_next = True  # the target is inside the word
                     elif (
-                        index + 2 < n
+                        index + 3 < n  # R23: the write below is index+3 —
+                        # `2>&1` alone crashed under the old index+2 guard
                         and tokens[index + 1] == "&"
                         and tokens[index + 2].isdigit()
                     ):
@@ -1605,7 +1714,13 @@ def _monopoly_in_tokens(tokens: List[str], executor_on_line: bool) -> bool:
     agentapi.bat reaches the backend. R21: the command positions come from
     the one left-to-right pass — a keyword, condition, comparison, assignment
     word or redirection word opens the CLI token's position only from a
-    command position itself."""
+    command position itself. R22 rule E: after the CLI name a flag with a
+    separated value consumes that value (AG_FLAGS_WITH_VALUE); a boolean
+    flag consumes nothing; an unknown dash token fails closed — it consumes
+    the next token unless that token is the monopoly subcommand. R23b: a
+    value flag consumes the next token only when it is a plain word —
+    neither a dash token nor a monopoly subcommand; a flag is never the
+    value of a flag."""
     positions = _command_positions(tokens, executor_on_line)
     for index, token in enumerate(tokens):
         base = _token_basename(token)
@@ -1619,8 +1734,40 @@ def _monopoly_in_tokens(tokens: List[str], executor_on_line: bool) -> bool:
                 cli_index = index + 1
         if cli_index < 0:
             continue
-        for following in tokens[cli_index + 1 :]:
+        # R22 rule E: after the CLI name a flag with a separated value
+        # consumes that value (--model, --title, --profile, -m); a boolean
+        # flag consumes nothing; an unknown dash token fails closed — it
+        # consumes the next token unless that token is the monopoly
+        # subcommand. The documented order (the subcommand first, in either
+        # flag spelling) matched before this round and matches after it.
+        # R23b (+ the addendum, packet h-f2889bc79a18): a value flag
+        # consumes the next token only when that token is a plain word —
+        # neither a dash token nor a monopoly subcommand. When the empty
+        # value vanished the next token is a flag or the subcommand
+        # itself, and a flag is never the value of a flag (the CLI would
+        # reject or mis-parse it) — in both shapes the flag consumes
+        # nothing and the loop keeps walking.
+        cursor = cli_index + 1
+        n_tokens = len(tokens)
+        while cursor < n_tokens:
+            following = tokens[cursor]
             if following.startswith("-"):
+                if following.lower() in AG_FLAGS_WITH_VALUE:
+                    nxt = tokens[cursor + 1] if cursor + 1 < n_tokens else ""
+                    if (
+                        cursor + 1 < n_tokens
+                        and not nxt.startswith("-")
+                        and nxt.lower() not in AG_MONOPOLY_SUBCOMMANDS
+                    ):
+                        cursor += 2
+                    else:
+                        cursor += 1
+                else:
+                    nxt = tokens[cursor + 1] if cursor + 1 < n_tokens else ""
+                    if nxt.lower() in AG_MONOPOLY_SUBCOMMANDS:
+                        cursor += 1
+                    else:
+                        cursor += 2 if cursor + 1 < n_tokens else 1
                 continue
             if following.lower() in AG_MONOPOLY_SUBCOMMANDS:
                 return True
@@ -1638,7 +1785,12 @@ def _monopoly_in_text(
     sits in a command position inside the segment (its start, after a
     separator, after a launcher prefix such as call, start, @, cmd /c) —
     unless a shell-like executor token is on the line, then any position
-    inside the segments counts (rule b)."""
+    inside the segments counts (rule b). R22 rule A: a backtick pair
+    outside single quotes is a command substitution — its content is
+    scanned regardless of the data gate, at the top level and inside a
+    double-quoted segment; a single-quoted span stays literal, and inside
+    a double-quoted segment the backticks are paired directly
+    (`_BACKTICK_PAIR_RE`) — a single quote there is a literal in bash."""
     if depth > _MONOPOLY_SCAN_DEPTH:
         return False
     tokens = _split_cmd_tokens(text)
@@ -1647,7 +1799,26 @@ def _monopoly_in_text(
     if _monopoly_in_tokens(tokens, executor_on_line):
         return True
     for match in _QUOTED_SEGMENT_RE.finditer(text):
-        segment = next((group for group in match.groups() if group is not None), "")
+        kind = _segment_kind(match)
+        segment = match.groups()[kind] if kind >= 0 else ""
+        if kind == _SEG_BACKTICK:
+            # R22 rule A: a backtick pair outside single quotes is a command
+            # substitution — its content is scanned as a command string
+            # regardless of the data gate.
+            if _monopoly_in_text(segment, depth + 1, executor_on_line):
+                return True
+            continue
+        if kind == _SEG_DOUBLE:
+            # R22 rule A, completed: the backtick pairs inside a
+            # double-quoted segment are substitutions too — scanned
+            # regardless of the gate, paired directly by the backtick
+            # finder, because inside double quotes a single quote is a
+            # literal in bash and the segment regex's single-quote
+            # alternative must not pair apostrophes and swallow the pairs
+            # between them.
+            for sub in _BACKTICK_PAIR_RE.finditer(segment):
+                if _monopoly_in_text(sub.group(1), depth + 1, executor_on_line):
+                    return True
         if not executor_on_line and not _segment_in_command_context(text, match.start()):
             continue
         if _monopoly_in_text(segment, depth + 1, executor_on_line):
@@ -1760,7 +1931,16 @@ def _dump_name_in_text(
     of a data tool is not a command string. R21 narrows the scan by one
     position: a segment that starts the line or follows a separator is the
     command word itself — the flat scan already sees its basename — so it is
-    not re-tokenized into words the lexer would never split (`_segment_before_is_separator`)."""
+    not re-tokenized into words the lexer would never split (`_segment_before_is_separator`).
+    R22 rule A lifts the gate for one quotation: a backtick pair outside
+    single quotes is a command substitution — its content is scanned as a
+    command string regardless of the data gate, at the top level and inside
+    a double-quoted segment; a single-quoted span stays literal data.
+    Inside a double-quoted segment the single quote is a literal in bash —
+    nothing there is single-quoted — so the sub-scan pairs the backticks
+    directly (`_BACKTICK_PAIR_RE`) instead of letting the segment regex's
+    single-quote alternative pair apostrophes and swallow the pairs between
+    them (`don't run ` + backtick + `env` + backtick + ` here, it's noisy`)."""
     if depth > _MONOPOLY_SCAN_DEPTH:
         return False
     tokens = _split_cmd_tokens(text)
@@ -1769,7 +1949,26 @@ def _dump_name_in_text(
     if _dump_name_denies(tokens, executor_on_line):
         return True
     for match in _QUOTED_SEGMENT_RE.finditer(text):
-        segment = next((group for group in match.groups() if group is not None), "")
+        kind = _segment_kind(match)
+        segment = match.groups()[kind] if kind >= 0 else ""
+        if kind == _SEG_BACKTICK:
+            # R22 rule A: a backtick pair outside single quotes is a command
+            # substitution — its content is scanned as a command string
+            # regardless of the data gate.
+            if _dump_name_in_text(segment, depth + 1, executor_on_line):
+                return True
+            continue
+        if kind == _SEG_DOUBLE:
+            # R22 rule A, completed: the backtick pairs inside a
+            # double-quoted segment are substitutions too — scanned
+            # regardless of the gate, paired directly by the backtick
+            # finder, because inside double quotes a single quote is a
+            # literal in bash and the segment regex's single-quote
+            # alternative must not pair apostrophes and swallow the pairs
+            # between them.
+            for sub in _BACKTICK_PAIR_RE.finditer(segment):
+                if _dump_name_in_text(sub.group(1), depth + 1, executor_on_line):
+                    return True
         if not executor_on_line:
             if _segment_before_is_separator(text, match.start()):
                 continue  # R21: a command-word segment — the flat scan saw it
@@ -1789,7 +1988,8 @@ def _token_guard_denies(cmd_str: str, harness: str) -> Optional[str]:
     first; the name rules bind every harness (R12). The nameless dump family
     binds the antigravity harness only (R12: the only environment that
     carries the token) — the dump names in a command position (R13, with the
-    R18 launcher trigger and the R21 keyword and prefix positions) and the
+    R18 launcher trigger, the R21 keyword and prefix positions and the R22
+    backtick substitution, process substitution and coproc) and the
     whole-environment dump forms. R20: the dump
     family tokenizes the RAW line with the quote-aware lexer and scans the
     segments a command string carries recursively; a lexer applied to the
@@ -1820,6 +2020,24 @@ def _token_guard_denies(cmd_str: str, harness: str) -> Optional[str]:
         '[ -n "$ANTIGRAVITY_CSRF_TOKEN" ], if defined ANTIGRAVITY_CSRF_TOKEN, '
         "Test-Path env:ANTIGRAVITY_CSRF_TOKEN."
     )
+
+
+def _token_guard_reason(cmd_str: str, harness: str) -> Optional[str]:
+    """``_token_guard_denies`` made fail closed, like ``_agentapi_guard_reason``,
+    ``_session_guard_reason`` and ``_ledger_guard_reason`` (R23): an internal
+    error inside the check DENIES with a reason instead of crashing — the
+    harness reads an empty stdout as allow, so a bare call that raised would
+    pass the line unchecked and skip the guards downstream (the crash masked
+    six denials before this wrapper). Default Closed is a North Star: an
+    internal error of a guard is a denial, never a pass. The message carries
+    the class of the error only, never its text."""
+    try:
+        return _token_guard_denies(cmd_str, harness)
+    except Exception as exc:
+        return TOKEN_GUARD_PREFIX + (
+            f"the check stopped on an internal error ({type(exc).__name__}); an unchecked "
+            "command that could print the token is denied (fail closed). Report it to the intake dispatcher."
+        )
 
 
 def _agentapi_guard_denies(repo_root: Path, payload: Any, cmd_str: str) -> Optional[str]:
@@ -2005,7 +2223,11 @@ def _handle_pre_tool_use(
         # binds every role conversation in route mode. Both guards read only,
         # and both stand before the override: a secret and a monopoly are not
         # red-zone permissions.
-        token_reason = _token_guard_denies(cmd_str, harness)
+        # R23: every guard reason on this path is computed fail closed, each
+        # in its own try/except — an exception in one guard can never skip
+        # another, and an internal error of a guard denies the line: the
+        # harness reads an empty stdout as allow, so a crash is a pass.
+        token_reason = _token_guard_reason(cmd_str, harness)
         if token_reason is not None:
             _emit_response(harness, "pre-tool-use", decision="deny", reason=token_reason)
             sys.exit(0 if harness in ("gemini", "antigravity") else 2)
@@ -2027,11 +2249,21 @@ def _handle_pre_tool_use(
 
         # Deny git commit with --no-verify or -n
         # Deny git push with --force, -f, or --force-with-lease
+        # R23: the reason is computed inside its own guard — an internal
+        # error here denies (fail closed) and can never skip the guards
+        # above or pass the line.
         deny_reason: Optional[str] = None
-        if re.search(r"\bgit\s+commit\b.*(?:\s--no-verify\b|\s-n\b)", cmd_str):
-            deny_reason = "Bypassing pre-commit checks with 'git commit --no-verify' is denied by Meta-Project policy"
-        elif re.search(r"\bgit\s+push\b.*(?:\s--force\b|\s-f\b|\s--force-with-lease\b)", cmd_str):
-            deny_reason = "Force-pushing with 'git push --force' is denied by Meta-Project policy"
+        try:
+            if re.search(r"\bgit\s+commit\b.*(?:\s--no-verify\b|\s-n\b)", cmd_str):
+                deny_reason = "Bypassing pre-commit checks with 'git commit --no-verify' is denied by Meta-Project policy"
+            elif re.search(r"\bgit\s+push\b.*(?:\s--force\b|\s-f\b|--force-with-lease\b)", cmd_str):
+                deny_reason = "Force-pushing with 'git push --force' is denied by Meta-Project policy"
+        except Exception as exc:
+            deny_reason = (
+                "Meta-Project policy: the git bypass check stopped on an internal error "
+                f"({type(exc).__name__}); the line is denied (fail closed). "
+                "Report it to the intake dispatcher."
+            )
 
         if deny_reason:
             _emit_response(harness, "pre-tool-use", decision="deny", reason=deny_reason)

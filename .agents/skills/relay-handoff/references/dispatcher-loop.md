@@ -178,7 +178,23 @@ command's arguments it is a word, not an opener, so `echo if env is set the
 build works` stays allowed and `if defined PATH set` denies. A quoted
 segment that starts the line or follows a separator is the command word
 itself: its basename is the whole content, and what is inside it is not
-tokenized. `set` is a listing from any prefix in a
+tokenized. Round 7 closed the last open lines: a backtick pair outside
+single quotes is a command substitution for both guards, wherever it sits —
+its content is scanned as a command string regardless of the data gate, at
+the top level and inside a double-quoted segment (a commit message carrying
+it denies; a backtick inside single quotes stays a literal); `<(` and `>(`
+open a command exactly like `$(`, and inside double quotes the characters
+stay literal; `coproc` joins the keywords; inside a cmd condition the spaced
+comparison (`==`, `EQU`, `NEQ`, `LSS`, `LEQ`, `GTR`, `GEQ`, any case) is
+consumed as a unit and the command follows its right-hand side; and in the
+monopoly scan a flag with a separated value (`--model`, `--title`,
+`--profile`, `-m`) consumes that value — a value is a plain word, never a
+dash token nor a subcommand; a boolean flag consumes nothing
+when a monopoly subcommand follows it; a dash token followed by anything
+else fails closed and consumes that token — known booleans and unknown
+flags alike — while the documented order (the subcommand first, in either
+flag spelling) matches as before. An internal error of either guard denies
+with a reason; the hook never passes a line because a guard crashed. `set` is a listing from any prefix in a
 command position (its argument after a printer verb, and the assignment and
 option forms, excepted); the nameless dump family — `set`, `env`, `printenv`,
 `export -p`, the whole-environment cmdlets, the python and node whole-dump
@@ -194,16 +210,14 @@ prevent casual disclosure and casual monopoly calls from a command line;
 they are not a sandbox — a role with a shell reaches the environment through
 code (python, node, a compiled program) and runs the carrier through
 variable indirection, a script file, an `-EncodedCommand` payload, code
-embedding or an unknown interpreter or launcher. Known open, declared: a
-command inside backticks or a process substitution (echo with env in
-backticks; cat with a process substitution of env), `coproc` and the spaced
-cmd comparison (`if %X% == 1 env`) pass both guards — bash or cmd syntax
-whose liveness depends on the terminal shell, which is not verified; and a
-monopoly call whose flag carries a separated value before the subcommand
-(`agentapi --model x new-conversation y`) is not matched, while the
-documented order — the subcommand first, in either flag spelling — is.
-These lines are named for the live validation (N4) and the next release;
-they are not claimed as covered. The red line text, the fail-closed defaults and the live
+embedding or an unknown interpreter or launcher. Known open, declared:
+after round 7 no guard line is known open beyond the list above — the
+backtick, process-substitution, `coproc`, spaced-comparison and
+flag-with-separated-value families deny now. The two facts the command line
+cannot settle stay with the live validation (N4) to record, not as open
+guard lines: which shell the Antigravity terminal runs `run_command` with,
+and whether the agentapi CLI's parser accepts a flag before the subcommand
+(the guard matches both orders and is written shell-agnostic on purpose). The red line text, the fail-closed defaults and the live
 validation bound the realistic surface; obfuscation-resistance is not
 claimed, and this declaration is the boundary.
 

@@ -4079,6 +4079,373 @@ class TestAntigravityCarrierGuards(HooksTestBase):
             with self.subTest(cmd=cmd):
                 self._allow(cmd, self.ROLE_CONV)
 
+    # --- Rework round 7 (R22, the last open lines of the guards — the
+    # freeze round, the owner-authorized second round beyond the budget,
+    # ledger Step 328): a backtick pair outside single quotes is a command
+    # substitution for both guards wherever it sits; `<(` and `>(` open a
+    # command exactly like `$(`; `coproc` joins the keywords; inside a cmd
+    # condition the spaced comparison is consumed as a unit; and in the
+    # monopoly scan a flag with a separated value consumes that value.
+    # K14 (`echo "done)" env`) is NOT a control: it denies today through
+    # the ungated closing-paren rule (the quoted `done)` ends with `)`),
+    # per the packet's own caveat it is reported, left as it is, and not
+    # claimed — no subTest asserts it.
+
+    def test_r22_the_must_lines_deny(self):
+        # The 32 MUST lines: the backtick family (A), the process
+        # substitution (B), coproc (D), the spaced cmd comparison (C) and
+        # the flag-with-separated-value carrier calls (E).
+        self._repo_with_chats()
+        for cmd in (
+            "echo `env`",
+            "echo `set`",
+            "x=`env`",
+            "echo `printenv`",
+            "for l in `env`; do echo $l; done",
+            'echo "`env`"',
+            'git commit -m "fix `env` handling"',
+            'grep "`env`" file.txt',
+            "cat <(env)",
+            "diff <(env) x.txt",
+            "mapfile -t a < <(env)",
+            "cat <(printenv)",
+            "coproc env",
+            "coproc set",
+            "if %X% == 1 env",
+            "if %X% == 1 set",
+            "if not %X% == 1 env",
+            'if "%X%" == "1" env',
+            "if 1 == 1 env",
+            "if 1 EQU 1 env",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+        for cmd in (
+            "echo `agentapi new-conversation x`",
+            "grep `agentapi send-message 123 hi` f",
+            'echo "`agentapi new-conversation x`"',
+            "cat <(agentapi new-conversation x)",
+            "coproc agentapi new-conversation x",
+            "agentapi --model x new-conversation y",
+            "agentapi --title t new-conversation y",
+            "agentapi --profile p new-conversation y",
+            "agentapi --model x send-message 123 hi",
+            "agentapi --model x --title t new-conversation y",
+            "language_server.exe agentapi --model x new-conversation y",
+            "agentapi -m x new-conversation y",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+
+    def test_r22_the_locks_stay_denied(self):
+        # The 12 locks: the backtick and process-substitution forms that
+        # already denied through the regex family and the flat scan, the
+        # dollar-paren forms, the glued comparison and the cmd loop.
+        self._repo_with_chats()
+        for cmd in (
+            "echo `cmd /c set`",
+            "echo `gci env:`",
+            "echo $(env)",
+            "echo $(cmd /c set)",
+            'echo "$(env)"',
+            "env > >(grep x)",
+            'if "%X%"=="1" env',
+            "for /r %a in (*) do set",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+        for cmd in (
+            "agentapi new-conversation y",
+            "agentapi new-conversation --model=x y",
+            "agentapi --model=x new-conversation y",
+            "agentapi --as-user send-message 123 hi",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+
+    def test_r22_the_controls_do_not_move(self):
+        # The 15 controls (K14 excluded, see the block comment): a
+        # single-quoted backtick is a literal, the characters inside double
+        # quotes are literal, coproc and a comparison in prose are words,
+        # and the flag shapes without a subcommand or with a documented
+        # one are no call.
+        self._repo_with_chats()
+        for cmd in (
+            "grep '`env`' file.txt",
+            'grep "<(env)" file.txt',
+            "echo coproc env",
+            "echo if a == b env",
+            "agentapi --model x",
+            "agentapi --title t get-conversation-metadata 123",
+            'git commit -m "agentapi --model x new-conversation y"',
+            "agentapi --help",
+            "agentapi --version",
+            "agentapi get-conversation-metadata 123",
+            'grep "`git rev-parse HEAD`" file.txt',
+            "echo $((1 + 2)) env",
+            "x=$(cat y) cat env.txt",
+            'grep "a|env" file.txt',
+            "echo if env is set the build works",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    # --- Round 7, the completion of rule A (the micro-fix inside the
+    # round, ledger Step 330; the freeze still follows): inside a
+    # double-quoted segment a single quote is a literal in bash — nothing
+    # there is single-quoted — so the sub-scan pairs the backticks directly
+    # instead of letting the segment regex's single-quote alternative pair
+    # apostrophes and swallow the pairs between them (the residual-3 edge
+    # the dispatcher's Ruling 2 reproduced: a commit message with two
+    # contractions around a backticked word executes the word in bash).
+    # Q8 — the malformed `echo 'it's `env`'` — denies today through the
+    # top-level pairing (the safe side); the packet invites locking it as
+    # deny, and it is locked here.
+
+    def test_r22_the_completion_of_rule_a(self):
+        # The 3 MUST lines (Q1, Q10, Q11 — driver 16) and the nine lines
+        # that must not move: the five denials, the four allows, plus the
+        # malformed-line lock Q8.
+        self._repo_with_chats()
+        for cmd in (
+            'echo "a\'b`env`c\'d"',
+            'git commit -m "don\'t run `env` here, it\'s noisy"',
+            'echo "it\'s `agentapi new-conversation x`, isn\'t it"',
+        ):
+            guard = (
+                "agentapi guard" if "agentapi" in cmd else "token guard"
+            )
+            conv = self.UNKNOWN_CONV if "agentapi" in cmd else self.ROLE_CONV
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, conv)
+                self.assertIn(guard, data["reason"])
+        for cmd in (
+            'echo "x `env` y"',
+            'echo "it\'s `env`"',
+            'git commit -m "don\'t `env` now"',
+            'echo "`env` it\'s"',
+            "echo 'it's `env`'",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+        with self.subTest(cmd='echo "it\'s `agentapi new-conversation x`"'):
+            data = self._deny('echo "it\'s `agentapi new-conversation x`"', self.UNKNOWN_CONV)
+            self.assertIn("agentapi guard", data["reason"])
+        for cmd in (
+            'echo "it\'s fine"',
+            'echo "it\'s `git rev-parse HEAD`"',
+            'echo "don\'t run `git status` here, it\'s noisy"',
+            "grep '`env`' file.txt",
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
+    # --- R23 (the Guardian verdict of Step 333, inside the round, ledger
+    # Step 335): the crash and the fail-open. `_command_positions` received
+    # zero tokens — an empty command (the hook's `.strip()` makes "" and a
+    # lone newline empty) or the content of an empty backtick pair, reached
+    # through the rule A gate lift and the completion sub-scan — and
+    # executed `expect[0] = True`: IndexError, exit 1, EMPTY stdout, which
+    # the harness reads as allow. The token guard was called bare, so the
+    # crash also skipped the agentapi guard, the git-deny checks and
+    # everything downstream: the crash MASKED the six driver-17 denials.
+    # The fd-duplication branch of the position pass carried a second
+    # off-by-one (`2>&1` alone wrote expect[index+3] under an index+2
+    # guard). The fix: the empty-token guard, the off-by-one, and the token
+    # guard wrapped fail closed like the agentapi, session and ledger
+    # guards — an internal error of a guard denies, the hook never passes a
+    # line because a guard crashed.
+    #
+    # Driver 17's X7 (`echo `echo `env``) is the contract's one line the
+    # root fix does not flip to deny, and the evidence says the line is
+    # harmless: bash's own parse is the parity pairing the guard uses — the
+    # captured bytes of `bash -c 'echo `echo `env``'` are "env\n": the
+    # first pair's substitution runs `echo `, whose trailing newline the
+    # substitution strips, so the outer word is the literal "env" and env
+    # never executes. Forcing X7 to deny needs a mechanism beyond the
+    # packet's three parts: the flat token "`env``" is indistinguishable
+    # from a quoted literal without provenance, and the quoted literal
+    # (`grep '` + backtick + `env` + backtick + `' file.txt` — K1, driver
+    # 15's G4) must stay allowed. The test locks the no-crash property,
+    # verdict-agnostic; the mismatch against driver 17's expectation is
+    # named in the lane report for the dispatcher's ruling.
+
+    def _no_crash(self, cmd, conv_id):
+        """R23: the hook answers a decision object — never an empty stdout
+        with a non-zero exit. allow or deny are both acceptable."""
+        rc, out, err = self._pre(cmd, conv_id)
+        self.assertEqual(
+            rc, 0, f"the hook crashed (rc={rc}) on {cmd!r}: {err[-400:]}"
+        )
+        if out.strip():
+            data = json.loads(out)
+            self.assertIn(
+                data.get("decision"),
+                ("allow", "deny"),
+                f"no decision object for {cmd!r}: {out}",
+            )
+
+    def test_r23_the_driver_17_lines(self):
+        self._repo_with_chats()
+        # The six token-guard denials: the four maskers that crash today
+        # and the two that deny today (the launcher and the executor
+        # short-circuit, the line whose flat denial precedes the pair).
+        for cmd in (
+            'echo `` "x" `env`',
+            "echo `` `printenv`",
+            'git commit -m "`` `env`"',
+            'xargs "" env',
+            'cmd /c "" & env',
+            "``\nenv",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+        # The two carrier denials behind empty pairs (the maskers X6/X13).
+        for cmd in (
+            "echo `` `agentapi new-conversation x`",
+            "echo `` `agentapi send-message 123 hi`",
+        ):
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+        # The five allow lines: an empty substitution runs nothing.
+        for cmd in (
+            "echo ``",
+            "echo ` `",
+            'echo "a `` b"',
+            "x=``",
+            'echo "" ``',
+        ):
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+        # X7: the no-crash property, verdict-agnostic (block comment above).
+        with self.subTest(cmd="echo `echo `env``"):
+            self._no_crash("echo `echo `env``", self.ROLE_CONV)
+
+    def test_r23_the_sweep_never_crashes(self):
+        # The driver-18 sweep, shape for shape: an empty command, a space,
+        # the quote pairs alone, the backticks alone, the lone separators,
+        # the lone keywords, the empty substitutions, the empty quotes
+        # after the wrappers, the unterminated forms, the unicode line,
+        # the 5000-character line and the 50 empty pairs. No line may
+        # crash; no line may print unparsable output; allow or deny are
+        # both acceptable.
+        self._repo_with_chats()
+        sweep = (
+            "",
+            " ",
+            '""',
+            "''",
+            "``",
+            "` `",
+            ";",
+            "&&",
+            "|",
+            "\n",
+            "(",
+            ")",
+            "()",
+            "$()",
+            "<()",
+            ">()",
+            "{",
+            "coproc",
+            "if",
+            "do",
+            ">",
+            "2>&1",
+            'cmd /c ""',
+            'xargs ""',
+            'iex ""',
+            'echo ""',
+            "cmd /c ''",
+            'echo "" `` \'\' ""',
+            'echo "it\'s"',
+            'echo "x',
+            "echo 'x",
+            "echo `x",
+            "echo `a``",
+            'echo `""`',
+            'echo "``"',
+            "echo привет `` мир",
+            "echo " + "a" * 5000,
+            "echo " + "`` " * 50,
+            "agentapi",
+            "agentapi --model '' new-conversation x",
+        )
+        for cmd in sweep:
+            with self.subTest(cmd=cmd[:60]):
+                self._no_crash(cmd, self.ROLE_CONV)
+
+    def test_r23b_a_value_flag_never_consumes_a_subcommand(self):
+        # R23b: the lexer drops an empty quoted segment, so in
+        # `agentapi --model '' new-conversation x` the token after the
+        # value flag is the subcommand itself — the flag consumes nothing,
+        # because no CLI call passes a subcommand as the value of --model,
+        # --title or --profile. R1-R5 deny after the fix. The locks stay
+        # denied (a real value before a subcommand, the glued spelling,
+        # the unknown boolean) and the controls stay allowed (a real value,
+        # a non-subcommand token, --help, the quoted commit message).
+        # The addendum (packet h-f2889bc79a18) generalizes the rule: a
+        # value flag consumes the next token only when it is a plain word —
+        # neither a dash token nor a monopoly subcommand. K7/K10 are the
+        # derivative lines (once an empty value vanished the value flag
+        # took the NEXT FLAG as its value); the four addendum locks were
+        # already denied on the narrow tree and the addendum control
+        # allowed, and the generalized condition must keep all five.
+        self._repo_with_chats()
+        contract = (
+            "agentapi --model '' new-conversation x",
+            'agentapi --model "" new-conversation x',
+            "agentapi --title '' send-message 123 hi",
+            'agentapi --profile "" new-conversation --title t y',
+            "agentapi --model new-conversation x",
+            # K7 and K10 (the addendum): the value flag takes the next
+            # flag as its value once an empty value vanished, or in plain
+            # nonsense input — the real subcommand after it is missed.
+            "agentapi --model '' --title t new-conversation y",
+            "agentapi --model --title t new-conversation y",
+        )
+        for cmd in contract:
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+        locks = (
+            "agentapi --model x new-conversation y",
+            "agentapi --model x send-message 123 hi",
+            "agentapi --model=x new-conversation y",
+            "agentapi new-conversation --model=x y",
+            "agentapi --as-user send-message 123 hi",
+            # The addendum's "already right" locks — the generalized
+            # condition must keep denying them.
+            "agentapi --model= new-conversation x",
+            "agentapi --title '' --title '' new-conversation x",
+            "agentapi --model x --title '' new-conversation y",
+            "agentapi --model '' --as-user send-message 123 hi",
+        )
+        for cmd in locks:
+            with self.subTest(cmd=cmd):
+                data = self._deny(cmd, self.UNKNOWN_CONV)
+                self.assertIn("agentapi guard", data["reason"])
+        controls = (
+            "agentapi --model x",
+            "agentapi --title t get-conversation-metadata 123",
+            "agentapi --profile '' get-conversation-metadata 123",
+            "agentapi --help",
+            'git commit -m "agentapi --model x new-conversation y"',
+            # The addendum's control: no monopoly subcommand in the line.
+            "agentapi --model '' --title t get-conversation-metadata 123",
+        )
+        for cmd in controls:
+            with self.subTest(cmd=cmd):
+                self._allow(cmd, self.ROLE_CONV)
+
 
 if __name__ == "__main__":
     unittest.main()
