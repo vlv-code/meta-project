@@ -217,10 +217,10 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-14 23:01] Step 290: Routing: lane H3 rework round 1 verified against the verification list and accepted; the decision table goes to the owner (lane H4)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 00:00] Step 291: The owner decision on the layering question recorded in weak_spots: a physical split is not needed now, layers inside the one repository are the candidate lane
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 00:35] **Assignment 7:** Commit service - the Assignment 6 dossier and proposal, knowledge records and the second ledger compaction on dev, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 00:35] **Assignment 7:** Commit service - the Assignment 6 dossier and proposal, knowledge records and the second ledger compaction on dev, no push
   - plan: n/a
   - mode: route
-  - status: open — 2 of 2 tasks closed
+  - status: closed — 3 of 3 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 00:36] Step 292: Routing: lane K1 commit service handed to the Steward - the Assignment 6 materials, records and the second compaction on dev, no push
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-15 00:40] Step 293: Lane K1 commit service: Assignment 6 dossier and plans, knowledge records, second compaction, telemetry - no push
   - goal: Commit everything the working tree holds under Assignment 7 lane K1 in logical conventional commits with the staged-tree battery per commit; my own Step 293 row and telemetry ride the last commits so git status --porcelain is empty at the end; no push (not authorised), no version bump, no CHANGELOG, no tag
@@ -228,6 +228,109 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Close the row and report the commits, gates and batteries to the dispatcher through the channel
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 01:00] Step 294: Lane K1 verified by the dispatcher and accepted - 5 commits on dev, HEAD 5829bdc, remote dev still at 15860ae, no push
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] **Assignment 8:** Antigravity native carrier through agentapi - the provider seam, binding and identity, texts and guards, live validation on App 2.38.0
+  - plan: docs/superpowers/plans/2026-12-15-antigravity-native-carrier.md
+  - mode: route
+  - status: open — 31 of 31 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] Step 295: Routing: lane N1 (the provider seam in handoff_channel.py) handed to the dev lead; N2 and N3 follow it, N4 needs the owner's hands, N5 is the Guardian's acceptance
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 11:51] Step 296: Lane N1 (Assignment 8): the antigravity-agentapi provider seam in handoff_channel.py - design record, RED, GREEN
+  - goal: Design record in plan section 10, then RED contract and adversarial tests (fake agentapi on PATH, no live call), then GREEN: provider preconditions as data, a push helper, doorbell text, fail-closed refusals, CSRF token silence, doctor line
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close the row and report through the channel to the dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 12:28] Step 297: Lane N1 verified by the dispatcher and accepted - the antigravity-agentapi provider seam, 21 tests RED then GREEN; lane N2 handed to the dev lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 12:31] Step 298: Lane N2 (Assignment 8): binding and identity for Antigravity conversations - harness-aware launch conversation id, conversation-id resolution, doctor and inspector truth, architecture record
+  - goal: Design record (done, plan 10.10), then RED then GREEN: validate_launch_section harness-aware conversation id (UUID on antigravity), resolve_conversation_identity in verify_identity.py, doctor and inspector truth tests, architecture.md records the N1 seam and N2 mechanics
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close the row and report through the channel to the dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 12:48] Step 299: Lane N2 verified by the dispatcher and accepted with one carried item - the binding and identity mechanics; the identity wiring goes first into lane N3, handed to the dev lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 12:49] Step 300: Lane N3 (Assignment 8): identity wiring, texts and guards for the Antigravity carrier
+  - goal: Carried item first (identity wiring: --check resolves an antigravity conversation id, SessionStart injects the identity block), then texts (D6/G1 red line + launch/loop variants), then guards (D5/G3 agentapi monopoly + token print), TDD per item
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close the row and report through the channel to the dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 13:41] Step 301: The owner decisions of 2026-12-15 recorded - the wake-up confirmed (O3), the word for the commit and the push of dev, the release 1.0.0-beta.8, and the live validation moved to a test repository initialized from scratch on the released plugin
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 14:24] Step 302: Lane N3 checked by the dispatcher - items 1, 2 and 4 verified, item 3 not accepted: five classes of guard bypasses confirmed by the dispatcher's own hook probes; the lane goes to the Guardian with an adversarial mandate
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-15 14:27] Step 303: Lane N5 - acceptance of lanes N1-N3, adversarial guard probes, RED replays, identity, texts, evidence records (packet h-8185e1ea83b4)
+  - goal: Independent acceptance of N1-N3 on the uncommitted tree at HEAD 5829bdc: adversarial probes of the token and agentapi guards through hooks/dispatch.py, RED replays per lane against HEAD in a temporary tree, identity wiring review, texts review, evidence records marks, gates once
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Deliver docs/superpowers/research/2026-12-15-antigravity-agentapi-carrier/verification.md, the beta.8 parity list and a report packet to the dispatcher (executor: agent-quality-guardian)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 14:53] Step 304: Lane N5 verdict received - REWORK on the guards (29 confirmed bypasses, rework R1 to R7), N1, N2, the identity wiring and the texts accepted; rework round 1 of N3 item 3 handed to the dev lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 14:57] Step 305: Lane N3 rework round 1 (Assignment 8): the guards — R1 to R7 of verification.md, 29 confirmed bypasses
+  - goal: Close the Guardian's rework list R1-R7: invert the token guard to default-deny over access syntax, make the monopoly wrapper scan structural, test the chain branch; align the two over-promising texts; re-run all 65 probes
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests for every failing probe line, then the inverted token guard and the structural wrapper scan, then the chain tests, then the texts, then the probe re-run, gates, battery, Step 305 close, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 15:19] Step 306: Rework round 1 verified by the dispatcher - the 29 Guardian lines and the dispatcher's own nine round-0 bypasses deny; a fresh adversarial pass found 21 new lines in three classes; rework round 2 (R8 to R11) handed to the dev lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 15:22] Step 307: Lane N3 rework round 2 (Assignment 8): the guards — R8 token structural, R9 monopoly structural, R10 honest boundary, R11 TDD + probe re-runs
+  - goal: Close R8-R11: the set dump rule without the class-char precondition, basename-matched dump names, unconditional recursive quoted-segment scan with edge-punctuation stripping, the honest not-a-sandbox boundary in both texts, and both after-tables (66 + 21 lines)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests for all 21 lines plus the Q1 flip, then the structural fixes, then the texts, then the 87-line probe re-run, gates, battery, Step 307 close, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 15:43] Step 308: Rework round 2 verified by the dispatcher - every leak line of rounds 0 to 2 denies; the round over-denies benign commands (14 of 15 lines with a bare env or set argument deny, any quoted text with the command words denies); rework round 3 (R12 to R15, command position and scope) handed to the dev lead as the last round of the budget
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 15:46] Step 309: N3 rework round 3: R12-R15 command-position precision for the two carrier guards
+  - goal: Restore guard precision without losing round-2 denials: nameless dump family scoped to antigravity, command-position rule for dump names and carrier calls inside quoted segments, tests both directions, texts and plan updated
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests, implement R12-R14, three after-tables, texts, gates, battery, close Step 309, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 16:40] Step 310: Rework round 3 verified by the dispatcher - the collateral of round 2 is gone and the scope holds; three leak lines stay open (one declared, two undeclared regressions); the three fix rounds of the verdict are spent and the dispatcher consults the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 16:49] Step 311: The owner decision on the audit of Step 310 - one extra fix round for the three open leak lines (option 1), in the same dev lead chat (the relaunch declined); rework round 4 (R16 to R19) handed to the dev lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 16:51] Step 312: N3 rework round 4: R16-R19 — the three audit leak lines (two-word carrier name, block openers, launcher any-position)
+  - goal: Close the dispatcher audit's three leak lines without moving the round-3 principle: language_server.exe agentapi + subcommand is the carrier call, script-block braces count as command openers, a launcher token on the line puts bare dump names after it in command position; texts and residual updated, four after-tables in the report
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests, implement R16-R18, four after-tables, texts, gates, battery, close Step 312, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 17:16] Step 313: Rework round 4 verified by the dispatcher - the three audit leak lines close (five probe drivers, 176 lines, 0 mismatches); the tokenizer class stays open and undeclared in the texts: glued separators and line breaks put a bare dump or a carrier call past both guards (24 of 31 lines of the sixth and seventh probes leak, among them env piped to grep, set piped to findstr and a two-line command); the dispatcher consults the owner on a round beyond the authorized one
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 17:25] Step 314: The owner decision on the audit of Step 313 - one round beyond the budget at the root cause (option 1 of three): the tokenizer of the two carrier guards (R20), in the same dev lead chat; rework round 5 handed to the dev lead
+  - evidence: [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15] dispatcher drivers 6 and 7 on the round-4 tree (python -I mp_guard_probe6.py, mp_guard_probe7.py in the temp dir, hook as a subprocess, unrecorded conversation id, harness antigravity): 12 lines with 11 mismatches and 19 lines with 13 mismatches - every deny line with a glued separator or a line break allowed; the code read of _split_cmd_tokens (hooks/dispatch.py:1268 on the round-4 tree): a whitespace-only split. Closed by round 5 (Step 316): the same 24 lines deny on the round-5 tree.
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 17:34] Step 315: N3 rework round 5: R20 — the tokenizer at the root (glued separators and line breaks)
+  - goal: Make _split_cmd_tokens quote-aware at the separator characters (; | & with && || runs) and at line breaks (LF, CRLF) outside quotes, so x|env, hi;env, status&&env and line-broken forms deny; the dump family tokenizes the raw line and name-access regexes keep the stripped text; controls N15-N19 and all earlier tables hold
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests for the 24 deny lines and 7 controls, implement at the tokenizer, after-tables (new family + four round-4 tables + dispatcher drivers 1-7), texts, gates, battery, close, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 18:03] Step 316: Rework round 5 verified by the dispatcher - the tokenizer family closes (seven drivers, 207 lines, 0 mismatches; gates 0; battery rc=0); a pre-existing family stays open and undeclared: a command after a keyword, an assignment or a leading redirection (do env, then set, if env, while env, cmd if defined X set, for do set, FOO=bar env) passes both guards (24 lines of the ninth and tenth probes); the dispatcher consults the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 18:07] Step 317: The owner decision on the audit of Step 316 - a second round beyond the budget for the whole keyword and prefix family (option 1 of three): the last command positions of the two carrier guards (R21), in the same dev lead chat; rework round 6 handed to the dev lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 18:12] Step 318: N3 rework round 6: R21 — the keyword and prefix family, the last command positions
+  - goal: Close the 30 keyword/prefix leak lines at the position rule: keywords (if then elif else while until do, negation), cmd condition patterns (if [not] defined/exist, if errorlevel), assignment and comparison words, redirection words including the glued &1 fd form, and closing parens open a command position only when they sit in one; the glued N19 control flips to allow via command-word segment semantics; the 12 locks and 22 controls do not move
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests, implement the position pass, after-tables (sixth table via drivers 9-11, my five round-5 tables, all eleven drivers), texts, gates, battery, close, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 19:09] Step 319: Rework round 6 verified by the dispatcher - the keyword and prefix family closes (eleven drivers, 294 lines, the 3 informational obfuscation lines apart; gates 0; battery rc=0); 12 lines stay open beyond the declared boundary: backtick and process substitution inside arguments, the spaced cmd comparison, coproc; the owner question on the stop rule is left unanswered; the Guardian re-verification is routed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 19:13] Step 320: Lane N5 re-verification handed to the Quality Guardian: fresh eyes on the round-6 tree after rework rounds 4 to 6, a written ruling on the 12 known-open lines (a recommendation to the owner for the stop rule), the parity list for README and CHANGELOG of 1.0.0-beta.8, and a new section of verification.md with the verdict
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-15 19:15] Step 321: Lane N5 re-verification - rounds 4 to 6 of the carrier guards: fresh-eyes adversarial tables, RED replay, texts ruling, the 12 known-open lines, beta.8 parity list (packet h-16b3a8afd4b3)
+  - goal: Independent re-verification of the round-6 tree: my own adversarial probes of the lexer, the position rule, the segment gate, the raw-line dump family, the monopoly scan, the fail-closed paths and the exit codes; RED replay of the guard class against HEAD 5829bdc; texts-vs-code ruling; a written recommendation on the 12 known-open lines; the honest-boundary parity list for README and CHANGELOG of 1.0.0-beta.8; gates and battery
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Append the rounds 4-6 section with the ACCEPT or REWORK verdict to docs/superpowers/research/2026-12-15-antigravity-agentapi-carrier/verification.md, send the report packet to the dispatcher (executor: agent-quality-guardian)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 19:36] Step 322: Guardian verdict ACCEPT on the round-6 tree (Step 321) received and checked by the dispatcher: 108 own probes with 0 mismatches, the guard class RED against HEAD (40 tests, 186 failures), gates 0, battery 1501 green; the 12 open syntax lines ruled inside the declared boundary, freeze recommended; one condition - the boundary sentence; the Guardian hypothesis on a flag before the subcommand confirmed as an open shape (6 lines of the fourteenth driver); the texts-and-one-test-line close-out handed to the dev lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 19:37] Step 323: N3 close-out: the Guardian boundary sentence in the honest-boundary paragraph and the plan bullet, the driver-7 N19 lock line in the round-20 controls — texts and one test line, no code change
+  - goal: Land the boundary sentence of the Guardian ACCEPT ruling (verification.md Part II, Step 321) in dispatcher-loop.md, its mirror and the plan 10.11 bullet; add the N19 line-break-inside-quotes control to test_r20_the_controls_do_not_move; gates and report
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: insert the sentence in the three places, add the test line, run the gates and the battery, close the row, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 19:51] Step 324: N3 closed: the Guardian boundary sentence verified in dispatcher-loop.md, its mirror and the plan bullet, the driver-7 N19 lock verified in the test; gates 0 on the final tree; the release lane handed to the GitHub Steward - README, CHANGELOG, the version 1.0.0-beta.8 and local commits, no push, no tag, no release until the owner speaks on the stop rule
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-15 19:53] Step 325: Assignment 8 release lane: README parity, CHANGELOG beta.8, version carriers, local commits - no push, no tag, no release
+  - goal: Bring README.md and CHANGELOG.md to truth parity for the Antigravity native carrier, bump 1.0.0-beta.8 in the version carriers, and commit the whole Assignment 8 tree plus the release content in logical conventional commits with the Decision-RTL in the main feat commit - local only, working tree clean at the end, outward steps wait for the dispatcher's next packet
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Report the commits, gates, battery and the release checklist to the dispatcher through the channel
 
 
 
