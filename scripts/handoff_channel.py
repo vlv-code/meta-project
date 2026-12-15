@@ -14,6 +14,7 @@ Commands:
     read    Print the body of a packet (the whole packet with --json).
     ack     Move a pending packet from inbox/ to delivered/.
     delivered  Sender-side: mark a packet the sender itself delivered.
+    push    Sender-side: push a stored packet into an Antigravity role conversation via the agentapi CLI.
     serve   Run the stdio JSON-RPC 2.0 channel provider for a role.
     doctor  Inspect relay policy, print registration snippet, and self-test.
 
@@ -47,6 +48,8 @@ import os
 import queue
 import re
 import secrets
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -99,8 +102,18 @@ PACKET_ID_RE = re.compile(r"^h-[0-9a-f]{12}$")
 # Wave S: providers through which the SENDER itself pushes the packet text
 # into the receiver's session and then marks the packet delivered. The
 # receiver's ``ack`` and the Claude channel server are the other two ways a
-# packet reaches ``delivered/``.
-SENDER_DELIVERY_PROVIDERS = ("zcode-session",)
+# packet reaches ``delivered/``. Lane N1 (Assignment 8) adds the Antigravity
+# native carrier through the app's own agentapi CLI.
+SENDER_DELIVERY_PROVIDERS = ("zcode-session", "antigravity-agentapi")
+
+# The preconditions each sender provider holds, as data (lane N1, D1): the
+# dispatcher binding it requires and the installation harness it requires
+# (None = unconstrained). ``_require_provider_allowed`` walks this table, so a
+# new provider is a row here, never a pile of new branches.
+PROVIDER_PRECONDITIONS: Dict[str, Dict[str, Optional[str]]] = {
+    "zcode-session": {"binding": "orchestrator-hosted", "harness": None},
+    "antigravity-agentapi": {"binding": "orchestrator-hosted", "harness": "antigravity"},
+}
 
 # Wave U: the chain protocol. A verdict allows at most FIX_ROUNDS fix
 # rounds; the round after them is an escalation to the intake dispatcher.
@@ -112,6 +125,18 @@ MAX_SUBJECT_LEN = 200
 MAX_BODY_LEN = 16384
 MAX_CHANNEL_CONTENT_LEN = 12000
 TRUNCATION_MARKER = "... [truncated]"
+
+# Lane N1 (Assignment 8): the Antigravity native carrier. The message is the
+# doorbell (D2) — the pointer line plus the subject; the packet stays the file
+# the receiver reads. The transport refusal closes O8 by refusal until lane N4
+# measures the batch wrapper. The CSRF token is never read by this module.
+AG_CLI_NAME = "agentapi"
+AG_CARRIER_REF = "antigravity-agentapi"
+AG_MAX_MESSAGE_LEN = 8000  # conservative bound below the cmd.exe limit (8191)
+AG_DEFAULT_TIMEOUT_SECONDS = 60
+AG_REFUSED_CHARS = frozenset('&|<>^%!"()')  # cmd.exe metacharacters via the wrapper
+AG_REFUSED_CONTROL = ("\n", "\r")
+AG_ERROR_CAP = 500
 
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
 SERVER_INFO = {"name": "meta-project-handoff", "version": "1.0.0"}
@@ -329,25 +354,55 @@ def _declared_dispatcher_binding(
     return binding, "registry"
 
 
+def _installation_harness(registry: Dict[str, Any], installation_id: str) -> Optional[str]:
+    """The ``harness_id`` an installation declares (lane N1); None when the
+    installation or the field is absent."""
+    installations = registry.get("installations")
+    entry = installations.get(installation_id) if isinstance(installations, dict) else None
+    harness = entry.get("harness_id") if isinstance(entry, dict) else None
+    return harness if isinstance(harness, str) and harness else None
+
+
 def _require_provider_allowed(
     registry: Dict[str, Any], via: str, from_inst: str
 ) -> None:
     """A sender-side provider may mark a packet delivered only where its own
-    preconditions hold. ``zcode-session`` drives role chats, which exist only
-    under the ``orchestrator-hosted`` dispatcher binding."""
-    if via == "zcode-session":
+    preconditions hold. The preconditions are data (``PROVIDER_PRECONDITIONS``,
+    lane N1 D1): the dispatcher binding the provider requires and the
+    installation harness it requires (``None`` = unconstrained).
+    ``zcode-session`` drives role chats under ``orchestrator-hosted``;
+    ``antigravity-agentapi`` drives role conversations through the app's own
+    CLI on an Antigravity installation."""
+    pre = PROVIDER_PRECONDITIONS.get(via)
+    if pre is None:
+        return
+    required_binding = pre.get("binding")
+    if required_binding is not None:
         binding, source = _declared_dispatcher_binding(registry, from_inst)
-        if binding != "orchestrator-hosted":
+        if binding != required_binding:
             raise HandoffRelayRefusal(
                 REGISTRY_REF,
                 f"delivery provider '{via}' requires dispatcher binding "
-                "'orchestrator-hosted'",
+                f"'{required_binding}'",
                 f"installations.{from_inst}.orchestration.dispatcher_binding "
-                "== 'orchestrator-hosted'",
+                f"== '{required_binding}'",
                 f"binding={binding} (source: {source})",
-                "the provider drives role chats that only manage launches "
+                "the provider drives role sessions that only manage launches "
                 "under that binding; use hook-inbox, or enable the binding "
                 "via manage-meta-project",
+            )
+    required_harness = pre.get("harness")
+    if required_harness is not None:
+        actual_harness = _installation_harness(registry, from_inst)
+        if actual_harness != required_harness:
+            raise HandoffRelayRefusal(
+                REGISTRY_REF,
+                f"delivery provider '{via}' requires an installation on the "
+                f"'{required_harness}' harness",
+                f"installations.{from_inst}.harness_id == '{required_harness}'",
+                f"harness_id={actual_harness!r} (installation {from_inst})",
+                "the provider drives that harness's own agent interface; run "
+                "the sender on an installation of that harness",
             )
 
 
@@ -1293,6 +1348,245 @@ def _cmd_delivered(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Subcommand: push — Antigravity native carrier (lane N1, Assignment 8)
+# ---------------------------------------------------------------------------
+def _ag_char_name(char: str) -> str:
+    """A renderable name for a refused character (the refusal names it)."""
+    if char == "\n":
+        return "newline"
+    if char == "\r":
+        return "carriage return"
+    return char
+
+
+def _ag_cap(text: str) -> str:
+    """Cap a relayed child error with a visible marker (never a silent cut)."""
+    if len(text) <= AG_ERROR_CAP:
+        return text
+    return text[:AG_ERROR_CAP] + TRUNCATION_MARKER
+
+
+def _ag_message_text(
+    packet: Dict[str, Any], *, first: bool, full_body: bool
+) -> str:
+    """D2: the message is the doorbell — the pointer line plus the subject; the
+    packet is the file the receiver reads. The first message of a role
+    conversation also names the role and the files it activates from. The body
+    travels only under the opt-in ``full_body``."""
+    packet_id = str(packet.get("packet_id", ""))
+    subject = str(packet.get("subject", ""))
+    body = str(packet.get("body", ""))
+    sender = packet.get("from") if isinstance(packet.get("from"), dict) else {}
+    sender_role = str(sender.get("role", "?"))
+    addressee = packet.get("to") if isinstance(packet.get("to"), dict) else {}
+    to_role = str(addressee.get("role", "?"))
+    authority = str(packet.get("authority", "?"))
+    read_cmd = (
+        f"python scripts/handoff_channel.py read --role {to_role} "
+        f"--packet {packet_id}"
+    )
+    if first:
+        head = (
+            f"[meta-project handoff] Role {to_role}. Packet {packet_id} from "
+            f"{sender_role}, authority {authority}. Read the full packet now: "
+            f"{read_cmd}. Activate as this role per AGENTS.md and "
+            f".agents/project_knowledge/. Subject: {subject}"
+        )
+    else:
+        head = (
+            f"[meta-project handoff] Packet {packet_id} from {sender_role} for "
+            f"role {to_role}. Read it: {read_cmd}. Subject: {subject}"
+        )
+    if full_body:
+        return f"{head} {body}"
+    return head
+
+
+def _ag_message_refusal(text: str) -> Optional[HandoffRelayRefusal]:
+    """The transport refusal that closes O8 by refusal: a message over the
+    wrapper limit, or carrying a character cmd.exe interprets through the batch
+    wrapper, is refused — never truncated, never escaped."""
+    if len(text) > AG_MAX_MESSAGE_LEN:
+        return HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "the message exceeds the agentapi wrapper limit",
+            f"at most {AG_MAX_MESSAGE_LEN} characters",
+            f"length {len(text)}",
+            "the pointer-plus-subject doorbell fits; an over-limit body is "
+            "refused, never truncated (O8 is measured in lane N4)",
+        )
+    seen: set = set()
+    names: List[str] = []
+    for char in text:
+        if char in AG_REFUSED_CHARS or char in AG_REFUSED_CONTROL:
+            name = _ag_char_name(char)
+            if name not in seen:
+                seen.add(name)
+                names.append(name)
+    if names:
+        return HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "the message carries a character the agentapi wrapper interprets",
+            "text without the wrapper metacharacters",
+            "offending: " + ", ".join(names),
+            "rephrase the subject; the doorbell never truncates (O8 is "
+            "measured in lane N4)",
+        )
+    return None
+
+
+def _cmd_push(args: argparse.Namespace) -> int:
+    """Lane N1: push a stored packet into an Antigravity role conversation
+    through the app's own agentapi CLI. The packet stays pending — the sender
+    marks delivery with ``delivered --via antigravity-agentapi`` as a separate
+    step (the at-least-once order). The CSRF token is never read: the helper
+    inherits the environment to the child and states only the presence of
+    ANTIGRAVITY_LS_ADDRESS."""
+    repo_root = _require_repo_root(args.repo_root)
+    registry = _load_and_validate_registry(repo_root)
+    _require_relay_enabled(registry)
+    actor_id = args.from_actor.strip()
+    _require_admitted_actor(registry, actor_id)
+    role_id = _require_valid_role(registry, args.role, "--role")
+
+    packet_id = (args.packet or "").strip()
+    inbox_dir, delivered_dir = _role_dirs(repo_root, role_id)
+    found = _find_packet(inbox_dir, packet_id)
+    if found is None:
+        if _find_packet(delivered_dir, packet_id) is not None:
+            raise HandoffRelayRefusal(
+                f"{HANDOFFS_REF}/{role_id}/delivered",
+                f"packet '{packet_id}' is not pending (already delivered)",
+                f"a pending packet '{packet_id}' in inbox/",
+                "packet is already in delivered/",
+                "no further push is needed",
+            )
+        raise HandoffRelayRefusal(
+            f"{HANDOFFS_REF}/{role_id}/inbox",
+            f"unknown packet '{packet_id}'",
+            f"a pending packet '{packet_id}' in inbox/",
+            "packet not found",
+            "run 'list' to see pending packet ids",
+        )
+    _src_path, packet = found
+    addressee = packet.get("to") if isinstance(packet.get("to"), dict) else {}
+    if addressee.get("role") != role_id:
+        raise HandoffRelayRefusal(
+            f"{HANDOFFS_REF}/{role_id}",
+            f"packet '{packet_id}' is not addressed to '{role_id}'",
+            f"a packet addressed to '{role_id}'",
+            f"addressed to '{addressee.get('role')}'",
+            "push the packet the target role owns",
+        )
+
+    conversation = (args.conversation or "").strip() or None
+    text = _ag_message_text(
+        packet, first=conversation is None, full_body=args.full_body
+    )
+    refusal = _ag_message_refusal(text)
+    if refusal is not None:
+        raise refusal
+
+    if "ANTIGRAVITY_LS_ADDRESS" not in os.environ:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "ANTIGRAVITY_LS_ADDRESS is not set",
+            "the Antigravity agent terminal environment",
+            "the variable is absent",
+            "run push from inside an Antigravity agent terminal",
+        )
+
+    cli = shutil.which(AG_CLI_NAME)
+    if cli is None:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"the {AG_CLI_NAME} CLI is not on PATH",
+            f"an executable named {AG_CLI_NAME}",
+            "not found",
+            "run inside Antigravity, where the app CLI is on PATH",
+        )
+
+    if conversation is not None:
+        argv = [cli, "send-message", conversation, text]
+    else:
+        argv = [cli, "new-conversation", text]
+
+    timeout = args.timeout_seconds
+    if timeout is None:
+        timeout = AG_DEFAULT_TIMEOUT_SECONDS
+    try:
+        proc = subprocess.run(argv, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"the {AG_CLI_NAME} call timed out after {timeout}s",
+            f"a call completing within {timeout}s",
+            "the call hung",
+            "retry, or raise --timeout-seconds",
+        )
+    except OSError as exc:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"the {AG_CLI_NAME} call could not run",
+            "a runnable CLI",
+            str(exc),
+            "verify the agentapi wrapper on PATH",
+        )
+
+    stdout = proc.stdout.decode("utf-8", errors="replace")
+    stderr = proc.stderr.decode("utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"the {AG_CLI_NAME} call exited {proc.returncode}",
+            "exit code 0",
+            f"exit {proc.returncode}: {_ag_cap(stderr or stdout)}",
+            "the raw non-secret error is relayed above; inspect the carrier",
+        )
+    try:
+        answer = json.loads(stdout)
+    except ValueError:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "the answer is not the expected JSON",
+            "a JSON object",
+            _ag_cap(stdout),
+            "the carrier is documented for sidecars only; the answer shape "
+            "may change",
+        )
+    response = answer.get("response") if isinstance(answer, dict) else None
+    if conversation is not None:
+        block = response.get("sendMessage") if isinstance(response, dict) else None
+        conv_id = block.get("recipientId") if isinstance(block, dict) else None
+    else:
+        block = response.get("newConversation") if isinstance(response, dict) else None
+        conv_id = block.get("conversationId") if isinstance(block, dict) else None
+    if not isinstance(conv_id, str) or not conv_id.strip():
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "the answer carries an empty conversationId",
+            "a non-empty conversation id",
+            f"conversationId={conv_id!r}",
+            "the carrier did not name the conversation; inspect the raw answer",
+        )
+
+    if args.json:
+        print(
+            json.dumps(
+                {"ok": True, "conversation_id": conv_id, "response": response},
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(
+            f"[OK] Pushed packet {packet_id} to conversation {conv_id} "
+            f"via {AG_CLI_NAME}"
+        )
+        print(json.dumps(response, ensure_ascii=False))
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # Subcommand: serve — Claude Code MCP Channel Provider
 # ---------------------------------------------------------------------------
 def _truncate_channel_content(subject: str, body: str) -> str:
@@ -1954,7 +2248,13 @@ def _native_provider_lines(
     _, _, inst_id = located
     binding, source = _declared_dispatcher_binding(registry, inst_id)
     if binding == "orchestrator-hosted":
-        provider = "zcode-session (delivers into a launched role chat)"
+        if _installation_harness(registry, inst_id) == "antigravity":
+            provider = (
+                "antigravity-agentapi (delivers into a role conversation via the "
+                "app CLI; needs ANTIGRAVITY_LS_ADDRESS in the agent terminal)"
+            )
+        else:
+            provider = "zcode-session (delivers into a launched role chat)"
     else:
         provider = "none (the dispatcher binding is not orchestrator-hosted)"
     mode = resolve_interaction_mode(registry, inst_id)
@@ -2149,10 +2449,36 @@ def build_parser() -> argparse.ArgumentParser:
     p_delivered.add_argument(
         "--via",
         required=True,
-        help="Sender-side provider that pushed the packet (zcode-session)",
+        help="Sender-side provider that pushed the packet (zcode-session or antigravity-agentapi)",
     )
     p_delivered.add_argument("--repo-root", default=None, help="Repository root path")
     p_delivered.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_push = sub.add_parser(
+        "push",
+        help="Sender-side: push a stored packet into an Antigravity role conversation via the agentapi CLI",
+    )
+    p_push.add_argument("--from-actor", required=True, help="Qualified sender actor_id")
+    p_push.add_argument("--role", required=True, help="Role id the packet is addressed to")
+    p_push.add_argument("--packet", required=True, help="Packet id (h-...)")
+    p_push.add_argument(
+        "--conversation",
+        default=None,
+        help="Existing conversation id; omit to start a new conversation",
+    )
+    p_push.add_argument(
+        "--full-body",
+        action="store_true",
+        help="Include the packet body in the message (opt-in; bounded by the same limit)",
+    )
+    p_push.add_argument(
+        "--timeout-seconds",
+        type=int,
+        default=AG_DEFAULT_TIMEOUT_SECONDS,
+        help=f"Bound on the agentapi call in seconds (default {AG_DEFAULT_TIMEOUT_SECONDS})",
+    )
+    p_push.add_argument("--repo-root", default=None, help="Repository root path")
+    p_push.add_argument("--json", action="store_true", help="Emit JSON output")
 
     p_serve = sub.add_parser(
         "serve", help="Run the stdio JSON-RPC 2.0 Claude Code channel provider"
@@ -2194,6 +2520,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "read": _cmd_read,
         "ack": _cmd_ack,
         "delivered": _cmd_delivered,
+        "push": _cmd_push,
         "serve": _cmd_serve,
         "doctor": _cmd_doctor,
     }

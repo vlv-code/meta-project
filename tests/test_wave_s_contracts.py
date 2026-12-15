@@ -451,6 +451,13 @@ class TestSessionToolsRedLine(unittest.TestCase):
                 self.assertIn("only by the intake dispatcher", text)
                 self.assertIn("stay with the intake dispatcher in every mode", text)
                 self.assertIn("exactly four session tools and no others", text)
+                # Lane N3 item 2 (D6): the line names both carriers — the
+                # ZCode session tools and the Antigravity agentapi commands —
+                # behind one wording.
+                self.assertIn(
+                    "the `agentapi` commands (`new-conversation`, `send-message`)",
+                    text,
+                )
 
     def test_system_prompt_copies_are_identical(self):
         self.assertEqual(_text(SYSTEM_PROMPTS[0]), _text(SYSTEM_PROMPTS[1]))

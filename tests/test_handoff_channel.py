@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import queue
 import re
 import shutil
@@ -167,6 +168,7 @@ def _run_cli(
     *,
     cwd: Path,
     timeout: float = 15.0,
+    env: Optional[Dict[str, str]] = None,
 ) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-X", "utf8", str(SCRIPT_PATH), *args],
@@ -175,6 +177,7 @@ def _run_cli(
         text=True,
         encoding="utf-8",
         timeout=timeout,
+        env=({**os.environ, **env} if env is not None else None),
     )
 
 
@@ -1361,6 +1364,642 @@ class TestDeliveryOrderHardening(HandoffFixtureTest):
             "nothing may be marked delivered when the send failed",
         )
         self.assertTrue(server._stop_event.is_set(), "the poller must stop instead of spinning")
+
+
+# ---------------------------------------------------------------------------
+# 11. Antigravity native carrier (lane N1, Assignment 8): the antigravity-agentapi
+#     sender provider and the push helper. No live Antigravity call, no network:
+#     the carrier is a fake agentapi the test writes onto PATH — agentapi.bat
+#     (CRLF batch) on Windows, a file named exactly agentapi (LF only,
+#     #!/bin/sh first line, mode 0755) on POSIX, one neutral spec behind both.
+#     The CSRF token is a sentinel the helper must never read, print or log.
+# ---------------------------------------------------------------------------
+AG_PROJECT = "acme/app"
+AG_INSTALL = "ag-main"
+AG_ACTOR_ALPHA = f"{AG_PROJECT}::antigravity::ag-main::agent-alpha"
+AG_ACTOR_BETA = f"{AG_PROJECT}::antigravity::ag-main::agent-beta"
+AG_TOKEN_SENTINEL = "SENTINEL-CSRF-DO-NOT-LEAK-9f3a"
+AG_CONV_NEW = "conv-new-42"
+AG_CONV_EXISTING = "conv-existing-7"
+AG_LS_ADDRESS = "127.0.0.1:9"
+
+AG_NEW_ANSWER = json.dumps(
+    {"response": {"newConversation": {"prompt": "x", "conversationId": AG_CONV_NEW}}}
+)
+AG_SEND_ANSWER = json.dumps(
+    {"response": {"sendMessage": {"recipientId": AG_CONV_EXISTING, "content": "x"}}}
+)
+# The characters cmd.exe interprets through the batch wrapper (design 10.3).
+AG_REFUSED_CHARS = ["&", "|", "<", ">", "^", "%", "!", '"', "(", ")"]
+
+
+def _ag_actor(role_id: str, harness: str = "antigravity") -> str:
+    return f"{AG_PROJECT}::{harness}::{AG_INSTALL}::{role_id}"
+
+
+def _ag_profile_text(role_id: str, actor_id: str, harness: str = "antigravity") -> str:
+    return (
+        "---\n"
+        f'name: "{role_id}"\n'
+        f'role_id: "{role_id}"\n'
+        f'harness_id: "{harness}"\n'
+        f'installation_id: "{AG_INSTALL}"\n'
+        f'actor_id: "{actor_id}"\n'
+        "---\n"
+        f"# Agent Role Passport: {role_id}\n"
+    )
+
+
+def _ag_registry(*, harness: str = "antigravity", binding: str = "orchestrator-hosted") -> Dict[str, Any]:
+    inst: Dict[str, Any] = {"harness_id": harness, "status": "active"}
+    if binding is not None:
+        inst["orchestration"] = {
+            "native_orchestrator": binding == "orchestrator-hosted",
+            "dispatcher_binding": binding,
+            "interaction_mode": "route",
+        }
+    return {
+        "schema_version": "1.1.0",
+        "project_id": AG_PROJECT,
+        "installations": {AG_INSTALL: inst},
+        "roles": {
+            "agent-alpha": {
+                "bindings": {
+                    AG_INSTALL: {
+                        "actor_id": _ag_actor("agent-alpha", harness),
+                        "status": "active",
+                        "profile_path": PROFILE_ALPHA,
+                    }
+                }
+            },
+            "agent-beta": {
+                "bindings": {
+                    AG_INSTALL: {
+                        "actor_id": _ag_actor("agent-beta", harness),
+                        "status": "active",
+                        "profile_path": PROFILE_BETA,
+                    }
+                }
+            },
+        },
+        "scenario": {
+            "profile": "active_development",
+            "delegation_level": "controlled",
+            "handoff_relay": "enabled",
+        },
+    }
+
+
+def _build_ag_repo(root: Path, *, harness: str = "antigravity", binding: str = "orchestrator-hosted") -> None:
+    _write_text(root / REGISTRY_REL, json.dumps(_ag_registry(harness=harness, binding=binding), indent=2) + "\n")
+    _write_text(root / PROFILE_ALPHA, _ag_profile_text("agent-alpha", _ag_actor("agent-alpha", harness), harness))
+    _write_text(root / PROFILE_BETA, _ag_profile_text("agent-beta", _ag_actor("agent-beta", harness), harness))
+    _write_text(root / BOUNDARIES_REL, "# Boundaries\n\n## Green Zone\n- `scripts/**`\n")
+
+
+def _ag_spec(
+    stdout: Optional[List[str]] = None,
+    stderr: Optional[List[str]] = None,
+    exit_code: int = 0,
+    sleep: int = 0,
+) -> Dict[str, Any]:
+    """The platform-neutral description of the fake agentapi: what to print
+    on stdout, what on stderr, the exit code, a sleep. The two translators
+    below render it in each script language; no test passes script syntax of
+    its own to the fixture."""
+    return {
+        "stdout": list(stdout or ()),
+        "stderr": list(stderr or ()),
+        "exit_code": exit_code,
+        "sleep": sleep,
+    }
+
+
+def _ag_batch_body(spec: Dict[str, Any]) -> str:
+    """The cmd.exe batch body (Windows) of one spec: CRLF, @echo off first,
+    the sleep as a ping, the stdout lines as echo, the stderr lines through
+    1>&2, the exit code through exit /b — the bytes the fixture wrote before
+    the N1 follow-up lane, shape for shape."""
+    lines = ["@echo off"]
+    if spec.get("sleep"):
+        lines.append(f"ping -n {int(spec['sleep'])} 127.0.0.1 > nul")
+    for line in spec.get("stdout", ()):
+        lines.append("echo " + line)
+    for line in spec.get("stderr", ()):
+        lines.append("echo " + line + " 1>&2")
+    if spec.get("exit_code"):
+        lines.append(f"exit /b {int(spec['exit_code'])}")
+    return "".join(line + "\r\n" for line in lines)
+
+
+def _ag_sh_body(spec: Dict[str, Any]) -> str:
+    """The /bin/sh body (POSIX) of one spec: LF only, the shebang first,
+    printf '%s\\n' as the printer (the /bin/sh may interpret echo escapes),
+    single quotes escaped, no cmd syntax anywhere. The sleep is terminal:
+    `exec sleep` replaces the script process, so the carrier's timeout kill
+    reaches the sleeper itself and no orphan child is left behind (the
+    design note of the packet) — the lines after it are unreachable by
+    design: the only sleeping spec is the hanging CLI, whose answer must
+    never arrive."""
+    lines = ["#!/bin/sh"]
+    if spec.get("sleep"):
+        lines.append(f"exec sleep {int(spec['sleep'])}")
+        return "\n".join(lines) + "\n"
+    for line in spec.get("stdout", ()):
+        lines.append("printf '%s\\n' '" + line.replace("'", "'\\''") + "'")
+    for line in spec.get("stderr", ()):
+        lines.append("printf '%s\\n' '" + line.replace("'", "'\\''") + "' >&2")
+    if spec.get("exit_code"):
+        lines.append(f"exit {int(spec['exit_code'])}")
+    return "\n".join(lines) + "\n"
+
+
+def _fake_ag_dir(base: Path, spec: Dict[str, Any], *, platform_name: Optional[str] = None) -> Path:
+    """Write the purpose-built fake agentapi for one neutral spec under
+    base/fakebin and return that directory; the carrier resolves it through
+    shutil.which("agentapi"). The target platform is an explicit argument
+    (the default the real one): Windows gets agentapi.bat (CRLF batch, as
+    before); POSIX gets a file named exactly agentapi — LF only, #!/bin/sh
+    first line, mode 0o755 — because which() on POSIX needs an executable
+    of exactly that name; PATHEXT is a Windows habit."""
+    d = base / "fakebin"
+    d.mkdir(parents=True, exist_ok=True)
+    if platform_name is None:
+        platform_name = "windows" if sys.platform == "win32" else "posix"
+    if platform_name == "windows":
+        (d / "agentapi.bat").write_bytes(_ag_batch_body(spec).encode("utf-8"))
+    elif platform_name == "posix":
+        script = d / "agentapi"
+        script.write_bytes(_ag_sh_body(spec).encode("utf-8"))
+        os.chmod(script, 0o755)
+    else:
+        raise ValueError(f"unknown fake-agentapi platform: {platform_name}")
+    return d
+
+
+def _ag_env(
+    fake_dir: Optional[Path] = None,
+    *,
+    ls: bool = True,
+    token: Optional[str] = AG_TOKEN_SENTINEL,
+    path_override: Optional[str] = None,
+) -> Dict[str, str]:
+    env: Dict[str, str] = {}
+    if ls:
+        env["ANTIGRAVITY_LS_ADDRESS"] = AG_LS_ADDRESS
+    if token is not None:
+        env["ANTIGRAVITY_CSRF_TOKEN"] = token
+    if path_override is not None:
+        env["PATH"] = path_override
+    elif fake_dir is not None:
+        env["PATH"] = str(fake_dir) + os.pathsep + os.environ["PATH"]
+    return env
+
+
+class TestAntigravityFakeFixture(unittest.TestCase):
+    """The fixture contract (lane N1 follow-up, packet h-a1b885709fdb): the
+    fake agentapi is platform-aware from one neutral spec. The POSIX artifact
+    can be requested and asserted on any host — the name, the shebang, the
+    LF-only bytes and the exec-bit call — and the two translators are pure
+    functions of the spec with their own tests. These run on Windows too:
+    the artifact is asked for explicitly, never assumed from the host."""
+
+    def test_the_posix_artifact_is_named_agentapi_with_a_shebang_and_lf_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = _fake_ag_dir(Path(tmp), _ag_spec(stdout=["x"]), platform_name="posix")
+            script = d / "agentapi"
+            self.assertTrue(script.exists(), "POSIX: a file named exactly agentapi")
+            self.assertFalse((d / "agentapi.bat").exists(), "POSIX: no batch file beside it")
+            raw = script.read_bytes()
+            self.assertNotIn(b"\r", raw, "POSIX: LF-only bytes, no carriage return anywhere")
+            self.assertTrue(raw.startswith(b"#!/bin/sh\n"), "POSIX: the shebang is the first line")
+
+    def test_the_posix_artifact_carries_the_exec_bit_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from unittest import mock
+
+            with mock.patch("os.chmod") as chmod:
+                _fake_ag_dir(Path(tmp), _ag_spec(stdout=["x"]), platform_name="posix")
+            calls = [c for c in chmod.call_args_list if c.args]
+            self.assertTrue(calls, "the exec bit is set through an os.chmod call")
+            self.assertIn(0o755, [c.args[1] for c in calls], "the mode is 0o755")
+            self.assertTrue(
+                all(str(c.args[0]).replace("\\", "/").endswith("/agentapi") for c in calls),
+                "the chmod targets the agentapi file, not a batch",
+            )
+
+    def test_the_translators_render_one_plain_spec_in_both_script_languages(self):
+        spec = _ag_spec(stdout=['say "hi"'], stderr=["warn"], exit_code=1)
+        batch = _ag_batch_body(spec)
+        sh = _ag_sh_body(spec)
+        # Windows: the CRLF batch as today — @echo off first, the lines in
+        # order, the stderr through 1>&2, the exit through exit /b.
+        self.assertTrue(batch.startswith("@echo off\r\n"))
+        self.assertNotIn("\n", batch.replace("\r\n", ""), "every LF belongs to a CRLF")
+        self.assertIn('echo say "hi"\r\n', batch)
+        self.assertIn("echo warn 1>&2\r\n", batch)
+        self.assertIn("exit /b 1\r\n", batch)
+        self.assertNotIn("ping -n", batch, "no sleep in the spec, no ping")
+        # POSIX: the shebang, LF only, printf as the printer, no cmd syntax.
+        self.assertTrue(sh.startswith("#!/bin/sh\n"))
+        self.assertNotIn("\r", sh, "the POSIX body is LF-only")
+        for cmd_syntax in ("@echo off", "exit /b", "ping -n", "> nul", "1>&2"):
+            self.assertNotIn(cmd_syntax, sh, f"the POSIX branch carries no {cmd_syntax}")
+        self.assertIn("printf '%s\\n' 'say \"hi\"'\n", sh)
+        self.assertIn("printf '%s\\n' 'warn' >&2\n", sh)
+        self.assertIn("exit 1\n", sh)
+
+    def test_the_sleep_spec_shapes_the_posix_kill_to_reach_the_sleeper(self):
+        spec = _ag_spec(stdout=[AG_NEW_ANSWER], sleep=6)
+        batch = _ag_batch_body(spec)
+        sh = _ag_sh_body(spec)
+        # Windows: the ping first, the answer after — as today.
+        body_lines = batch.split("\r\n")
+        self.assertEqual(body_lines[0], "@echo off")
+        self.assertEqual(body_lines[1], "ping -n 6 127.0.0.1 > nul")
+        self.assertTrue(body_lines[2].startswith("echo "), "the answer follows the sleep")
+        # POSIX: exec sleep is terminal — the script process IS the sleeper,
+        # so the carrier's timeout kill reaches it and no orphan child is
+        # left behind (the design note of the packet). The answer lines are
+        # unreachable by design: the only sleeping spec is the hanging CLI,
+        # whose answer must never arrive.
+        self.assertEqual(sh, "#!/bin/sh\nexec sleep 6\n")
+
+    def test_the_default_platform_is_the_real_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = _fake_ag_dir(Path(tmp), _ag_spec(stdout=["x"]))
+            expected = "agentapi.bat" if sys.platform == "win32" else "agentapi"
+            self.assertTrue((d / expected).exists(), f"the default writes {expected} on this host")
+            self.assertFalse((d / ("agentapi" if expected == "agentapi.bat" else "agentapi.bat")).exists())
+
+
+class AntigravityFixture(HandoffFixtureTest):
+    """Shared setup for the antigravity-agentapi tests."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        _build_ag_repo(self.root)
+
+    def send_packet(
+        self,
+        subject: str = "Review the seam",
+        body: str = "Facts attached.",
+        actor: Optional[str] = None,
+    ) -> str:
+        res = _run_cli(
+            [
+                "send", "--from-actor", actor or AG_ACTOR_ALPHA, "--to-role", "agent-beta",
+                "--subject", subject, "--body", body, "--json",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, f"send failed: {res.stderr}")
+        inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
+        files = sorted(inbox.glob("*.json"))
+        self.assertEqual(len(files), 1)
+        return json.loads(files[0].read_text(encoding="utf-8"))["packet_id"]
+
+    def inbox_count(self) -> int:
+        inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
+        return len(list(inbox.glob("*.json"))) if inbox.is_dir() else 0
+
+
+class TestAntigravityProviderPrecondition(AntigravityFixture):
+    def test_delivered_via_antigravity_agentapi_accepted_on_a_hosted_ag_installation(self) -> None:
+        packet_id = self.send_packet()
+        res = _run_cli(
+            [
+                "delivered", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id, "--via", "antigravity-agentapi",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn("antigravity-agentapi", res.stdout)
+        delivered = self.root / ".agents" / "handoffs" / "agent-beta" / "delivered"
+        self.assertEqual(len(list(delivered.glob("*.json"))), 1)
+        self.assertEqual(self.inbox_count(), 0)
+
+    def test_delivered_via_antigravity_agentapi_refused_on_a_standalone_binding(self) -> None:
+        _build_ag_repo(self.root, binding="standalone")
+        packet_id = self.send_packet()
+        res = _run_cli(
+            [
+                "delivered", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id, "--via", "antigravity-agentapi",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("orchestrator-hosted", res.stderr)
+        self.assertEqual(self.inbox_count(), 1, "a refused delivery moves nothing")
+
+    def test_delivered_via_antigravity_agentapi_refused_off_the_antigravity_harness(self) -> None:
+        _build_ag_repo(self.root, harness="zcode")
+        zcode_alpha = _ag_actor("agent-alpha", "zcode")
+        packet_id = self.send_packet(actor=zcode_alpha)
+        res = _run_cli(
+            [
+                "delivered", "--from-actor", zcode_alpha, "--role", "agent-beta",
+                "--packet", packet_id, "--via", "antigravity-agentapi",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("harness", res.stderr, "the refusal names the harness precondition")
+        self.assertIn("antigravity", res.stderr)
+        self.assertEqual(self.inbox_count(), 1, "a refused delivery moves nothing")
+
+    def test_delivered_via_an_unknown_provider_is_still_refused(self) -> None:
+        packet_id = self.send_packet()
+        res = _run_cli(
+            [
+                "delivered", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id, "--via", "not-a-provider",
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("unsupported delivery provider", res.stderr)
+
+
+class TestAntigravityPushContract(AntigravityFixture):
+    def test_new_conversation_path_prints_the_id_and_leaves_the_packet_pending(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn(AG_CONV_NEW, res.stdout)
+        self.assertEqual(self.inbox_count(), 1, "push does not move the packet")
+
+    def test_send_message_path_prints_the_target_id(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_SEND_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id, "--conversation", AG_CONV_EXISTING,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn(AG_CONV_EXISTING, res.stdout)
+
+    def test_json_output_carries_the_conversation_id_and_response(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id, "--json",
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["conversation_id"], AG_CONV_NEW)
+        self.assertIn("newConversation", json.dumps(payload["response"]))
+
+    def test_doorbell_text_is_the_pointer_plus_subject_and_names_the_role(self) -> None:
+        from scripts import handoff_channel
+
+        packet = {
+            "packet_id": "h-abc123def456",
+            "subject": "Review the seam",
+            "body": "A long body that must not travel by default.",
+            "from": {"role": "agent-intake-dispatcher", "actor_id": "x::antigravity::ag-main::agent-intake-dispatcher"},
+            "to": {"role": "agent-beta"},
+            "authority": "approved_plan",
+        }
+        first = handoff_channel._ag_message_text(packet, first=True, full_body=False)
+        self.assertIn("h-abc123def456", first)
+        self.assertIn("agent-beta", first)
+        self.assertIn("Review the seam", first)
+        self.assertIn("AGENTS.md", first, "the first message names the files the role activates from")
+        self.assertIn(".agents/project_knowledge", first)
+        self.assertIn("handoff_channel.py read", first, "the pointer names the read command")
+        self.assertNotIn("A long body", first, "the doorbell never carries the body")
+
+        resumed = handoff_channel._ag_message_text(packet, first=False, full_body=False)
+        self.assertIn("Review the seam", resumed)
+        self.assertNotIn("AGENTS.md", resumed, "a resumed conversation is not re-activated")
+
+        whole = handoff_channel._ag_message_text(packet, first=False, full_body=True)
+        self.assertIn("A long body", whole)
+
+
+class TestAntigravityPushFailClosed(AntigravityFixture):
+    def test_missing_cli_is_refused(self) -> None:
+        packet_id = self.send_packet()
+        bare = Path(self.temp_dir) / "barebin"
+        bare.mkdir(parents=True, exist_ok=True)
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(path_override=str(bare)),
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("agentapi", res.stderr)
+        self.assertEqual(self.inbox_count(), 1)
+
+    def test_absent_ls_address_is_refused_before_any_call(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake, ls=False),
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("ANTIGRAVITY_LS_ADDRESS", res.stderr)
+
+    def test_nonzero_exit_relays_the_raw_error_without_the_token(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(
+            Path(self.temp_dir),
+            _ag_spec(stderr=['{"error": "fake agentapi failure"}'], exit_code=1),
+        )
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("fake agentapi failure", res.stderr)
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr)
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stdout)
+
+    def test_garbage_answer_is_refused(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=["this is not json"]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("JSON", res.stderr, "the refusal names the unparseable answer")
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr + res.stdout)
+
+    def test_empty_conversation_id_is_refused(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(
+            Path(self.temp_dir),
+            _ag_spec(stdout=['{"response":{"newConversation":{"conversationId":""}}}']),
+        )
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("conversationId", res.stderr, "the refusal names the empty id")
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr + res.stdout)
+
+    def test_over_limit_full_body_is_refused_never_truncated(self) -> None:
+        packet_id = self.send_packet(body="a" * 8001)
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id, "--full-body",
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("8000", res.stderr, "the refusal names the limit")
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr + res.stdout)
+
+    def test_a_hanging_cli_is_bounded_by_the_timeout(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(
+            Path(self.temp_dir),
+            _ag_spec(stdout=[AG_NEW_ANSWER], sleep=6),
+        )
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id, "--timeout-seconds", "1",
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+            timeout=30.0,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("timeout", res.stderr.lower(), "the refusal names the timeout")
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr + res.stdout)
+
+
+class TestAntigravityPushAdversarial(AntigravityFixture):
+    def test_each_cmd_metacharacter_in_the_subject_is_refused(self) -> None:
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
+        for char in AG_REFUSED_CHARS:
+            with self.subTest(char=char):
+                for stale in inbox.glob("*.json"):
+                    stale.unlink()
+                packet_id = self.send_packet(subject=f"Review the {char} seam")
+                res = _run_cli(
+                    [
+                        "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                        "--packet", packet_id,
+                    ],
+                    cwd=self.root,
+                    env=_ag_env(fake),
+                )
+                self.assertEqual(res.returncode, 2, f"char {char!r} must be refused")
+                self.assertIn(char, res.stderr, f"the refusal names {char!r}")
+                self.assertEqual(self.inbox_count(), 1, "a refusal moves nothing")
+
+    def test_a_newline_in_the_full_body_is_refused(self) -> None:
+        packet_id = self.send_packet(body="line one\nline two")
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id, "--full-body",
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("newline", res.stderr, "the refusal names the line break")
+
+    def test_a_cyrillic_subject_is_not_refused(self) -> None:
+        packet_id = self.send_packet(subject="Проверить шов C11")
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 0, f"a Cyrillic subject is not a metacharacter: {res.stderr}")
+        self.assertIn(AG_CONV_NEW, res.stdout)
+
+    def test_the_token_never_appears_in_any_output_on_the_success_path(self) -> None:
+        packet_id = self.send_packet()
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stdout)
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr)
+        for path in self.root.rglob("*"):
+            if path.is_file():
+                try:
+                    self.assertNotIn(AG_TOKEN_SENTINEL, path.read_text(encoding="utf-8", errors="replace"))
+                except (OSError, UnicodeDecodeError):
+                    pass
+
+
+class TestDoctorAntigravityProvider(AntigravityFixture):
+    def test_doctor_names_the_antigravity_provider_with_its_preconditions(self) -> None:
+        res = _run_cli(["doctor", "--from-actor", AG_ACTOR_ALPHA], cwd=self.root)
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn("antigravity-agentapi", res.stdout)
+        self.assertIn("ANTIGRAVITY_LS_ADDRESS", res.stdout)
+
+    def test_doctor_keeps_the_zcode_line_on_a_hosted_zcode_installation(self) -> None:
+        _build_ag_repo(self.root, harness="zcode")
+        res = _run_cli(["doctor", "--from-actor", _ag_actor("agent-alpha", "zcode")], cwd=self.root)
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn("zcode-session", res.stdout)
+        self.assertNotIn("antigravity-agentapi", res.stdout)
 
 
 if __name__ == "__main__":

@@ -54,9 +54,11 @@ no skill flips it on its own.
    the user when unsure. Provider by target context: `claude-channel` (Claude Code with
    the channel server running — instant delivery into the open session), `zcode-session`
    (ZCode with native session tools — an `orchestrator-hosted` installation and a live
-   launched chat for the target role), `hook-inbox` (any harness with the session-start
-   hook — delivery at the next session start), otherwise none (fall back to the
-   user-mediated handoff, manage rules 1-2).
+   launched chat for the target role), `antigravity-agentapi` (Antigravity — an
+   `orchestrator-hosted` installation on the `antigravity` harness; the sender pushes into
+   a role conversation through the app's own `agentapi` CLI), `hook-inbox` (any harness
+   with the session-start hook — delivery at the next session start), otherwise none (fall
+   back to the user-mediated handoff, manage rules 1-2).
 
 ### Phase 1: Build the packet from facts, not memory
 Gather facts by commands: raw `git log --oneline <range>` and `git diff --stat` for what
@@ -127,6 +129,16 @@ may mark it.
    its recovery ladder and its escalation: `references/dispatcher-loop.md`; the
    `chain` mode, in which roster peers send to each other:
    `references/chain-protocol.md`.
+
+#### `antigravity-agentapi`: the sender delivers through the app CLI
+Automatic mode implies `handoff_relay: enabled`, the `orchestrator-hosted` binding and an
+`antigravity` harness on the sender's installation; `doctor` states all three. The sender
+pushes a stored packet into a role conversation through the app's own `agentapi` CLI, then
+marks it: a packet is sent before it is delivered (at-least-once), and only the sender may
+mark it. The CSRF token is never read or printed by the tool.
+1. `python scripts/handoff_channel.py send ...` stores the packet and prints its id.
+2. `python scripts/handoff_channel.py push --from-actor <actor> --role <role_id> --packet <packet_id> [--conversation <id>]` starts a role conversation (no `--conversation`) or sends to a recorded one; the message is the doorbell — the pointer line plus the subject — and the receiver reads the packet with `read`. The push leaves the packet pending.
+3. `python scripts/handoff_channel.py delivered --from-actor <actor> --role <role_id> --packet <packet_id> --via antigravity-agentapi` moves the packet to `delivered/`.
 
 ### Phase 5: Receiving side
 - Instant (`claude-channel`): the packet arrives as a `notifications/claude/channel`

@@ -1,7 +1,9 @@
 # Dispatcher Loop — Reference (Wave S, `relay-handoff`; two modes since Wave U)
 
 One algorithm for the intake dispatcher on an installation whose roles run as
-launched chats (ZCode native session tools). The user talks to the dispatcher.
+launched chats — the ZCode native session tools, or the `agentapi` carrier on
+Antigravity (the variant below); one loop behind both. The user talks to the
+dispatcher.
 Intake, egress, the wait budget and the rules below are shared by two
 interaction modes; they differ in who carries a packet between roles:
 
@@ -109,6 +111,115 @@ user. An escalation never carries execute authority — the store writes it as
 Steps 2 to 4 keep the delivery order at-least-once: a packet is sent before
 it is delivered. A stop between them re-ships the packet at the role's next
 session start; the receiver de-duplicates by packet id.
+
+## The loop on the Antigravity carrier
+
+The same algorithm runs on an Antigravity installation through the `agentapi`
+carrier. Steps 1, 2 and 7 are unchanged; steps 3 to 6 bind to the carrier:
+
+3. Push: `python scripts/handoff_channel.py push --from-actor <dispatcher
+   actor> --role <role_id> --packet <packet_id> [--conversation <id>]` — the
+   helper runs `agentapi new-conversation` when no conversation is recorded
+   for the role and `agentapi send-message` when one is. The CSRF token never
+   travels: the helper inherits the terminal environment and reads no secret.
+4. Mark it delivered with `--via antigravity-agentapi`.
+5. Wait: there is no `WaitSessions` on this carrier. The dispatcher
+   conversation wakes on the role's reply message — the return path arrives
+   with `MESSAGE_PRIORITY_HIGH` and a timestamp — or on the role's ledger
+   row. The wait budget reads as the span between the push and the wake.
+6. Read the result from the reply message itself; there is no `ReadSession`
+   view. A missing or truncated result is reported as missing, never
+   reconstructed.
+
+A recovery ping is a short packet pushed to the role's recorded conversation
+(`push ... --conversation <id>`); `send-message` resumes a finished
+conversation, so a stalled role is nudged the same way the `SendToSession`
+retry nudges a ZCode chat.
+
+The monopoly of prompt rule 5 binds the carrier commands: the dispatcher
+alone starts and addresses conversations, and a role conversation never runs
+`agentapi new-conversation` or `agentapi send-message` under `route` — the
+guard in `hooks/dispatch.py` denies them in a role conversation, keyed on the
+conversation id resolved against the launch record. Both guards read the
+command line, not the wrapper: the agentapi CLI and the environment dump
+names (`env`, `printenv`, `set`) match by normalized basename — a path
+prefix, a `.bat` wrapper, quotes or edge punctuation like `(` or `$(` hide
+nothing. The match fires by command position — one principle for both
+guards: a bare word is a command at the start of the line or of a quoted
+segment, as the first word after a separator (`;`, `|`, `&`, `&&`, `||`) or
+after a launcher prefix (`call`, `start`, `@`, `xargs`, `nohup`, `time`,
+`sudo`, `exec`, `command`, `timeout`, `watch`, `parallel`, find's `-exec`
+and `-ok`, `cmd /c` and the like), or anywhere on the line when a shell-like
+executor token (`sh`, `bash`, `zsh`, `dash`, `ksh`, `cmd`, `powershell`,
+`pwsh`, `iex`, `invoke-expression`, `eval`, `start-process`, `wmic`,
+`cscript`, `wscript`) is on it — then any word may be executed as a command
+string. Round 4 extends it three ways: a `{` block opener counts like `(`
+and `$(` (a PowerShell script block, and `& { ... }`, run the first word
+inside as a command); a launcher trigger token of the principle on the line
+puts a bare dump name anywhere after it in a command position, exactly as
+the executor trigger does — the accepted cost, stated once: `timeout 30 ls
+env` denies too; and the two-word carrier name is the CLI name — a
+`language_server` token (with or without `.exe`) in a command position
+followed by `agentapi` is the carrier call, because that is how
+`agentapi.bat` reaches the backend. Round 5 moved the tokenizer to the root:
+outside quotes the lexer splits at the separator characters (`;`, `|`, `&` —
+a run of `&&` and `||` stays whole) and at the line breaks (LF, CRLF), so a
+glued form (`cd x|env`, `echo hi;env`, `git status&&env`) and a
+line-broken line read the name as a command; a quoted segment stays one
+token, and a separator or a line break inside quotes is data. Round 6
+extended the principle at the position rule itself: a keyword (`if`, `then`,
+`elif`, `else`, `while`, `until`, `do`, the negation `!`), a cmd condition
+(`if [not] defined NAME`, `if [not] exist PATH`, `if errorlevel N`), a
+comparison (`LHS==RHS`), an assignment word (`NAME=value`), a redirection
+word (`>`, `2>`, `>file`, the fd-duplication `2>&1`) or a word closing a
+case branch or a paren group opens the following word as a command — but
+only when the token itself sits in a command position; inside another
+command's arguments it is a word, not an opener, so `echo if env is set the
+build works` stays allowed and `if defined PATH set` denies. A quoted
+segment that starts the line or follows a separator is the command word
+itself: its basename is the whole content, and what is inside it is not
+tokenized. Round 7 closed the last open lines: a backtick pair outside
+single quotes is a command substitution for both guards, wherever it sits —
+its content is scanned as a command string regardless of the data gate, at
+the top level and inside a double-quoted segment (a commit message carrying
+it denies; a backtick inside single quotes stays a literal); `<(` and `>(`
+open a command exactly like `$(`, and inside double quotes the characters
+stay literal; `coproc` joins the keywords; inside a cmd condition the spaced
+comparison (`==`, `EQU`, `NEQ`, `LSS`, `LEQ`, `GTR`, `GEQ`, any case) is
+consumed as a unit and the command follows its right-hand side; and in the
+monopoly scan a flag with a separated value (`--model`, `--title`,
+`--profile`, `-m`) consumes that value — a value is a plain word, never a
+dash token nor a subcommand; a boolean flag consumes nothing
+when a monopoly subcommand follows it; a dash token followed by anything
+else fails closed and consumes that token — known booleans and unknown
+flags alike — while the documented order (the subcommand first, in either
+flag spelling) matches as before. An internal error of either guard denies
+with a reason; the hook never passes a line because a guard crashed. `set` is a listing from any prefix in a
+command position (its argument after a printer verb, and the assignment and
+option forms, excepted); the nameless dump family — `set`, `env`, `printenv`,
+`export -p`, the whole-environment cmdlets, the python and node whole-dump
+forms — binds the antigravity harness only, the only environment that
+carries the token, while the name rules bind every harness. Every quoted
+segment is still scanned recursively, a segment inside a segment too; the
+monopoly call matches when the CLI sits in a command position inside a
+segment a command string carries, so a quoted phrase that is data — a grep
+pattern, a commit message — stays allowed. The token's value is denied with any access syntax,
+while a bare presence test (`[ -n ... ]`, `if defined`, `Test-Path env:`,
+`'NAME' in os.environ`) stays allowed. The honest boundary: these guards
+prevent casual disclosure and casual monopoly calls from a command line;
+they are not a sandbox — a role with a shell reaches the environment through
+code (python, node, a compiled program) and runs the carrier through
+variable indirection, a script file, an `-EncodedCommand` payload, code
+embedding or an unknown interpreter or launcher. Known open, declared:
+after round 7 no guard line is known open beyond the list above — the
+backtick, process-substitution, `coproc`, spaced-comparison and
+flag-with-separated-value families deny now. The two facts the command line
+cannot settle stay with the live validation (N4) to record, not as open
+guard lines: which shell the Antigravity terminal runs `run_command` with,
+and whether the agentapi CLI's parser accepts a flag before the subcommand
+(the guard matches both orders and is written shell-agnostic on purpose). The red line text, the fail-closed defaults and the live
+validation bound the realistic surface; obfuscation-resistance is not
+claimed, and this declaration is the boundary.
 
 ## Wait budget
 

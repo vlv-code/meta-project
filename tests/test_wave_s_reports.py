@@ -470,5 +470,229 @@ class TestManageReportBuilderAndCli(unittest.TestCase):
         )
 
 
+# ---------------------------------------------------------------------------
+# Lane N2 (Assignment 8): binding and identity for Antigravity conversations.
+# D3 (the binding) and D4 (identity by conversation id) of plan section 10.10.
+# No live Antigravity call; the conversation ids are fixtures.
+# ---------------------------------------------------------------------------
+AG_INSTALLATION = "ag-main"
+AG_ROLE = "agent-dev-lead"
+AG_ACTOR = f"{PROJECT_ID}::antigravity::{AG_INSTALLATION}::{AG_ROLE}"
+AG_CONV_ID = "891c42af-9268-4ddd-a8ad-0d37c6dcb8d8"  # a conversation id (UUID)
+
+
+def _ag_report(launch=ABSENT, *, installation=AG_INSTALLATION, harness="antigravity",
+               actor=AG_ACTOR, role=AG_ROLE):
+    report = {
+        "schema_version": "1.1.0",
+        "report_type": "manage",
+        "project_id": PROJECT_ID,
+        "installation_id": installation,
+        "harness_id": harness,
+        "actor_id": actor,
+        "run_id": f"manage-n2-{installation}-1",
+        "init_run_id": "init-wave-s-1",
+        "status": "awaiting_decision",
+        "git_state": dict(GIT_STATE),
+        "scenario": dict(SCENARIO),
+        "roles": {"preserved": [], "created": [role], "adapted": [], "archived": []},
+        "bindings": {
+            role: {
+                installation: {
+                    "status": "active",
+                    "actor_id": actor,
+                    "profile_path": ".agents/team/agent-dev-lead/profile.md",
+                }
+            }
+        },
+    }
+    if launch is not ABSENT:
+        report["launch"] = launch
+    return report
+
+
+def _ag_launch(conv_id=AG_CONV_ID, role=AG_ROLE, **overrides):
+    role_entry = {
+        "session_id": conv_id,
+        "model": MODEL,
+        "activation": "verified",
+        "attempts": 1,
+        "detail": f"ACTIVATED | {AG_ACTOR}",
+    }
+    launch = {
+        "binding": "orchestrator-hosted",
+        "models": {role: MODEL},
+        "roles": {role: role_entry},
+    }
+    for key, value in overrides.items():
+        target = role_entry if key.startswith("role_") else launch
+        name = key[5:] if key.startswith("role_") else key
+        if value is ABSENT:
+            target.pop(name, None)
+        else:
+            target[name] = value
+    return launch
+
+
+class TestAntigravityBinding(unittest.TestCase):
+    def test_a_hosted_binding_validates_on_an_antigravity_installation(self):
+        # D3: native_orchestrator reads the same on antigravity; the existing
+        # rule already accepts a hosted binding on any harness.
+        block = {
+            "native_orchestrator": True,
+            "dispatcher_binding": "orchestrator-hosted",
+            "interaction_mode": "route",
+        }
+        self.assertEqual(verify_identity.validate_orchestration_block(AG_INSTALLATION, block), [])
+
+    def test_a_hosted_binding_without_native_orchestrator_is_refused(self):
+        block = {"dispatcher_binding": "orchestrator-hosted", "interaction_mode": "route"}
+        errors = verify_identity.validate_orchestration_block(AG_INSTALLATION, block)
+        self.assertTrue(any("native_orchestrator" in e for e in errors), errors)
+
+
+class TestAntigravityLaunchConversationId(unittest.TestCase):
+    def test_a_conversation_id_is_accepted_on_an_antigravity_installation(self):
+        errors = _errors(_ag_report(_ag_launch()), "manage")
+        self.assertEqual(errors, [])
+
+    def test_an_empty_conversation_id_is_refused(self):
+        errors = _errors(_ag_report(_ag_launch(conv_id="")), "manage")
+        self.assertTrue(_named(errors, AG_ROLE, "session_id"), errors)
+
+    def test_a_zcode_session_id_is_refused_on_an_antigravity_installation(self):
+        errors = _errors(_ag_report(_ag_launch(conv_id=SESSION_ID)), "manage")
+        self.assertTrue(_named(errors, AG_ROLE, "session_id"), errors)
+
+    def test_a_conversation_id_is_refused_on_a_zcode_installation(self):
+        errors = _errors(_manage_report(_launch(role_session_id=AG_CONV_ID)), "manage")
+        self.assertTrue(_named(errors, ROLE, "session_id"), errors)
+
+
+def _write_manage_report(repo: Path, report: dict) -> None:
+    """Write a manage report into the report dir of its installation; no
+    latest.json pointer, so find_latest_report falls back to newest-by-mtime."""
+    from scripts._report_intake import get_report_dir
+
+    target = get_report_dir(repo, report["installation_id"], "manage")
+    target.mkdir(parents=True, exist_ok=True)
+    (target / f"{report['run_id']}.json").write_text(
+        json.dumps(report, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+class TestInspectorAntigravityTruth(unittest.TestCase):
+    def test_resolve_orchestration_reads_an_antigravity_hosted_binding(self):
+        # The inspector resolves an orchestration block harness-agnostically, so
+        # an antigravity hosted binding reads truthfully (no new classifier
+        # branch): binding, native orchestrator and source.
+        from scripts.inspect_meta_project import resolve_orchestration
+
+        installations = {
+            AG_INSTALLATION: {
+                "harness_id": "antigravity",
+                "orchestration": {
+                    "native_orchestrator": True,
+                    "dispatcher_binding": "orchestrator-hosted",
+                    "interaction_mode": "route",
+                },
+            }
+        }
+        orch = resolve_orchestration(installations, AG_INSTALLATION)
+        self.assertEqual(orch["dispatcher_binding"], "orchestrator-hosted")
+        self.assertEqual(orch["native_orchestrator"], True)
+        self.assertEqual(orch["dispatcher_binding_source"], "registry")
+
+
+class TestResolveConversationIdentity(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="n2_identity_")).resolve()
+        (self.root / ".agents").mkdir(parents=True, exist_ok=True)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def _registry(self, installations):
+        reg = {
+            "schema_version": "1.1.0",
+            "project_id": PROJECT_ID,
+            "installations": installations,
+            "roles": {AG_ROLE: {"bindings": {}}},
+            "scenario": {"profile": "active_development"},
+        }
+        (self.root / ".agents" / "meta-project.json").write_text(
+            json.dumps(reg, ensure_ascii=False), encoding="utf-8"
+        )
+        return reg
+
+    def _bind(self, installation, harness, actor, role=AG_ROLE):
+        reg = json.loads((self.root / ".agents" / "meta-project.json").read_text(encoding="utf-8"))
+        reg["roles"][role]["bindings"][installation] = {
+            "actor_id": actor,
+            "status": "active",
+            "profile_path": ".agents/team/agent-dev-lead/profile.md",
+        }
+        (self.root / ".agents" / "meta-project.json").write_text(
+            json.dumps(reg, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def test_a_recorded_conversation_id_resolves_to_its_role_and_actor(self):
+        self._registry({AG_INSTALLATION: {"harness_id": "antigravity", "status": "active"}})
+        self._bind(AG_INSTALLATION, "antigravity", AG_ACTOR)
+        _write_manage_report(self.root, _ag_report(_ag_launch()))
+        role, inst, actor = verify_identity.resolve_conversation_identity(self.root, AG_CONV_ID)
+        self.assertEqual((role, inst, actor), (AG_ROLE, AG_INSTALLATION, AG_ACTOR))
+
+    def test_an_unrecorded_id_is_refused(self):
+        self._registry({AG_INSTALLATION: {"harness_id": "antigravity", "status": "active"}})
+        self._bind(AG_INSTALLATION, "antigravity", AG_ACTOR)
+        _write_manage_report(self.root, _ag_report(_ag_launch()))
+        with self.assertRaises(ValueError):
+            verify_identity.resolve_conversation_identity(self.root, "00000000-0000-0000-0000-000000000000")
+
+    def test_an_id_on_two_roles_is_refused(self):
+        self._registry({AG_INSTALLATION: {"harness_id": "antigravity", "status": "active"}})
+        self._bind(AG_INSTALLATION, "antigravity", AG_ACTOR)
+        launch = _ag_launch()
+        second = "agent-quality-guardian"
+        launch["roles"][second] = dict(launch["roles"][AG_ROLE], session_id=AG_CONV_ID)
+        launch["models"][second] = MODEL
+        _write_manage_report(self.root, _ag_report(launch))
+        with self.assertRaises(ValueError):
+            verify_identity.resolve_conversation_identity(self.root, AG_CONV_ID)
+
+    def test_an_id_on_two_installations_is_refused(self):
+        self._registry({
+            AG_INSTALLATION: {"harness_id": "antigravity", "status": "active"},
+            "ag-two": {"harness_id": "antigravity", "status": "active"},
+        })
+        self._bind(AG_INSTALLATION, "antigravity", AG_ACTOR)
+        self._bind("ag-two", "antigravity", AG_ACTOR, )
+        _write_manage_report(self.root, _ag_report(_ag_launch()))
+        _write_manage_report(
+            self.root,
+            _ag_report(_ag_launch(), installation="ag-two", actor=AG_ACTOR),
+        )
+        with self.assertRaises(ValueError):
+            verify_identity.resolve_conversation_identity(self.root, AG_CONV_ID)
+
+    def test_an_id_on_a_non_antigravity_harness_is_refused(self):
+        self._registry({"zc-two": {"harness_id": "zcode", "status": "active"}})
+        zc_actor = f"{PROJECT_ID}::zcode::zc-two::{AG_ROLE}"
+        self._bind("zc-two", "zcode", zc_actor)
+        _write_manage_report(
+            self.root,
+            _ag_report(
+                _ag_launch(conv_id=AG_CONV_ID),
+                installation="zc-two",
+                harness="zcode",
+                actor=zc_actor,
+            ),
+        )
+        with self.assertRaises(ValueError):
+            verify_identity.resolve_conversation_identity(self.root, AG_CONV_ID)
+
+
 if __name__ == "__main__":
     unittest.main()
