@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://www.python.org/)
-[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.7-orange.svg)](CHANGELOG.md)
+[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.8-orange.svg)](CHANGELOG.md)
 [![CI](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml/badge.svg)](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml)
 [![Boosty](https://img.shields.io/badge/Donate-Boosty-F15F2C.svg)](https://boosty.to/oovlvoo)
 [![USDT TON](https://img.shields.io/badge/Donate-USDT%20TON-26A17B.svg)](#support-the-project)
@@ -202,7 +202,7 @@ Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zon
   - `skills/record-observation/` — Skill for categorized logging of observations into `observations.md` with duplicate suppression and compaction triggers.
   - `skills/sync-architecture/` — Skill for structural manifest analysis and component map synchronization.
   - `skills/triage-incident/` — Evidence-first epistemic triage skill for split-runtime silent failures: enforces empirical artifact checks, unmasked stderr capture, PROBE -> record-evidence -> promote gating, diagnostic Circuit Breaker, and Error-Path / Fallback-Masking audits (see docs/decisions_and_roadmap.md §10).
-  - `skills/relay-handoff/` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly via a channel provider (Claude Code) or native session tools on an `orchestrator-hosted` installation (ZCode), otherwise at the next session start via the session-start hook banner.
+  - `skills/relay-handoff/` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly via a channel provider (Claude Code), via native session tools on a ZCode `orchestrator-hosted` installation, or via the app's own `agentapi` CLI on an Antigravity `orchestrator-hosted` installation (the `push` helper), otherwise at the next session start via the session-start hook banner.
   - `skills/relaunch-team/` — OPTIONAL (installation binding `orchestrator-hosted`, scenario `handoff_relay: enabled`): recreates the role chats that manage launched on this installation — archives them, relaunches every role from its stored system prompt on the recorded model defaults, and writes a manage report with an empty changes list.
 - **`scripts/`**:
   - `scripts/inspect_meta_project.py` — Zero-dependency deterministic inspection engine evaluating the 8 canonical repository states, capability matrix, and worktree awareness (supports `--json`, `--read-only`, and `--harness`/`--installation` runtime context).
@@ -217,7 +217,7 @@ Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zon
   - `scripts/triage_incident.py` — Zero-dependency epistemic triage CLI implementing deterministic subcommands: `probe`, `record-evidence`, `promote` (fail-closed gate preventing premature fix tasks), `close-probe` (closes a verified probe in place), `check-tasks`, and `artifact` comparison.
 - **`hooks/`**:
   - `hooks/install.py` — Zero-dependency multi-harness hook installer (`install`/`verify`/`uninstall` for Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex, and local Git `pre-commit`).
-  - `hooks/dispatch.py` — Zero-dependency event dispatcher mapping `pre-tool-use` (boundary gate, `Bash`/`run_command` anti-bypass guard, and — on `orchestrator-hosted` installations with launch records — the mode-aware session-tool red line and the ledger-write guard of the interaction topology, fail-closed), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation`, and `session-start` (<4000-character context injection) with strict stdout purity.
+  - `hooks/dispatch.py` — Zero-dependency event dispatcher mapping `pre-tool-use` (boundary gate, `Bash`/`run_command` anti-bypass guard, the CSRF-token print guard and the agentapi monopoly guard — fail-closed, matched by command position, honest boundary in `skills/relay-handoff/references/dispatcher-loop.md` — and, on `orchestrator-hosted` installations with launch records, the mode-aware session-tool red line and the ledger-write guard of the interaction topology), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation`, and `session-start` (<4000-character context injection) with strict stdout purity.
   - `hooks/hooks.json` — Native plugin hooks manifest for Claude Code / ZCode registering `SessionStart`, `PreToolUse` (`--red-policy ask`), `PostToolUseFailure`, and `PreCompact`.
   - `hooks.json` — Native Antigravity plugin-root hooks manifest (`meta-project-guard`: `SessionStart`, `PreToolUse` with `--red-policy ask`, `PostToolUse`, `PreInvocation`).
 - **`docs/`**:
