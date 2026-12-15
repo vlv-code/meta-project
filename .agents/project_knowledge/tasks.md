@@ -233,7 +233,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] **Assignment 8:** Antigravity native carrier through agentapi - the provider seam, binding and identity, texts and guards, live validation on App 2.38.0
   - plan: docs/superpowers/plans/2026-12-15-antigravity-native-carrier.md
   - mode: route
-  - status: open — 47 of 47 tasks closed
+  - status: open — 53 of 53 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] Step 295: Routing: lane N1 (the provider seam in handoff_channel.py) handed to the dev lead; N2 and N3 follow it, N4 needs the owner's hands, N5 is the Guardian's acceptance
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 11:51] Step 296: Lane N1 (Assignment 8): the antigravity-agentapi provider seam in handoff_channel.py - design record, RED, GREEN
   - goal: Design record in plan section 10, then RED contract and adversarial tests (fake agentapi on PATH, no live call), then GREEN: provider preconditions as data, a push helper, doorbell text, fail-closed refusals, CSRF token silence, doctor line
@@ -382,6 +382,27 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Report packet to the dispatcher: commits, the parity check line, push and CI verdicts, main sha and version, tag, release run and gh release view fields, porcelain empty, zero ahead of origin/dev
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 01:08] Step 342: Steward's release lane part 2 (Step 341) verified: four commits and the push of sixteen commits are real (e850b71 equals origin/dev), the CHANGELOG verbatim, both CI runs red - nine tests of section 11 on the POSIX leg; the fixture fix routed to the dev lead (packet h-a1b885709fdb)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 01:09] Step 343: N1 follow-up: the platform-aware fake agentapi fixture (the nine carrier tests, CI POSIX red)
+  - goal: make the fake agentapi of tests/test_handoff_channel.py platform-aware from one neutral description so the nine tests pass on the POSIX CI legs without a skip guard, RED first
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the fixture contract on Windows, implement the translator and the platform-aware fixture, whole file green, gates, battery, close, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 01:24] Step 344: The fixture fix of the dev lead (Step 343) verified by the dispatcher: one file, the POSIX bodies executed under a real sh with 0 mismatches, the four affected classes green on Windows; the Guardian's narrow verification routed (packet h-ae76709f5318)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-16 01:25] Step 345: Lane N5 narrow verification of the N1 follow-up: the platform-aware fake agentapi (packet h-ae76709f5318)
+  - goal: RED/GREEN replay of the fixture-contract class, POSIX branch by my own means under a real sh, H1-H10 rulings, regression lock (51 + battery 1513), skip-delta and fail-fast grep notes, verdict Part V
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verdict packet to the dispatcher gating the next push, tag and release
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 01:34] Step 346: Guardian verdict on the fixture fix (Step 345): ACCEPT - the release lane part 3 routed to the Steward (packet h-9f573bbeb06a): commit, push, CI on five legs, the main sync, the tag, the release
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-16 01:35] Step 347: Assignment 8 release lane part 3: fixture-fix commits, push dev, CI verdicts on every leg, main sync, tag v1.0.0-beta.8, GitHub release
+  - goal: Commit the platform-aware fake agentapi fixture fix (one test commit + one docs commit with the Guardian's Part V), push dev, read all five validate legs and the aggregate gate, confirm the main sync, tag v1.0.0-beta.8 on the synced main commit and publish the GitHub release through the workflow — on the owner's words of Steps 327 and 338
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Report packet to the dispatcher: commits, the no-CHANGELOG-delta line, gates and battery, the per-leg CI verdicts, main sha and version, the tag, the release run and gh release view fields, porcelain empty, zero ahead of origin/dev
 
 
 

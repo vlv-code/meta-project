@@ -424,6 +424,7 @@ Why a crash is a leak: `_token_guard_denies` is called **bare** in `_handle_pre_
 ## Verdict (round 7): REWORK — one item, R23, small
 
 Reasons: (1) the five rules and their completion all work as designed — 163 of my 164 lines hold, including the full regression lock (the 12 flipped lines deny, P28 denies, the 96 unchanged lines hold); (2) but rule A's gate lift introduced a fail-open crash: an empty or whitespace-only backtick pair inside any scanned segment crashes the token guard (IndexError, hook exit 1, empty stdout = non-blocking error = proceed), the token guard lacks the fail-closed wrapper the agentapi guard has, and the crash masks real denials on lines bash actually executes (C3/C4 hidden dumps, C6 hidden monopoly call); (3) the rewritten Known-open sentence claims no guard line is open beyond the boundary — false until R23 lands; (4) everything else is clean: the rulings a-e all confirmed, the sixteen drivers 378 lines 0 mismatches, the texts true except the one boolean-flag clause (wording fix), the gates green. The fix is one guard line, one wrapper and the RED tests — the dev lead can land it quickly, and the Known-open sentence is then true as written.
+
 ---
 
 # Part IV — R23/R23b narrow re-verification (Step 339, packet h-72066fe4e690)
@@ -490,3 +491,65 @@ The handler proceeds to the next guard only when the previous returned None — 
 ## Verdict (round 7 after R23 and R23b): ACCEPT
 
 Reasons: (1) the R23 crash is closed on every line I probed — zero crashes, the three maskers deny, the harmless empty substitutions allow per the bash bytes; (2) the fail-closed rule holds by my own means on all four guards and every harness — an internal error denies with a class-only reason, never the command text; (3) the audit confirms every guard reason sits in its own try/except and an exception in one guard can never skip another; (4) R23b and the addendum work on all seven of my flag lines, and the two regression flips (A14, E08) are the legitimate semantics round 7b changed; (5) the 164-line regression lock holds in full — 181/181 as expected; (6) the texts are true in every clause and the Known-open sentence is true now; (7) the nineteen drivers re-run by me clean; (8) all gates green and the battery clean. The release path — commit, push dev, tag v1.0.0-beta.8, the GitHub release — is clear from my side.
+
+---
+
+# Part V — the N1 follow-up: the platform-aware fake agentapi (Step 345, packet h-ae76709f5318)
+
+**Date:** 2026-12-16
+**Actor:** vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+**Tree:** HEAD `e850b71` == origin/dev; uncommitted on top: `tests/test_handoff_channel.py` (+169/-20) and the ledger rows (Steps 342-343, telemetry). `scripts/handoff_channel.py` untouched — the carrier failed closed as designed.
+**Method:** narrow — this one file and what it must prove. The RED replay of the fixture-contract class on a scratch copy; the POSIX branch rendered from the real module and executed under a real dash (the host turned out to carry one), under Git Bash's sh (bash 5.2.37 as sh) and under bash --posix; the carrier's resolution/launch/timeout/decode code read; H1-H10 ruled one by one; the whole-file regression and the battery once; the two CI skips and the skip delta named from the workflows and the run logs; the fail-fast grep over `tests/`.
+
+## 25. The RED/GREEN replay (ask 1)
+
+- **RED:** a scratch copy of the test file with the four implementation defs (`_ag_spec`, `_ag_batch_body`, `_ag_sh_body`, the new `_fake_ag_dir`) stripped — the contract class runs **5 errors, every one `NameError: name '_ag_spec' is not defined`**. The tree stayed untouched by the replay.
+- **GREEN:** on the tree, `TestAntigravityFakeFixture` — **Ran 5, OK**. The contract discriminates exactly as the dev lead reported (RED 5 / GREEN 5).
+
+## 26. The POSIX branch by my own means (ask 2)
+
+The host carries a **real `/usr/bin/dash`** (a 118 KB dash binary, not bash) beside Git Bash's sh (bash 5.2.37 as sh) and bash --posix — the dispatcher's named limit "bash in POSIX mode is not dash" is lifted on the mechanics side:
+
+- **21/21 case×runner executions OK** (7 cases × dash / sh-as-sh / bash --posix), byte-identical across the three runners: the new-conversation answer, the send-message answer, stderr + exit 1 (stdout empty, rc 1), the garbage line, the empty-conversationId JSON, the two-line spec, and the quoting torture line —
+
+  ```text
+  it's a 'test' $HOME `id` %s * ? "dq" \bslash" é 100% done
+  ```
+
+  — passing through **literally under real dash**: the `printf '%s\n' '<line>'` printer with the `'\''` escape behaves as the POSIX text says (no expansion of `$HOME`, no command substitution from the backticks, no glob, `%s` inert as an argument, `é` intact).
+- **The hang/kill path (H5):** the sleep spec renders exactly `#!/bin/sh\nexec sleep 3\n`; `subprocess.run(..., timeout=1.0)` raises `TimeoutExpired` under both dash and sh-as-sh; **no orphan sleep.exe remained** (PID-diff check, before/after). A named nuance, not a contest: on this MSYS Windows host the 1.0 s kill did not reach the exec'd sleeper — it ran to natural completion (the TimeoutExpired surfaced at 3.09 s). That is the MSYS exec/PID artifact of Windows; on Linux `exec(2)` replaces the process image in place, so the spawned PID **is** the sleeper and the carrier's timeout kill reaches it — the CI leg on the next push is the execution proof. The Windows carrier uses the .bat fake regardless, and its hang test passes today.
+- **The artifact facts (P9):** `_fake_ag_dir(..., platform_name="posix")` writes exactly one file, named `agentapi`, no CR byte anywhere, `#!/bin/sh\n` as the first line — the contract re-checked on the probe path, not only inside the test.
+- **dash identity (P10):** `$BASH_VERSION` is empty under the runner — dash, not bash in disguise.
+- **The carrier code read:** resolution is `shutil.which("agentapi")` (handoff_channel.py:1499 — no extension; PATHEXT is a Windows habit); the launch is list-form argv without a shell (`[cli, "new-conversation", text]`, :1510-1512) so the kernel honors the shebang; the timeout refusal carries both "timed out" and "timeout" (:1522 — the substring the hang assertion looks for); the decode is explicit `utf-8, errors="replace"` (:1536-1537); every refusal path (absent CLI, OSError, non-zero exit, bad JSON, empty id) is platform-neutral Python. The only platform-dependent steps are which() + exec — covered above.
+- **The one fake-absence test is safe:** `test_missing_cli_is_refused` (:1802) overrides PATH to a bare directory explicitly — the refusal fires by construction on every platform, with or without the fixture fix. The four Precondition tests are about the delivered marker, not PATH. No other test in the file depends on the fake being absent.
+
+## 27. H1-H10 — the rulings (ask 2)
+
+| H | Claim | Ruling | Reason |
+|---|---|---|---|
+| H1 | which() finds the extension-less executable on ubuntu | **confirmed (mechanism)** | the carrier calls `shutil.which("agentapi")` (:1499); POSIX which scans PATH for X_OK files and knows no PATHEXT (stdlib semantics); the fixture writes exactly that name with the 0o755 chmod (contract GREEN + my P9). The ubuntu execution itself is the next CI push. |
+| H2 | /bin/sh is dash; printf is a builtin; the shebang is taken | **confirmed (mechanics executed)** | 21/21 under a real dash on this host (section 26); printf is a POSIX special builtin; ubuntu-latest's /bin/sh being dash is the documented Ubuntu default — the distribution fact rides CI. |
+| H3 | chmod lands the bits regardless of umask | **confirmed (spec + contract)** | chmod(2) sets the mode bits explicitly; umask only masks creation. The contract test asserts the 0o755 call targeting the agentapi file (GREEN); Windows os.chmod is a no-op, so the bits land on the runner. |
+| H4 | write_bytes keeps LF | **confirmed (executed)** | my P9 + the contract: the artifact bytes carry no CR, shebang first, on this host and inside the test. |
+| H5 | the timeout kill reaches exec sleep | **confirmed (semantics), with the named MSYS nuance** | on Linux exec(2) is in place: the spawned PID is the sleeper; CPython's run() kills the child on timeout. Executed here: the TimeoutExpired fires, no orphan remains; the 3.09 s surface time is the MSYS Windows artifact (section 26), not Linux behavior. |
+| H6 | the whole push path behaves on POSIX | **plausible (code-confirmed)** | every step is platform-neutral Python except which()+exec (sections 26-27); the full-path execution on ubuntu is the next CI push. |
+| H7 | the nine assertions hold on POSIX | **plausible (code-confirmed)** | the refusal texts are carrier-side and platform-identical; the timeout message carries "timed out"/"timeout" (:1522); the stderr relay is the same code path; once resolution succeeds the assertions are neutral. |
+| H8 | the Cyrillic subject travels argv; the fake prints fixed ASCII | **confirmed (body neutrality, executed) / plausible (the argv round-trip on ubuntu)** | the specs carry only the fixed answer/garbage/empty-id lines — the subject never enters the fake's body (the translators render spec lines only; my 21 executions). The metacharacter and over-limit refusals fire carrier-side before any CLI call. The argv round-trip on ubuntu (UTF-8 locale) is the CI remainder; the test passes through Windows argv today. |
+| H9 | the two CI skips are not these nine | **confirmed — and named** | the -v leg logs name both skip lines (exactly 2 in the log): the CRLF-translation test (test_compact_memory.py:990, "text-mode CRLF translation exists only on Windows") and `test_junction_escape_write_refused` (test_update_engine_security.TestSEC1SymlinksAndJunctions, "junction variant is Windows-specific; symlink variant covers POSIX"). Neither is in section 11; this lane touches neither. The dev lead's "cannot be identified without a POSIX run" is superseded — the logs identify them. |
+| H10 | no other test depends on the old list form | **confirmed (executed grep)** | all 16 `_fake_ag_dir(` call sites (3 contract + 13 real) pass `_ag_spec(...)`; zero old-form calls remain; the only cmd-syntax text left in the file is the batch translator and its own assertions. |
+
+## 28. The regression lock and the battery (ask 3)
+
+- Whole file on Windows: **Ran 51, OK** (68 s) — the nine, the contract class, and everything else in the file.
+- Battery on the tree as found: rc 0 — **1513/1513 tests, 315/315 classes, 0 failures, 0 errors, 2 skipped**, wall clock 290 s (the round-7b count 1508 plus the five contract tests; no rc=3 — the tree did not move during the run).
+
+## 29. The skip delta and the fail-fast blind spot (asks 4-5, from the workflows and the logs only)
+
+- **The two skips of the ci leg (ubuntu 3.11, dev tree):** named in section 27 (H9) — the CRLF-translation test and the junction-escape test, both Windows-only by design, both unrelated to section 11.
+- **Why sync-dist counted skipped=50 where the ci leg counted 2:** the sync-dist battery runs on the **mirrored main tree** (sync-dist.yml: checkout main → mirror the dist content from dev → battery), and the self-installation artifacts `.agents/**` stay on dev by contract (the workflow's own comment; ci.yml adds "Distribution branches (framework content only) carry no boundary policy"). A tree without `.agents` skips every dogfood-guarded test — the "requires the live meta-project installation" guard phrase occurs 28 times across 12 test files, plus the `_dogfood.py` helper many of them call. The mirrored run shows its e850b71 origin by counting **1508** tests, not 1513 — the five contract tests are uncommitted — and its same nine failures are the mirrored tree's old fixture. The exact 50-way breakdown would need a run on a .agents-less tree: named, not executed, per the packet's limit.
+- **The fail-fast grep (ask 5): clean.** Under `tests/` the only `.bat` / `@echo off` / `ping -n` / `exit /b` / `1>&2` / `cmd /c` / PATHEXT hits are (a) the platform-aware fixture itself — the translators and their Windows-artifact assertions, the point of the lane; (b) inert payload strings in test_hooks.py — command lines the hook parses as text, never executed by the tests; (c) the `\\?\` prefix helper in _write_guard.py — path normalization, a no-op on POSIX. No hard-coded backslash path separators in test bodies (the run_parallel.py hits are escape sequences). The three legs fail-fast canceled were matrix siblings (the matrix is ubuntu 3.10/3.11/3.12/3.13 + one windows 3.12 leg; no macOS leg exists), so no POSIX dialect beyond ubuntu's went unreported; the Windows leg's e850b71 coverage is replaced by my local 51-OK and the battery, and the next push runs all five legs.
+- **The nine the fix addresses, from the leg log:** PushContract 3 (new-conversation, send-message, json output) + PushFailClosed 4 (hanging CLI, empty id, garbage, non-zero exit) + PushAdversarial 2 (Cyrillic subject, token absence) — every one of them a test that needs the fake on PATH, exactly the root cause; the fake-absence test controls its PATH explicitly and was never among them.
+
+## Verdict (the N1 follow-up): ACCEPT
+
+Reasons: (1) the contract class discriminates — RED 5 NameErrors without the implementation, GREEN 5 on the tree; (2) the POSIX branch works under a real dash — 21/21 executions byte-identical across three sh dialects, the torture line literal, the artifact named/shebanged/LF-only, the hang body terminal `exec sleep` with the kill firing and no orphan; (3) the carrier's only platform-dependent steps are which() + exec, and the code read plus the stdlib semantics cover them (H1/H2/H5 confirmed at the mechanism level); (4) H1-H10 ruled one by one — seven confirmed, two plausible pending the CI execution, one split (H8), none contested; (5) the regression lock holds — the whole file 51 OK and the battery clean (section 28); (6) the two CI skips are named and unrelated to the lane, and the 50-vs-2 delta is the mirrored tree's missing `.agents` (section 29); (7) the fail-fast grep is clean — no Windows-only fake or cmd-syntax body is executed by any test. The release path — commit, push, the green CI, the tag v1.0.0-beta.8, the GitHub release — is clear from my side; the POSIX verdict itself is CI on the next push, as the packet says.
