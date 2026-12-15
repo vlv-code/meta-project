@@ -344,4 +344,149 @@ Reasons:
 
 ## Verdict (rounds 4-6): ACCEPT
 
-Reasons: (1) every one of the 29 round-1 bypasses is closed and re-verified by my own probes (R01-R19); (2) 108 fresh-eyes probes found no new leak — 0 real mismatches across the lexer, the position rule, the segment gate, the raw-line dump family, the monopoly scan, the R12 scoping, the fail-closed paths and the exit codes; (3) the guard class is RED against HEAD and GREEN on the tree (the replay discriminates); (4) the texts match the code mechanism one-for-one, with two notes and one recommended boundary sentence (section 10); (5) the 12 known-open lines are ruled inside the declared boundary — freeze recommended, round 7 only on N4 evidence; (6) all gates green.
+Reasons: (1) every one of the 29 round-1 bypasses is closed and re-verified by my own probes (R01-R19); (2) 108 fresh-eyes probes found no new leak — 0 real mismatches across the lexer, the position rule, the segment gate, the raw-line dump family, the monopoly scan, the R12 scoping, the fail-closed paths and the exit codes; (3) the guard class is RED against HEAD and GREEN on the tree (the replay discriminates); (4) the texts match the code mechanism one-for-one, with two notes and one recommended boundary sentence (section 10); (5) the 12 known-open lines are ruled inside the declared boundary — freeze recommended, round 7 only on N4 evidence; (6) all gates green.---
+
+# Part III — round 7 focused re-verification (Step 333, packet h-0557eb193a67)
+
+**Date:** 2026-12-15
+**Actor:** vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+**Tree:** round 7 (R22 + the R22b completion) uncommitted on HEAD `15fe059`; hooks/dispatch.py +182/-10 vs HEAD, tests/test_hooks.py +166
+**Method:** focused — the round-7 changes with fresh eyes, my Part II 108-probe regression lock, the texts, the residual rulings, the gates and the battery. Rounds 1 to 6 are not re-litigated. Every probe through the hook as a local subprocess; nothing installed; no live Antigravity call; the tree stayed static while the battery ran.
+
+## 13. Fresh eyes on the round-7 rules — 164 probes: 163 as designed, one crash (R23)
+
+My driver: 56 fresh round-7 lines (rules A-E, the completion, the rulings) + the 108 regression lines with the expectations updated where round 7 legitimately changed behaviour (K01-K12 flipped to DENY — rules A-D closed them; P28 flipped to DENY — rule E). Result: **163 of 164 exactly as the design states; one line crashed the hook.**
+
+### 13.1 What holds
+
+- **Rule A (backticks):** A01-A06 top-level pairs deny (`echo \`env\``, `` `printenv` ``, the two monopoly forms, the assignment value, the `for l in` loop); A07 single-quoted span stays literal (allow); A08 double-quoted segment sub-scanned (deny); A09/A10 the R22b apostrophe edge — a commit message with two contractions around a backticked word denies; A11 a backtick inside a word stays R10 obfuscation (allow); A12 the escaped-backtick parity edge allows (ruling b); A13 the substitution inside grep's argument denies (bash substitutes it); A15 the malformed line denies (ruling d). Nested pairs (A14) — see the crash below.
+- **Rule B (`<(` `>(`):** B01-B04 deny (`cat <(env)`, `diff <(env) x.txt`, `mapfile -t a < <(env)`, `cat x >(env)`); B05/B06 inside quotes the characters stay literal (allow, the docstring example); B07 a plain `<` redirect stays harmless (allow); B08 `<(` opening a monopoly call denies; B09 a glued fd `2>(env)` denies. Collateral batch: `echo hi > out.txt`, `2> err.txt`, `2>err.txt`, `2>&1`, `> env` — all allow (rule B touches only the two-character tokens).
+- **Rule D (`coproc`):** D01/D02 deny; D03 the data form (`echo coproc env`) allows — the keyword is gated on its own command position; D04 `coproc agentapi new-conversation x` denies.
+- **Rule C (spaced cmd comparison):** C01-C04 deny (`if %X% == 1 env`, `EQU`, `NEQ`, `gtr`); C05 the data form allows (gated); C06 the comparison opening a monopoly call denies; C07 the glued `if "%X%"=="1" env` keeps the round-6 rule (deny).
+- **Rule E (flag consumption):** E01-E04 deny (`--model x`, `--title probe-c`, `--profile p`, `-m x` each consume their value and the subcommand is found); E05/E06 a boolean flag followed by the subcommand denies; E07 an unknown dash token fails closed and denies; E08 `--model new-conversation x` allows — the value flag eats the subcommand word, the CLI errors (semantically right); E09 the documented order (`new-conversation --model x`) denies; E10 the two-word carrier name with a flag denies; E11 `--title probe-c "prompt text" new-conversation` allows — the first positional is not a subcommand, the CLI errors (semantically right). E13/E14 the equals spelling (`--model=x`) denies.
+- **Regression lock:** all 108 Part II lines re-run; the 95 unchanged lines hold exactly, and the 13 flipped lines (K01-K12 by rules A-D, P28 by rule E) now deny as round 7 declares.
+- **The sixteen dispatcher drivers — re-run by me on this tree:** 378 lines, 0 mismatches (drivers 1-10 and 12-16 with their TOTAL lines; driver 11 prints per-line `ok` markers — 20/20 ok, its format carries no TOTAL line). The three corrected expectations match the packet's explanations (the driver-10 obfuscation trio allow by R10; the driver-12 T14 ungated closing-paren over-denial; the driver-13 W1-W6 bare drive forms allow by ruling a).
+
+### 13.2 The crash — R23 (the one rework item)
+
+A14 (`echo \`echo \`env\`\``) crashed the hook: exit 1, empty stdout. Root cause, traced to the line: an **empty or whitespace-only backtick pair** inside any scanned segment recurses into `_dump_name_in_text("")` → `_split_cmd_tokens("")` → `[]` → `_dump_name_denies([], ...)` → `_command_positions([], ...)` → `expect = [False] * 0; expect[0] = True` → **IndexError**. Rule A lifted the data gate for backtick segments and the R22b sub-scan pairs backticks inside double-quoted segments — both paths now recurse into zero-token segments. Round 6 could not reach it (the gate skipped such segments); round 7 made it reachable.
+
+The crash surface, probed (C1-C10): **7 crash lines, 3 correct denials.**
+
+| Line | Observed | Note |
+|---|---|---|
+| C1 `echo `` `` | crash (IndexError) | the empty pair alone |
+| C2 `echo ` ` `` | crash | whitespace-only pair |
+| C3 `echo `` "x" `env`` | crash | **masks a real denial** — bash substitutes `env` and dumps; finditer reaches the empty pair first |
+| C4 `echo `` `printenv`` | crash | **masks a real denial** (same shape) |
+| C5 `echo "a `` b"` | crash | the R22b double-quote sub-scan path |
+| C6 `echo `` `agentapi new-conversation x`` | crash | **masks a real monopoly denial** |
+| C8 nested `echo \`echo \`env\`\`` | crash | the A14 line |
+| C7 `cmd /c "echo `` `env`"` | deny | no crash — the executor rule (b) short-circuits `_command_positions` before the `expect[0]` line |
+| C9 `printenv `` `` | deny | no crash — the flat scan denies before the segment scan |
+| C10 `echo \`env\` `` `` | deny | no crash — the denial-worthy segment precedes the empty pair in finditer order |
+
+Why a crash is a leak: `_token_guard_denies` is called **bare** in `_handle_pre_tool_use` (:2170) — unlike the agentapi guard, which `_agentapi_guard_reason` wraps fail-closed. An exception propagates, the hook exits 1 with empty stdout, and in the harness contract a non-zero non-deny exit is a non-blocking error: the command proceeds (documented for claude-code/zcode/gemini; antigravity undocumented but a crashed guard is not denying). The design's own principle — "any error inside the check denies (fail closed)", plan 10.11 — covers the agentapi guard and not the token guard. C3/C4/C6 are therefore fail-open paths on lines bash actually executes.
+
+**R23 (the rework item, small):**
+- File: `hooks/dispatch.py`.
+- Defect: the zero-token segment recursion crashes both guards' position pass, and the token guard has no fail-closed wrapper, so a crash skips the agentapi guard, the git-deny checks and everything downstream — fail-open.
+- Failing cases (observed crash): C1-C6 and C8 above.
+- Expected behaviour: (1) an empty-list guard — `if not tokens: return frozenset()` at the top of `_command_positions` (one line; covers both guards' five call sites); (2) a fail-closed wrapper for the token guard mirroring `_agentapi_guard_reason` — an exception inside the check denies with a reason instead of crashing; (3) RED tests first: the seven crash lines (C3/C4/C6 must DENY after the fix — the empty pair scans nothing and the following segment carries the denial; C1/C2/C5/C8 must not crash — allow is correct for a harmless empty substitution), the C7/C9/C10 regressions (stay denied), the plain-redirect collateral (stay allowed).
+- After R23 lands, the rewritten Known-open sentence (section 16) is true as written.
+
+## 14. The residual rulings a-e — all five confirmed, with my own lines
+
+- **a. Confirmed.** My experiment on the neutral function drive (local PowerShell, no Antigravity): `gci function` (no colon) → "Cannot find path ...function" — a bare name is a path of the current location; `gci function:` → 44 items. A drive needs its colon. The guard's allow on `gci env`, `Get-ChildItem env`, `ls env`, `dir env`, `gci env | Out-String`, `(gci env).Name` (RA1-RA6) is correct — not a leak. The dev lead's original naming of them as a possible gap was wrong; the dispatcher's ruling stands.
+- **b. Confirmed.** A12 `echo "a\` b \`env\` c"` allows — the escaped backtick shifts the parity and the real pair is not scanned, while bash substitutes it. A deliberate escape trick: obfuscation, declared out of scope by R10. The fix candidate (escape-aware pairing) is recorded for the next release; the freeze of Step 327 stands.
+- **c. Confirmed.** RC1 `echo "done)" env` denies (the ungated closing-paren over-denial) and RC2 `echo hi; "agentapi new-conversation x"` denies (the post-separator monopoly segment over-denial). Both safe direction, both declared in the round-6 report.
+- **d. Confirmed.** A15 `echo 'it's \`env\`` denies — the malformed line locks as deny.
+- **e. Confirmed.** A11 `e\`nv`, RE1 `e^nv | findstr X`, RE2 `cmd /c %COMSPEC% /c "e^nv"` all allow — obfuscation, R10.
+
+## 15. The texts against the code
+
+- **The round-7 recognition sentence (dispatcher-loop.md:181-193 and the mirror): true clause by clause, except one.** The backtick clause, the `<(`/`>(` clause, the `coproc` clause, the spaced-comparison clause and the flag-consumption clause all match the code (my A/B/D/C/E lines above). The exception: **"a boolean flag consumes nothing"** — the code applies the fail-closed rule to every non-value dash token: when a monopoly subcommand follows, the flag consumes nothing (E05/E06 deny); when anything else follows, the flag consumes that token (E12 `agentapi --json x new-conversation` → **deny**, where "consumes nothing" would read as allow — `x` breaking the call). The code is stricter, in the project's fail-closed direction; the fix is wording, not behaviour. Exact replacement wording: "a boolean flag consumes nothing when a monopoly subcommand follows it; a dash token followed by anything else fails closed and consumes that token — known booleans and unknown flags alike."
+- **The rewritten Known-open sentence (lines 209-216): false on the round-7 tree as it stands, true after R23.** "After round 7 no guard line is known open beyond the list above" — the R23 crash is exactly a guard line known open beyond the boundary list: a fail-open crash is not obfuscation, and it masks denials on lines bash executes. With R23 landed the sentence holds as written. The two facts left to N4 (which shell the terminal runs; whether the CLI parser accepts a flag before the subcommand) are correctly placed as records, not open lines — and my E lines show the guard matches both orders and is shell-agnostic as claimed.
+- The mirror is identical (sync 0 drift); the plan's section 10 carries the round-7 design record.
+
+## 16. The parity delta for the Steward
+
+- **CHANGELOG boundary paragraph:** carry the new honest-boundary paragraph **verbatim** (the Known-open sentence changed — the Steward re-syncs it from dispatcher-loop.md after the verdict; with R23 landed the sentence is true as written).
+- **The guard block needs a round-7 sentence.** Suggested wording: "Round 7 closes the last declared open guard lines: backtick command substitution (at the top level and inside double-quoted segments), `<(`/`>(` process substitution, the `coproc` keyword, the spaced cmd comparison inside `if [not]`, and flag-with-separated-value consumption in the monopoly scan all deny now; the known-open list beyond the honest boundary is empty." Plus the boolean-flag clause fix of section 15 if the recognition sentence is reworded there.
+- **README:** no round-7 surface beyond what Part II section 11 already lists (the carrier line at README:205 and the guard list at README:220) — round 7 adds no new README-visible fact.
+
+## 17. Gates and counts (my runs)
+
+- Boundary gate: exit 0, "Checked 9 files. All files conform." `sync_templates --check`: exit 0, 0 drift. `--check --prompts`: exit 0, 0 drift, 8 files. Assignment recount dry-run: exit 0, "every status line is true (5 checked)."
+- Battery: exit 0, `[OK] All tests passed.` — 1505 tests across 314 TestCase classes on 8 workers (the round-7 count; clean run, no TREE-MUTATION — the tree stayed static while it ran). Note: the battery's green coexists with the R23 crash — the 44-method guard class carries no empty-backtick-pair line; R23's RED tests fill exactly that gap.
+- Counts: my 164 probes (56 fresh + 108 regression) — 163 as designed, 1 crash (R23); the 10 crash-surface probes C1-C10; the 5 plain-redirect collateral lines; the E12-E15 text-divergence lines; the sixteen dispatcher drivers 378 lines, 0 mismatches; the ruling-a function-drive experiment; the ruling-b/e lines inside the 164.
+
+## Verdict (round 7): REWORK — one item, R23, small
+
+Reasons: (1) the five rules and their completion all work as designed — 163 of my 164 lines hold, including the full regression lock (the 12 flipped lines deny, P28 denies, the 96 unchanged lines hold); (2) but rule A's gate lift introduced a fail-open crash: an empty or whitespace-only backtick pair inside any scanned segment crashes the token guard (IndexError, hook exit 1, empty stdout = non-blocking error = proceed), the token guard lacks the fail-closed wrapper the agentapi guard has, and the crash masks real denials on lines bash actually executes (C3/C4 hidden dumps, C6 hidden monopoly call); (3) the rewritten Known-open sentence claims no guard line is open beyond the boundary — false until R23 lands; (4) everything else is clean: the rulings a-e all confirmed, the sixteen drivers 378 lines 0 mismatches, the texts true except the one boolean-flag clause (wording fix), the gates green. The fix is one guard line, one wrapper and the RED tests — the dev lead can land it quickly, and the Known-open sentence is then true as written.
+---
+
+# Part IV — R23/R23b narrow re-verification (Step 339, packet h-72066fe4e690)
+
+**Date:** 2026-12-16
+**Actor:** vlv-code/meta-project::zcode::zc-main::agent-quality-guardian
+**Tree:** R23 (dev lead Step 335) and R23b + the addendum (Step 337) uncommitted on the round-7 tree, HEAD `15fe059`
+**Method:** narrow — R23, R23b and the addendum only; my 164-line Part III regression as the lock; the fail-closed rule forced by my own monkeypatched probes; the pre-tool-use path read end to end; the texts clause by clause; the gates and the battery once. The verdict of Step 333 was REWORK with one item, R23; this is that item given back before the Steward's commit, push, tag and release.
+
+## 18. R23 — the crash is closed
+
+- **My ten crash lines re-run (C01-C10): zero crashes.** The three maskers DENY (C03 the hidden `env` dump, C04 the hidden `printenv`, C06 the hidden monopoly call — the empty pair scans nothing and the following segment carries the denial); the harmless empty substitutions ALLOW (C01, C02, C05, C08 — the empty pair is an empty substitution, bash prints nothing); the three structural denials hold (C07 the executor short-circuit, C09 the flat scan, C10 the segment order).
+- **The fix, verified in code:** `if not tokens: return frozenset()` at the top of `_command_positions` (dispatch.py:1604-1610 — the comment names the crash it closes); `_token_guard_reason` (dispatch.py:2025-2040) — the wrapper the token guard lacked, mirroring the other three; the fd-duplication `index + 3 < n` guard (:1670) — the second root the tracebacks exposed (the `2>&1`-alone crash, a round-6 origin my Part II sweep found and the dev lead fixed).
+- **The fail-closed rule, by my own means (15 monkeypatched probes):** each guard's inner function forced to raise `RuntimeError` (with a secret marker in the exception text and a command marker in the line) → the hook **denies on every harness** — token guard × antigravity/zcode/claude-code/gemini/codex, agentapi guard × the three shell harnesses, session guard × three, ledger guard × three. Codex returns its `block` vocabulary (its deny word, as Part II established). **The reason carries the error class only** (`RuntimeError`) — never the exception text (the secret marker is absent from every reason), never the command text (the line marker is absent). A crash is now a denial, never a pass.
+- **A14/C08 reclassified — the flip is correct:** the nested unescaped backtick pair (`echo \`echo \`env\`\``) now ALLOWs, and the bash bytes say so: the dispatcher's discriminator (`echo \`echo \`whoami\`\`` prints the literal word whoami, a missing inner name is not executed) and the dev lead's captured bytes agree — the nested unescaped pair runs nothing; the `env` text sits outside any backtick pair (the regex pairs #1-#2 and #3-#4, the middle word belongs to no pair) and is never scanned. The dispatcher's X7 correction to allow matches my line.
+- **The regression of the crash-adjacent controls:** the C7/C9/C10 shapes still deny, the plain-redirect collateral still allows.
+
+## 19. R23b and the addendum — the value rule
+
+- **My seven flag lines (F01-F07), all as specified:** the narrow contract `agentapi --model '' new-conversation x` DENY (the empty quoted segment vanishes in the lexer, the value flag no longer consumes the subcommand token); the `--title ''` and `-m ''` variants DENY; the flag-flag addendum `agentapi --model --title x new-conversation` DENY (a value flag consumes nothing when a dash token follows — `--title` then consumes `x`, the subcommand is found); the plain-word consumption holds (`--model x new-conversation` DENY); no subcommand allows (`--model x`); the double-quote empty variant DENY.
+- **E08 flipped ALLOW→DENY — the R23b over-denial, correct:** `agentapi --model new-conversation x` — the value flag does not consume the subcommand token, the loop finds it, the line denies. From the command line text the guard cannot tell `--model '' new-conversation` (the CLI runs the call — the empty value is a value) from `--model new-conversation` (the CLI mis-parses — model set to the subcommand word, no call); fail-closed denies both. Safe direction, declared by the rule.
+- **The 164-line regression lock re-run in full:** the 95 unchanged lines hold; the 13 round-7 flips (K01-K12, P28) hold; the two round-7b flips (A14, E08) land as above. **181/181 probes as expected, 0 mismatches, 0 crashes.**
+
+## 20. The nineteen dispatcher drivers — re-run by me
+
+All nineteen drivers re-run on this tree: **455 lines, 0 mismatches, 0 crashes** — the packet's claim, reproduced line for line. Eighteen of the nineteen print TOTAL lines (435 lines across them, 0 mismatches); driver 11 prints a per-line ok marker instead of a TOTAL (20/20 ok). Drivers 17-19 are the new ones — the empty-pair crash lines, the crash sweep, the flag family. No leak markers, no CRASH lines, no MISMATCH lines anywhere in the run log.
+
+## 21. The audit — the pre-tool-use path, end to end
+
+Every guard reason on the path is computed inside its own try/except, and an exception in one guard can never skip another:
+
+| Guard | Wrapper | Call site | Fail-closed reason |
+|---|---|---|---|
+| session tool | `_session_guard_reason` | before the shell block | class only, verified by the broken-guard probe |
+| CSRF token | `_token_guard_reason` (new, R23) | :2230 | class only, verified |
+| agentapi monopoly | `_agentapi_guard_reason` | :2235 | class only, verified |
+| git bypass (commit --no-verify, push --force) | own try/except | :2256-2266 | class only, fail closed |
+| ledger write | `_ledger_guard_reason` | after the shell block | class only, verified |
+| boundary-gate reads | try/except around import+parse | :2332-2341 | guarded, as the dev lead's audit states |
+
+The handler proceeds to the next guard only when the previous returned None — a raise inside any wrapper is caught by that wrapper and returned as a denial, so no guard can skip another. The extraction and classification calls (`_extract_tool_name`, `_extract_tool_input`, `_extract_session_id`) are defensive get chains over a JSON payload with no raise path on a dict payload — inspected and documented, not wrapped, as the dev lead's audit states; I concur (a malformed JSON payload is caught at the read in `main()` and fails closed).
+
+## 22. The texts — true in every clause
+
+- **The boolean-flag clause** landed as I worded it: "a boolean flag consumes nothing when a monopoly subcommand follows it; a dash token followed by anything else fails closed and consumes that token — known booleans and unknown flags alike" — and the code matches (E05/E06 consume-nothing when the subcommand follows; E12 `--json x` fails closed).
+- **The rule-E half sentence**: "a value is a plain word, never a dash token nor a subcommand" — matches the R23b condition (F01-F07).
+- **The fail-closed sentence**: "An internal error of either guard denies with a reason; the hook never passes a line because a guard crashed" — matches the four wrappers and the git-deny try/except (my 15 probes).
+- **The Known-open sentence: TRUE now.** After R23 the crash is closed; the A14/E08 flips are the corrected semantics, not open lines; the ruling-b parity edge remains the declared obfuscation within the boundary ("obfuscation-resistance is not claimed"); the two N4 facts are correctly placed as records, not open guard lines.
+- The mirror is identical (sync 0 drift); the plan's section 10 carries the R23/R23b records.
+
+## 23. The parity delta, restated in one place (for the Steward)
+
+1. **CHANGELOG boundary paragraph** — carry the new honest-boundary paragraph **verbatim** from dispatcher-loop.md (from "The honest boundary:" through "this declaration is the boundary.", including the rewritten Known-open sentence and the fail-closed sentence). The Known-open sentence is true as written after R23; no amendment needed.
+2. **The round-7 guard sentence — yes, it needs the two additions.** Updated wording: "Round 7 closes the last declared open guard lines: backtick command substitution (at the top level and inside double-quoted segments), `<(`/`>(` process substitution, the `coproc` keyword, the spaced cmd comparison inside `if [not]`, and flag-with-separated-value consumption in the monopoly scan all deny now; the known-open list beyond the honest boundary is empty. A flag with a separated value consumes that value only when it is a plain word — never a dash token nor a monopoly subcommand. An internal error of either guard denies with a reason; the hook never passes a line because a guard crashed."
+3. **README** — no R23/R23b surface beyond Part II section 11 (the carrier line at README:205 and the guard list at README:220; both wordings already point at the honest boundary in dispatcher-loop.md).
+4. **Version mechanics** — tag = manifest version = first non-Unreleased CHANGELOG heading → `1.0.0-beta.8`. The Steward's pre-push battery is the release evidence; the dispatcher's own rc=3 run was its process error (the observation row appended mid-run, named in Step 338) and is evidence of the test verdict only.
+
+## 24. Gates and counts (my runs)
+
+- Boundary gate: exit 0, "Checked 11 files. All files conform." `sync_templates --check`: exit 0, 0 drift. `--check --prompts`: exit 0, 0 drift, 8 files. Assignment recount dry-run: exit 0, "every status line is true (5 checked)."
+- Battery: rc 0 — **1508/1508 tests, 314/314 classes, 0 failures, 0 errors, 2 skipped**, wall clock 319 s (the round-6 count 1501 plus the 7 new hook tests for R23/R23b; the tree did not move during the run — no rc=3).
+- Counts: my 181 probes (10 crash lines + 7 R23b flag lines + the 164-line regression) — **181 as expected, 0 mismatches, 0 crashes**; the 15 fail-closed monkeypatched probes (4 guards × harnesses, class-only reasons, no leaks); the nineteen dispatcher drivers — 455 lines, 0 mismatches, 0 crashes; the audit read end to end.
+
+## Verdict (round 7 after R23 and R23b): ACCEPT
+
+Reasons: (1) the R23 crash is closed on every line I probed — zero crashes, the three maskers deny, the harmless empty substitutions allow per the bash bytes; (2) the fail-closed rule holds by my own means on all four guards and every harness — an internal error denies with a class-only reason, never the command text; (3) the audit confirms every guard reason sits in its own try/except and an exception in one guard can never skip another; (4) R23b and the addendum work on all seven of my flag lines, and the two regression flips (A14, E08) are the legitimate semantics round 7b changed; (5) the 164-line regression lock holds in full — 181/181 as expected; (6) the texts are true in every clause and the Known-open sentence is true now; (7) the nineteen drivers re-run by me clean; (8) all gates green and the battery clean. The release path — commit, push dev, tag v1.0.0-beta.8, the GitHub release — is clear from my side.
