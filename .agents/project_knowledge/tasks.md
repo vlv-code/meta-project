@@ -25,7 +25,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 ---
 
 ## Active Objective
-- **Task:** Post-wave cleanup and release — stage 1 ships `1.0.0-beta.7`, stage 2 closes the hygiene backlog (plan: `docs/superpowers/plans/2026-12-14-post-wave-hygiene-and-release.md`)
+- **Task:** Stable release 1.0.0 — Assignment 11 brings the documentation, the reference layer and the landing to the truth of the code (plan: `docs/superpowers/plans/2026-12-16-stable-release-docs.md`); Assignment 12 closes the defects of the external audit before the release (plan: `docs/superpowers/plans/2026-12-16-auditor-defects-before-1.0.0.md`). The previous objective — post-wave cleanup and release through `1.0.0-beta.8` (plan: `docs/superpowers/plans/2026-12-14-post-wave-hygiene-and-release.md`) — is done.
 - **Initiator:** User
 - **Start Date:** 2026-12-14
 
@@ -230,10 +230,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Close the row and report the commits, gates and batteries to the dispatcher through the channel
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 01:00] Step 294: Lane K1 verified by the dispatcher and accepted - 5 commits on dev, HEAD 5829bdc, remote dev still at 15860ae, no push
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] **Assignment 8:** Antigravity native carrier through agentapi - the provider seam, binding and identity, texts and guards, live validation on App 2.38.0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] **Assignment 8:** Antigravity native carrier through agentapi - the provider seam, binding and identity, texts and guards, live validation on App 2.38.0
   - plan: docs/superpowers/plans/2026-12-15-antigravity-native-carrier.md
   - mode: route
-  - status: open — 54 of 54 tasks closed
+  - status: closed — 54 of 54 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] Step 295: Routing: lane N1 (the provider seam in handoff_channel.py) handed to the dev lead; N2 and N3 follow it, N4 needs the owner's hands, N5 is the Guardian's acceptance
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 11:51] Step 296: Lane N1 (Assignment 8): the antigravity-agentapi provider seam in handoff_channel.py - design record, RED, GREEN
   - goal: Design record in plan section 10, then RED contract and adversarial tests (fake agentapi on PATH, no live call), then GREEN: provider preconditions as data, a push helper, doorbell text, fail-closed refusals, CSRF token silence, doctor line
@@ -432,10 +432,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Run RED replay, code audit, live probes, tree+dist batteries, close step with PASS/REWORK verdict, report to dispatcher
 - [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 17:20] Step 355: Routing: Guardian Step 354 PASS on Lanes F0-F2 (12/12 RED->GREEN, 1525/1525 tree & dist batteries, live probes PASS); weak_spots recalibrated; Lane F4 commit service dispatched to Steward
 
-- [>] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 19:04] **Assignment 10:** Antigravity hybrid carrier (agentapi + ConversationService)
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 19:04] **Assignment 10:** Antigravity hybrid carrier (agentapi + ConversationService)
   - plan: docs/superpowers/plans/2026-12-16-antigravity-hybrid-carrier.md
   - mode: route
-  - status: open — 6 of 6 tasks closed
+  - status: closed — 6 of 6 tasks closed
 - [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 19:07] Step 356: Routing: owner confirmed Assignment 10 H1-H3 (parallel-safe with concurrent ZCode docs/landing session); packet dispatched to Dev Lead
 - [x] [vlv-code/meta-project::antigravity::ag-main::agent-dev-lead @ 2026-12-16 19:08] Step 357: Assignment 10 Lanes H1-H3: hybrid Antigravity carrier (agentapi --title/--model, read --out/--path-only, loopback ConversationService client, skill updates)
   - goal: Implement Lanes H1, H2, and H3 per plan with RED-first adversarial TDD, strict loopback/no-redirect/token-silence security, 0 drift, and green battery
@@ -457,6 +457,47 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Stage explicit paths/hunks for 3 commits, close step before Commit 3, verify gates and HEAD battery, report to dispatcher
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 19:10] **Assignment 11:** Stable release 1.0.0 - the documentation, the reference layer and the landing brought to the truth of the code
+  - plan: docs/superpowers/plans/2026-12-16-stable-release-docs.md
+  - mode: route
+  - status: open — 13 of 13 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 19:11] Step 362: Intake and three read-only audits: the documentation against the code
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 19:34] Step 363: Owner decisions: 1.0.0 stable, the GitHub templates, six topics, the entry-block link, a git worktree
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 20:04] Step 364: Wave 1 in the worktree: three parallel lanes, battery green, first WIP commit, a clean rebase
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 20:47] Step 365: Wave 2 on the committed carrier, the GitHub topics and templates, second WIP commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 20:52] Step 366: Owner decisions on four open questions; SECURITY.md, config.yml and its boundary mapping; third WIP commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 21:06] Step 367: Independent review of the branch: twelve findings
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 21:31] Step 368: Corrective lane on the review; battery 1555 green; fourth WIP commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 21:55] Step 369: Assignment 10 closed by the Antigravity dispatcher; the second independent verification of the corrective lane clean; the formal acceptance of the Guardian routed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-16 21:56] Step 370: Lane G, formal acceptance of the documentation branch (Assignment 11): stable release 1.0.0 (packet h-f28612b3c33c)
+  - goal: third pair of eyes on the docs branch before the merge into dev: truth probes of the highest-impact claims, RED replay of a sample of the new locks, parity, links against main, battery and gates in the worktree, rulings, verdict in acceptance.md
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verdict packet to the dispatcher gating the merge; the Steward reshapes commits and merges after ACCEPT
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:29] Step 371: Routing: Guardian Step 370 ACCEPT on the documentation branch (20 of 20 truth probes, RED 6 of 7 to GREEN 7 of 7, worktree battery 1555 of 1555, gates green); the commit service and the merge dispatched to the Steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:36] Step 373: Routing: the Steward's packet h-b4843d43d841 delivered (session start_now): the reshape in the worktree, the fast-forward of dev in a quiet window, the ledger commit - no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-16 22:37] Step 375: Lane H: commit service and merge of the documentation branch docs/stable-release-1.0.0
+  - goal: Reshape the five wip(docs) commits in the worktree into logical conventional commits plus acceptance.md (proof: diff ee17a9e..tip is acceptance.md only), fast-forward dev in the main tree after the quiet-window checks and byte-identity proofs, gates without a battery, then the ledger commit with explicit paths
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Report to the dispatcher: git log --oneline 3f21ad7..HEAD, the diff-empty proof, the Red Zone-carrying commits, the gates, the ledger commit hash
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-16 22:40] Step 377: Lane H: commit service and merge of the documentation branch docs/stable-release-1.0.0
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:29] **Assignment 12:** The auditor's defects closed before the stable release 1.0.0: lock protocol, update engine, carrier, inspector, write guard, scaffold, documents
+  - plan: docs/superpowers/plans/2026-12-16-auditor-defects-before-1.0.0.md
+  - mode: route
+  - status: open — 2 of 3 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:29] Step 372: Intake: the auditor's report triaged on dev 3f21ad7 - nine of the nine claimed defects confirmed by two independent verifications, two more items found in the full report; the owner decided: all before the release
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:36] Step 374: Routing: wave 1 packet h-d091406097be delivered to the dev lead (session start_now): lanes A, B, C code, D, G in the main tree, RED first, no commit, behind the fence of the documentation-branch paths
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 22:37] Step 376: Wave 1 lane A: one lock protocol, no lock file removed after release
+  - goal: close defect 02 — one file-lock implementation for every writer of the shared ledger files, never unlink after release
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED first: Windows stress number, third-writer, compaction race, adversarial cases, the no-unlink lock; then the single lock in a distribution module
 
 
 
