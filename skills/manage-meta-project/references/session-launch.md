@@ -45,40 +45,53 @@ ACTIVATION (meta-project). Before any other work:
 ## Per role — the Antigravity carrier
 
 The steps above are the ZCode session-tools path. On an Antigravity
-installation the launcher has no cross-chat session tools (`ListModels`,
+installation the launcher has no ZCode session tools (`ListModels`,
 `WaitSessions`, `ReadSession`, `RenameSession` are absent, and
-`get-conversation-metadata` returns `"modelName": ""`): the launch is a
-**two-phase push** (`Phase A` bootstrap, then `Phase B` confirm) because
-`SessionStart` and `verify_identity.py --check` fail closed
-(`IDENTITY_UNRESOLVED`) until a newly spawned conversation UUID is recorded in
-the installation's `manage` report `launch` section.
+`get-conversation-metadata` returns `"modelName": ""`). Use the **hybrid
+single-phase launch** (`ConversationService` + `agentapi send-message`), or
+fall back to the **two-phase push** (`Phase A` bootstrap, then `Phase B`
+confirm) if `ConversationService` is unavailable.
 
 1. Preconditions 1-4 and 6 stand unchanged; precondition 5 is read against
    the carrier: the launcher runs inside an Antigravity agent terminal
    (`ANTIGRAVITY_LS_ADDRESS` set, `agentapi` on PATH — `handoff_channel.py
    doctor` states the provider), and the user authorized the deployment.
    Record `"antigravity/default"` as the model placeholder in `launch.models`
-   and `launch.roles.<role_id>.model` when Antigravity exposes no model list.
-2. **Phase A (Bootstrap — short packet, spawn, Phase-A manage report):**
-   - Compose a short bootstrap packet (`send`): do NOT embed the ~11 KB
-     `.agents/team/<role_id>/system_prompt.md` inside the packet body (large
-     `handoff_channel.py read` output is truncated in the middle by
-     `run_command`). Instead instruct the role to read
+   and `launch.roles.<role_id>.model` when Antigravity exposes no model list
+   (or pass an explicit model alias such as `flash`/`pro` to `conv-create-idle`).
+2. **Preferred single-phase hybrid launch (`conv-create-idle` + `push --conversation`):**
+   - Create one idle conversation per role via
+     `python scripts/handoff_channel.py conv-create-idle --from-actor <dispatcher actor_id> --title "[mp:<installation_id>] <Role title>" [--model <model>] --tag meta-project --json`
+     (`ConversationService/CreateConversation` without `prompt`), obtaining
+     every UUID in `RUN_STATE_IDLE` before any prompt runs.
+   - Record all spawned UUIDs in the `manage` report `launch` section first
+     (`activation: "needs_attention"`), so `SessionStart` and
+     `verify_identity.py --check` resolve each chat on first wake.
+   - Store a short activation packet per role instructing it to read
      `.agents/team/<role_id>/system_prompt.md` and `.agents/project_knowledge/`
-     directly via `read_file`.
-   - Start each role chat with `python scripts/handoff_channel.py push
-     --from-actor <dispatcher actor_id> --role <role_id> --packet <packet_id>`
+     directly via `read_file` (never embedding the ~11 KB prompt in packet
+     stdout, which truncates; large packets can be read with `read --path-only`),
+     then deliver it with
+     `python scripts/handoff_channel.py push --from-actor <dispatcher actor_id> --role <role_id> --packet <packet_id> --conversation <uuid> --title "[mp:<installation_id>] <Role title>"`
+     (`agentapi send-message`; omit `--model` on `--conversation`).
+   - Collect each role's `ACTIVATED | <actor_id> | identity=0 errors | state=<STATE> | session_tools=none`
+     line via built-in `send_message`, then update the `manage` report to
+     `activation: "verified"`.
+3. **Fallback two-phase launch (`Phase A` bootstrap, then `Phase B` confirm):**
+   - **Phase A (Bootstrap — short packet, spawn, Phase-A manage report):**
+     Compose the short packet instructing direct `read_file` of
+     `.agents/team/<role_id>/system_prompt.md` + `.agents/project_knowledge/`,
+     spawn each role chat via `python scripts/handoff_channel.py push
+     --from-actor <dispatcher actor_id> --role <role_id> --packet <packet_id> [--title ...] [--model ...]`
      (reserved for `agent-intake-dispatcher` under `orchestrator-hosted` on
-     `antigravity`). The helper runs `agentapi new-conversation` with the
-     doorbell and returns the UUID (`session_id`). A missing CLI, an absent
-     environment or an unexpected answer fails closed; record that role as
-     `failed` with the refusal text and do not attempt another start on its own.
-   - Because an unrecorded UUID fails closed at `SessionStart`, write the
-     Phase-A `manage` report immediately with every spawned UUID and
-     `activation: "needs_attention"` (there is no `RenameSession` step;
-     findability lives in the manage report, never in a title).
-3. **Phase B (Confirm — verify identity, full prompt/slices, `send_message`):**
-   - Push a short confirmation packet (`push ... --conversation <uuid>`) to
+     `antigravity`; `agentapi new-conversation` returns the UUID). A missing
+     CLI, an absent environment or an unexpected answer fails closed; record
+     that role as `failed` with the refusal text and do not attempt another
+     start on its own. Write the Phase-A `manage` report immediately with every
+     spawned UUID and `activation: "needs_attention"` (never infer identity from
+     a title).
+   - **Phase B (Confirm — verify identity, full prompt/slices, `send_message`):**
+     Push a short confirmation packet (`push ... --conversation <uuid>`) to
      each recorded chat requiring: (a) `python scripts/verify_identity.py
      --check --actor <ACTOR_ID>` (verifies registry, actor admission, and
      `ANTIGRAVITY_CONVERSATION_ID`), (b) direct `read_file` verification of
@@ -91,9 +104,9 @@ the installation's `manage` report `launch` section.
      `SendToSession` retry: a short packet pushed to `<uuid>`, once.
    - After receiving the `ACTIVATED | ...` lines (or ledger confirmation),
      write the verified `manage` report (`activation: "verified"`). When
-     launching a new `agent-intake-dispatcher` chat, treat the prior
-     launcher/dispatcher conversation as retired so subsequent work enters
-     through the newly recorded dispatcher UUID.
+     launching a new `agent-intake-dispatcher` chat, retire/archive the prior
+     dispatcher conversation (`conv-update --archive`) so subsequent work
+     enters through the newly recorded dispatcher UUID.
 
 Antigravity's built-in `send_message` targets subagents/peer messaging rather
 than the four cross-chat ZCode session tools (`SendToSession`, `OpenSession`,

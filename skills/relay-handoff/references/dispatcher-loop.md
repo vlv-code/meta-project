@@ -114,22 +114,34 @@ session start; the receiver de-duplicates by packet id.
 
 ## The loop on the Antigravity carrier
 
-The same algorithm runs on an Antigravity installation through the `agentapi`
-carrier. Steps 1, 2 and 7 are unchanged; steps 3 to 6 bind to the carrier:
+The same algorithm runs on an Antigravity installation through the hybrid
+carrier (`agentapi` CLI for message pushes + loopback `ConversationService`
+`conv-*` subcommands for idle creation, status, updates, and listing). Steps 1,
+2 and 7 are unchanged; steps 3 to 6 bind to the carrier:
 
 3. Push: `python scripts/handoff_channel.py push --from-actor <dispatcher
-   actor> --role <role_id> --packet <packet_id> [--conversation <id>]` — the
-   helper runs `agentapi new-conversation` when no conversation is recorded
-   for the role and `agentapi send-message` when one is. The CSRF token never
-   travels: the helper inherits the terminal environment and reads no secret.
+   actor> --role <role_id> --packet <packet_id> [--conversation <id>] [--title <t>] [--model <m>]`
+   — the helper runs `agentapi new-conversation` (when `--conversation` is
+   omitted, accepting `--title` and `--model`) or `agentapi send-message` (when
+   `--conversation` is set, e.g., after `conv-create-idle`, accepting `--title`
+   and refusing `--model`). For large packets (>10 KB), instruct the receiver to
+   locate the file via `python scripts/handoff_channel.py read --role <role_id> --packet <packet_id> --path-only`
+   (or `--out <path>`) and inspect it with `read_file` instead of truncated
+   `run_command` stdout. The CSRF token is never printed or passed to shell
+   commands; only the hardened loopback `conv-*` helpers read it in memory.
 4. Mark it delivered with `--via antigravity-agentapi`.
 5. Wait: there is no `WaitSessions` on this carrier. The dispatcher
    conversation wakes on the role's reply message — the return path arrives
    with `MESSAGE_PRIORITY_HIGH` and a timestamp — or on the role's ledger
-   row. The wait budget reads as the span between the push and the wake.
-6. Read the result from the reply message itself; there is no `ReadSession`
-   view. A missing or truncated result is reported as missing, never
-   reconstructed.
+   row. Roles MUST also send a `send_message` back to the dispatcher
+   conversation immediately on `BLOCKED` or `ACTIVATION_FAILED`. Before
+   nudging a silent role, check its `runState` via
+   `python scripts/handoff_channel.py conv-status --from-actor <dispatcher actor> --conversation <id> --json`
+   (`RUN_STATE_IDLE` vs `RUN_STATE_RUNNING` vs `RUN_STATE_CANCELLING`). The
+   wait budget reads as the span between the push and the wake.
+6. Read the result from the reply message itself (and `conv-status` for
+   `runState`); there is no `ReadSession` transcript view. A missing or
+   truncated result is reported as missing, never reconstructed.
 
 A recovery ping is a short packet pushed to the role's recorded conversation
 (`push ... --conversation <id>`); `send-message` resumes a finished

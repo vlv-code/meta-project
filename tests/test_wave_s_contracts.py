@@ -302,6 +302,22 @@ class TestLaunchReference(unittest.TestCase):
             "session-launch.md",
         )
 
+    def test_antigravity_hybrid_single_phase_launch(self):
+        # Assignment 10, Lane H3: single-phase Antigravity launch via
+        # conv-create-idle -> manage report -> push --conversation, keeping
+        # two-phase as fallback when ConversationService is unavailable.
+        _assert_phrases(
+            self,
+            self.text,
+            [
+                "conv-create-idle",
+                "agentapi send-message",
+                "--title",
+                "ConversationService",
+            ],
+            "session-launch.md",
+        )
+
     def test_declared_in_the_release_manifest(self):
         manifest = json.loads(
             (REPO_ROOT / "templates" / "release_manifest.json").read_text(encoding="utf-8")
@@ -376,6 +392,15 @@ class TestRelaunchSkill(unittest.TestCase):
     def test_touches_no_record_of_its_own(self):
         self.assertIn("Touches neither registry, passports, telemetry nor tasks", self.text)
 
+    def test_relaunch_covers_antigravity_archive_and_list(self):
+        # Assignment 10, Lane H3: relaunch-team parity for Antigravity.
+        _assert_phrases(
+            self,
+            self.text,
+            ["conv-update", "--archive", "conv-list", "--include-archived"],
+            "relaunch-team SKILL.md",
+        )
+
     def test_declared_in_the_release_manifest(self):
         manifest = json.loads(
             (REPO_ROOT / "templates" / "release_manifest.json").read_text(encoding="utf-8")
@@ -441,8 +466,19 @@ class TestLaneS7(unittest.TestCase):
 
     def test_decommission_archives_a_launched_chat(self):
         text = _text(REPO_ROOT / "skills" / "decommission-meta-project" / "SKILL.md")
-        for phrase in ("`launch`", "`SetSessionArchived`", "never act on a chat title"):
+        for phrase in (
+            "`launch`",
+            "`SetSessionArchived`",
+            "never act on a chat title",
+            "conv-update",
+            "--archive",
+        ):
             self.assertIn(phrase, text, f"decommission-meta-project must contain {phrase!r}")
+
+    def test_dispatcher_loop_covers_conv_status_and_path_only(self):
+        text = _text(REPO_ROOT / "skills" / "relay-handoff" / "references" / "dispatcher-loop.md")
+        for phrase in ("conv-status", "runState", "BLOCKED", "ACTIVATION_FAILED", "--path-only"):
+            self.assertIn(phrase, text, f"dispatcher-loop.md must contain {phrase!r}")
 
     def test_lifecycle_skill_mirrors_are_identical(self):
         # The .agents/skills mirrors exist only on the dogfood tree.
