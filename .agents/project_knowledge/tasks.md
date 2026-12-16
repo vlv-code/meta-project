@@ -233,7 +233,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] **Assignment 8:** Antigravity native carrier through agentapi - the provider seam, binding and identity, texts and guards, live validation on App 2.38.0
   - plan: docs/superpowers/plans/2026-12-15-antigravity-native-carrier.md
   - mode: route
-  - status: open — 53 of 53 tasks closed
+  - status: open — 54 of 54 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-15 11:46] Step 295: Routing: lane N1 (the provider seam in handoff_channel.py) handed to the dev lead; N2 and N3 follow it, N4 needs the owner's hands, N5 is the Guardian's acceptance
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-15 11:51] Step 296: Lane N1 (Assignment 8): the antigravity-agentapi provider seam in handoff_channel.py - design record, RED, GREEN
   - goal: Design record in plan section 10, then RED contract and adversarial tests (fake agentapi on PATH, no live call), then GREEN: provider preconditions as data, a push helper, doorbell text, fail-closed refusals, CSRF token silence, doctor line
@@ -403,6 +403,34 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Report packet to the dispatcher: commits, the no-CHANGELOG-delta line, gates and battery, the per-leg CI verdicts, main sha and version, the tag, the release run and gh release view fields, porcelain empty, zero ahead of origin/dev
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 01:54] Step 348: The release verified by the dispatcher: v1.0.0-beta.8 published as a prerelease - CI green on five legs with the nine former CI-red tests run and green on ubuntu, main synced to 68d757c, the tag on it, the release workflow the only author (the Steward's Step 347 confirmed)
+
+- [>] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 14:50] **Assignment 9:** Antigravity ag-main launch friction fixes
+  - plan: docs/superpowers/plans/2026-12-16-ag-main-launch-friction-fixes.md
+  - mode: route
+  - status: open — 7 of 7 tasks closed
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 14:50] Step 349: Phase 0 grounding, findings and plan: all 4 ag-main chats re-grounded with full system_prompt.md and slices; findings recorded in observations.md and weak_spots.md; plan drafted; baseline commit service routed to Steward
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-github-steward @ 2026-12-16 14:51] Step 350: Phase 0 baseline commit service on dev: ag-main opt-in reports, Step 348 tail, findings and plan (no push)
+  - goal: Commit baseline ag-main opt-in and Assignment 9 records atomically on dev with gates and battery, no push
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Run gates, stage/commit cleanly, close step, report to dispatcher
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 16:41] Step 351: Routing: owner confirmed F0-F2 full pass (Dev -> Guardian -> Steward); Lanes F0-F2 dispatched to agent-dev-lead
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-dev-lead @ 2026-12-16 16:41] Step 352: Assignment 9 Lanes F0-F2: Antigravity test env isolation, BOM/verify_identity CLI hardening, push monopoly gate, and two-phase session-launch.md
+  - goal: Implement Lanes F0, F1, and F2 per plan with RED-first adversarial TDD, 0 drift, and green live battery inside Antigravity
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests, implement F0-F2, sync_templates, run full battery and gates, close step, report to dispatcher
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 17:01] Step 353: Routing: Dev Lead Step 352 (F0-F2) spot-checked (1525 tests PASS, 0 Red Zone, --json verified); Lane F3 acceptance dispatched to Guardian
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian @ 2026-12-16 17:02] Step 354: Assignment 9 Lane F3: independent acceptance of Lanes F0-F2 (Step 352)
+  - goal: Independently verify F0-F2: RED replay against HEAD d4b3d8b, code/contract audit, live CLI probes, full tree and dist batteries, and gates
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Run RED replay, code audit, live probes, tree+dist batteries, close step with PASS/REWORK verdict, report to dispatcher
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 17:20] Step 355: Routing: Guardian Step 354 PASS on Lanes F0-F2 (12/12 RED->GREEN, 1525/1525 tree & dist batteries, live probes PASS); weak_spots recalibrated; Lane F4 commit service dispatched to Steward
 
 
 
