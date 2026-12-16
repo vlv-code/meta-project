@@ -538,6 +538,26 @@ def inspect_repository(
     if registry_file.is_file() and not registry_corrupted and registry_data is not None:
         registry_errors = _registry_validation_errors(repo_root)
 
+    # Lane D (defect 08): the canonical knowledge slices. boundaries.md keeps
+    # its dedicated ladder step; the four remaining absent slices go to the
+    # classifier, which downgrades a healthy-shaped verdict to PARTIAL_CORRUPTED
+    # instead of calling a loss healthy.
+    canonical_slice_rels = (
+        ".agents/project_knowledge/architecture.md",
+        ".agents/project_knowledge/weak_spots.md",
+        ".agents/project_knowledge/observations.md",
+        ".agents/project_knowledge/tasks.md",
+        ".agents/project_knowledge/boundaries.md",
+    )
+    absent_canonical_slices = [
+        rel for rel in canonical_slice_rels if not (repo_root / rel).is_file()
+    ]
+    missing_slices = [
+        rel
+        for rel in absent_canonical_slices
+        if rel != ".agents/project_knowledge/boundaries.md"
+    ]
+
     # 4. State classification via _inspect_classifier
     state_enum, target_installation, missing_components, conflicts = classify_repository_state(
         has_agents_md=has_agents_md,
@@ -554,8 +574,20 @@ def inspect_repository(
         installations=installations,
         target_harness=target_harness,
         target_installation=target_installation,
+        missing_slices=missing_slices,
     )
     state = state_enum.value
+
+    # Lane D (defect 08): the recommendation offers restoring a missing
+    # canonical slice from Git before anything else.
+    recommendation = None
+    if state == InspectionState.PARTIAL_CORRUPTED.value and absent_canonical_slices:
+        recommendation = (
+            "A canonical knowledge slice is missing - restore it from Git "
+            "first: "
+            + "; ".join(f"git restore -- {rel}" for rel in absent_canonical_slices)
+            + ". If a slice is absent from the history, re-run init or update."
+        )
 
     # 5. Evaluate Capability Matrix via _inspect_classifier
     capabilities = evaluate_capability_matrix(
@@ -594,6 +626,18 @@ def inspect_repository(
         "state": state,
         "state_description": STATE_DESCRIPTIONS.get(state, "Unknown state"),
         "recommended_action": CANONICAL_ACTIONS.get(state, "diagnose_and_repair"),
+        # Lane D (defect 08): the slice-restore recommendation (None unless a
+        # canonical slice is missing under PARTIAL_CORRUPTED).
+        "recommendation": recommendation,
+        # Lane D (defect 12): the first run inside the distribution — the
+        # framework's own checkout carries plugin.json and no registry;
+        # nothing is installed there, and the notice says so.
+        "distribution_notice": (
+            "The Meta-Project distribution checkout: nothing is installed "
+            "here; run the inspector in a target repository."
+            if (repo_root / "plugin.json").is_file() and not registry_file.is_file()
+            else None
+        ),
         "runtime_context": runtime_context,
         "schema_version": schema_version,
         "project_id": project_id,
@@ -652,6 +696,10 @@ def format_human_report(report: Dict[str, Any]) -> str:
         f"Registry Schema:    {report.get('schema_version') or 'None'}",
         f"Project ID:         {report.get('project_id') or 'Unset'}",
     ]
+    if report.get("recommendation"):
+        lines.append(f"Recommendation:      {report['recommendation']}")
+    if report.get("distribution_notice"):
+        lines.append(f"Distribution Notice: {report['distribution_notice']}")
     if report.get("scenario"):
         sc = report["scenario"]
         lines.append(f"Agreed Scenario:    {sc.get('profile', 'Unset')} (model: {sc.get('collaboration_model', 'unspecified')})")

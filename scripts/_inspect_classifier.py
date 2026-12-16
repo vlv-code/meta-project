@@ -132,10 +132,16 @@ def classify_repository_state(
     installations: Dict[str, Any],
     target_harness: Optional[str] = None,
     target_installation: Optional[str] = None,
+    missing_slices: Optional[List[str]] = None,
 ) -> Tuple[InspectionState, Optional[str], List[str], List[str]]:
     """
     Classify repository state into one of the 8 canonical states.
     Returns: (state, resolved_target_installation, missing_components, conflicts)
+
+    missing_slices (Lane D, defect 08): repo-relative paths of absent
+    canonical knowledge slices (boundaries.md keeps its dedicated step
+    below). Any non-empty list downgrades a healthy-shaped verdict to
+    PARTIAL_CORRUPTED — a loss is never called healthy.
     """
     missing_components: List[str] = []
     conflicts: List[str] = []
@@ -165,10 +171,23 @@ def classify_repository_state(
             missing_components.append(".agents/project_knowledge/boundaries.md")
             return InspectionState.PARTIAL_CORRUPTED, resolved_inst, missing_components, conflicts
 
+        if missing_slices:
+            # Lane D (defect 08): the absent slices are named here as bare
+            # relpaths (the boundaries precedent); the report layer turns the
+            # loss into the restore-from-Git-first recommendation. The list
+            # accumulates instead of returning on its own, so a repository
+            # missing slices AND the passport reports both — the audit
+            # regression pins the AGENTS.md entry.
+            for rel in missing_slices:
+                if rel not in missing_components:
+                    missing_components.append(rel)
+
         if not (has_agents_md and is_meta_agents):
             missing_components.append(
                 "AGENTS.md (project passport missing or not a Meta-Project passport)"
             )
+
+        if missing_components:
             return InspectionState.PARTIAL_CORRUPTED, resolved_inst, missing_components, conflicts
 
         if registry_errors:
