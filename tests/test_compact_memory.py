@@ -1061,20 +1061,26 @@ class TestCompactMemoryCLI(unittest.TestCase):
             with compact_memory.file_lock(lock_path):
                 self.assertTrue(lock_path.exists())
 
-    def test_file_lock_cleans_up_lock_file(self):
-        """Verify file_lock removes .lock file when cleanup=True (default) and leaves it when cleanup=False."""
+    def test_file_lock_keeps_the_lock_file(self):
+        """Lane A (defect 02): file_lock never removes the .lock file after
+        release — the unlink window let two writers hold two different lock
+        files under one name. The cleanup parameter is gone: passing it is a
+        TypeError, not a silent no-op."""
         with tempfile.TemporaryDirectory() as tmpdir:
             lock_path = Path(tmpdir) / "test.lock"
 
-            # Default cleanup=True
             with compact_memory.file_lock(lock_path):
                 self.assertTrue(lock_path.exists())
-            self.assertFalse(lock_path.exists(), "Lock file should be unlinked after exit when cleanup=True")
+            self.assertTrue(lock_path.exists(), "the lock file must survive the release")
 
-            # Explicit cleanup=False
-            with compact_memory.file_lock(lock_path, cleanup=False):
+            # Repeated acquisition on the surviving file
+            with compact_memory.file_lock(lock_path):
                 self.assertTrue(lock_path.exists())
-            self.assertTrue(lock_path.exists(), "Lock file should remain when cleanup=False")
+            self.assertTrue(lock_path.exists())
+
+            with self.assertRaises(TypeError):
+                with compact_memory.file_lock(lock_path, cleanup=True):
+                    pass
 
 
 class TestCheckpointNeverCompacted(unittest.TestCase):

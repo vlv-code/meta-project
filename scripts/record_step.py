@@ -61,8 +61,9 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         VALID_INTERACTION_MODES,
         _error_envelope,
         _local_now_hm,
+        file_lock,
     )
-    from scripts.record_obs import _atomic_write_text, file_lock
+    from scripts.record_obs import _atomic_write_text
     from scripts.triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from scripts.verify_identity import (
         evaluate_actor_admission,
@@ -76,8 +77,9 @@ except ImportError:  # direct script execution: python scripts/record_step.py
         VALID_INTERACTION_MODES,
         _error_envelope,
         _local_now_hm,
+        file_lock,
     )
-    from record_obs import _atomic_write_text, file_lock
+    from record_obs import _atomic_write_text
     from triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from verify_identity import (
         evaluate_actor_admission,
@@ -1441,7 +1443,7 @@ def _run_command(args: argparse.Namespace) -> int:
     original_tasks_text = tasks_text
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
     writes = new_tasks_text != tasks_text or new_profile_text is not None
-    lock = file_lock(lock_path, blocking=True, cleanup=True) if writes else contextlib.nullcontext()
+    lock = file_lock(lock_path, blocking=True) if writes else contextlib.nullcontext()
     with lock:
         # The new content was computed before the lock: a concurrent writer
         # must never be overwritten, so refuse when either input changed.

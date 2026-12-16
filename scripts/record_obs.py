@@ -9,20 +9,18 @@ with cross-platform file locking (msvcrt on Windows, fcntl on Unix).
 from __future__ import annotations
 
 import argparse
-import contextlib
 import datetime
 import os
 from pathlib import Path
 import re
 import sys
-import time
-from typing import Any, List, Optional, Set, Union
+from typing import List, Optional, Set
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.record_obs import ...)
-    from scripts._common import _error_envelope
+    from scripts._common import _error_envelope, file_lock
 except ImportError:  # direct script execution: python scripts/record_obs.py
-    from _common import _error_envelope
+    from _common import _error_envelope, file_lock
 
 # Unified vocabulary (D8): union of the skill-doc list and the engine list.
 # Explicit domain tags already recorded in live knowledge bases stay accepted.
@@ -73,88 +71,6 @@ def escape_pipes(text: str) -> str:
     cleaned = text.replace("\r", " ").replace("\n", " ").strip()
     # Replace unescaped pipe | preceded by anything other than backslash
     return re.sub(r"(?<!\\)\|", r"\|", cleaned)
-
-
-def _unlink_lock_file(path: Path) -> None:
-    """
-    Best-effort removal of an advisory lock file after release (T4.2).
-    Windows-safe: a blocked waiter may still hold the file open, so a
-    sharing-violation unlink is retried once and then ignored — the lock is
-    advisory hygiene, never a correctness boundary.
-    """
-    for attempt in range(2):
-        try:
-            path.unlink()
-            return
-        except FileNotFoundError:
-            return
-        except OSError:
-            if attempt == 0:
-                time.sleep(0.05)
-                continue
-
-
-@contextlib.contextmanager
-def file_lock(
-    target: Union[str, os.PathLike[str], Any],
-    blocking: bool = True,
-    cleanup: bool = False,
-):
-    """
-    Cross-platform file locking context manager (Windows msvcrt / Unix fcntl).
-    Accepts an open file object or a Path/str path.
-
-    With cleanup=True and a Path/str target, the lock file is unlinked after
-    release (order: unlock -> close -> unlink) so no stale `<target>.lock`
-    persists between runs. Exclusivity while the lock is held is unchanged;
-    if acquisition itself fails, the lock file is left untouched (another
-    holder owns it).
-    """
-    opened_here = False
-    owned_path: Optional[Path] = None
-    if isinstance(target, (str, os.PathLike)):
-        p = Path(target)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        f = open(p, "a+b")
-        opened_here = True
-        owned_path = p
-    else:
-        f = target
-
-    fd = f.fileno()
-
-    if sys.platform == "win32":
-        import msvcrt
-
-        f.seek(0)
-        mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
-        msvcrt.locking(fd, mode, 1)
-        try:
-            yield f
-        finally:
-            f.seek(0)
-            try:
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-            finally:
-                if opened_here:
-                    f.close()
-                    if cleanup and owned_path is not None:
-                        _unlink_lock_file(owned_path)
-    else:
-        import fcntl
-
-        mode = fcntl.LOCK_EX if blocking else (fcntl.LOCK_EX | fcntl.LOCK_NB)
-        fcntl.flock(fd, mode)
-        try:
-            yield f
-        finally:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_UN)
-            finally:
-                if opened_here:
-                    f.close()
-                    if cleanup and owned_path is not None:
-                        _unlink_lock_file(owned_path)
 
 
 def format_row(
@@ -284,7 +200,7 @@ def record_observation(
     # Use a lock file adjacent to the observations file
     lock_path = obs_path.with_name(f"{obs_path.name}.lock")
 
-    with file_lock(lock_path, blocking=True, cleanup=True):
+    with file_lock(lock_path, blocking=True):
         if not obs_path.exists() or obs_path.stat().st_size == 0:
             _atomic_write_text(obs_path, DEFAULT_HEADER + row + "\n")
         else:

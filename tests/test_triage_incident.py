@@ -452,10 +452,11 @@ class TestCloseProbe(TempWorkspaceTestCase):
             r"evidence_ref=`observations.md rows of the run and the capture note` \| "
             rf"artifact=.*capture\.log \| sha256={digest}$",
         )
-        # the rest of the file is untouched and no lock file stays behind
+        # the rest of the file is untouched, and the ledger lock SURVIVES the
+        # run (Lane A, defect 02: a writer never removes the lock file)
         self.assertEqual(after_lines[:idx], before.splitlines()[:idx])
         self.assertIn(foreign.strip(), after_lines)
-        self.assertFalse((self.root / "tasks.md.lock").exists())
+        self.assertTrue((self.root / "tasks.md.lock").exists())
 
     def test_a_probe_closes_by_digest_when_the_artifact_is_gone(self):
         artifact, digest = self._artifact()

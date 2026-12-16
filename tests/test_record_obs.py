@@ -291,7 +291,10 @@ class TestCategoryVocabularyD8(unittest.TestCase):
 # TestLockCleanupT42 (from tests/test_dwave_r.py)
 # ---------------------------------------------------------------------------
 class TestLockCleanupT42(unittest.TestCase):
-    """T4.2: `<target>.lock` must not survive a completed record run."""
+    """T4.2, flipped by Lane A (Assignment 12, defect 02): `<target>.lock`
+    SURVIVES a completed record run — a writer never removes the lock file
+    after release; the unlink window was the lost-record mechanism (two
+    writers could hold two different lock files under one name)."""
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -312,15 +315,16 @@ class TestLockCleanupT42(unittest.TestCase):
             *extra,
         ])
 
-    def test_no_lock_file_left_after_successful_record(self):
-        """After record_obs.py completes, <target>.lock does NOT exist."""
+    def test_the_lock_file_survives_a_successful_record(self):
+        """After record_obs.py completes, <target>.lock still exists —
+        Lane A: the lock file is never removed after release."""
         self.assertEqual(self._record(), 0)
         self.assertTrue(self.obs_file.exists(), "observation row not recorded")
-        self.assertFalse(self.lock_path.exists(), "<target>.lock persisted after run")
+        self.assertTrue(self.lock_path.exists(), "<target>.lock must survive the run")
 
-    def test_no_lock_file_left_after_duplicate_suppression(self):
+    def test_the_lock_file_survives_duplicate_suppression(self):
         """The duplicate-suppression early-return exits inside the lock —
-        cleanup must still run on that path."""
+        the lock file stays on that path too (Lane A)."""
         pinned = ["--date", "2026-01-15"]
         self.assertEqual(self._record(extra=pinned), 0)
         self.assertEqual(self._record(extra=pinned), 0)
@@ -330,9 +334,9 @@ class TestLockCleanupT42(unittest.TestCase):
             1,
             "exact duplicate event not suppressed",
         )
-        self.assertFalse(
+        self.assertTrue(
             self.lock_path.exists(),
-            "lock left behind on the duplicate-suppression path",
+            "the lock file must survive the duplicate-suppression path",
         )
 
     def test_no_lock_file_left_after_invalid_category(self):
@@ -340,18 +344,18 @@ class TestLockCleanupT42(unittest.TestCase):
         self.assertEqual(self._record(category="unauthorized_arbitrary_category"), 1)
         self.assertFalse(self.lock_path.exists())
 
-    def test_file_lock_path_cleanup_preserves_exclusivity(self):
-        """Cleanup must not break concurrent-write protection: while the path
-        lock is held a second acquisition fails; after release the lock file
-        is unlinked."""
+    def test_file_lock_path_hold_preserves_exclusivity_and_keeps_the_file(self):
+        """Lane A: while the path lock is held a second acquisition fails;
+        after release the lock file STAYS (the cleanup unlink was defect
+        02's double-lock window)."""
         probe = Path(self.temp_dir.name) / "probe.lock"
-        with file_lock(probe, blocking=False, cleanup=True):
+        with file_lock(probe, blocking=False):
             self.assertTrue(probe.exists(), "lock file absent while held")
             with open(probe, "r+b") as second:
                 with self.assertRaises(OSError):
                     with file_lock(second, blocking=False):
                         pass
-        self.assertFalse(probe.exists(), "path-based lock not unlinked after release")
+        self.assertTrue(probe.exists(), "the lock file must survive the release")
 
 
 if __name__ == "__main__":

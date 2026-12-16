@@ -28,7 +28,6 @@ rows written before that date keep their UTC stamps.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import datetime
 import hashlib
 import json
@@ -37,13 +36,12 @@ from pathlib import Path
 import re
 import sys
 import tempfile
-import time
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 
 try:  # shared helpers (ADR #22): package-style import
-    from scripts._common import _error_envelope, _local_now_hm
+    from scripts._common import _error_envelope, _local_now_hm, file_lock
 except ImportError:  # direct script execution: python scripts/triage_incident.py
-    from _common import _error_envelope, _local_now_hm
+    from _common import _error_envelope, _local_now_hm, file_lock
 
 DEFAULT_TASKS_HEADER = (
     "# Current and Active Project Tasks\n\n"
@@ -116,72 +114,6 @@ class TriageError(Exception):
         self.expected = expected
         self.actual = actual
         self.next_step = next_step
-
-
-def _unlink_lock_file(path: Path) -> None:
-    """Best-effort cleanup of advisory lock file after release."""
-    for attempt in range(2):
-        try:
-            path.unlink()
-            return
-        except FileNotFoundError:
-            return
-        except OSError:
-            if attempt == 0:
-                time.sleep(0.05)
-
-
-@contextlib.contextmanager
-def file_lock(
-    target: Union[str, os.PathLike[str], Any],
-    blocking: bool = True,
-    cleanup: bool = True,
-):
-    """Cross-platform advisory file lock (Windows msvcrt / POSIX fcntl)."""
-    opened_here = False
-    owned_path: Optional[Path] = None
-    if isinstance(target, (str, os.PathLike)):
-        p = Path(target)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        f = open(p, "a+b")
-        opened_here = True
-        owned_path = p
-    else:
-        f = target
-
-    fd = f.fileno()
-    if sys.platform == "win32":
-        import msvcrt
-
-        f.seek(0)
-        mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
-        msvcrt.locking(fd, mode, 1)
-        try:
-            yield f
-        finally:
-            f.seek(0)
-            try:
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-            finally:
-                if opened_here:
-                    f.close()
-                    if cleanup and owned_path is not None:
-                        _unlink_lock_file(owned_path)
-    else:
-        import fcntl
-
-        mode = fcntl.LOCK_EX if blocking else (fcntl.LOCK_EX | fcntl.LOCK_NB)
-        fcntl.flock(fd, mode)
-        try:
-            yield f
-        finally:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_UN)
-            finally:
-                if opened_here:
-                    f.close()
-                    if cleanup and owned_path is not None:
-                        _unlink_lock_file(owned_path)
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
@@ -649,7 +581,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
     discriminator = _sanitize_text(args.discriminator, "discriminator", str(tasks_path))
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
-    with file_lock(lock_path, blocking=True, cleanup=True):
+    with file_lock(lock_path, blocking=True):
         if not tasks_path.exists() or tasks_path.stat().st_size == 0:
             content = DEFAULT_TASKS_HEADER
         else:
@@ -744,7 +676,7 @@ def cmd_record_evidence(args: argparse.Namespace) -> int:
         )
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
-    with file_lock(lock_path, blocking=True, cleanup=True):
+    with file_lock(lock_path, blocking=True):
         content = _read_tasks_text(tasks_path)
         matching = _find_entry(_parse_task_blocks(content), entry_id)
 
@@ -783,7 +715,7 @@ def cmd_promote(args: argparse.Namespace) -> int:
     fix_scope = _sanitize_text(args.fix_scope, "fix-scope", str(tasks_path))
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
-    with file_lock(lock_path, blocking=True, cleanup=True):
+    with file_lock(lock_path, blocking=True):
         content = _read_tasks_text(tasks_path)
         matching = _find_entry(_parse_task_blocks(content), entry_id)
 
@@ -919,7 +851,7 @@ def cmd_close_probe(args: argparse.Namespace) -> int:
     digest, artifact_clause = _closure_anchor(args, repo_root, str(tasks_path))
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
-    with file_lock(lock_path, blocking=True, cleanup=True):
+    with file_lock(lock_path, blocking=True):
         content = _read_tasks_text(tasks_path)
         matching = _find_entry(_parse_task_blocks(content), entry_id)
 

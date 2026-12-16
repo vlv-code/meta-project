@@ -217,11 +217,18 @@ class RecordStepFixtureTest(unittest.TestCase):
     def _assert_unchanged(self, before: dict) -> None:
         self.assertEqual(self._snapshot(), before, "files must stay byte-identical")
 
-    def _assert_no_locks(self) -> None:
-        locks = sorted(
-            str(p.relative_to(self.root)) for p in self.root.rglob("*.lock")
+    def _assert_only_ledger_locks(self) -> None:
+        # Lane A (defect 02): the lock file is never removed after release —
+        # the ledger lock itself (a <file>.lock whose <file> exists) may
+        # survive the run; no other *.lock may.
+        unexpected = []
+        for lock in self.root.rglob("*.lock"):
+            base = lock.with_name(lock.name[: -len(".lock")])
+            if not base.exists():
+                unexpected.append(str(lock.relative_to(self.root)))
+        self.assertEqual(
+            sorted(unexpected), [], "only the ledger locks may survive the run"
         )
-        self.assertEqual(locks, [], "no <file>.lock may survive the run")
 
     @staticmethod
     def _cli_args(
@@ -277,7 +284,7 @@ class TestIdentityRefusals(RecordStepFixtureTest):
         self.assertTrue(first.startswith("[RECORD_STEP_REFUSED]"), first)
         self.assertIn("unknown actor_id", first)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def _disable(self, json_path_mutator) -> None:
         self._build()
@@ -300,7 +307,7 @@ class TestIdentityRefusals(RecordStepFixtureTest):
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self.assertIn("not admitted", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_2b_inactive_installation_refused(self):
         def mutate(registry):
@@ -316,7 +323,7 @@ class TestIdentityRefusals(RecordStepFixtureTest):
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self.assertIn("not admitted", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_3a_missing_registry_refused(self):
         self._build(with_registry=False)
@@ -328,7 +335,7 @@ class TestIdentityRefusals(RecordStepFixtureTest):
         self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_3b_invalid_registry_refused_with_details(self):
         self._build()
@@ -345,7 +352,7 @@ class TestIdentityRefusals(RecordStepFixtureTest):
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self.assertIn("schema_version", res.stderr, "validation errors must be printed as detail lines")
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
 
 class TestDoneMode(RecordStepFixtureTest):
@@ -400,7 +407,7 @@ class TestDoneMode(RecordStepFixtureTest):
         # LF only
         for rel in (TASKS_REL, PROFILE_RELS[ACTOR_A]):
             self.assertNotIn(b"\r", (self.root / rel).read_bytes(), f"{rel} must be LF-only")
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_5_second_installation_actor_writes_zc_profile(self):
         self._build()
@@ -439,7 +446,7 @@ class TestOpenMode(RecordStepFixtureTest):
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self.assertIn("--goal", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_6b_open_requires_next(self):
         self._build()
@@ -452,7 +459,7 @@ class TestOpenMode(RecordStepFixtureTest):
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self.assertIn("--next", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_6c_open_writes_row_and_five_checkpoint_lines_no_telemetry(self):
         self._build()
@@ -600,7 +607,7 @@ class TestDryRun(RecordStepFixtureTest):
         self.assertIn(str(self.tasks_path), res.stdout)
         self.assertIn(str(self.root / PROFILE_RELS[ACTOR_A]), res.stdout)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
 
 class TestEmptyPlanSection(RecordStepFixtureTest):
@@ -639,7 +646,7 @@ class TestInputValidation(RecordStepFixtureTest):
         self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_10b_newline_in_summary_refused(self):
         self._build()
@@ -651,7 +658,7 @@ class TestInputValidation(RecordStepFixtureTest):
         self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_10c_empty_title_refused(self):
         self._build()
@@ -663,7 +670,7 @@ class TestInputValidation(RecordStepFixtureTest):
         self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_13a_conflicting_title_step_refused(self):
         self._build()
@@ -675,7 +682,7 @@ class TestInputValidation(RecordStepFixtureTest):
         self.assertEqual(res.returncode, 2, f"stderr={res.stderr}")
         self.assertIn("[RECORD_STEP_REFUSED]", res.stderr)
         self._assert_unchanged(before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_13b_matching_title_step_accepted_without_double_prefix(self):
         self._build()
@@ -821,7 +828,7 @@ class TestDurabilityHardening(RecordStepFixtureTest):
         self.assertIn("Step 20: concurrent row", tasks_after)
         self.assertNotIn(f"- [x] [{ACTOR_A} @ 2026-12-01 09:00] Step 8", tasks_after)
         self.assertEqual(profile_path.read_bytes(), profile_before)
-        self._assert_no_locks()
+        self._assert_only_ledger_locks()
 
     def test_16_profile_path_must_stay_inside_the_repository(self):
         from scripts import record_step

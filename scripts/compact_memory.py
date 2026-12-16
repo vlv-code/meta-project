@@ -8,99 +8,18 @@ Rotates oversized observation tables and archived tasks into .agents/project_kno
 from __future__ import annotations
 
 import argparse
-import contextlib
 from datetime import datetime
 import os
 from pathlib import Path
 import re
 import sys
-import time
-from typing import Any, List, Optional, Tuple, Union
+from typing import List, Optional, Tuple
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.compact_memory import ...)
-    from scripts._common import _error_envelope
+    from scripts._common import _error_envelope, file_lock
 except ImportError:  # direct script execution: python scripts/compact_memory.py
-    from _common import _error_envelope
-
-
-def _unlink_lock_file(path: Path) -> None:
-    """
-    Best-effort removal of an advisory lock file after release (T4.2).
-    Windows-safe: a blocked waiter may still hold the file open, so a
-    sharing-violation unlink is retried once and then ignored — the lock is
-    advisory hygiene, never a correctness boundary.
-    """
-    for attempt in range(2):
-        try:
-            path.unlink()
-            return
-        except FileNotFoundError:
-            return
-        except OSError:
-            if attempt == 0:
-                time.sleep(0.05)
-
-
-@contextlib.contextmanager
-def file_lock(
-    target: Union[str, os.PathLike[str], Any],
-    blocking: bool = True,
-    cleanup: bool = True,
-):
-    """
-    Cross-platform file locking context manager (Windows msvcrt / Unix fcntl).
-    Accepts an open file object or a Path/str path.
-
-    With cleanup=True and a Path/str target, the lock file is unlinked after
-    release (order: unlock -> close -> unlink) so no stale `<target>.lock`
-    persists between runs.
-    """
-    opened_here = False
-    owned_path: Optional[Path] = None
-    if isinstance(target, (str, os.PathLike)):
-        p = Path(target)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        f = open(p, "a+b")
-        opened_here = True
-        owned_path = p
-    else:
-        f = target
-
-    fd = f.fileno()
-
-    if sys.platform == "win32":
-        import msvcrt
-
-        f.seek(0)
-        mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
-        msvcrt.locking(fd, mode, 1)
-        try:
-            yield f
-        finally:
-            f.seek(0)
-            try:
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-            finally:
-                if opened_here:
-                    f.close()
-                    if cleanup and owned_path is not None:
-                        _unlink_lock_file(owned_path)
-    else:
-        import fcntl
-
-        mode = fcntl.LOCK_EX if blocking else (fcntl.LOCK_EX | fcntl.LOCK_NB)
-        fcntl.flock(fd, mode)
-        try:
-            yield f
-        finally:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_UN)
-            finally:
-                if opened_here:
-                    f.close()
-                    if cleanup and owned_path is not None:
-                        _unlink_lock_file(owned_path)
+    from _common import _error_envelope, file_lock
 
 
 ARCHIVE_NOTICE_LINE = (
