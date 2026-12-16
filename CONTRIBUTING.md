@@ -27,23 +27,37 @@ meta-project/
 │   ├── pull_request_template.md
 │   └── workflows/ci.yml
 ├── docs/                          # Architecture decisions, test reports, and roadmap
+├── hooks/                         # Thin harness hook adapters (see hooks/README.md)
+│   ├── dispatch.py
+│   ├── hooks.json
+│   ├── install.py
+│   └── README.md
 ├── scripts/                       # Automation and boundary enforcement scripts
 │   ├── check_boundaries.py
 │   ├── compact_memory.py
+│   ├── dist_battery.py
+│   ├── handoff_channel.py
 │   ├── inspect_meta_project.py
 │   ├── manage_reports.py
 │   ├── record_obs.py
+│   ├── record_step.py
+│   ├── sync_dist_branch.py
 │   ├── sync_templates.py
+│   ├── triage_incident.py
 │   ├── update_meta_project.py
-│   └── verify_identity.py
-├── skills/                        # Autonomous skills catalog
+│   ├── verify_identity.py
+│   └── _*.py                      # private stdlib helpers imported by the scripts above
+├── skills/                        # Autonomous skills catalog (12 skills)
 │   ├── decommission-meta-project/
 │   ├── ground-meta-project/
 │   ├── init-meta-project/
 │   ├── manage-meta-project/
 │   ├── record-observation/
+│   ├── relaunch-team/
+│   ├── relay-handoff/
 │   ├── scan-meta-project/
 │   ├── sync-architecture/
+│   ├── triage-incident/
 │   ├── tune-meta-project/
 │   └── update-meta-project/
 ├── templates/                     # Canonical deployment templates
@@ -56,10 +70,17 @@ meta-project/
 │   │   ├── observations.md
 │   │   ├── tasks.md
 │   │   └── weak_spots.md
-│   └── team/
-│       ├── profile.md
-│       ├── notes.md
-│       └── system_prompt.md
+│   ├── team/
+│   │   ├── profile.md
+│   │   ├── notes.md
+│   │   └── system_prompt.md
+│   ├── reports/                   # Canonical init/manage/update/tune report schemas
+│   └── release_manifest.json
+├── plugin.json                    # Agent Plugins manifest
+├── hooks.json                     # Native Antigravity plugin-root hooks manifest
+├── .claude-plugin/                # Claude Code plugin & marketplace manifests
+├── .cursor-plugin/                # Cursor plugin manifest
+├── gemini-extension.json          # Gemini CLI extension manifest
 └── tests/                         # Automated structural and metadata integrity tests
 ```
 
@@ -77,9 +98,9 @@ meta-project/
     Clear description of when and why the skill is invoked.
   ---
   ```
-- Mandatory sections in the skill body:
-  - `## When to invoke skill` (or `## When to Invoke`)
-  - `## Execution steps` (or `## Execution Steps`, step-by-step algorithm with checkpoints).
+- Mandatory sections in the skill body (all twelve skills use exactly these English headings):
+  - `## When to invoke skill`
+  - `## Execution steps` (step-by-step algorithm with checkpoints).
 
 ### Modifying Templates (`templates/`)
 - `templates/AGENTS.md` and `templates/project_knowledge/*.md` must remain concise and language/framework-agnostic.
@@ -95,6 +116,9 @@ Run local repository integrity tests before committing (zero external dependenci
 
 ```bash
 python -m unittest discover -s tests -p "test_*.py"
+
+# Fast parallel run across all available CPU cores (same tests, shorter wall time):
+python tests/run_parallel.py
 ```
 
 All tests must pass with an `OK` status.

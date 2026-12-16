@@ -12,7 +12,7 @@
 <!-- META-PROJECT:ENTRY:BEGIN -->
 [![Built with Meta-Project](https://img.shields.io/badge/Built%20with-Meta--Project-blueviolet)](https://github.com/vlv-code/meta-project)
 
-Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/boundaries.md](.agents/project_knowledge/boundaries.md)  
+Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/boundaries.md](https://github.com/vlv-code/meta-project/blob/dev/.agents/project_knowledge/boundaries.md)  
 *To inspect, configure, or adapt your environment, run `python scripts/inspect_meta_project.py` or invoke the `init-meta-project` skill.*
 <!-- META-PROJECT:ENTRY:END -->
 
@@ -45,7 +45,7 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 
 ## Установка
 
-Установите Meta-Project как плагин или пакет для Claude Code, Cursor, Codex, Gemini CLI или Agent Plugins:
+Установите Meta-Project как плагин или пакет для Claude Code, ZCode, Google Antigravity, Cursor, Codex, Gemini CLI или Agent Plugins:
 
 ### Claude Code (маркетплейс плагинов)
 
@@ -54,6 +54,24 @@ claude plugin marketplace add vlv-code/meta-project
 ```
 
 Затем внутри Claude Code: `/plugin install meta-project`
+
+### ZCode
+
+ZCode использует тот же пакет плагина, что и Claude Code: маркетплейс с именем `meta-project`, его источник `https://github.com/vlv-code/meta-project.git`, плагин `meta-project`. Хуки можно также подключить локально:
+
+```bash
+python hooks/install.py install --harness zcode
+```
+
+### Google Antigravity (нативный манифест плагина)
+
+Корневой `hooks.json` репозитория — нативный манифест плагина Antigravity (`meta-project-guard`: `SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUse`, `PreInvocation`). Хуки можно также подключить локально:
+
+```bash
+python hooks/install.py install --harness antigravity
+```
+
+На установке с привязкой `orchestrator-hosted` навык `relay-handoff` доставляет Handoff Packet через собственный CLI приложения `agentapi` (помощник `push` в `scripts/handoff_channel.py`).
 
 ### Agent Plugins (VS Code, Cursor, Copilot, Codex)
 
@@ -155,7 +173,7 @@ python scripts/inspect_meta_project.py --harness zcode --installation zc-main --
 
 | Термин | Определение | Канонический источник |
 | :--- | :--- | :--- |
-| North Stars | Неотменяемые инварианты проекта. | [Философия и видение фреймворка (RU)](docs/framework_philosophy_and_vision.md) |
+| North Stars | Неотменяемые инварианты проекта. | [templates/AGENTS.md (§1)](templates/AGENTS.md); обоснование: [Философия и видение фреймворка (RU)](docs/framework_philosophy_and_vision.md) |
 | Passport | Корневой `AGENTS.md`: инварианты плюс навигация по срезам знаний. | [templates/AGENTS.md](templates/AGENTS.md) |
 | Knowledge slice | Тематический файл знаний в `.agents/project_knowledge/`, читается по мере необходимости. | [templates/project_knowledge/](templates/project_knowledge/) |
 | Zones | Зеленая (автономно) / Желтая (только после обязательной проверки) / Красная (только с явным подтверждением пользователя). | [templates/project_knowledge/boundaries.md](templates/project_knowledge/boundaries.md) |
@@ -166,7 +184,7 @@ python scripts/inspect_meta_project.py --harness zcode --installation zc-main --
 | Facts digest | SHA-256-отпечатки срезов, чтобы не перечитывать неизмененные (`inspect --facts-digest`). | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
 | Decision-RTL | Шаблон обоснования архитектурного решения. | [Философия и видение фреймворка (RU)](docs/framework_philosophy_and_vision.md) |
 | Astra primitives | Имена 4 существующих операций: детерминированное обследование, допуск идентичности, прием отчетов, запись наблюдений. | [docs/primitives.md](docs/primitives.md) |
-| Harness | Среда агента (Claude Code, Cursor, Windsurf, ZCode и т.д.), определяемая по сигнатурам окружения. | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
+| Harness | Среда агента (Claude Code, Cursor, Windsurf, ZCode, Google Antigravity и т.д.), определяемая по сигнатурам окружения. | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
 | Installation | Запись в `.agents/meta-project.json`, регистрирующая харнесс в этом репозитории. | [Журнал архитектурных решений и роадмап (RU)](docs/decisions_and_roadmap.md) |
 | Deployment modes | Общий (коммитится в Git) / невидимый оверлей (только локально). | [Режимы развертывания (Quickstart #6)](#6-режимы-развертывания-открытый-стандарт-vs-невидимый-оверлей) |
 | Режимы взаимодействия | Топология передачи задач установки `orchestrator-hosted`: `route` (каждый переход опосредуется intake dispatcher) или `chain` (роли записанного roster обмениваются Handoff Packet напрямую); объявляется в реестре (`orchestration.interaction_mode`), роль читает его из строки mode Assignment своей задачи, при отказе — `route`. | [Канонические архитектурные решения и извлечённые уроки (EN) — ADR #27](docs/decisions_and_roadmap.en.md) |
@@ -208,6 +226,7 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
   - `scripts/inspect_meta_project.py` — детерминированный движок обследования на Python stdlib, выполняющий классификацию репозитория по 8 каноническим состояниям, проверку матрицы готовности и учёт git worktree (поддерживает `--json`, `--read-only` и контекст выполнения `--harness`/`--installation`).
   - `scripts/check_boundaries.py` — автономный CLI гейта границ (Boundary Gate) на Python stdlib, обеспечивающий принудительный машинный контроль зон (Green/Yellow/Red) и инварианта Default Deny локально и в GitHub Actions CI (поддерживает `--audit-tree` для 100% покрытия дерева и `--install-hook` для настройки pre-commit; установленный хук пропускает санкционированное пользователем Red-Zone изменение только через явную переменную коммита `META_PROJECT_ALLOW_RED_ZONE=1`).
     Принудительная защита от самоаттестации обеспечивается в CI (trusted-base gate); локальный pre-commit хук — слой удобства, а `META_PROJECT_ALLOW_RED_ZONE=1` — локальное переопределение оператора.
+    В CI гейт дополнительно принимает SHA-привязанную санкцию мейнтейнера, принесённую входящим push (`--sanction-file` + `--sanction-base-sha` + `--sanction-actor`; проверяются base-SHA, с которым сравнивается diff, и авторизованный мейнтейнер — владелец из `CODEOWNERS`).
   - `scripts/compact_memory.py` — утилита защиты контекста (Context Rot Shield), автоматически архивирующая разросшиеся таблицы наблюдений (>20 записей) и выполненные задачи в `.agents/project_knowledge/archive/`, с сохранением постоянных инвариантов `[pin]` и кроссплатформенной файловой блокировкой (`msvcrt`/`fcntl`).
   - `scripts/sync_templates.py` — утилита инъекции канонических шаблонов во встроенные скиллы, байт-копирования канонических источников в payload `resources/` пилота ленивой загрузки init и валидации 1-в-1 паритета навыков между `skills/` и `.agents/skills/` (режим `--check` для CI).
   - `scripts/record_obs.py` — автономная CLI-утилита атомарного логирования наблюдений в `observations.md` с единой категорийной шкалой из 16 категорий, синхронизированной с документацией скилла, экранированием пайпов Markdown, указанием `--actor-id` и блокировкой файлов.
@@ -215,11 +234,17 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
   - `scripts/manage_reports.py` — автономный движок отчётов сценариев init/manage/update/tune: канонические схемы (`templates/reports/`), детерминированные run ID, проверка свежести и допуска (`latest`/`verify` принимают `--type {init,manage,update,tune}`).
   - `scripts/update_meta_project.py` — движок управляемого обновления (SHA-пиннинг, атомарность, журнал): чтение `check`/`plan`, атомарный `apply` с журналом отката, целостностью согласованного плана и update-отчётом, офлайн-фоллбэком кеша (мёртвый origin + точный SHA + интегральный кеш), маппингом на runtime-layout, маппингом `resource`-компонентов манифеста, `--adopt-existing` усыновлением по sha-match и `restore` собственных изменений движка.
   - `scripts/triage_incident.py` — автономная CLI-утилита эпистемического триажа на Python stdlib с детерминированными подкомандами: `probe`, `record-evidence`, `promote` (fail-closed гейт против преждевременных задач на исправление), `close-probe` (закрывает проверенный probe на месте), `check-tasks` и сравнение `artifact`.
+  - `scripts/record_step.py` — fail-closed CLI реестра шагов: валидированные строки шагов и Assignments диспетчера в `tasks.md` (`--open/--done/--close`, `--assignment-open/--assignment-close/--assignment-mode/--assignment-recount`); каждая запись добавляет строку телеметрии в профиль действующей роли и требует квалифицированный `--actor-id`.
+  - `scripts/dist_battery.py` — приёмочная батарея дистрибутива: собирает зеркало дистрибутивного содержимого рабочего дерева в каталоге вне репозитория и запускает полную тестовую батарею внутри зеркала.
+  - `scripts/handoff_channel.py` — inbox Handoff-пакетов и транспорт реле (внутренний, обслуживает `relay-handoff`): `send`/`list`/`read`/`ack`/`delivered` (`read --path-only` / `--out` для больших пакетов), stdio-провайдер канала Claude Code (`serve`), перевозчик Antigravity (`push` через собственный CLI приложения `agentapi`, необязательные `--title`/`--model`) с подкомандами жизненного цикла разговоров `conv-create-idle`/`conv-status`/`conv-update`/`conv-list` для intake-диспетчера на установке Antigravity с привязкой `orchestrator-hosted` (loopback-only клиент) и самопроверка `doctor`.
+  - `scripts/sync_dist_branch.py` — утилита зеркалирования дистрибутива (внутренняя, стоит за `.github/workflows/sync-dist.yml`): переносит дистрибутивное содержимое ветки-источника (по умолчанию `origin/dev`) в дистрибутивную ветку текущего рабочего дерева (по умолчанию `main`); по умолчанию dry-run.
 - **`hooks/`**:
   - `hooks/install.py` — автономный установщик хуков харнессов (`install`/`verify`/`uninstall` для Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex и локального Git `pre-commit`).
   - `hooks/dispatch.py` — диспетчер событий без зависимостей для `pre-tool-use` (проверка зон, anti-bypass гард `Bash`/`run_command`, гард печати CSRF-токена и гард монополии agentapi — fail-closed, сопоставление по позиции команды, честная граница в `skills/relay-handoff/references/dispatcher-loop.md` — и — на установках `orchestrator-hosted` с записями запуска — красная линия сессионных инструментов по режиму взаимодействия и гард записи ledger), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation` и `session-start` (контекст <4000 символов) с чистым stdout.
   - `hooks/hooks.json` — нативный манифест хуков плагина для Claude Code / ZCode (`SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUseFailure`, `PreCompact`).
   - `hooks.json` — нативный корневой манифест плагина для Antigravity (`meta-project-guard`: `SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUse`, `PreInvocation`).
+
+Два командных гарда Antigravity (гард печати CSRF-токена и гард монополии agentapi) предотвращают небрежное раскрытие и небрежные монопольные вызовы из командной строки; они не являются песочницей — роль, имеющая shell, достаёт окружение через код (python, node, скомпилированная программа) и запускает перевозчик через косвенную подстановку переменных, файл сценария, payload `-EncodedCommand`, внедрение кода или неизвестный интерпретатор/лаунчер. Полная декларация честной границы дословно живёт в [skills/relay-handoff/references/dispatcher-loop.md](skills/relay-handoff/references/dispatcher-loop.md).
 - **`docs/`**:
   - `docs/decisions_and_roadmap.md` — журнал архитектурных решений (канонический диапазон ADR #14–#23, Polyglot Monorepo Incident и Split-Runtime Silent-Failure Incident §10) и перспективный роадмап.
   - `docs/test_report_alpha_skill.md` — эмпирический отчет по итогам серии тестирований (Тесты 1–6) на тестовом бот-сервисе.
@@ -240,9 +265,8 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
 | **Открытые агентные раннеры** | `~/AGENTS.md` | Скопировать `templates/global/AGENTS.md` |
 
 ### 2. Подключение навыков к среде агента
-Скопируйте навыки meta-project (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project`) в каталог навыков вашей агентной среды:
-- Для Google Antigravity: `~/.gemini/config/skills/<skill-name>`
-- Или используйте локально в составе вашего набора инструментов.
+Установите полный плагин или пакет для вашей среды (см. раздел [Установка](#установка)) — он несёт все двенадцать навыков (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project` и еще восемь).
+Выборочная установка отдельных навыков — не путь развертывания: `sync-architecture` — единственный автономный навык, остальные одиннадцать требуют `scripts/` и `templates/` репозитория (см. примечание в разделе [Установка](#установка)).
 
 ### 3. Инициализация в проекте
 Перейдите в корень любого целевого репозитория и дайте агенту команду:
@@ -265,6 +289,8 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
 ```text
 Законсервируй команду агентов с помощью навыка decommission-meta-project
 ```
+
+На установке с привязкой `orchestrator-hosted` каноническая команда — квад: `agent-intake-dispatcher` (intake dispatcher, декомпозиция и маршрутизация), `agent-dev-lead` (реализация), `agent-quality-guardian` (независимый аудит целостности) и `agent-github-steward` (гигиена Git и сопровождение релизов). В режиме взаимодействия `route` (по умолчанию) каждый переход между чатами ролей опосредуется intake dispatcher, и только ему разрешены сессионные инструменты; в режиме `chain` записанные участники roster обмениваются Handoff Packet напрямую (ADR #27 в [docs/decisions_and_roadmap.en.md](docs/decisions_and_roadmap.en.md)). Опциональный навык `relay-handoff` (сценарий `handoff_relay: enabled`) доставляет пакеты, а `relaunch-team` пересоздаёт записанные при запуске чаты ролей.
 
 #### Режим Tier 0 (Micro) (<3–5k строк кода)
 Для компактных проектов избыточную бюрократию снимают два сценария через `manage-meta-project`:
@@ -303,6 +329,10 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 # Быстрый параллельный прогон по всем доступным ядрам:
 python tests/run_parallel.py
+
+# Приёмочная батарея дистрибутива: собирает зеркало дистрибутивного содержимого
+# в каталоге вне репозитория и запускает полную тестовую батарею внутри зеркала:
+python scripts/dist_battery.py
 ```
 
 Тесты не имеют внешних зависимостей и работают на любой системе с Python 3.10+.
@@ -331,6 +361,8 @@ Meta-Project активно пилится, и мы открыты для люб
 Перед созданием Pull Request ознакомьтесь с [CONTRIBUTING.ru.md](CONTRIBUTING.ru.md).
 
 Все изменения версий фиксируются в [CHANGELOG.md](CHANGELOG.md).
+
+**Политика версионирования:** `1.0.0-alpha.*` — ломающие изменения допустимы в любой момент (до-контрактная фаза). `1.0.0-beta.*` — обратная совместимость внутри beta-линии является заявленной целью; ломающие изменения вносятся только при переходе на следующую минорную серию (`1.0.0-beta.N` → `1.1.0-alpha.1`, никогда как патч или пре-релизный бамп внутри `1.0.0-beta.*`), каждое — с заметкой о миграции. `>=1.0.0` — строгое семантическое версионирование (SemVer).
 
 ---
 
