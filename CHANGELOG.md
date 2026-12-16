@@ -8,6 +8,35 @@
 
 ---
 
+## [Unreleased]
+
+### Added / Добавлено
+- **Гибридный перевозчик Antigravity — `agentapi` + loopback `ConversationService` (Assignment 10)**: `push` принял необязательные `--title` и `--model` (заголовок разговора — и для `new-conversation`, и для `send-message`; модель — только для нового разговора, с `--conversation` отклоняется; та же транспортная проверка метасимволов и длины); `read` получил `--path-only` (абсолютный путь к файлу пакета для прямого `read_file`) и `--out <path>` (атомарная LF-запись) — большие пакеты читаются из файла вместо усечённого stdout `run_command`; четыре подкоманды жизненного цикла разговоров — `conv-create-idle` (пустой разговор в `RUN_STATE_IDLE` до любого промпта), `conv-status` (`runState` и аннотации через `GetConversation`), `conv-update` (заголовок, архив/разархив, pin, теги), `conv-list` (фильтры по проекту, тегам, архиву, размер страницы) — вызывают `product.v1.ConversationService` через строгого loopback-only клиента: loopback-хост (`localhost`, `127.0.0.1`, `::1`, `is_loopback`) проверяется до чтения токена, HTTP-редиректы отклоняются fail-closed, `ANTIGRAVITY_CSRF_TOKEN` читается только в памяти — для заголовка запроса, никогда не печатается и не логируется; монополия диспетчера сохранена: `--from-actor` должен быть привязан к диспетчеру, записанный не-диспетчерский чат в режиме `route` отклоняется; RED-first и adversarial-тесты на реальном локальном loopback-сервере (отказ не-loopback, отказ редиректа, отказ без токена или адреса, отказ не-диспетчера и имперсонации, молчание токена-сентинел на успехе и на HTTP 4xx/5xx и сетевых ошибках).
+- **Гибридный запуск и цикл диспетчера в скиллах**: `session-launch.md` — предпочтительный однофазный гибридный запуск Antigravity (`conv-create-idle` создаёт по одному idle-разговору на роль → все UUID сначала записываются в `launch`-секцию manage-отчёта → активационный пакет доставляется `push --conversation --title`, вердикт `ACTIVATED | ...` собирается встроенным `send_message`, отчёт переводится в `activation: "verified"`); двухфазный запуск остаётся фоллбэком, когда `ConversationService` недоступен; `dispatcher-loop.md` — шаги ожидания и чтения на гибридном перевозчике (`conv-status` проверяет `runState` до пинга молчащей роли, большие пакеты читаются через `read --path-only`/`--out`, роль обязана ответить `send_message` сразу на `BLOCKED`/`ACTIVATION_FAILED`); `relaunch-team` и `decommission-meta-project` — архивирование разговоров Antigravity через `conv-update --archive` с подтверждением `conv-list --include-archived` (паритет с `SetSessionArchived` ZCode); тексты заперты обновлёнными контракт-тестами `tests/test_wave_s_contracts.py`.
+- **Привязка `orchestrator-hosted` на ag-main (Antigravity)**: включена нативная оркестрация на второй живой установке (реестр: `native_orchestrator`, привязка диспетчера, режим `route`); записаны bootstrap init-отчёт и верифицированные manage-отчёты запуска (`launch`-секции); полоса F0 изолирует переменные окружения хостового Antigravity (`ANTIGRAVITY_*`) в подпроцессах приёмочных тестов.
+- **`verify_identity.py --json`**: единый машиночитаемый JSON-статус идентичности на stdout.
+
+### Changed / Изменено
+- **`verify_identity.py --check --actor`**: при одновременной передаче флагов выполняется полная верификация реестра И разговора (conversation), а не только проверка актора.
+
+### Fixed / Исправлено
+- **`manage_reports.py`**: входные JSON-файлы (`--scenario-file`, `--data-file`) читаются как UTF-8 с BOM (`utf-8-sig`); ошибки чтения — fail-closed с rc=1 и структурированной диагностикой.
+- **Реле: монополия диспетчера на `push`**: записанный не-диспетчерский чат в режиме `route` больше не может вызвать `push` даже с передачей `--from-actor` диспетчера; незаписанные bootstrap-чаты остаются допущенными.
+- **Двухфазный запуск Antigravity**: протокол запуска разделён на фазу A (прямой `read_file` сохранённого `system_prompt.md`) и фазу B (возвратный канал `send_message`, плейсхолдер `antigravity/default`) — снята блокировка «курица-и-яйцо» и усечение stdout; документированные ограничения перевозчика (нет ListModels/WaitSessions/ReadSession) сохранены.
+
+### Internal / Внутреннее
+- Знания и телеметрия Assignment 10: план гибридного перевозчика, живая протозапись `probe.md` (полный цикл `conv-create-idle` ➔ `agentapi send-message` ➔ `conv-update --archive` прошёл на ag-main под словом владельца), обновления срезов `architecture.md` и `weak_spots.md`, закрытие Assignment 9 и строки ledger Assignment 10, телеметрия ролей (включая Step 361).
+- Знания и телеметрия: план Assignment 9, хвост zc-main (Step 348) и строки Steps 349–355, обновления срезов архитектуры/наблюдений/weak_spots и закрытие телеметрии ролей.
+
+### Documentation / Документация
+- **Финальная документация к первому стабильному релизу**: README (EN/RU, зеркальные близнецы) — пути установки для всех семи харнесов (включая ZCode и Antigravity), недостающие скрипты и их реальные флаги, хуки и их честная граница, agent-team-параграф quickstart, глоссарий, гибридный перевозчик в описаниях компонентов; CONTRIBUTING (EN/RU) — дерево репозитория по фактическому состоянию, канонические заголовки скиллов, параллельный раннер; лендинг `docs/index.html` — метатеги, быстрый старт, секции команды и хуков с честной границей, исправленные счётчики и зоны, блок «Новое в 1.0.0» (заперт новым тестом `tests/test_landing_invariants.py`); паспорт `AGENTS.md` и шаблон — актуальная карта репозитория (12 скиллов, 13 публичных скриптов, слой хуков), реестр скиллов и команды `handoff_channel` в §5; справочный слой — `hooks/README.md` (гарды Antigravity: токен-гард, гард монополии agentapi, содержимое SessionStart), `scan-meta-project`, схема `templates/reports/manage_report.json` (RED→GREEN), реестр провайдеров и фронтматтер `relay-handoff`; манифесты дистрибуции (описания маркетплейсов); исторические записи под `docs/` помечены как снапшоты, мёртвые ссылки починены; `docs/release_notes_v1.0.0.md` — история первого стабильного релиза.
+
+### Planned / В планах
+- Интеграция обратной связи сообщества и эмпирические тесты на многоязычных репозиториях.
+- Разработка шаблонов адаптеров для альтернативных агентных сред.
+
+---
+
 ## [1.0.0-beta.8] - 2026-12-16
 
 ### Added / Добавлено
@@ -39,14 +68,6 @@
 - **E4 — North Star TDD-First (Step 251; ADR #28)**: подтверждённый владельцем bullet в секции 1 четырёх копий `AGENTS.md` (корень, шаблон, init-ресурс и его зеркало — зеркала пишет только `scripts/sync_templates.py`): имплементационная работа начинается с падающего теста — контракт RED до кода имплементации, состязательные (adversarial) кейсы в той же фазе, GREEN достигается только когда тест проходит; документная и records работа освобождена там, где нет тестируемого контракта; Adversarial Testing Invariant стоит сразу за новым bullet'ом без изменений; bullet заперт пословно в `tests/test_wave_u_contracts.py` (RED на до-правковых копиях и на экспорте 2729c6a, 10 из 10 мутантов killed в scratch); Decision-RTL из пяти полей записан в строку полосы; ADR #28 с уроком TDD в каноническом английском документе решений следует в полосе C3 этого же релиза.
 ### Fixed / Исправлено
 - **Компакция ledger перемещает блоки целиком (Step 188)**: закрытая строка больше не уходила в архив без своих checkpoint-строк — единица ротации и архивации теперь блок (строка + вложенные строки goal/decided/done/open/next); пороги 10/5 и guard-блоки `[>]`/`[?]` не изменились.
-
----
-
-## [Unreleased]
-
-### Planned / В планах
-- Интеграция обратной связи сообщества и эмпирические тесты на многоязычных репозиториях.
-- Разработка шаблонов адаптеров для альтернативных агентных сред.
 
 ---
 
@@ -179,10 +200,6 @@
   - Строгая валидация доказательств в шлюзе `triage_incident.py promote` (отклонение trailing-гипотез без верифицированного `evidence:`).
   - Явное декларирование зависимости `scripts/triage_incident.py` для навыка `ground-meta-project` в `templates/release_manifest.json` и детерминированный fallback-путь.
   - Синхронизация системных промптов и профилей 7 активных ролей команды (`.agents/team/`) с инвариантами Wave K (Правила 1–13, §4.8).
-
-### Planned / В планах
-- Интеграция обратной связи сообщества и эмпирические тесты на многоязычных репозиториях.
-- Разработка шаблонов адаптеров для альтернативных агентных сред.
 
 ---
 
@@ -446,3 +463,22 @@
   - CI-пайплайн GitHub Actions (`.github/workflows/ci.yml`).
   - Шаблоны сообщений об ошибках, запросах функций и Pull Request.
   - Файлы стандартов открытого исходного кода (`LICENSE`, `CONTRIBUTING.md`, `.gitignore`).
+
+[unreleased]: https://github.com/vlv-code/meta-project/compare/v1.0.0-beta.8...HEAD
+[1.0.0-beta.8]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.8
+[1.0.0-beta.7]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.7
+[1.0.0-beta.6]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.6
+[1.0.0-beta.5]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.5
+[1.0.0-beta.4]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.4
+[1.0.0-beta.3]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.3
+[1.0.0-beta.2]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.2
+[1.0.0-beta.1]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.1
+[1.0.0-alpha.9]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.9
+[1.0.0-alpha.8]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.8
+[1.0.0-alpha.7]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.7
+[1.0.0-alpha.6]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.6
+[1.0.0-alpha.5]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.5
+[1.0.0-alpha.4]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.4
+[1.0.0-alpha.3]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.3
+[1.0.0-alpha.2]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.2
+[1.0.0-alpha.1]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.1

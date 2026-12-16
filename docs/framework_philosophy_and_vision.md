@@ -16,6 +16,7 @@
 
 ### 1.2. Фундаментальные инварианты фреймворка
 
+> Канонический, пословно запертый список North Stars живёт в разделе 1 паспорта ([`templates/AGENTS.md`](../templates/AGENTS.md) и его копии); список ниже — концептуальная проекция тех же принципов, а не конкурирующий канон.
 1. **Zero-Dependency Core & Default Closed Tooling (Python 3.10+ stdlib & Git):**  
    Обязательное ядро (проверочные утилиты `scripts/`, генераторы, валидаторы и тесты целостности) по умолчанию функционирует в полностью закрытом автономном контуре, используя исключительно стандартную библиотеку Python и Git без `pip install`, Node.js или внешних бинарных зависимостей. Подключение сторонних инструментов допускается **исключительно при явном разрешении (opt-in) в спецификации проекта**; ответственность за возможные сбои стороннего тулинга возлагается на применяющую сторону.
 2. **File-Native & Git-Centric:**  
@@ -101,10 +102,12 @@ flowchart TD
 Вместо разделения на разные репозитории принимается архитектура **«Единое stdlib-ядро + адаптеры сред»**:
 - Логика проверки зон и политик сосредоточена в `scripts/check_boundaries.py`.
 - Каталог `hooks/` содержит тонкие адаптеры под спецификации харнессов:
-  - Claude Code / Cursor: `.claude/settings.json` (PreToolUse на `Edit`/`Write`, SessionStart).
+  - Claude Code / ZCode: `.claude/settings.json` (PreToolUse на `Edit`/`Write`, SessionStart).
+  - Cursor: `.cursor/hooks.json`.
   - Codex: `.codex/hooks.json`.
   - Gemini CLI: `.gemini/settings.json` (`BeforeTool`).
-  - GitHub Copilot CLI: `.github/hooks/*.json`.
+  - GitHub Copilot CLI: `.github/hooks/meta-project.json`.
+  - Antigravity: `.agents/hooks.json` или корневой манифест плагина `hooks.json`.
 - Утилита `hooks/install.py` управляет тремя операциями: `install` (аккуратное объединение с существующим конфигом), `verify` (проверка ответа хука) и `uninstall` (чистый откат без потери настроек).
 
 ### 3.4. Топология Tier 0 (Micro-Mini Duo)

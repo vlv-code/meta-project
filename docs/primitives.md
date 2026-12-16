@@ -6,9 +6,12 @@ here is a new mechanism.** Skills reference these implementations (direct
 script invocation or import) and never re-implement them; when a skill needs
 one of these operations, it routes to the owning script/function below.
 
-Every referenced symbol is import-level and locked by
-`tests/test_gwave_d.py`. Documentation only — this page introduces no
-behavior.
+Every referenced symbol is import-level. The historical per-symbol lock file
+(`tests/test_gwave_d.py`) was removed in the Wave T suite consolidation; the
+symbols are exercised today through the domain test modules (for example
+`tests/test_inspect_meta_project.py`, `tests/test_manage_reports.py` and
+`tests/test_audit_regressions.py`). Documentation only — this page introduces
+no behavior.
 
 ---
 
@@ -42,8 +45,9 @@ behavior.
 
 ## 3. Report Intake
 
-- **Implementation:** `scripts/manage_reports.py::evaluate_manage_intake`
-  (CLI: fail-closed inside `python scripts/manage_reports.py manage --action create ...`)
+- **Implementation:** `scripts/_report_intake.py::evaluate_manage_intake`
+  (re-exported by `scripts/manage_reports.py`; CLI: fail-closed inside
+  `python scripts/manage_reports.py manage --action create ...`)
 - **Contract:** admission gate for the init → manage contract — separates
   format validation from admission (a blocked report can be a correct
   document and is still refused); checks registry
