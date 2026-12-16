@@ -2645,5 +2645,282 @@ class TestAntigravityConversationService(AntigravityFixture):
             srv.close()
 
 
+class TestAntigravityCarrierFailsClosed(AntigravityFixture):
+    """Assignment 12, lane C (defects 03 and 04): the loopback carrier fails closed.
+
+    C1 (03): the client builds its opener with an explicit empty proxy handler,
+    so an HTTP_PROXY in the environment can never divert a loopback
+    ConversationService call — the refusal of redirects stays.
+    C2 (04): conv-update, conv-status and conv-list refuse an empty answer
+    ({}, an empty body, whitespace) and an answer about another conversation
+    id. conv-update reports success only on the response's own confirmation,
+    or on a read-back that shows the requested annotations applied —
+    otherwise ok is false, the exit code is non-zero, the refusal reason is
+    HANDOFF_RELAY_REFUSED, and the requested values are never echoed as
+    applied. The CSRF token value is never read, printed or logged here.
+    """
+
+    CONV = "33333333-3333-4333-8333-333333333333"
+    OTHER = "44444444-4444-4444-8444-444444444444"
+
+    def _echo_handler(self, path, call):
+        """Healthy round-trip answers; per-test handlers override single methods."""
+        if path == "/product.v1.ConversationService/GetConversation":
+            return 200, {"Content-Type": "application/json"}, {
+                "id": call["body"]["conversationId"],
+                "annotations": {"title": "Dev Lead"},
+                "state": {"runState": "RUN_STATE_IDLE"},
+            }
+        if path == "/product.v1.ConversationService/UpdateConversation":
+            return 200, {"Content-Type": "application/json"}, {
+                "id": call["body"]["conversationId"],
+                "annotations": call["body"]["annotations"],
+            }
+        if path == "/product.v1.ConversationService/ListConversations":
+            return 200, {"Content-Type": "application/json"}, {
+                "conversations": [],
+                "nextPageToken": "",
+            }
+        return 404, {"Content-Type": "application/json"}, {"error": "unknown"}
+
+    def _run_status(self, srv, env):
+        return _run_cli(
+            ["conv-status", "--from-actor", AG_ACTOR_DISPATCHER,
+             "--conversation", self.CONV, "--json"],
+            cwd=self.root,
+            env=env,
+        )
+
+    # -- C1 (defect 03): the environment proxy must never take the call --------
+
+    def test_c1_the_loopback_rpc_ignores_http_proxy_env(self) -> None:
+        srv = _LoopbackRecorder(self._echo_handler)
+        try:
+            env = _ag_env(ls_address=srv.address, project_id="proj-123")
+            env["HTTP_PROXY"] = "http://127.0.0.1:1"  # unreachable on purpose
+            env["http_proxy"] = "http://127.0.0.1:1"
+            env["NO_PROXY"] = ""
+            env["no_proxy"] = ""
+            res = self._run_status(srv, env)
+            self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+            self.assertEqual(json.loads(res.stdout)["run_state"], "RUN_STATE_IDLE")
+            self.assertEqual(len(srv.calls), 1, "the call must reach the loopback server")
+            self.assertNotIn(AG_TOKEN_SENTINEL, res.stdout)
+            self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr)
+        finally:
+            srv.close()
+
+    # -- C2 (defect 04): empty answers are refusals, never successes -----------
+
+    def _assert_refused_with_empty_json(self, res) -> None:
+        self.assertNotEqual(res.returncode, 0, f"must refuse, stdout={res.stdout!r}")
+        self.assertIn("HANDOFF_RELAY_REFUSED", res.stderr)
+        out = json.loads(res.stdout)
+        self.assertIs(out["ok"], False)
+        self.assertNotIn("annotations", out, "requested values must not be echoed as applied")
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stdout)
+        self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr)
+
+    def _update(self, srv, env, *extra):
+        return _run_cli(
+            ["conv-update", "--from-actor", AG_ACTOR_DISPATCHER,
+             "--conversation", self.CONV, "--title", "Renamed", "--archive",
+             "--pin", "--tag", "done", *extra, "--json"],
+            cwd=self.root,
+            env=env,
+        )
+
+    def test_c2_conv_update_refuses_an_empty_answer_object(self) -> None:
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/UpdateConversation":
+                return 200, {"Content-Type": "application/json"}, {}
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._update(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self._assert_refused_with_empty_json(res)
+        finally:
+            srv.close()
+
+    def test_c2_conv_update_refuses_an_empty_body(self) -> None:
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/UpdateConversation":
+                return 200, {"Content-Type": "application/json"}, ""
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._update(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self._assert_refused_with_empty_json(res)
+        finally:
+            srv.close()
+
+    def test_c2_conv_update_refuses_a_whitespace_body(self) -> None:
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/UpdateConversation":
+                return 200, {"Content-Type": "application/json"}, "   "
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._update(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self._assert_refused_with_empty_json(res)
+        finally:
+            srv.close()
+
+    def test_c2_conv_update_refuses_an_answer_about_another_conversation(self) -> None:
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/UpdateConversation":
+                return 200, {"Content-Type": "application/json"}, {
+                    "id": self.OTHER,
+                    "annotations": call["body"]["annotations"],
+                }
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._update(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self._assert_refused_with_empty_json(res)
+        finally:
+            srv.close()
+
+    def test_c2_conv_update_refuses_an_unconfirmed_change(self) -> None:
+        """The answer carries no annotations and the read-back shows an unchanged value."""
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/UpdateConversation":
+                return 200, {"Content-Type": "application/json"}, {"id": self.CONV}
+            if path == "/product.v1.ConversationService/GetConversation":
+                return 200, {"Content-Type": "application/json"}, {
+                    "id": self.CONV,
+                    "annotations": {"title": "Old Title", "archived": False},
+                    "state": {"runState": "RUN_STATE_IDLE"},
+                }
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._update(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self._assert_refused_with_empty_json(res)
+            self.assertNotIn("Renamed", res.stdout, "the requested title must not be echoed")
+        finally:
+            srv.close()
+
+    def test_c2_conv_update_confirms_on_readback_and_reports_the_confirmed_annotations(self) -> None:
+        requested = {"title": "Renamed", "archived": True, "pinned": True, "tags": ["done"]}
+        confirmed = dict(requested, server_note="applied")
+
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/UpdateConversation":
+                return 200, {"Content-Type": "application/json"}, {"id": self.CONV}
+            if path == "/product.v1.ConversationService/GetConversation":
+                return 200, {"Content-Type": "application/json"}, {
+                    "id": self.CONV,
+                    "annotations": confirmed,
+                    "state": {"runState": "RUN_STATE_IDLE"},
+                }
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._update(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+            out = json.loads(res.stdout)
+            self.assertIs(out["ok"], True)
+            self.assertEqual(out["confirmation"], "readback")
+            self.assertEqual(out["annotations"], confirmed,
+                             "the reported annotations are the read-back's, not an echo")
+        finally:
+            srv.close()
+
+    def test_c2_conv_update_confirms_on_the_response_and_skips_the_readback(self) -> None:
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/UpdateConversation":
+                return 200, {"Content-Type": "application/json"}, {
+                    "id": self.CONV,
+                    "annotations": call["body"]["annotations"],
+                }
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._update(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+            out = json.loads(res.stdout)
+            self.assertIs(out["ok"], True)
+            self.assertEqual(out["confirmation"], "response")
+            self.assertFalse(
+                any(c["path"].endswith("GetConversation") for c in srv.calls),
+                "a self-confirming answer must not trigger a read-back",
+            )
+        finally:
+            srv.close()
+
+    def test_c2_conv_status_refuses_an_empty_answer(self) -> None:
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/GetConversation":
+                return 200, {"Content-Type": "application/json"}, {}
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._run_status(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("HANDOFF_RELAY_REFUSED", res.stderr)
+        finally:
+            srv.close()
+
+    def test_c2_conv_status_refuses_an_answer_about_another_conversation(self) -> None:
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/GetConversation":
+                return 200, {"Content-Type": "application/json"}, {
+                    "id": self.OTHER,
+                    "state": {"runState": "RUN_STATE_IDLE"},
+                }
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = self._run_status(srv, _ag_env(ls_address=srv.address, project_id="proj-123"))
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("HANDOFF_RELAY_REFUSED", res.stderr)
+        finally:
+            srv.close()
+
+    def test_c2_conv_list_refuses_an_empty_answer(self) -> None:
+        def handler(path, call):
+            if path == "/product.v1.ConversationService/ListConversations":
+                return 200, {"Content-Type": "application/json"}, {}
+            return self._echo_handler(path, call)
+
+        srv = _LoopbackRecorder(handler)
+        try:
+            res = _run_cli(
+                ["conv-list", "--from-actor", AG_ACTOR_DISPATCHER, "--json"],
+                cwd=self.root,
+                env=_ag_env(ls_address=srv.address, project_id="proj-123"),
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("HANDOFF_RELAY_REFUSED", res.stderr)
+        finally:
+            srv.close()
+
+    def test_c2_conv_list_accepts_a_valid_empty_selection(self) -> None:
+        """An empty selection is a valid answer — it must stay distinguishable."""
+        srv = _LoopbackRecorder(self._echo_handler)
+        try:
+            res = _run_cli(
+                ["conv-list", "--from-actor", AG_ACTOR_DISPATCHER, "--json"],
+                cwd=self.root,
+                env=_ag_env(ls_address=srv.address, project_id="proj-123"),
+            )
+            self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+            out = json.loads(res.stdout)
+            self.assertIs(out["ok"], True)
+            self.assertEqual(out["conversations"], [])
+        finally:
+            srv.close()
+
+
 if __name__ == "__main__":
     unittest.main()

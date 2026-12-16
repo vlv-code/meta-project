@@ -717,6 +717,31 @@ class TestRelaySkillWaveU(unittest.TestCase):
             "relay-handoff SKILL.md",
         )
 
+    def test_the_skill_states_which_path_reads_the_csrf_token(self):
+        """C3 (plan 2026-12-16, wave 2): the two-path token wording — the
+        `agentapi` child reads its own environment, the `conv-*` loopback
+        commands read the token in memory alone, for the request header. The
+        wording landed with the documentation branch merge (d470a05, replacing
+        the pre-C3 single-path sentence); this lock keeps it. Names and
+        presence only — no token value appears here or anywhere in a lane."""
+        text = _text(RELAY_SKILL)
+        _assert_phrases(
+            self,
+            text,
+            [
+                "never reads the CSRF token",
+                "the `agentapi` child reads its own",
+                "read the token in",
+                "never print or log it",
+            ],
+            "relay-handoff SKILL.md",
+        )
+        self.assertNotIn(
+            "never read or printed by the tool",
+            text,
+            "the pre-C3 single-path wording must not come back",
+        )
+
     def test_the_manifest_declares_the_chain_protocol(self):
         manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
         by_path = {component["path"]: component for component in manifest["components"]}

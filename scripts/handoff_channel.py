@@ -1896,7 +1896,13 @@ def _ag_conv_rpc(
             "x-antigravity-csrf-token": token,
         },
     )
-    opener = urllib.request.build_opener(_NoRedirectHandler())
+    # Lane C (defect 03): the explicit empty ProxyHandler suppresses the default
+    # environment-derived one — build_opener skips a default handler when its
+    # class is passed again — so an HTTP_PROXY in the environment can never
+    # divert a loopback ConversationService call. The redirect refusal stays.
+    opener = urllib.request.build_opener(
+        _NoRedirectHandler(), urllib.request.ProxyHandler({})
+    )
     try:
         with opener.open(req, timeout=timeout_seconds) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
@@ -1944,6 +1950,45 @@ def _ag_conv_rpc(
             "inspect the ConversationService response shape",
         )
     return parsed
+
+
+def _ag_require_answered(method: str, resp: Dict[str, Any]) -> Dict[str, Any]:
+    """Lane C (defect 04): an empty answer is a refusal, never a success.
+
+    An empty body, whitespace or ``{}`` carries no evidence that the
+    ConversationService handled the call; reporting it as success would let a
+    silent endpoint masquerade as an applied change.
+    """
+    if not resp:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"ConversationService/{method} returned an empty answer",
+            "a non-empty JSON object answering the call",
+            "empty response body (no fields at all)",
+            "verify the Antigravity language server handled the call; an empty "
+            "answer is not evidence that anything happened",
+        )
+    return resp
+
+
+def _ag_require_same_conversation(method: str, resp: Dict[str, Any], conv_id: str) -> None:
+    """Lane C (defect 04): an answer about another conversation is a refusal."""
+    resp_id = resp.get("id")
+    if isinstance(resp_id, str) and resp_id.strip() and resp_id != conv_id:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"ConversationService/{method} answered about another conversation",
+            f"the requested conversation id {conv_id}",
+            f"id {resp_id!r}",
+            "inspect the ConversationService endpoint and the request payload",
+        )
+
+
+def _ag_annotations_cover(requested: Dict[str, Any], candidate: Any) -> bool:
+    """True when candidate is a mapping carrying every requested value."""
+    if not isinstance(candidate, dict):
+        return False
+    return all(candidate.get(key) == value for key, value in requested.items())
 
 
 def _cmd_conv_create_idle(args: argparse.Namespace) -> int:
@@ -2004,6 +2049,8 @@ def _cmd_conv_status(args: argparse.Namespace) -> int:
         {"conversationId": conv_id},
         timeout_seconds=args.timeout_seconds,
     )
+    _ag_require_answered("GetConversation", resp)
+    _ag_require_same_conversation("GetConversation", resp, conv_id)
     state = resp.get("state") if isinstance(resp.get("state"), dict) else {}
     annotations = resp.get("annotations") if isinstance(resp.get("annotations"), dict) else {}
     run_state = state.get("runState") or "unknown"
@@ -2064,25 +2111,74 @@ def _cmd_conv_update(args: argparse.Namespace) -> int:
             "no annotation flags supplied",
             "specify at least one annotation field to update",
         )
-    resp = _ag_conv_rpc(
-        "UpdateConversation",
-        {"conversationId": conv_id, "annotations": annotations},
-        timeout_seconds=args.timeout_seconds,
-    )
+    # Lane C (defect 04): success is reported only on the answer's own
+    # confirmation, or on a read-back that shows the requested annotations
+    # applied. Anything else — an empty answer, another conversation, an
+    # unchanged value — is a refusal, and the requested values are never
+    # echoed back as applied.
+    try:
+        resp = _ag_conv_rpc(
+            "UpdateConversation",
+            {"conversationId": conv_id, "annotations": annotations},
+            timeout_seconds=args.timeout_seconds,
+        )
+        _ag_require_answered("UpdateConversation", resp)
+        _ag_require_same_conversation("UpdateConversation", resp, conv_id)
+        confirmed_by = ""
+        confirmed_annotations: Dict[str, Any] = {}
+        if _ag_annotations_cover(annotations, resp.get("annotations")):
+            confirmed_by = "response"
+            confirmed_annotations = resp["annotations"]
+        else:
+            readback = _ag_conv_rpc(
+                "GetConversation",
+                {"conversationId": conv_id},
+                timeout_seconds=args.timeout_seconds,
+            )
+            _ag_require_answered("GetConversation", readback)
+            _ag_require_same_conversation("GetConversation", readback, conv_id)
+            if _ag_annotations_cover(annotations, readback.get("annotations")):
+                confirmed_by = "readback"
+                confirmed_annotations = readback["annotations"]
+        if not confirmed_by:
+            raise HandoffRelayRefusal(
+                AG_CARRIER_REF,
+                "UpdateConversation returned no confirmation of the requested annotations",
+                "the response's own annotations covering every requested value, or "
+                "a read-back showing them applied",
+                "neither the answer nor the read-back carries the requested values",
+                "run conv-status to see the actual state; an unconfirmed update is "
+                "not evidence that anything was applied",
+            )
+    except HandoffRelayRefusal as exc:
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "conversation_id": conv_id,
+                        "confirmed": False,
+                        "detail": exc.reason,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+        raise
     if args.json:
         print(
             json.dumps(
                 {
                     "ok": True,
                     "conversation_id": resp.get("id") or conv_id,
-                    "annotations": resp.get("annotations") or annotations,
+                    "confirmation": confirmed_by,
+                    "annotations": confirmed_annotations,
                     "conversation": resp,
                 },
                 ensure_ascii=False,
             )
         )
     else:
-        print(f"[OK] Updated conversation {resp.get('id') or conv_id}")
+        print(f"[OK] Updated conversation {resp.get('id') or conv_id} (confirmed by {confirmed_by})")
     return 0
 
 
@@ -2113,6 +2209,7 @@ def _cmd_conv_list(args: argparse.Namespace) -> int:
     resp = _ag_conv_rpc(
         "ListConversations", payload, timeout_seconds=args.timeout_seconds
     )
+    _ag_require_answered("ListConversations", resp)
     convs = resp.get("conversations") if isinstance(resp.get("conversations"), list) else []
     next_token = resp.get("nextPageToken") or ""
     if args.json:
