@@ -142,7 +142,7 @@ After initialization, the following standardized structure is created in any tar
 
 ## Repository Inspection & Canonical States
 
-Meta-Project features a deterministic, zero-write inspection engine (`scripts/inspect_meta_project.py`) using only the Python 3.10+ standard library. It classifies any repository into one of 8 canonical states and evaluates readiness across 5 capability dimensions (`read_instructions`, `local_checks`, `skills`, `roles`, `hooks`):
+Meta-Project features a deterministic, zero-write inspection engine (`scripts/inspect_meta_project.py`) using only the Python 3.10+ standard library. Inside the framework's own checkout the inspector reports a `distribution_notice` — nothing is installed there; the `CONTEXT_UNRESOLVED` row below is the answer for a target repository. It classifies any repository into one of 8 canonical states and evaluates readiness across 5 capability dimensions (`read_instructions`, `local_checks`, `skills`, `roles`, `hooks`):
 
 | State Code | Canonical State | Criteria & Signatures | Action & Strategy |
 | :--- | :--- | :--- | :--- |
@@ -309,7 +309,7 @@ Meta-Project supports two usage scenarios:
 - **Shared Repo-Level (Team / Open Standard):**  
   `AGENTS.md` and `.agents/` are committed to Git. Rules, architecture maps, and risk logs are shared across all developers, agents, and CI pipelines.
 - **Invisible Overlay (Personal Dashboard for Third-Party/Work Repos):**  
-  `AGENTS.md` and `.agents/` are added to the target project's local `.git/info/exclude`. The agent gains full access to meta-knowledge on your local machine, keeping Git commits completely clean in external repositories.
+  `AGENTS.md` and `.agents/` are added to the target project's local `.git/info/exclude`, keeping them out of Git. The mode is experimental: the scaffold also edits `.gitignore` and deploys `scripts/`, which stay visible in the repository.
 
 #### Optional Easter Egg Badge
 To indicate that a project is designed or maintained with an agentic environment, add the badge to its `README.md`:

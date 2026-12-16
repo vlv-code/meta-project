@@ -378,5 +378,141 @@ class TestAdr23ClosureMarkers(unittest.TestCase):
         self.assertIn("полное зеркалирование за исключением обвязки", body)
 
 
+class TestLaneFDocumentsTellTheTruth(unittest.TestCase):
+    """Lane F (plan 2026-12-16, wave 2): the documents tell the truth.
+
+    F1: the Invisible Overlay is experimental — it keeps `AGENTS.md` and
+    `.agents/` out of Git, but the scaffold also edits `.gitignore` and
+    deploys `scripts/`, which stay visible. The landing (docs/index.html)
+    carries no overlay or exclude wording in either dictionary (verified by
+    search over overlay/оверлей/невидим/exclude/git-info/local-machine),
+    so its part is a verified no-op and both dictionaries stay equal.
+    F2: every relative markdown link outside a fenced code block of a
+    packaged passport resolves on the distribution branch — the target must
+    be covered by DIST_PATHS (the distribution carries no `.agents/team/`
+    and no `.agents/project_knowledge/`, only `.agents/plugins`).
+    F3: the Repository Inspection documentation states the distribution
+    notice of a run inside the framework's own checkout, and keeps the
+    CONTEXT_UNRESOLVED answer for a target repository.
+    F5 (rework round 1, item 3): the release notes name what this
+    Assignment closed — the lock-protocol defect and the restore defect,
+    in the words of the plan's evidence table — and reference the plan by
+    the absolute dev-branch URL (docs/superpowers/** is dev-only).
+    """
+
+    PASSPORTS = (
+        REPO_ROOT / "AGENTS.md",
+        REPO_ROOT / "templates" / "AGENTS.md",
+        REPO_ROOT / "skills" / "init-meta-project" / "resources" / "AGENTS.md",
+    )
+
+    LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+    def _unfenced(self, content: str) -> str:
+        # The canonical badge block lives inside a fenced code block: it is
+        # template text for downstream READMEs, not a live link of the
+        # passport itself.
+        return re.sub(r"^```.*?^```", "", content, flags=re.MULTILINE | re.DOTALL)
+
+    def test_f1_overlay_promise_corrected_in_both_readmes(self):
+        expectations = (
+            (
+                REPO_ROOT / "README.md",
+                ("experimental", "stay visible", ".git/info/exclude"),
+                ("keeping Git commits completely clean",),
+            ),
+            (
+                REPO_ROOT / "README.ru.md",
+                ("экспериментальн", "остаются видимыми", ".git/info/exclude"),
+                ("кристально чистым",),
+            ),
+        )
+        for path, needles, stale in expectations:
+            with self.subTest(readme=path.name):
+                text = path.read_text(encoding="utf-8")
+                for needle in needles:
+                    self.assertIn(
+                        needle, text,
+                        f"{path.name}: the corrected overlay promise must contain {needle!r}",
+                    )
+                for old in stale:
+                    self.assertNotIn(
+                        old, text,
+                        f"{path.name}: the over-promise {old!r} must be gone",
+                    )
+
+    def test_f2_packaged_passport_links_resolve_on_distribution(self):
+        from sync_dist_branch import DIST_PATHS
+
+        entries = tuple(str(e).rstrip("/") for e in DIST_PATHS)
+        for passport in self.PASSPORTS:
+            content = self._unfenced(passport.read_text(encoding="utf-8"))
+            for target in self.LINK_RE.findall(content):
+                if target.startswith(("http://", "https://", "mailto:", "#")):
+                    continue
+                rel = target.split("#")[0]
+                if not rel:
+                    continue
+                norm = rel.lstrip("./")
+                with self.subTest(passport=str(passport.relative_to(REPO_ROOT)), target=target):
+                    self.assertTrue(
+                        any(norm == e or norm.startswith(e + "/") for e in entries),
+                        f"the relative link {target!r} does not resolve on the "
+                        "distribution branch (DIST_PATHS); use an absolute "
+                        "dev-branch URL for dev-only content",
+                    )
+
+    def test_f3_inspection_section_states_the_distribution_notice(self):
+        for path in (REPO_ROOT / "README.md", REPO_ROOT / "README.ru.md"):
+            with self.subTest(readme=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn(
+                    "distribution_notice", text,
+                    f"{path.name}: the inspection documentation must state the "
+                    "distribution notice of a run inside the framework's own checkout",
+                )
+                self.assertIn(
+                    "CONTEXT_UNRESOLVED", text,
+                    f"{path.name}: the CONTEXT_UNRESOLVED answer for a target "
+                    "repository must stay documented",
+                )
+
+
+    def test_f5_release_notes_name_the_closed_defects(self):
+        # Rework round 1, item 3 (packet h-e8ab85950f96): the release notes
+        # carry a short plain list of what this Assignment closed, in the
+        # words of the plan's evidence table. The lock names the two
+        # defects the packet singles out — the lock protocol (records lost
+        # under concurrent writers) and the restore (reports restored while
+        # the installed skill stays) — plus the section itself and the
+        # absolute dev-branch reference to the plan (a relative link into
+        # docs/superpowers/** would be dead on the distribution branch).
+        text = (REPO_ROOT / "docs" / "release_notes_v1.0.0.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "## Что закрыл внешний аудит",
+            text,
+            "the release notes must carry the closed-defects section",
+        )
+        self.assertIn(
+            "Записи терялись при конкурентных писателях",
+            text,
+            "the lock-protocol defect must be named in the words of the "
+            "plan's evidence table",
+        )
+        self.assertIn(
+            "докладывал `restored`",
+            text,
+            "the restore defect must be named in the words of the plan's "
+            "evidence table",
+        )
+        self.assertIn(
+            "blob/dev/docs/superpowers/plans/2026-12-16-auditor-defects-before-1.0.0.md",
+            text,
+            "the plan reference must be the absolute dev-branch URL",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

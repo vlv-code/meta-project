@@ -502,5 +502,36 @@ class TestLandingResourcesAndLinks(unittest.TestCase):
         )
 
 
+class TestLandingNewInList(unittest.TestCase):
+    """Rework round 1, item 3 (Lane F5, packet h-e8ab85950f96): the
+    "New in 1.0.0" list carries the same number of items in both
+    dictionaries — every ``hero.newN`` list item of the HTML resolves in
+    the en and the ru dictionary exactly once, and the three counts are
+    equal (the landing lock: every data-i18n key resolves, en equals ru).
+    """
+
+    LI_RE = re.compile(r'<li data-i18n-html="hero\.new(\d+)">')
+    KEY_RE = re.compile(r'(?<![\w.])new(\d+):')
+
+    def test_the_new_in_list_is_equal_in_both_dictionaries(self):
+        html = LANDING.read_text(encoding="utf-8")
+        li_keys = set(self.LI_RE.findall(html))
+        dict_keys = self.KEY_RE.findall(html)
+        self.assertGreaterEqual(
+            len(li_keys), 1, "the new-in list is not vacuous"
+        )
+        for key in sorted(set(dict_keys)):
+            with self.subTest(key="hero.new" + key):
+                self.assertEqual(
+                    dict_keys.count(key), 2,
+                    "every hero.newN key must exist exactly twice in the "
+                    "inline dictionaries — once in en, once in ru",
+                )
+        self.assertEqual(
+            li_keys, set(dict_keys),
+            "every HTML list item resolves in the dictionaries and back",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
