@@ -405,10 +405,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Report packet to the dispatcher: commits, the no-CHANGELOG-delta line, gates and battery, the per-leg CI verdicts, main sha and version, the tag, the release run and gh release view fields, porcelain empty, zero ahead of origin/dev
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 01:54] Step 348: The release verified by the dispatcher: v1.0.0-beta.8 published as a prerelease - CI green on five legs with the nine former CI-red tests run and green on ubuntu, main synced to 68d757c, the tag on it, the release workflow the only author (the Steward's Step 347 confirmed)
 
-- [>] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 14:50] **Assignment 9:** Antigravity ag-main launch friction fixes
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 14:50] **Assignment 9:** Antigravity ag-main launch friction fixes
   - plan: docs/superpowers/plans/2026-12-16-ag-main-launch-friction-fixes.md
   - mode: route
-  - status: open — 7 of 7 tasks closed
+  - status: closed — 7 of 7 tasks closed
 - [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 14:50] Step 349: Phase 0 grounding, findings and plan: all 4 ag-main chats re-grounded with full system_prompt.md and slices; findings recorded in observations.md and weak_spots.md; plan drafted; baseline commit service routed to Steward
 - [x] [vlv-code/meta-project::antigravity::ag-main::agent-github-steward @ 2026-12-16 14:51] Step 350: Phase 0 baseline commit service on dev: ag-main opt-in reports, Step 348 tail, findings and plan (no push)
   - goal: Commit baseline ag-main opt-in and Assignment 9 records atomically on dev with gates and battery, no push
@@ -431,6 +431,32 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Run RED replay, code audit, live probes, tree+dist batteries, close step with PASS/REWORK verdict, report to dispatcher
 - [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 17:20] Step 355: Routing: Guardian Step 354 PASS on Lanes F0-F2 (12/12 RED->GREEN, 1525/1525 tree & dist batteries, live probes PASS); weak_spots recalibrated; Lane F4 commit service dispatched to Steward
+
+- [>] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 19:04] **Assignment 10:** Antigravity hybrid carrier (agentapi + ConversationService)
+  - plan: docs/superpowers/plans/2026-12-16-antigravity-hybrid-carrier.md
+  - mode: route
+  - status: open — 6 of 6 tasks closed
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 19:07] Step 356: Routing: owner confirmed Assignment 10 H1-H3 (parallel-safe with concurrent ZCode docs/landing session); packet dispatched to Dev Lead
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-dev-lead @ 2026-12-16 19:08] Step 357: Assignment 10 Lanes H1-H3: hybrid Antigravity carrier (agentapi --title/--model, read --out/--path-only, loopback ConversationService client, skill updates)
+  - goal: Implement Lanes H1, H2, and H3 per plan with RED-first adversarial TDD, strict loopback/no-redirect/token-silence security, 0 drift, and green battery
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests -> implement H1, H2, H3 -> sync_templates --write -> gates & battery -> close step -> report to dispatcher
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 19:24] Step 358: Routing: Dev Lead Step 357 (H1-H3) verified + live hybrid probe PASS (conv-create-idle -> agentapi push -> conv-update --archive); Lane H4 acceptance dispatched to Guardian
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian @ 2026-12-16 19:25] Step 359: Assignment 10 Lane H4: independent acceptance of Lanes H1-H3 (Step 357) and live hybrid probe
+  - goal: Independently verify H1-H3: isolated RED replay against 541ba05, loopback/no-redirect/token-silence security audit, live Guardian impersonation refusal probe, probe.md audit, tree & dist batteries, and gates
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Run isolated RED replay, security audit, live refusal probes, tree+dist batteries, close step with PASS/REWORK verdict, report to dispatcher
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-16 19:43] Step 360: Routing: Guardian Step 359 PASS on Lanes H1-H3 (13/13 RED->GREEN, 1537/1537 tree & dist batteries, live impersonation refusal PASS); weak_spots updated; parallel-safe Lane H5 commit service dispatched to Steward
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-github-steward @ 2026-12-16 19:44] Step 361: Assignment 10 Lane H5: parallel-safe atomic commits on dev for hybrid Antigravity carrier (no push)
+  - goal: Commit Lanes H1-H3 and Assignment 10 records atomically on dev without sweeping concurrent ZCode hunks, verify gates and HEAD battery, no push
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Stage explicit paths/hunks for 3 commits, close step before Commit 3, verify gates and HEAD battery, report to dispatcher
 
 
 
