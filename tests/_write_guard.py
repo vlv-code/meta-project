@@ -26,6 +26,15 @@ Membership is ``path == root or path.startswith(root + os.sep)``, so a
 sibling directory whose name merely *starts with* the repository name is not
 inside.
 
+Lane G (defect 10): an audit event that CARRIES a ``dir_fd`` (the removal
+family, ``os.mkdir``/``os.chmod``, the rename/link family, ``os.symlink`` —
+positions per the CPython audit table, docs.python.org/3/library/audit_events.html)
+resolves a RELATIVE candidate path against the directory the descriptor
+points at (``/proc/self/fd/<n>`` on Linux), not against the cwd. An
+absolute path ignores the descriptor, as the OS does. A descriptor the
+guard cannot resolve makes the event a violation — a false alarm, never a
+blind eye. Events without a descriptor keep the cwd semantics above.
+
 Allowed (never blocked): paths with a suffix from ``allowed_suffixes`` and
 paths whose final component IS one of ``allowed_dir_names`` (so creating or
 removing the bytecode-cache directory itself is fine). Everything else inside
@@ -92,6 +101,83 @@ _COPY_SEMANTICS_EVENTS = frozenset(
         "os.symlink",
     }
 )
+
+# Lane G (defect 10): position of the dir_fd argument(s) in the audit
+# payloads that carry them (CPython audit table,
+# docs.python.org/3/library/audit_events.html):
+#   os.remove / os.rmdir: (path, dir_fd)                     -> fd at 1
+#   os.mkdir / os.chmod:  (path, mode, dir_fd)               -> fd at 2
+#   os.rename (os.replace emits the same event) / os.link:
+#                         (src, dst, src_dir_fd, dst_dir_fd) -> 2 and 3
+#   os.symlink:           (src, dst, dir_fd)                 -> fd at 2 (dst)
+#   open, os.truncate and every shutil.* event carry no dir_fd.
+# An entry that is absent, None or not a plain int means the event carries
+# no descriptor -> today's cwd semantics.
+_DIR_FD_POSITIONS = {
+    "os.remove": (1,),
+    "os.rmdir": (1,),
+    "os.mkdir": (2,),
+    "os.chmod": (2,),
+    "os.truncate": (),
+    "shutil.rmtree": (),
+    "os.rename": (2, 3),
+    "os.link": (2, 3),
+    "os.symlink": (2,),
+}
+
+
+def _dir_fd_at(args: tuple, pos: int):
+    """The plain-int dir_fd argument at ``pos``, else None."""
+    if 0 <= pos < len(args):
+        value = args[pos]
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
+def _candidates_with_dir_fds(event: str, args: tuple) -> list:
+    """(path candidate, its dir_fd or None) pairs for one audit event.
+
+    The copy-family keeps its destination-only view (the source is read or
+    referenced, never modified): for those events the pair is the
+    destination plus the destination's descriptor.
+    """
+    if event == "open":
+        return [(args[0], None)] if args else []
+    if event in _SINGLE_PATH_EVENTS:
+        positions = _DIR_FD_POSITIONS.get(event, ())
+        fd = _dir_fd_at(args, positions[0]) if positions else None
+        return [(args[0], fd)] if args else []
+    if event in _RENAME_SEMANTICS_EVENTS:
+        if len(args) < 2:
+            return []
+        return [(args[0], _dir_fd_at(args, 2)), (args[1], _dir_fd_at(args, 3))]
+    if event in _COPY_SEMANTICS_EVENTS:
+        if len(args) < 2:
+            return []
+        if event == "os.link":
+            return [(args[1], _dir_fd_at(args, 3))]
+        if event == "os.symlink":
+            return [(args[1], _dir_fd_at(args, 2))]
+        return [(args[1], None)]  # shutil.copy*: no dir_fd in the payload
+    return []
+
+
+def _resolve_dir_fd(dir_fd):
+    """Resolve an open directory descriptor to its path (Lane G, defect 10).
+
+    On Linux ``/proc/self/fd/<n>`` reads back as a symlink to the open
+    directory. Any other outcome (no /proc, stale or foreign descriptor)
+    returns None — the caller then treats the event as INSIDE the
+    repository: a false alarm, never a blind eye.
+    """
+    if not isinstance(dir_fd, int) or isinstance(dir_fd, bool) or dir_fd < 0:
+        return None
+    try:
+        return os.readlink(f"/proc/self/fd/{dir_fd}")
+    except (OSError, ValueError):
+        return None
+
 
 # Characters in an ``open`` mode string that mean "not a pure read".
 _WRITE_OPEN_MODE_CHARS = ("w", "a", "x", "+")
@@ -177,18 +263,31 @@ def _evaluate(event: str, args: tuple, root_norm: str, dir_names: frozenset,
         flags = args[2] if len(args) > 2 else None
         if not _open_mode_writes(mode, flags):
             return None
-        candidates = args[:1]
-    elif event in _SINGLE_PATH_EVENTS:
-        candidates = args[:1]
-    elif event in _RENAME_SEMANTICS_EVENTS:
-        candidates = args[:2]
-    elif event in _COPY_SEMANTICS_EVENTS:
-        candidates = args[1:2]  # destination only; source is read, not modified
-    else:
-        return None
 
-    for candidate in candidates:
-        norm = _normalize(candidate)
+    for candidate, dir_fd in _candidates_with_dir_fds(event, args):
+        norm = None
+        if dir_fd is not None:
+            try:
+                cand_text = os.fsdecode(candidate) if candidate is not None else None
+            except (TypeError, ValueError):
+                cand_text = None
+            if cand_text and not os.path.isabs(cand_text):
+                base = _resolve_dir_fd(dir_fd)
+                if base is None:
+                    # A dir_fd the guard cannot resolve is treated as inside
+                    # the repository — a false alarm, never a blind eye.
+                    return (
+                        _MESSAGE_TEMPLATE.format(
+                            event=event, path=candidate, repo_root=root_display
+                        )
+                        + " (the event's dir_fd could not be resolved; "
+                        "treated as inside the repository)"
+                    )
+                norm = _normalize(os.path.join(base, cand_text))
+        if norm is None:
+            # No descriptor, or an absolute path / undecodable candidate the
+            # descriptor cannot apply to: resolve as before Lane G.
+            norm = _normalize(candidate)
         if norm is None:
             continue
         inside = norm == root_norm or norm.startswith(root_norm + os.sep)
