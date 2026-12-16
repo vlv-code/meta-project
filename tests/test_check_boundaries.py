@@ -1623,5 +1623,60 @@ class TestParseRedZonePolicy(unittest.TestCase):
         self.assertEqual(zones["red"], ["LICENSE"])
 
 
+class TestCanonicalTemplateZones(unittest.TestCase):
+    """Owner decision 2026-12-16: the scaffolded template must NOT grant an
+    agent autonomous edit rights over the user project's license and ignore
+    rules. `.gitignore` and `LICENSE` live in the template's Red Zone (with
+    the live policy of this repository); `.gitattributes` stays Green.
+
+    The template is parsed with the real parser of scripts/check_boundaries.py
+    and classified with the real classifier, so this locks what a new
+    repository initialized from this version actually enforces.
+    """
+
+    TEMPLATE_BOUNDARIES = REPO_ROOT / "templates" / "project_knowledge" / "boundaries.md"
+
+    def setUp(self):
+        self.assertTrue(
+            self.TEMPLATE_BOUNDARIES.is_file(),
+            f"missing canonical template: {self.TEMPLATE_BOUNDARIES}",
+        )
+        self.zones = check_boundaries.parse_boundaries(
+            self.TEMPLATE_BOUNDARIES.read_text(encoding="utf-8")
+        )
+
+    def _zone(self, path: str) -> str:
+        zone, _reason = check_boundaries.classify_path(path, self.zones)
+        return zone
+
+    def test_license_and_gitignore_classify_red_in_template(self):
+        self.assertEqual(
+            self._zone("LICENSE"),
+            "red",
+            "template must classify LICENSE into the Red Zone — an agent must "
+            "not rewrite the repository license autonomously",
+        )
+        self.assertEqual(
+            self._zone(".gitignore"),
+            "red",
+            "template must classify .gitignore into the Red Zone",
+        )
+
+    def test_gitattributes_stays_green_in_template(self):
+        self.assertEqual(
+            self._zone(".gitattributes"),
+            "green",
+            "template must keep .gitattributes in the Green Zone",
+        )
+
+    def test_license_and_gitignore_absent_from_template_green_patterns(self):
+        for pattern in ("LICENSE", ".gitignore"):
+            self.assertNotIn(
+                pattern,
+                self.zones["green"],
+                f"template Green Zone must not carry the {pattern!r} pattern",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -163,9 +163,16 @@ class TestChangelogFormatting(unittest.TestCase):
 
 
 class TestBoundariesTemplateRootPatterns(unittest.TestCase):
-    """Verify template boundaries map essential root VCS files to Green Zone."""
+    """Verify template boundaries zone placement of essential root VCS files.
 
-    def test_template_maps_essential_root_files_to_green_zone(self):
+    Owner decision 2026-12-16: `.gitignore` and `LICENSE` belong to the
+    template's Red Zone (an agent must not autonomously rewrite the user
+    project's license or ignore rules); `.gitattributes` stays Green. The
+    classifier-level lock lives in tests.test_check_boundaries.
+    TestCanonicalTemplateZones; this one locks the raw template text.
+    """
+
+    def test_template_root_files_zone_placement(self):
         tpl_path = REPO_ROOT / "templates" / "project_knowledge" / "boundaries.md"
         content = tpl_path.read_text(encoding="utf-8")
 
@@ -173,10 +180,12 @@ class TestBoundariesTemplateRootPatterns(unittest.TestCase):
         self.assertIn(".gitignore", content)
         self.assertIn("LICENSE", content)
 
-        # Ensure root VCS metadata files are NOT in Red Zone
+        # `.gitattributes` remains Green: never in the Red Zone section.
         red_section = content.split("## Red Zone")[1].split("## ")[0] if "## Red Zone" in content else ""
         self.assertNotIn("`.gitattributes`", red_section)
-        self.assertNotIn("`.gitignore`", red_section)
+        # Owner decision: `.gitignore` and `LICENSE` are Red Zone entries.
+        self.assertIn("`.gitignore`", red_section)
+        self.assertIn("`LICENSE`", red_section)
 
 
 class TestDynamicAdrAndSkillsCounts(unittest.TestCase):

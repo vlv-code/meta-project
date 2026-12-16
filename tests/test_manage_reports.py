@@ -236,6 +236,40 @@ class TestManageReports(unittest.TestCase):
         errors = validate_report(corrupted, expected_type="manage")
         self.assertTrue(any("init_run_id" in err for err in errors))
 
+    def test_manage_template_carries_schema_keys(self):
+        """The canonical manage-report template is the shipped example of the
+        schema: it must carry the operation keys the engine and the skills
+        read and write — the declared changes[] of the operation (Wave D/J
+        intake vocabulary) and the native-session launch section (Wave S/U) —
+        shaped like the engine's own models, and still pass strict
+        validation."""
+        from scripts._report_intake import _normalize_declared_changes
+
+        self.assertIn(
+            "changes",
+            self.valid_manage_data,
+            "manage_report.json must define changes[]",
+        )
+        changes = self.valid_manage_data["changes"]
+        self.assertIsInstance(changes, list)
+        self.assertTrue(
+            changes,
+            "manage_report.json must carry a real-shaped changes[] example",
+        )
+        _declared, problems = _normalize_declared_changes(changes)
+        self.assertEqual(
+            problems, [], f"changes[] example must be well-formed: {problems}"
+        )
+        self.assertIn(
+            "launch",
+            self.valid_manage_data,
+            "manage_report.json must define the launch section",
+        )
+        errors = validate_report(self.valid_manage_data, expected_type="manage")
+        self.assertEqual(
+            errors, [], f"manage_report.json must pass strict validation: {errors}"
+        )
+
     def test_atomic_write_and_latest_symlink_or_pointer(self):
         """Verifies atomic report write and latest.json pointer creation without races."""
         self.assertIsNotNone(save_report, "manage_reports module must be implemented")

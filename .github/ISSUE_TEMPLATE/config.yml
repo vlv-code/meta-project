@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://vlv-code.github.io/meta-project/
+    about: The landing page, the guides and the reference. Check them before opening an issue.
+  - name: Contributing guide
+    url: https://github.com/vlv-code/meta-project/blob/main/CONTRIBUTING.md
+    about: How to report a problem, branch, test and submit a change.

@@ -31,6 +31,7 @@ Areas requiring elevated caution and mandatory local test execution (the full ba
 - `.agents/*.json` — project registries and identity binding definitions.
 - `.agents/reports/**` — initialization and team management audit reports.
 - `.github/*.yml`, `.github/*.yaml` — repository-level GitHub configurations (e.g., `FUNDING.yml`).
+- `.github/ISSUE_TEMPLATE/config.yml` — GitHub issue-form configuration (contact links, the blank-issue switch).
 - `.claude-plugin/**`, `plugin.json` — plugin packaging manifests (declarative metadata, version-locked by tests).
 - `.agents/plugins/**` — Codex CLI plugin marketplace manifest.
 - `.cursor-plugin/**` — Cursor Marketplace plugin manifests.

@@ -48,6 +48,7 @@ DIST_PATHS = [
     "plugin.json",
     "README.md",
     "README.ru.md",
+    "SECURITY.md",
     "scripts",
     "skills",
     "templates",
