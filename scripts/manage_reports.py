@@ -63,7 +63,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from scripts.verify_identity import (
@@ -398,6 +398,24 @@ def build_cli_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _load_json_object_file(
+    path_str: Optional[str], flag_name: str
+) -> Tuple[Optional[Dict[str, Any]], int]:
+    """Load a UTF-8 (with optional BOM) JSON object file cleanly (fail-closed rc=1)."""
+    if not path_str:
+        return {}, 0
+    try:
+        with open(path_str, "r", encoding="utf-8-sig") as f:
+            data = json.load(f)
+    except Exception as e:
+        sys.stderr.write(f"Error: cannot read {flag_name} '{path_str}': {e}\n")
+        return None, 1
+    if not isinstance(data, dict):
+        sys.stderr.write(f"Error: {flag_name} content must be a JSON object\n")
+        return None, 1
+    return data, 0
+
+
 def _emit_invalid_report_envelope(report_path: Path, errors: List[str]) -> None:
     """Writes the INVALID_REPORT envelope (Wave E) for a failed report
     verification. Presentation only: verdicts and rc are unchanged."""
@@ -504,15 +522,15 @@ def main() -> int:
                 sys.stderr.write(f"Error: {pid_err}\n")
                 return 2
 
-            scenario = {}
-            if args.scenario_file:
-                with open(args.scenario_file, "r", encoding="utf-8") as f:
-                    scenario = json.load(f)
+            scenario, rc = _load_json_object_file(args.scenario_file, "--scenario-file")
+            if rc != 0:
+                return rc
+            assert scenario is not None
 
-            extra_data = {}
-            if args.data_file:
-                with open(args.data_file, "r", encoding="utf-8") as f:
-                    extra_data = json.load(f)
+            extra_data, rc = _load_json_object_file(args.data_file, "--data-file")
+            if rc != 0:
+                return rc
+            assert extra_data is not None
 
             report = create_init_report(
                 repo_root=repo_root,
@@ -632,22 +650,11 @@ def main() -> int:
 
             # Load the operation payload BEFORE intake: its declared
             # changes[] participate in the admission decision (Wave D T2.1).
-            extra_data: Dict[str, Any] = {}
-            if args.data_file:
-                try:
-                    with open(args.data_file, "r", encoding="utf-8") as f:
-                        extra_data = json.load(f)
-                except Exception as e:
-                    sys.stderr.write(
-                        f"Error: cannot read --data-file "
-                        f"'{args.data_file}': {e}\n"
-                    )
-                    return 1
-            if not isinstance(extra_data, dict):
-                sys.stderr.write(
-                    "Error: --data-file content must be a JSON object\n"
-                )
-                return 1
+            loaded_data, rc = _load_json_object_file(args.data_file, "--data-file")
+            if rc != 0:
+                return rc
+            assert loaded_data is not None
+            extra_data: Dict[str, Any] = loaded_data
 
             # Intake admission (audit §5 + Guardian Step 64 finding): a
             # manage operation is authorized ONLY by an admitted init report
@@ -821,21 +828,11 @@ def main() -> int:
                 sys.stderr.write(f"Error: {pid_err}\n")
                 return 2
 
-            extra_data: Dict[str, Any] = {}
-            if args.data_file:
-                try:
-                    with open(args.data_file, "r", encoding="utf-8") as f:
-                        extra_data = json.load(f)
-                except Exception as e:
-                    sys.stderr.write(
-                        f"Error: cannot read --data-file '{args.data_file}': {e}\n"
-                    )
-                    return 1
-            if not isinstance(extra_data, dict):
-                sys.stderr.write(
-                    "Error: --data-file content must be a JSON object\n"
-                )
-                return 1
+            loaded_data, rc = _load_json_object_file(args.data_file, "--data-file")
+            if rc != 0:
+                return rc
+            assert loaded_data is not None
+            extra_data: Dict[str, Any] = loaded_data
 
             proposals = extra_data.get("proposals")
             if not isinstance(proposals, list) or not proposals:

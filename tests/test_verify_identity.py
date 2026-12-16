@@ -1010,5 +1010,183 @@ class TestAntigravityConversationCheck(unittest.TestCase):
             self.assertNotIn(self.AG_ACTOR, res.stdout)
 
 
+class TestCheckActorAndJsonOutput(unittest.TestCase):
+    """Assignment 9, Lane F1: --check --actor runs full registry validation,
+    actor admission, AND Antigravity conversation resolution/matching; --json
+    emits a single JSON object across --check, --actor, and --check --actor."""
+
+    CONV_LEAD = "891c42af-9268-4ddd-a8ad-0d37c6dcb8d8"
+    CONV_GUARD = "991c42af-9268-4ddd-a8ad-0d37c6dcb8d9"
+    AG_LEAD = "vlv-code/meta-project::antigravity::ag-main::agent-dev-lead"
+    AG_GUARD = "vlv-code/meta-project::antigravity::ag-main::agent-quality-guardian"
+
+    def _build_repo(self, root: Path, *, break_profile: bool = False) -> None:
+        agents = root / ".agents"
+        agents.mkdir(parents=True, exist_ok=True)
+        reg = json.loads(json.dumps(SAMPLE_VALID_REGISTRY))
+        reg["roles"]["agent-quality-guardian"] = {
+            "description": "Quality Guardian",
+            "bindings": {
+                "ag-main": {
+                    "actor_id": self.AG_GUARD,
+                    "status": "active",
+                    "profile_path": ".agents/team/agent-quality-guardian/profile.md",
+                }
+            },
+        }
+        (agents / "meta-project.json").write_text(json.dumps(reg, indent=2), encoding="utf-8")
+
+        lead_dir = agents / "team" / "agent-dev-lead"
+        lead_dir.mkdir(parents=True, exist_ok=True)
+        (lead_dir / "profile.md").write_text(SAMPLE_ACTIVE_PROFILE, encoding="utf-8")
+
+        guard_dir = agents / "team" / "agent-quality-guardian"
+        guard_dir.mkdir(parents=True, exist_ok=True)
+        if not break_profile:
+            (guard_dir / "profile.md").write_text(
+                f"---\nrole_id: agent-quality-guardian\nactor_id: {self.AG_GUARD}\n---\n# Guardian\n",
+                encoding="utf-8",
+            )
+
+        report_dir = agents / "reports" / "ag-main" / "manage"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report = {
+            "schema_version": "1.1.0",
+            "report_type": "manage",
+            "project_id": "vlv-code/meta-project",
+            "installation_id": "ag-main",
+            "harness_id": "antigravity",
+            "actor_id": self.AG_LEAD,
+            "run_id": "manage-f1-1",
+            "init_run_id": "init-f1-1",
+            "status": "completed",
+            "git_state": {"is_clean": True, "commit_sha": "unknown", "branch": "dev"},
+            "scenario": {"profile": "active_development"},
+            "roles": {
+                "preserved": [],
+                "created": ["agent-dev-lead", "agent-quality-guardian"],
+                "adapted": [],
+                "archived": [],
+            },
+            "bindings": {
+                "agent-dev-lead": {
+                    "ag-main": {
+                        "actor_id": self.AG_LEAD,
+                        "status": "active",
+                        "profile_path": ".agents/team/agent-dev-lead/profile.md",
+                    }
+                },
+                "agent-quality-guardian": {
+                    "ag-main": {
+                        "actor_id": self.AG_GUARD,
+                        "status": "active",
+                        "profile_path": ".agents/team/agent-quality-guardian/profile.md",
+                    }
+                },
+            },
+            "launch": {
+                "binding": "orchestrator-hosted",
+                "models": {"agent-dev-lead": "m", "agent-quality-guardian": "m"},
+                "roles": {
+                    "agent-dev-lead": {
+                        "session_id": self.CONV_LEAD,
+                        "model": "m",
+                        "activation": "verified",
+                        "attempts": 1,
+                        "detail": f"ACTIVATED | {self.AG_LEAD}",
+                    },
+                    "agent-quality-guardian": {
+                        "session_id": self.CONV_GUARD,
+                        "model": "m",
+                        "activation": "verified",
+                        "attempts": 1,
+                        "detail": f"ACTIVATED | {self.AG_GUARD}",
+                    },
+                },
+            },
+        }
+        (report_dir / "manage-f1-1.json").write_text(
+            json.dumps(report, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def _run(self, root: Path, args: list[str], conv_id_env: str | None) -> subprocess.CompletedProcess:
+        env = os.environ.copy()
+        for var in ("ANTIGRAVITY_AGENT", "ZCODE_AGENT", "CURSOR_AGENT", "CLAUDE_CODE", "CODEX_AGENT"):
+            env.pop(var, None)
+        if conv_id_env is None:
+            env.pop("ANTIGRAVITY_CONVERSATION_ID", None)
+        else:
+            env["ANTIGRAVITY_CONVERSATION_ID"] = conv_id_env
+        return subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), *args, "--repo-root", str(root)],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def test_check_actor_fails_on_broken_registry_even_when_actor_valid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root, break_profile=True)
+            res = self._run(root, ["--check", "--actor", self.AG_LEAD], None)
+            self.assertEqual(res.returncode, 1, f"expected rc=1 on broken registry: {res.stdout}")
+            self.assertIn("IDENTITY_UNRESOLVED", res.stderr)
+
+    def test_check_actor_fails_on_unresolved_conversation_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root)
+            res = self._run(
+                root,
+                ["--check", "--actor", self.AG_LEAD],
+                "00000000-0000-0000-0000-000000000000",
+            )
+            self.assertEqual(res.returncode, 1, f"expected rc=1 on unresolved conv id: {res.stdout}")
+            self.assertIn("IDENTITY_UNRESOLVED", res.stderr)
+
+    def test_check_actor_fails_on_mismatched_conversation_actor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root)
+            res = self._run(root, ["--check", "--actor", self.AG_LEAD], self.CONV_GUARD)
+            self.assertEqual(res.returncode, 1, f"expected rc=1 on mismatched actor: {res.stdout}")
+            self.assertIn("IDENTITY_UNRESOLVED", res.stderr)
+
+    def test_check_actor_passes_when_registry_and_conversation_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root)
+            res = self._run(root, ["--check", "--actor", self.AG_LEAD], self.CONV_LEAD)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn(self.AG_LEAD, res.stdout)
+            self.assertIn("Identity verification passed", res.stdout)
+
+    def test_json_output_for_check_actor_and_combined_pass_and_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root)
+
+            for args, conv, expected_rc, expected_conv_resolved in [
+                (["--check", "--json"], None, 0, False),
+                (["--check", "--json"], self.CONV_LEAD, 0, True),
+                (["--actor", self.AG_LEAD, "--json"], None, 0, False),
+                (["--check", "--actor", self.AG_LEAD, "--json"], self.CONV_LEAD, 0, True),
+                (["--check", "--actor", self.AG_LEAD, "--json"], self.CONV_GUARD, 1, False),
+                (["--actor", "bad::actor", "--json"], None, 1, False),
+            ]:
+                with self.subTest(args=args, conv=conv):
+                    res = self._run(root, args, conv)
+                    self.assertEqual(res.returncode, expected_rc, f"stderr={res.stderr}\nstdout={res.stdout}")
+                    payload = json.loads(res.stdout)
+                    for key in ("ok", "errors", "actor_id", "role_id", "installation_id", "status", "conversation_resolved"):
+                        self.assertIn(key, payload)
+                    self.assertEqual(payload["ok"], expected_rc == 0)
+                    self.assertEqual(payload["conversation_resolved"], expected_conv_resolved)
+                    if expected_rc == 0:
+                        self.assertEqual(payload["errors"], [])
+                    else:
+                        self.assertTrue(payload["errors"])
+
+
 if __name__ == "__main__":
     unittest.main()

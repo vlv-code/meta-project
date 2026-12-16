@@ -655,6 +655,28 @@ def resolve_conversation_identity(
     return role_id, inst_id, actor_id
 
 
+def _build_verify_payload(
+    *,
+    ok: bool,
+    errors: List[str],
+    actor_id: Optional[str] = None,
+    role_id: Optional[str] = None,
+    installation_id: Optional[str] = None,
+    status: Optional[str] = None,
+    conversation_resolved: bool = False,
+) -> Dict[str, Any]:
+    """Build the single JSON output object for `verify_identity.py --json`."""
+    return {
+        "ok": ok,
+        "errors": list(errors),
+        "actor_id": actor_id,
+        "role_id": role_id,
+        "installation_id": installation_id,
+        "status": status,
+        "conversation_resolved": conversation_resolved,
+    }
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """CLI entrypoint for verify_identity."""
     parser = argparse.ArgumentParser(
@@ -674,61 +696,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--actor",
         help="Validate and resolve a specific qualified actor_id",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit a single JSON status object on stdout",
+    )
 
     args = parser.parse_args(argv)
-    root = Path(args.repo_root).resolve()
-
-    if args.actor:
-        parts = args.actor.split("::")
-        harness_id = parts[1] if len(parts) == 4 else None
-        detected = detect_host_harness()
-        mismatch_warning: Optional[str] = None
-        if detected is not None and harness_id and detected != harness_id:
-            mismatch_warning = (
-                f"[WARNING] Host harness mismatch: Current process environment appears to be '{detected}', "
-                f"but checked actor_id specifies harness '{harness_id}'. "
-                f"Verify that you are not running in a foreign harness session.\n"
-            )
-
-        found, binding = resolve_actor_binding(root, args.actor)
-        if not found:
-            sys.stderr.write(_error_envelope(
-                "IDENTITY_UNRESOLVED",
-                str(DEFAULT_REGISTRY_REL).replace("\\", "/"),
-                "actor_id is not resolvable against the registry",
-                f"'{args.actor}' present as an active binding in "
-                f"{DEFAULT_REGISTRY_REL}",
-                "no registry entry matches the qualified actor_id",
-                "fix the actor_id or register the binding via "
-                "manage-meta-project, then re-run scripts/verify_identity.py "
-                "--check",
-            ) + "\n")
-            sys.stderr.write(f"[ERROR] Unresolved identity: actor_id '{args.actor}' not found in registry.\n")
-            if mismatch_warning:
-                sys.stderr.write(mismatch_warning)
-            return 1
-        # Admission control (audit §3): lookup success does not authorize
-        # runtime actions; the binding and its installation must be 'active'.
-        registry, _ = load_registry(root)
-        denial = evaluate_actor_admission(registry or {}, binding)
-        if denial:
-            sys.stderr.write(_error_envelope(
-                "IDENTITY_UNRESOLVED",
-                str(DEFAULT_REGISTRY_REL).replace("\\", "/"),
-                "identity resolved but not admitted to act",
-                "both the actor binding and its installation 'active'",
-                f"admission denied: {denial}",
-                "activate the binding/installation via manage-meta-project "
-                "before performing runtime actions",
-            ) + "\n")
-            sys.stderr.write(f"[ERROR] {denial}\n")
-            if mismatch_warning:
-                sys.stderr.write(mismatch_warning)
-            return 1
-        if mismatch_warning:
-            sys.stderr.write(mismatch_warning)
-        sys.stdout.write(f"[OK] Identity resolved and admitted: {args.actor} -> role={binding['role_id']}, installation={binding['installation_id']}, status={binding.get('status')}\n")
+    if not args.actor and not args.check:
+        parser.print_help()
         return 0
+
+    root = Path(args.repo_root).resolve()
+    actor_id: Optional[str] = args.actor
+    role_id: Optional[str] = None
+    installation_id: Optional[str] = None
+    status: Optional[str] = None
+    conversation_resolved: bool = False
 
     if args.check:
         valid, errors = validate_identity_registry(root)
@@ -745,12 +729,92 @@ def main(argv: Optional[List[str]] = None) -> int:
             sys.stderr.write(f"[ERROR] Identity verification failed ({len(errors)} issues):\n")
             for err in errors:
                 sys.stderr.write(f"  * {err}\n")
+            if args.json:
+                sys.stdout.write(json.dumps(_build_verify_payload(
+                    ok=False,
+                    errors=errors,
+                    actor_id=actor_id,
+                )) + "\n")
             return 1
+
+    if args.actor:
+        parts = args.actor.split("::")
+        harness_id = parts[1] if len(parts) == 4 else None
+        detected = detect_host_harness()
+        mismatch_warning: Optional[str] = None
+        if detected is not None and harness_id and detected != harness_id:
+            mismatch_warning = (
+                f"[WARNING] Host harness mismatch: Current process environment appears to be '{detected}', "
+                f"but checked actor_id specifies harness '{harness_id}'. "
+                f"Verify that you are not running in a foreign harness session.\n"
+            )
+
+        found, binding = resolve_actor_binding(root, args.actor)
+        if not found:
+            err_msg = f"Unresolved identity: actor_id '{args.actor}' not found in registry."
+            sys.stderr.write(_error_envelope(
+                "IDENTITY_UNRESOLVED",
+                str(DEFAULT_REGISTRY_REL).replace("\\", "/"),
+                "actor_id is not resolvable against the registry",
+                f"'{args.actor}' present as an active binding in "
+                f"{DEFAULT_REGISTRY_REL}",
+                "no registry entry matches the qualified actor_id",
+                "fix the actor_id or register the binding via "
+                "manage-meta-project, then re-run scripts/verify_identity.py "
+                "--check",
+            ) + "\n")
+            sys.stderr.write(f"[ERROR] {err_msg}\n")
+            if mismatch_warning:
+                sys.stderr.write(mismatch_warning)
+            if args.json:
+                sys.stdout.write(json.dumps(_build_verify_payload(
+                    ok=False,
+                    errors=[err_msg],
+                    actor_id=actor_id,
+                )) + "\n")
+            return 1
+        # Admission control (audit §3): lookup success does not authorize
+        # runtime actions; the binding and its installation must be 'active'.
+        registry, _ = load_registry(root)
+        denial = evaluate_actor_admission(registry or {}, binding)
+        role_id = binding.get("role_id")
+        installation_id = binding.get("installation_id")
+        status = binding.get("status")
+        if denial:
+            sys.stderr.write(_error_envelope(
+                "IDENTITY_UNRESOLVED",
+                str(DEFAULT_REGISTRY_REL).replace("\\", "/"),
+                "identity resolved but not admitted to act",
+                "both the actor binding and its installation 'active'",
+                f"admission denied: {denial}",
+                "activate the binding/installation via manage-meta-project "
+                "before performing runtime actions",
+            ) + "\n")
+            sys.stderr.write(f"[ERROR] {denial}\n")
+            if mismatch_warning:
+                sys.stderr.write(mismatch_warning)
+            if args.json:
+                sys.stdout.write(json.dumps(_build_verify_payload(
+                    ok=False,
+                    errors=[denial],
+                    actor_id=actor_id,
+                    role_id=role_id,
+                    installation_id=installation_id,
+                    status=status,
+                )) + "\n")
+            return 1
+        if mismatch_warning:
+            sys.stderr.write(mismatch_warning)
+        if not args.json:
+            sys.stdout.write(
+                f"[OK] Identity resolved and admitted: {args.actor} -> "
+                f"role={role_id}, installation={installation_id}, status={status}\n"
+            )
+
+    if args.check:
         # Lane N3 item 1: inside an Antigravity conversation of an antigravity
         # installation, resolve the conversation id to its actor and report it;
-        # fail closed on an unrecorded, ambiguous or non-antigravity id. For
-        # every other harness, and when the variable is absent, --check is
-        # unchanged: no manage-report read, no changed output.
+        # fail closed on an unrecorded, ambiguous or non-antigravity id.
         conversation_id = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
         if conversation_id:
             conversation_registry, _ = load_registry(root)
@@ -761,7 +825,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             if on_antigravity:
                 try:
-                    role_id, inst_id, actor_id = resolve_conversation_identity(
+                    conv_role_id, conv_inst_id, conv_actor_id = resolve_conversation_identity(
                         root, conversation_id
                     )
                 except ValueError as exc:
@@ -778,15 +842,71 @@ def main(argv: Optional[List[str]] = None) -> int:
                         "conversation",
                     ) + "\n")
                     sys.stderr.write(f"[ERROR] {exc}\n")
+                    if args.json:
+                        sys.stdout.write(json.dumps(_build_verify_payload(
+                            ok=False,
+                            errors=[str(exc)],
+                            actor_id=actor_id,
+                            role_id=role_id,
+                            installation_id=installation_id,
+                            status=status,
+                            conversation_resolved=False,
+                        )) + "\n")
                     return 1
-                sys.stdout.write(
-                    f"[OK] Conversation identity resolved: {actor_id} -> "
-                    f"role={role_id}, installation={inst_id}\n"
-                )
-        sys.stdout.write("[OK] Identity verification passed: 0 errors detected. Registry and profiles in sync.\n")
-        return 0
+                if args.actor and conv_actor_id != args.actor:
+                    mismatch_msg = (
+                        f"conversation id {conversation_id!r} resolved to '{conv_actor_id}' "
+                        f"(role={conv_role_id}, installation={conv_inst_id}), expected '{args.actor}'"
+                    )
+                    sys.stderr.write(_error_envelope(
+                        "IDENTITY_UNRESOLVED",
+                        str(DEFAULT_REGISTRY_REL).replace("\\", "/"),
+                        "conversation identity does not match --actor",
+                        f"conversation id resolved to '{args.actor}'",
+                        mismatch_msg,
+                        "run from the conversation recorded for that actor, or "
+                        "verify the manage report launch section",
+                    ) + "\n")
+                    sys.stderr.write(f"[ERROR] {mismatch_msg}\n")
+                    if args.json:
+                        sys.stdout.write(json.dumps(_build_verify_payload(
+                            ok=False,
+                            errors=[mismatch_msg],
+                            actor_id=actor_id,
+                            role_id=role_id,
+                            installation_id=installation_id,
+                            status=status,
+                            conversation_resolved=False,
+                        )) + "\n")
+                    return 1
+                conversation_resolved = True
+                if not args.actor:
+                    actor_id = conv_actor_id
+                    role_id = conv_role_id
+                    installation_id = conv_inst_id
+                    conv_binding = (
+                        ((conversation_registry or {}).get("roles") or {})
+                        .get(conv_role_id, {}) or {}
+                    ).get("bindings", {}).get(conv_inst_id, {})
+                    status = conv_binding.get("status") if isinstance(conv_binding, dict) else None
+                if not args.json:
+                    sys.stdout.write(
+                        f"[OK] Conversation identity resolved: {conv_actor_id} -> "
+                        f"role={conv_role_id}, installation={conv_inst_id}\n"
+                    )
+        if not args.json:
+            sys.stdout.write("[OK] Identity verification passed: 0 errors detected. Registry and profiles in sync.\n")
 
-    parser.print_help()
+    if args.json:
+        sys.stdout.write(json.dumps(_build_verify_payload(
+            ok=True,
+            errors=[],
+            actor_id=actor_id,
+            role_id=role_id,
+            installation_id=installation_id,
+            status=status,
+            conversation_resolved=conversation_resolved,
+        )) + "\n")
     return 0
 
 
