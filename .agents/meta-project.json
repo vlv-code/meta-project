@@ -20,7 +20,12 @@
       "harness_id": "antigravity",
       "status": "active",
       "collaboration_model": "quad",
-      "description": "Primary Antigravity environment (4 roles: triad + agent-intake-dispatcher)"
+      "description": "Primary Antigravity environment (4 roles: triad + agent-intake-dispatcher)",
+      "orchestration": {
+        "native_orchestrator": true,
+        "dispatcher_binding": "orchestrator-hosted",
+        "interaction_mode": "route"
+      }
     },
     "zc-main": {
       "harness_id": "zcode",

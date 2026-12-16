@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "init",
+  "project_id": "vlv-code/meta-project",
+  "installation_id": "ag-main",
+  "harness_id": "antigravity",
+  "actor_id": "vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher",
+  "run_id": "init-20261216T070143Z-23f0f6d8",
+  "created_at": "2026-12-16T07:01:43Z",
+  "status": "completed",
+  "git_state": {
+    "commit_sha": "d4b3d8be259e72d41f729a6d2f583872de902b70",
+    "branch": "dev",
+    "is_clean": false,
+    "modified_files": [
+      ".agents/project_knowledge/tasks.md",
+      ".agents/team/agent-intake-dispatcher-zc/profile.md",
+      "AGENTS.md"
+    ],
+    "git_state_error": null
+  },
+  "input_fingerprints": {
+    ".agents/meta-project.json": "876e2b3913d103033e2c8be1f47a7222890e1776361c93ec373b3dd886bbb71e",
+    ".agents/project_knowledge/boundaries.md": "f4d788709bc8230c86a22e6015e65a14ad199a96b5182b95281e392691bb0c97",
+    "AGENTS.md": "0b6b9d3a3a29971366a0acb28b3e4d2dad1b5a733d58d83eacf6a790107d645d"
+  },
+  "references": {
+    "registry": ".agents/meta-project.json",
+    "passport": "AGENTS.md",
+    "boundaries": ".agents/project_knowledge/boundaries.md"
+  },
+  "scenario": {
+    "profile": "active_development",
+    "deployment_mode": "shared_repo",
+    "collaboration_model": "triad",
+    "verification_policy": "strict_independent",
+    "delegation_level": "controlled",
+    "subagents": "enabled",
+    "handoff_relay": "enabled",
+    "constraints": [
+      "zero_dependency_core",
+      "fail_closed_boundaries"
+    ],
+    "unresolved_questions": []
+  },
+  "environment": {
+    "capabilities": {},
+    "constraints": []
+  },
+  "components": {
+    "created": [],
+    "modified": [],
+    "preserved": []
+  },
+  "checks": [],
+  "recommendations_for_manage": {
+    "suggested_roles": [],
+    "target_topology": "",
+    "rationale": ""
+  },
+  "blockers_and_unresolved": [],
+  "next_step_readiness": {
+    "ready_for_manage": true,
+    "details": "Initialization complete"
+  }
+}
