@@ -1161,6 +1161,12 @@ class TestInitSkillGitignoreScaffold(unittest.TestCase):
 
     def test_scaffold_steps_lock_in_gitignore_block(self):
         # RED: pre-fix none of the append-if-absent semantics are documented.
+        # Lane E flip (plan 2026-12-16, defect 12/E): the bare "*.lock" hid
+        # every language lockfile in the repository (Cargo.lock, poetry.lock,
+        # uv.lock, yarn.lock ...). The documented pattern is now the narrow
+        # ".agents/**/*.lock" covering the framework's own locks; the bare
+        # pattern is absent (the backticked form is the discriminator — the
+        # narrow pattern contains "*.lock" as a substring of "**/*.lock").
         region = self._scaffold_region().lower()
         for needle in (
             ".gitignore",
@@ -1168,7 +1174,7 @@ class TestInitSkillGitignoreScaffold(unittest.TestCase):
             "never overwrite",
             "__pycache__/",
             "*.pyc",
-            "*.lock",
+            ".agents/**/*.lock",
             "green",
             "hygiene",
         ):
@@ -1178,6 +1184,52 @@ class TestInitSkillGitignoreScaffold(unittest.TestCase):
                 f"init skill scaffold steps must document the baseline "
                 f".gitignore semantics: missing {needle!r}",
             )
+        self.assertNotIn(
+            "`*.lock`",
+            region,
+            "the bare *.lock must be absent — it hides the ecosystem "
+            "lockfiles; .agents/**/*.lock is the narrow pattern",
+        )
+
+    @unittest.skipIf(shutil.which("git") is None, "git executable unavailable")
+    def test_language_lockfiles_are_not_ignored_and_agents_locks_are(self):
+        # Lane E (plan 2026-12-16, defect 12/E): the scenarios.md scaffold
+        # block ignores the framework's own locks under .agents/ and nothing
+        # else — real git check-ignore, the same oracle shape as the external
+        # auditor's test_09.
+        scenarios = (
+            REPO_ROOT / "skills" / "init-meta-project" / "references" / "scenarios.md"
+        )
+        spec = scenarios.read_text(encoding="utf-8")
+        self.assertIn("```gitignore", spec, "the scaffold block is gone from scenarios.md")
+        block = spec.split("```gitignore")[1].split("```")[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _git(repo, "init", "-q", "-b", "main")
+            (repo / ".gitignore").write_text(
+                "\n".join(line.strip() for line in block.splitlines()) + "\n",
+                encoding="utf-8",
+            )
+            agents_locks = (
+                ".agents/project_knowledge/observations.md.lock",
+                ".agents/update-engine.lock",
+            )
+            ignored = _git(repo, "check-ignore", *agents_locks)
+            self.assertEqual(
+                ignored.returncode, 0,
+                f"the framework locks must be ignored: {ignored.stdout}{ignored.stderr}",
+            )
+            reported = {
+                line.strip() for line in ignored.stdout.splitlines() if line.strip()
+            }
+            self.assertEqual(reported, set(agents_locks))
+            for lang in ("Cargo.lock", "poetry.lock", "uv.lock", "yarn.lock"):
+                single = _git(repo, "check-ignore", lang)
+                self.assertEqual(
+                    single.returncode, 1,
+                    f"{lang} is a language lockfile and must NOT be ignored "
+                    f"(rc={single.returncode}, matched={single.stdout.strip()!r})",
+                )
 
 
 # ---------------------------------------------------------------------------

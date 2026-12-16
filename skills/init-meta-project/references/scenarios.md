@@ -22,7 +22,7 @@ Standard two-pass algorithm for bootstrapping a fresh repository:
    # Meta-Project hygiene baseline (append-if-absent)
    __pycache__/
    *.pyc
-   *.lock
+   .agents/**/*.lock
    .agents/update-engine.lock
    .agents/update-plan.json
    .agents/update-journal.json
