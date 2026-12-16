@@ -1,0 +1,506 @@
+#!/usr/bin/env python3
+"""Wave W3 (stable release 1.0.0): landing page invariants for docs/index.html.
+
+Locks the GitHub Pages landing to the truth of the code:
+- the hero version token equals templates/release_manifest.json framework_version;
+- the hero and skills-section counts equal the skills/ filesystem and the
+  packaging constant (tests.test_manifests_and_packaging.EXPECTED_SKILL_COUNT);
+- every harness-count claim equals the --harness choices of hooks/install.py;
+- the page loads no external resource beyond the set already loaded at the
+  baseline commit 541ba05;
+- every relative link resolves to a file shipped on the distribution branch
+  (dev-only paths such as docs/superpowers/** must not be linked relatively).
+
+Zero external dependencies: Python 3.10+ standard library only.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import unittest
+from html import unescape
+from html.parser import HTMLParser
+from pathlib import Path
+
+from tests.test_manifests_and_packaging import EXPECTED_SKILL_COUNT
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+LANDING = REPO_ROOT / "docs" / "index.html"
+RELEASE_MANIFEST = REPO_ROOT / "templates" / "release_manifest.json"
+INSTALLER = REPO_ROOT / "hooks" / "install.py"
+
+# External/loaded-resource allow-list: the exact resource set the page loaded
+# at the baseline commit 541ba05 (same-origin favicon only; no script src,
+# no img src, no CDN, no analytics).
+ALLOWED_RESOURCE_URLS = {"logo.svg"}
+
+# link rel values that make the browser fetch a resource. Metadata-only rels
+# (canonical, alternate) never trigger a request and are not resources.
+FETCHABLE_LINK_RELS = {
+    "stylesheet", "icon", "shortcut icon", "apple-touch-icon",
+    "preload", "prefetch", "preconnect", "dns-prefetch", "manifest",
+}
+
+# Distribution-branch-only content is excluded from docs/** by
+# scripts/sync_dist_branch.py; a relative link through these directories is
+# dead on main and must be an absolute dev-branch URL instead.
+DEV_ONLY_DOC_DIRS = ("superpowers", "archive")
+
+_VERSION_TOKEN_RE = re.compile(
+    r"\bv?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
+    r"(?:-[0-9A-Za-z.\-]+)?\b"
+)
+
+_EN_HARNESS_CLAIM_RE = re.compile(r"([0-9]+|[Ss]ix|[Ss]even)\s+harnesses")
+_RU_HARNESS_CLAIM_RE = re.compile(
+    r"([0-9]+|[Шш]есть|[Шш]ести|[Сс]емь|[Сс]еми)\s+харнес"
+)
+_EN_NUMBER_WORDS = {"six": 6, "seven": 7}
+_RU_NUMBER_WORDS = {
+    "шесть": 6, "шести": 6, "Шесть": 6, "Шести": 6,
+    "семь": 7, "семи": 7, "Семь": 7, "Семи": 7,
+}
+
+
+def _landing_html() -> str:
+    return LANDING.read_text(encoding="utf-8")
+
+
+def _framework_version() -> str:
+    import json
+
+    data = json.loads(RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    version = data.get("framework_version")
+    if not isinstance(version, str) or not version:
+        raise AssertionError(
+            f"templates/release_manifest.json carries no framework_version: {RELEASE_MANIFEST}"
+        )
+    return version
+
+
+def _installer_harnesses() -> list[str]:
+    """Harness ids the installer accepts, read from its single source:
+    the ALL_HARNESSES literal that feeds the argparse --harness choices."""
+    tree = ast.parse(INSTALLER.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "ALL_HARNESSES":
+                    harnesses = ast.literal_eval(node.value)
+                    if not isinstance(harnesses, list) or not harnesses:
+                        raise AssertionError(
+                            "ALL_HARNESSES in hooks/install.py must be a non-empty list"
+                        )
+                    return [str(h) for h in harnesses]
+    raise AssertionError("ALL_HARNESSES assignment not found in hooks/install.py")
+
+
+def _dq_i18n_values(html: str, key: str) -> list[str]:
+    """Values of `key: "..."` entries of the inline I18N dictionary (double-quoted)."""
+    return re.findall(rf"\b{re.escape(key)}:\s*\"([^\"]*)\"", html)
+
+
+class TestLandingHeroNumbers(unittest.TestCase):
+    """The hero counts and version must equal the code they describe."""
+
+    def setUp(self):
+        self.html = _landing_html()
+        self.version = _framework_version()
+        self.skill_count = self._skills_on_filesystem()
+        self.eyebrows = _dq_i18n_values(self.html, "eyebrow")
+
+    @staticmethod
+    def _skills_on_filesystem() -> int:
+        skills_dir = REPO_ROOT / "skills"
+        return sum(
+            1
+            for d in skills_dir.iterdir()
+            if d.is_dir() and (d / "SKILL.md").is_file()
+        )
+
+    def test_hero_version_matches_release_manifest(self):
+        self.assertEqual(
+            len(self.eyebrows),
+            2,
+            "hero.eyebrow must exist exactly twice in the I18N dictionary (en and ru)",
+        )
+        for eyebrow in self.eyebrows:
+            tokens = _VERSION_TOKEN_RE.findall(eyebrow)
+            self.assertEqual(
+                len(tokens),
+                1,
+                f"hero eyebrow must carry exactly one version token, got {tokens} in {eyebrow!r}",
+            )
+            self.assertEqual(
+                tokens[0].lstrip("v"),
+                self.version,
+                f"hero version token {tokens[0]!r} must equal "
+                f"templates/release_manifest.json framework_version {self.version!r}",
+            )
+
+    def test_static_hero_eyebrow_matches_dictionary(self):
+        """The static (crawler-visible) hero text is the en dictionary value:
+        one truth, no second drift-prone copy."""
+        match = re.search(
+            r'class="hero-eyebrow"[^>]*>([^<]+)</p>', self.html
+        )
+        self.assertIsNotNone(match, "static hero eyebrow paragraph not found")
+        self.assertEqual(
+            len(self.eyebrows),
+            2,
+            "hero.eyebrow must exist exactly twice in the I18N dictionary (en and ru)",
+        )
+        self.assertIn(
+            unescape(match.group(1)).strip(),
+            [e.strip() for e in self.eyebrows],
+            "static hero eyebrow text must equal the I18N en hero.eyebrow value",
+        )
+
+    def test_hero_skill_count_matches_skills_directory(self):
+        self.assertEqual(
+            len(self.eyebrows), 2, "hero.eyebrow must exist exactly twice (en and ru)"
+        )
+        for eyebrow in self.eyebrows:
+            claims = re.findall(r"(\d+)\s+(?:skills|скиллов)", eyebrow)
+            self.assertEqual(
+                claims,
+                [str(self.skill_count)],
+                f"hero eyebrow {eyebrow!r} must name {self.skill_count} skills",
+            )
+        rows = self.html.count('class="skill-row"')
+        self.assertEqual(
+            rows,
+            EXPECTED_SKILL_COUNT,
+            f"skills section must list {EXPECTED_SKILL_COUNT} skill rows "
+            f"(tests.test_manifests_and_packaging.EXPECTED_SKILL_COUNT)",
+        )
+        self.assertEqual(
+            self.skill_count,
+            EXPECTED_SKILL_COUNT,
+            "skills/ filesystem count drifted from EXPECTED_SKILL_COUNT",
+        )
+        filter_all = _dq_i18n_values(self.html, "filterAll")
+        self.assertEqual(
+            {filter_all[0], filter_all[1]},
+            {f"All ({self.skill_count})", f"Все ({self.skill_count})"},
+            f"skills filter tabs must read All ({self.skill_count}) / Все ({self.skill_count})",
+        )
+
+    def test_install_note_dependency_count_matches_skills(self):
+        """12 skills, sync-architecture standalone: the other n-1 depend on
+        scripts/ and templates/."""
+        expected = self.skill_count - 1
+        en_claims = re.findall(r"other\s+(\d+)\s+depend", self.html)
+        self.assertTrue(en_claims, "install note dependency count not found")
+        for claim in en_claims:
+            self.assertEqual(
+                claim,
+                str(expected),
+                f"install note must say the other {expected} depend on scripts/templates",
+            )
+        ru_claims = re.findall(r"остальным\s+(\d+)\s+нужны", self.html)
+        self.assertTrue(ru_claims, "RU install note dependency count not found")
+        for claim in ru_claims:
+            self.assertEqual(
+                claim,
+                str(expected),
+                f"RU install note must say остальным {expected} нужны scripts/templates",
+            )
+
+
+class TestLandingHarnessClaims(unittest.TestCase):
+    """Every harness-count claim on the page equals the installer's choices."""
+
+    def setUp(self):
+        self.html = _landing_html()
+        self.harnesses = _installer_harnesses()
+
+    def test_harness_count_claims_match_installer(self):
+        en_claims = _EN_HARNESS_CLAIM_RE.findall(self.html)
+        self.assertTrue(
+            en_claims,
+            "no '<n> harnesses' claim found in docs/index.html",
+        )
+        for claim in en_claims:
+            value = _EN_NUMBER_WORDS.get(claim.lower())
+            if value is None:
+                value = int(claim)
+            self.assertEqual(
+                value,
+                len(self.harnesses),
+                f"page claims {value} harnesses; hooks/install.py --harness "
+                f"accepts {len(self.harnesses)}: {self.harnesses}",
+            )
+        ru_claims = _RU_HARNESS_CLAIM_RE.findall(self.html)
+        self.assertTrue(
+            ru_claims,
+            "no '<n> харнесов' claim found in docs/index.html",
+        )
+        for claim in ru_claims:
+            value = _RU_NUMBER_WORDS.get(claim)
+            if value is None:
+                value = int(claim)
+            self.assertEqual(
+                value,
+                len(self.harnesses),
+                f"page claims {value} харнесов; hooks/install.py --harness "
+                f"accepts {len(self.harnesses)}: {self.harnesses}",
+            )
+
+    def test_hooks_installer_snippet_lists_every_harness(self):
+        """The Hooks Installer tab snippet must name all harness ids,
+        and its command form must carry the required `install` subcommand."""
+        snippets = re.findall(r'hooks:\s*"((?:[^"\\]|\\.)*)"', self.html)
+        installer_snippets = [s for s in snippets if "install.py" in s]
+        self.assertTrue(
+            installer_snippets,
+            "INSTALL_SNIPPETS hooks entry (the installer command) not found",
+        )
+        snippet = installer_snippets[0].replace("\\n", "\n")
+        self.assertIn(
+            "install --harness",
+            snippet,
+            "hooks snippet must use the CLI form with the install subcommand",
+        )
+        for harness in self.harnesses:
+            self.assertIn(
+                harness,
+                snippet,
+                f"hooks snippet must name harness '{harness}'",
+            )
+
+
+class TestLandingZoneChecker(unittest.TestCase):
+    """The landing zone checker must illustrate THIS repository's live policy.
+
+    docs/index.html embeds a JSON island (``id="zone-policy-data"``) carrying:
+    - the zone pattern lists exactly as scripts/check_boundaries.parse_boundaries
+      parses them out of the live .agents/project_knowledge/boundaries.md;
+    - a table of worked (path, zone) examples;
+    - the sample-path presets the interactive checker renders as chips.
+    The page's classifier evaluates those patterns, so every claim on the page
+    is locked here to the real Python classifier against the real zones.
+    """
+
+    LIVE_BOUNDARIES = REPO_ROOT / ".agents" / "project_knowledge" / "boundaries.md"
+    # check_boundaries.classify_path names the unmapped zone "black";
+    # the landing calls the same zone "deny" (DEFAULT DENY verdict).
+    ZONE_ALIASES = {"black": "deny"}
+
+    REQUIRED_EXAMPLE_PATHS = (
+        "SECURITY.md",
+        "AGENTS.md",
+        "LICENSE",
+        ".gitignore",
+        ".github/FUNDING.yml",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        ".github/workflows/ci.yml",
+        "docs/secrets.md",
+        "scripts/check_boundaries.py",
+        ".agents/handoffs/x.json",
+        "templates/AGENTS.md",
+        "templates/project_knowledge/boundaries.md",
+    )
+
+    def setUp(self):
+        import json
+        import sys
+
+        self.html = _landing_html()
+        scripts_dir = str(REPO_ROOT / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from check_boundaries import classify_path, parse_boundaries
+
+        self._classify_path = classify_path
+        self.zones = parse_boundaries(self.LIVE_BOUNDARIES.read_text(encoding="utf-8"))
+        match = re.search(
+            r'<script[^>]*id="zone-policy-data"[^>]*>(.*?)</script>',
+            self.html,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(
+            match,
+            'docs/index.html must embed a JSON island <script type="application/json" '
+            'id="zone-policy-data"> with the live zone patterns, worked examples '
+            "and checker presets",
+        )
+        self.data = json.loads(match.group(1))
+
+    def _expected_zone(self, path: str) -> str:
+        zone, _reason = self._classify_path(path, self.zones)
+        return self.ZONE_ALIASES.get(zone, zone)
+
+    def test_island_zone_patterns_equal_live_boundaries_parse(self):
+        for zone in ("green", "yellow", "red"):
+            self.assertEqual(
+                self.data.get("zones", {}).get(zone),
+                self.zones[zone],
+                f"landing zone-pattern list '{zone}' must equal parse_boundaries() "
+                f"of the live {self.LIVE_BOUNDARIES.relative_to(REPO_ROOT).as_posix()} — "
+                "the page illustrates THIS repository's policy",
+            )
+
+    def test_worked_examples_match_the_real_classifier(self):
+        examples = self.data.get("examples")
+        self.assertIsInstance(
+            examples, list, "the island must carry a worked-examples list"
+        )
+        self.assertGreaterEqual(
+            len(examples), 12, "at least twelve worked examples are required"
+        )
+        paths = [example.get("path") for example in examples]
+        for required in self.REQUIRED_EXAMPLE_PATHS:
+            self.assertIn(
+                required,
+                paths,
+                f"worked examples must cover {required} (review WRONG-1 row)",
+            )
+        declared_zones = set()
+        for example in examples:
+            path = example.get("path")
+            zone = example.get("zone")
+            with self.subTest(path=path):
+                self.assertEqual(
+                    self._expected_zone(path),
+                    zone,
+                    f"worked example {path!r} must be zone {self._expected_zone(path)!r} "
+                    "per scripts/check_boundaries.classify_path on the live zones",
+                )
+            declared_zones.add(zone)
+        self.assertEqual(
+            declared_zones,
+            {"green", "yellow", "red", "deny"},
+            "worked examples must cover every zone including DEFAULT DENY",
+        )
+
+    def test_checker_presets_are_worked_examples(self):
+        presets = self.data.get("presets")
+        self.assertIsInstance(presets, list, "the island must carry checker presets")
+        self.assertTrue(presets, "the checker needs at least one preset path")
+        example_paths = {example.get("path") for example in self.data.get("examples", [])}
+        for preset in presets:
+            self.assertIn(
+                preset,
+                example_paths,
+                f"checker preset {preset!r} must be one of the worked examples",
+            )
+
+    def test_classifier_is_pattern_driven_without_invented_rules(self):
+        """classifyPath evaluates the island patterns; no hardcoded rule may
+        invent a policy row the live boundaries.md does not have."""
+        start = self.html.find("function classifyPath")
+        self.assertGreaterEqual(start, 0, "classifyPath function not found on the page")
+        end = self.html.find("\n      function ", start + 1)
+        self.assertGreater(end, start, "could not delimit classifyPath body")
+        body = self.html[start:end]
+        for invented in ("secrets", "migrations", ".env"):
+            self.assertNotIn(
+                invented,
+                body,
+                f"classifyPath must not carry an invented '{invented}' rule — "
+                "the live boundaries.md has no such pattern",
+            )
+        self.assertIn(
+            "globToRegex(",
+            body,
+            "classifyPath must evaluate the island patterns through globToRegex",
+        )
+        self.assertIn(
+            "ZONE_DATA",
+            body,
+            "classifyPath must read its zone patterns from the island data (ZONE_DATA)",
+        )
+
+
+class TestLandingResourcesAndLinks(unittest.TestCase):
+    """No new external resources; relative links resolve on the dist branch."""
+
+    def setUp(self):
+        self.html = _landing_html()
+
+    def _collect(self) -> tuple[list[str], list[str]]:
+        resource_urls: list[str] = []
+        hrefs: list[str] = []
+
+        class Collector(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                d = dict(attrs)
+                if tag in ("script", "img") and d.get("src"):
+                    resource_urls.append(d["src"].strip())
+                if tag == "link" and d.get("href"):
+                    rels = (d.get("rel") or "").lower().split()
+                    is_fetchable = not rels or any(r in FETCHABLE_LINK_RELS for r in rels)
+                    if is_fetchable:
+                        resource_urls.append(d["href"].strip())
+                    hrefs.append(d["href"].strip())
+                if tag == "a" and d.get("href"):
+                    hrefs.append(d["href"].strip())
+
+        parser = Collector()
+        parser.feed(self.html)
+        parser.close()
+        return resource_urls, hrefs
+
+    def test_no_external_resources_beyond_baseline(self):
+        resource_urls, _ = self._collect()
+        self.assertTrue(resource_urls, "resource link collection found nothing")
+        for url in resource_urls:
+            self.assertIn(
+                url,
+                ALLOWED_RESOURCE_URLS,
+                f"docs/index.html loads {url!r}, which is not in the "
+                f"baseline resource set {sorted(ALLOWED_RESOURCE_URLS)} "
+                "(zero-external-request invariant)",
+            )
+            self.assertFalse(
+                url.startswith(("http://", "https://", "//")),
+                f"absolute resource URL {url!r} breaks the zero-external-request invariant",
+            )
+
+    def test_relative_links_resolve_on_distribution_branch(self):
+        _, hrefs = self._collect()
+        self.assertTrue(hrefs, "anchor collection found nothing")
+        checked = 0
+        for href in hrefs:
+            if href.startswith(("http://", "https://", "mailto:", "data:")):
+                continue
+            target = href.split("#", 1)[0].strip()
+            if not target or target == ".":
+                continue
+            resolved = (REPO_ROOT / "docs" / target).resolve()
+            rel = resolved.relative_to(REPO_ROOT).as_posix()
+            for dev_only in DEV_ONLY_DOC_DIRS:
+                self.assertNotIn(
+                    f"/docs/{dev_only}/",
+                    "/" + rel,
+                    f"relative link {href!r} points into docs/{dev_only}/**, "
+                    "which is excluded from the distribution branch; use the "
+                    "absolute dev-branch URL instead",
+                )
+            self.assertTrue(
+                resolved.is_file(),
+                f"relative link {href!r} does not resolve to a file shipped on "
+                f"the distribution branch: {rel}",
+            )
+            checked += 1
+        self.assertGreaterEqual(
+            checked, 1, "no relative link was checked; the invariant is vacuous"
+        )
+
+    def test_landing_file_ends_with_newline(self):
+        raw = LANDING.read_bytes()
+        self.assertTrue(
+            raw.endswith(b"\n"),
+            "docs/index.html must end with a newline",
+        )
+        self.assertNotIn(
+            b"\r\n",
+            raw,
+            "docs/index.html must use LF line endings",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
