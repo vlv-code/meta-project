@@ -458,10 +458,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Stage explicit paths/hunks for 3 commits, close step before Commit 3, verify gates and HEAD battery, report to dispatcher
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 19:10] **Assignment 11:** Stable release 1.0.0 - the documentation, the reference layer and the landing brought to the truth of the code
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 19:10] **Assignment 11:** Stable release 1.0.0 - the documentation, the reference layer and the landing brought to the truth of the code
   - plan: docs/superpowers/plans/2026-12-16-stable-release-docs.md
   - mode: route
-  - status: open — 13 of 13 tasks closed
+  - status: closed — 14 of 14 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 19:11] Step 362: Intake and three read-only audits: the documentation against the code
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 19:34] Step 363: Owner decisions: 1.0.0 stable, the GitHub templates, six topics, the entry-block link, a git worktree
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 20:04] Step 364: Wave 1 in the worktree: three parallel lanes, battery green, first WIP commit, a clean rebase
@@ -485,19 +485,118 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Report to the dispatcher: git log --oneline 3f21ad7..HEAD, the diff-empty proof, the Red Zone-carrying commits, the gates, the ledger commit hash
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-16 22:40] Step 377: Lane H: commit service and merge of the documentation branch docs/stable-release-1.0.0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:53] Step 379: Verified by the dispatcher: dev at 5141700 - seven conventional commits of the documentation branch merged fast-forward (22203a8 to d470a05) and one ledger commit; git diff ee17a9e d470a05 is acceptance.md and nothing else
 
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:29] **Assignment 12:** The auditor's defects closed before the stable release 1.0.0: lock protocol, update engine, carrier, inspector, write guard, scaffold, documents
   - plan: docs/superpowers/plans/2026-12-16-auditor-defects-before-1.0.0.md
   - mode: route
-  - status: open — 2 of 3 tasks closed
+  - status: open — 26 of 26 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:29] Step 372: Intake: the auditor's report triaged on dev 3f21ad7 - nine of the nine claimed defects confirmed by two independent verifications, two more items found in the full report; the owner decided: all before the release
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:36] Step 374: Routing: wave 1 packet h-d091406097be delivered to the dev lead (session start_now): lanes A, B, C code, D, G in the main tree, RED first, no commit, behind the fence of the documentation-branch paths
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 22:37] Step 376: Wave 1 lane A: one lock protocol, no lock file removed after release
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 22:37] Step 376: Wave 1 lane A: one lock protocol, no lock file removed after release
   - goal: close defect 02 — one file-lock implementation for every writer of the shared ledger files, never unlink after release
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: RED first: Windows stress number, third-writer, compaction race, adversarial cases, the no-unlink lock; then the single lock in a distribution module
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 22:49] Step 378: Wave 1 lane B: the update engine tells the truth (B1 restore, B2 corrupted registry, B3 skill references, B4 --components requires)
+  - goal: close defects 01, 05, 06, 07 with RED-first contracts in the update engine
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the B1-B4 contract tests on a scratch fixture, then the engine changes, SKILL.md:64 corrected, GREEN
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 22:59] Step 380: Step: Wave 1 lane C (code only): the loopback carrier fails closed (C1 proxy handler, C2 empty answers of conv-update, conv-status, conv-list)
+  - goal: Close defects 03 and 04 with RED-first contracts in scripts/handoff_channel.py; C3 wording waits for wave 2 per the packet
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the proxy and empty-answer tests on the loopback recorder, then the opener and the command-level refusals, GREEN the whole test_handoff_channel file
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 23:04] Step 381: Step: Wave 1 lane D: the inspector does not call a loss healthy (D1 missing slices, D2 distribution notice, D3 Codex signature)
+  - goal: Close defects 08, 11 and 12 with RED-first contracts in the inspector and the harness signature
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the missing-slice, distribution-notice and Codex-session tests, then the classifier step, the report notice and the signature, GREEN the inspector and identity suites
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 23:08] Step 382: Step: Wave 1 lane G: the write guard honors dir_fd (defect 10)
+  - goal: An audit event carrying a dir_fd resolves its relative path against that directory; temp removal outside the repo is not a violation; a dir_fd write into the repo still is; no-dir_fd keeps cwd semantics; unresolvable dir_fd is treated as inside
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the payload and fail-closed unit tests plus the POSIX-only probe, then the guard change, GREEN both layers
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 23:15] Step 383: Step: Assignment 12 incident response: the Lane A compaction test pinned (--tasks), the audit of every mutating CLI call in the Assignment tests, the Lane G guard-coverage verdict
+  - goal: Dispatcher escalation h-b1b67cf40328: record what ran, what it did, how the test was fixed; the pinning rule applied to every call site; the Lane G verdict for direct module runs
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close with the audit table and the verdict; the stopped Lane D modules re-run under numstat discipline
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 23:17] Step 384: Step: Wave 2 lane E: the scaffold stops hiding the ecosystem lock files (*.lock becomes .agents/**/*.lock, the check_boundaries lock flipped, real git check-ignore test joins)
+  - goal: Close defect 12 in the init scaffold: language lockfiles (Cargo, poetry, uv, yarn) are no longer ignored; the framework own locks under .agents/ are; mirrors regenerated at 0 drift; append-if-absent never removed
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the flipped lock and the check-ignore test, then the two skill texts, then sync_templates --write and --check
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 23:19] Step 385: Step: Wave 2 lane C3: the relay skill states which path reads the CSRF token — wording arrived with the documentation branch, the lane verifies and locks it
+  - goal: Lock the two-path token wording of skills/relay-handoff/SKILL.md (agentapi child reads its own environment; conv-* reads the token in memory alone) with a contract test; names and presence only, never a token value
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Add the lock test to the Wave-U contracts module, run the module, close the row with the provenance recorded
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 23:21] Step 386: Step: Wave 2 lane F: the documents tell the truth (F1 overlay promise, F2 passport profile links, F3 inspection section and the distribution notice)
+  - goal: F1: the Invisible Overlay is experimental, keeps AGENTS.md and .agents/ out of Git, but the scaffold also edits .gitignore and deploys scripts/ which stay visible - README twins in place, landing verified; F2: the four AGENTS.md Section 7 profile links become absolute dev-branch URLs with a packaged-passport link-integrity lock over DIST_PATHS; F3: the Repository Inspection sections state the distribution notice and the CONTEXT_UNRESOLVED answer for target repositories
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the three locks, then the in-place text fixes, GREEN the docs invariants and the landing module
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 23:51] Step 387: Step: Wave 1+2 wave-end: the full battery on the merged tree, after all eight lanes are green and the gates pass
+  - goal: Run python tests/run_parallel.py once with nobody writing to the tree; record the count and rc; the battery packet went out before the start
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Close with the battery count, rc and the mutation verdict; then the results packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 00:06] Step 388: Routing: the dev lead's waves 1+2 received - the report h-7d0cf3683497 and the battery h-44212dde8de8 (1623 of 1623, rc 0, 7 POSIX-only skips, no tree mutation; run 1 caught two locks, both fixed with the reason named); rework round 1 of three items dispatched
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 00:07] Step 389: Routing: rework packet h-e8ab85950f96 delivered to the dev lead (session start_now): the Windows blocking wait, the visible cross-family requires, F5 - then one full battery and one report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 00:07] Step 390: Step: Rework round 1 item 1: the Windows blocking acquisition waits until it gets the lock (retry loop, 120 s deadline, four tests incl. the Windows-running 6x50 stress)
+  - goal: Plan Lane A contract 3 on Windows: no writer dies with records unwritten; non-blocking and POSIX unchanged; report the stress numbers before and after plus the battery wall time the stress adds
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the four tests, then the retry-loop implementation, then GREEN and the slice updates
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 00:18] Step 391: Step: Rework round 1 item 2: an unmet cross-family requires is visible - plan and apply name every edge in a warning line and in the JSON (unmet_runtime_requires), exit code stays 0
+  - goal: No silence: a subset install that leaves a runtime companion of a selected skill unselected says so in both output formats; SKILL.md states it in one true sentence; same-family refusal unchanged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the visibility tests in tests/test_update_engine_defects.py, then wire the warning into plan and apply, then the SKILL sentence and the mirror sync
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 00:26] Step 392: Step: Rework round 1 item 3 (Lane F5): the release notes and the landing name what this Assignment closed - the closed-defects list in docs/release_notes_v1.0.0.md and in the landing new-in-1.0.0 list, both dictionaries equal
+  - goal: A short plain list of the closed defects in the words of the plan evidence table, no numbers beyond the rows; RED locks first: the release notes name the lock-protocol and restore defects, the landing list carries the same number of items in both dictionaries; CHANGELOG stays with the Steward
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED the two locks, then read the plan evidence table and write the release-notes list and the landing items in both dictionaries, then the landing invariants module
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 00:36] Step 393: Step: Rework round 1 battery and the single report packet
+  - goal: Full battery once on the rework tree, announced before start; one report packet with per-item RED/GREEN, the stress numbers, changed assertions, auditor counts and the battery line
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Run the battery, then send the report packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 00:38] Step 394: Routing: rework round 1 received (packet h-58686f32068c) - the Windows stress 250 of 300 to 300 of 300 with every child rc 0, the cross-family warning in plan and apply, F5 in the release notes and the landing; battery 1633 of 1633, rc 0, no tree mutation; auditor 8 pass + 1 Linux skip; 18 of 18 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 00:39] Step 395: Routing: the formal acceptance of all lanes dispatched to the Guardian (packet h-fd5de22fe84c, session start_now): RED-to-GREEN on 5141700, the engine's data safety, the Windows stress run by its own hand, the auditor's nine on a scratch copy, the battery, the gates, the rulings
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-17 00:39] Step 396: Lane K, formal acceptance of Assignment 12: the auditor's defects closed before the stable release 1.0.0 (packet h-fd5de22fe84c)
+  - goal: third pair of eyes on the 41-file uncommitted Assignment work: RED/GREEN replays of every new lock with the changed-assertion rulings, the engine data-safety probes, the 6x50 lock stress, the carrier and inspect probes, the dir_fd audit table, lanes E/F checks, the auditor's nine on a scratch copy, the announced battery, the incident sampling, the Linux naming and the weak_spots proposal
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verdict in acceptance.md, Step row closed, lean report packet gating the Steward's commits and the release
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 01:24] Step 397: Verified by the dispatcher's own hand on a scratch copy of the working tree (Temp, the tree untouched): the auditor's nine checks 8 pass + 1 Linux skip, rc 0, 59 s; tests.test_lock_protocol 20 of 20 (1 Linux skip) with the Windows stress 300 of 300 and every child rc 0; tests.test_update_engine_defects 22 of 22; tests.test_handoff_channel 76 of 76
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 01:29] Step 398: Routing: Guardian Step 396 ACCEPT with one recorded finding (packet h-ca1ac5b2fac5) - battery 1633 of 1633 rc 0, five gates green, the auditor's nine 8 pass + 1 Linux skip, 31 engine data-safety probes 30 OK; weak_spots.md written: one resolved entry, five open (the Linux verdict, direct module runs, F1, cross-family requires, the handoff queue) and the ProxyHandler note of 2026-12-16 closed; the commit service dispatched to the Steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 01:31] Step 399: Routing: the commit service packet h-18d70df3c3e5 delivered to the Steward (session start_now): conventional commits by group, the CHANGELOG under Unreleased, Decision-RTL in the lock and the B4 commits, no push and no version bump
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 01:31] Step 400: Lane M: commit service of Assignment 12 — the auditor's defects closed before 1.0.0
+  - goal: Conventional commits of the final Assignment-12 tree by explicit paths (groups a-h, the packet's reasonable split), the CHANGELOG [Unreleased] fix lines, the Decision-RTL in the lock-protocol and update-engine commits; proof that the committed content is the started tree; gates; no battery, no push
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Report packet to the dispatcher: the commit list, the RTL commits, the proof lines, the gates, anything refused
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 01:33] Step 401: Lane M: commit service of Assignment 12 — the auditor's defects closed before 1.0.0
 
 
 
