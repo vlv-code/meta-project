@@ -17,11 +17,12 @@
   *(Any decisions contradicting these principles are prohibited)*
 
 ## 2. Repository Meta-Map
-- Core Code & Skills: `skills/` (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project`, `scan-meta-project`, `tune-meta-project`, `update-meta-project`, `record-observation`, `sync-architecture`, `triage-incident`)
-- Canonical Templates: `templates/` (`templates/AGENTS.md`, `templates/project_knowledge/`, `templates/team/`)
-- CI/CD & Ownership: `.github/workflows/ci.yml`, `.github/CODEOWNERS`
+- Core Code & Skills: `skills/` (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project`, `scan-meta-project`, `tune-meta-project`, `update-meta-project`, `record-observation`, `sync-architecture`, `triage-incident`, `relay-handoff`, `relaunch-team`)
+- Canonical Templates: `templates/` (`templates/AGENTS.md`, `templates/global/`, `templates/project_knowledge/`, `templates/team/`, `templates/reports/`, `templates/release_manifest.json`)
+- CI/CD & Ownership: `.github/workflows/` (`ci.yml`, `release.yml`, `sync-dist.yml`), `.github/CODEOWNERS`
 - Integrity Tests: `tests/test_integrity.py`
-- Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`, `scripts/handoff_channel.py`, `scripts/sync_dist_branch.py`, `scripts/dist_battery.py`
+- Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/record_step.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`, `scripts/handoff_channel.py`, `scripts/sync_dist_branch.py`, `scripts/dist_battery.py`
+- Harness Hooks: `hooks/` (`dispatch.py`, `install.py`, `hooks/hooks.json`), root `hooks.json` (Antigravity manifest) — see `hooks/README.md`.
 - Documentation and Decisions: `docs/decisions_and_roadmap.md`, `README.md`, `CHANGELOG.md`
 
 ## 3. Directive Meta-Knowledge Protocol
@@ -56,8 +57,8 @@ Before taking any action, the agent MUST consult the corresponding knowledge sli
 - `record-observation` — atomic logging of findings and quirks into `observations.md`.
 - `sync-architecture` — updating the component map and data flows in `architecture.md`.
 - `triage-incident` — split-runtime epistemic triage, probe discipline, and evidence-gated handoff.
-- `relay-handoff` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly on a harness with a channel (Claude Code) or with native session tools (ZCode, `orchestrator-hosted`), at the next session start elsewhere.
-- `relaunch-team` — OPTIONAL (installation binding `orchestrator-hosted`): recreates the role chats that manage launched on this installation and records them in a new manage report; touches neither registry, passports, telemetry nor tasks.
+- `relay-handoff` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly on a harness with a channel (Claude Code), with native session tools (ZCode, `orchestrator-hosted`), or via the app's own `agentapi` CLI (the `push` helper, Antigravity `orchestrator-hosted`), at the next session start elsewhere.
+- `relaunch-team` — OPTIONAL (installation binding `orchestrator-hosted`, scenario `handoff_relay: enabled`): recreates the role chats that manage launched on this installation and records them in a new manage report; touches neither registry, passports, telemetry nor tasks.
 
 ### Skill Responsibility Boundaries (invariant):
 | Skill | Owns | Must NOT do |
@@ -88,7 +89,7 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
 - **Working Tree Diff Verification:**
   `python scripts/check_boundaries.py --boundaries .agents/project_knowledge/boundaries.md --diff HEAD --allow-red-zone`
 - **Full Test Battery (this repository):**
-  `python tests/run_parallel.py` — same test classes as the serial `unittest discover`, about 2 minutes instead of 12.
+  `python tests/run_parallel.py` — same test classes as the serial `unittest discover`, more than 7x faster (the CHANGELOG records ~55–60 s where the serial run took ~12–13 min).
 - **Memory Compaction Check:**
   `python scripts/compact_memory.py --dry-run`
 - **Atomic Observation Logging:**
@@ -104,6 +105,8 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
   `python scripts/manage_reports.py verify --report <path>`
 - **Epistemic Incident Triage:**
   `python scripts/triage_incident.py [probe|record-evidence|promote|close-probe|check-tasks|artifact]`
+- **Handoff Packet Relay (scenario `handoff_relay: enabled`):**
+  `python scripts/handoff_channel.py [send|list|read|ack|delivered|push|conv-create-idle|conv-status|conv-update|conv-list|serve|doctor] ...` — queue a packet for a role, list or read pending packets (`read --path-only` / `--out` for large packets), move delivered packets, push into an Antigravity role conversation via the `agentapi` CLI, serve the Claude Code channel provider, or inspect relay state; the `conv-*` commands run the conversation lifecycle (create idle, status, update, list) through the loopback-only `ConversationService` client and are reserved for the intake dispatcher on an `orchestrator-hosted` Antigravity installation.
 
 ### Read-Only Exploration Mode
 When tasked with code exploration, repository assessment, or architecture review without explicit instruction to implement changes:
@@ -154,3 +157,4 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 *To inspect, configure, or adapt your environment, run `python scripts/inspect_meta_project.py` or invoke the `init-meta-project` skill.*
 <!-- META-PROJECT:ENTRY:END -->
 ```
+*The framework's own `README.md` links the policy by the absolute `dev`-branch URL instead of the relative link above, because the distribution branch (`main`) carries no `.agents/` directory; downstream repositories keep the relative link.*

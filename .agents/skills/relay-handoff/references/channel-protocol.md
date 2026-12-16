@@ -45,10 +45,11 @@ reference delivery provider for handoff packets (`scripts/handoff_channel.py ser
 | :--- | :--- | :--- | :--- |
 | `claude-channel` | Claude Code | Instant (into the open session) | Channel server (`serve`) registered via `.mcp.json`, session started with `--channels` (+ dev flag in the research preview), session open |
 | `zcode-session` | ZCode with native session tools | Instant when the chat is idle, queued when busy | `orchestrator-hosted` on the sender's installation, `scenario.handoff_relay: enabled`, a live launched chat for the target role; the sender marks delivery with `delivered --via zcode-session` (loop: `references/dispatcher-loop.md`) |
+| `antigravity-agentapi` | Antigravity (`orchestrator-hosted`) | Instant when the conversation is idle, queued when busy | `orchestrator-hosted` binding + `antigravity` harness + `scenario.handoff_relay: enabled` on the sender's installation, a recorded (or newly started) role conversation for the target role; the sender pushes via `push` (the app's own `agentapi` CLI, the message is the doorbell, `--title`/`--model` on a new conversation) and marks delivery with `delivered --via antigravity-agentapi`; conversation lifecycle (`conv-create-idle`/`conv-status`/`conv-update`/`conv-list`) runs through the dispatcher-only loopback client (loop: `references/dispatcher-loop.md`) |
 | `hook-inbox` | Any harness with the session-start hook installed | Next session start | Meta-Project hooks installed; no server, no flags |
 
 A new harness becomes a new provider through the same five-line interface — never a new
 algorithm. `claude-channel` and `hook-inbox` are receiver-side: the receiver's channel
 server moves the packet when it pushes it, and the receiver's `ack` is the other way to
-`delivered/`. `zcode-session` is the first provider where the sender pushes the text
-itself, so only there does the sender mark the packet delivered.
+`delivered/`. `zcode-session` and `antigravity-agentapi` are sender-push providers: only
+there does the sender mark the packet delivered.
