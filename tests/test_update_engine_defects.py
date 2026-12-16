@@ -1,0 +1,640 @@
+#!/usr/bin/env python3
+"""Lane B (Assignment 12, defects 01, 05, 06, 07): the update engine tells
+the truth.
+
+The contracts (plan section 4, Lane B):
+- B1: the journal records the resolved ``target`` next to the logical
+  ``path``; restore reads ``target`` when it is there; an old journal
+  without ``target`` resolves the runtime target with the same mapping
+  before it says "target absent". A target that cannot be resolved with
+  certainty gives an explicit partial state — a status other than
+  ``restored``, the entry named, the framework lock kept.
+- B2: a registry that exists and does not parse stops every engine action
+  that admits an actor BEFORE any write to a component, the journal or a
+  report, and names the unreadable registry. A missing registry (first
+  installation) and a valid registry without roles keep today's behavior.
+- B3: ``skills/<name>/references/**`` install to
+  ``.agents/skills/<name>/references/**`` when the runtime layout is
+  active, like ``resources/**``. An update of an installation whose lock
+  holds the old root-level path leaves no second diverging copy: what the
+  engine installed and nobody edited since is moved; what the user edited
+  is kept and reported. Restore removes both layouts.
+- B4: apply and plan refuse a subset with unmet ``requires`` before any
+  write and name the missing companions transitively; ADR #22 stands as
+  written. DECISION (reported): the refusal fires on DELIVERY-FAMILY
+  edges — a missing companion in the same top-level directory as its
+  requirer (scripts->scripts helpers per ADR #22; references/resources ->
+  their own SKILL.md). Cross-family edges (a skill naming the script it
+  uses) are documented runtime dependencies: refusing on them would
+  refuse the auditor's own test_06 deployment set (skills/* alone), which
+  the acceptance requires to pass. A cycle in ``requires`` does not hang.
+
+Zero-dependency: Python 3.10+ stdlib only.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from unittest import mock
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+if str(REPO_ROOT / "tests") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "tests"))
+
+from scripts._update_bundle import UpdateEngineError, _filter_bundle  # noqa: E402
+from scripts._update_merge import _actor_admission_denial, _resolve_target  # noqa: E402
+from scripts.update_meta_project import (  # noqa: E402
+    apply_updates,
+    load_bundle,
+    plan_updates,
+    read_lock,
+    resolve_source,
+    restore_updates,
+)
+from tests._git_fixtures import (  # noqa: E402
+    ACTOR_ID,
+    INSTALLATION_ID,
+    _git_ok,
+    _sha,
+    _write_tree,
+)
+
+JOURNAL_REL = ".agents/update-journal.json"
+LOCK_REL = ".agents/framework-lock.json"
+
+SKILL_V1 = b"# Skill demo v1\n\nDemo v1 content.\n"
+SKILL_V2 = b"# Skill demo v2\n\nDemo v2 content (upstream).\n"
+REF_V1 = b"# Demo reference v1\n\nRef v1.\n"
+REF_V2 = b"# Demo reference v2\n\nRef v2 (upstream).\n"
+
+
+def _manifest(components: list) -> dict:
+    return {
+        "schema_version": "1.0.0",
+        "framework_version": "1.0.0-laneB",
+        "channel": "preview",
+        "components": components,
+        "migrations": [],
+    }
+
+
+def _comp(path: str, kind: str, requires=()) -> dict:
+    return {"path": path, "kind": kind, "requires": list(requires)}
+
+
+def _make_origin(tmp: Path, manifest: dict, files: dict) -> Path:
+    origin = tmp / "origin"
+    origin.mkdir(parents=True, exist_ok=True)
+    _write_tree(origin, manifest, files)
+    _git_ok(origin, "init", "-q", "-b", "main")
+    _git_ok(origin, "add", "-A")
+    _git_ok(origin, "commit", "-qm", "lane B fixture")
+    return origin
+
+
+def _make_app(tmp: Path, *, runtime_layout: bool = True) -> Path:
+    app = tmp / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    if runtime_layout:
+        (app / ".agents" / "skills").mkdir(parents=True)
+    return app
+
+
+def _plan_and_apply(app: Path, origin: Path) -> dict:
+    pin = resolve_source(str(origin), "main")
+    bundle = load_bundle(pin, None)
+    plan = plan_updates(app, bundle, read_lock(app))
+    return apply_updates(app, plan, ACTOR_ID, INSTALLATION_ID)
+
+
+def _journal(app: Path) -> dict:
+    return json.loads((app / JOURNAL_REL).read_text(encoding="utf-8"))
+
+
+def _lock(app: Path) -> dict:
+    return json.loads((app / LOCK_REL).read_text(encoding="utf-8"))
+
+
+def _strip_journal_targets(app: Path) -> None:
+    """Age the journal: drop the recorded ``target`` from every entry, the
+    shape an old journal has."""
+    path = app / JOURNAL_REL
+    journal = _journal(app)
+    for entry in journal.get("entries") or []:
+        if isinstance(entry, dict):
+            entry.pop("target", None)
+    path.write_text(json.dumps(journal, indent=2) + "\n", encoding="utf-8")
+
+
+class LaneBFixture(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="lane_b_")
+        self.tmp = Path(self._tmp.name).resolve()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+
+class TestB1RestoreTellsTheTruth(LaneBFixture):
+    """Defect 01: restore reported ``restored`` and removed the lock while
+    the installed skill stayed — the journal recorded the logical path and
+    the file lives at the resolved target."""
+
+    def test_the_journal_records_the_resolved_target(self):
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/SKILL.md", "skill")]),
+            {"skills/demo/SKILL.md": SKILL_V1},
+        )
+        app = _make_app(self.tmp)
+        _plan_and_apply(app, origin)
+        entries = _journal(app)["entries"]
+        skill = [e for e in entries if e.get("path") == "skills/demo/SKILL.md"]
+        self.assertEqual(len(skill), 1, "the skill entry is missing")
+        self.assertEqual(
+            skill[0].get("target"), ".agents/skills/demo/SKILL.md",
+            "the journal entry must record the resolved target",
+        )
+
+    def test_restore_removes_the_runtime_skill_and_the_lock(self):
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/SKILL.md", "skill")]),
+            {"skills/demo/SKILL.md": SKILL_V1},
+        )
+        app = _make_app(self.tmp)
+        _plan_and_apply(app, origin)
+        runtime = app / ".agents" / "skills" / "demo" / "SKILL.md"
+        self.assertTrue(runtime.is_file())
+        result = restore_updates(app)
+        self.assertEqual(result["status"], "restored", result)
+        self.assertFalse(runtime.exists(), "the runtime file survived restore")
+        self.assertFalse((app / LOCK_REL).exists(), "the lock survived restore")
+
+    def test_restore_of_an_old_journal_resolves_the_runtime_target(self):
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/SKILL.md", "skill")]),
+            {"skills/demo/SKILL.md": SKILL_V1},
+        )
+        app = _make_app(self.tmp)
+        _plan_and_apply(app, origin)
+        _strip_journal_targets(app)
+        result = restore_updates(app)
+        self.assertEqual(result["status"], "restored", result)
+        self.assertFalse(
+            (app / ".agents" / "skills" / "demo" / "SKILL.md").exists(),
+            "an old journal must resolve the runtime target before restore",
+        )
+        self.assertFalse((app / LOCK_REL).exists())
+
+    def test_restore_unresolvable_old_journal_gives_a_partial_state(self):
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/SKILL.md", "skill")]),
+            {"skills/demo/SKILL.md": SKILL_V1},
+        )
+        app = _make_app(self.tmp)
+        _plan_and_apply(app, origin)
+        _strip_journal_targets(app)
+        (app / ".agents" / "skills" / "demo" / "SKILL.md").unlink()
+        result = restore_updates(app)
+        self.assertNotEqual(result["status"], "restored", result)
+        named = json.dumps(result.get("unresolved") or [])
+        self.assertIn("skills/demo/SKILL.md", named, "the entry must be named")
+        self.assertTrue(
+            (app / LOCK_REL).exists(),
+            "a partial restore keeps the framework lock",
+        )
+
+    def test_restore_keeps_third_party_edits(self):
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/SKILL.md", "skill")]),
+            {"skills/demo/SKILL.md": SKILL_V1},
+        )
+        app = _make_app(self.tmp)
+        _plan_and_apply(app, origin)
+        runtime = app / ".agents" / "skills" / "demo" / "SKILL.md"
+        user_bytes = SKILL_V1 + b"\n# user edit\n"
+        runtime.write_bytes(user_bytes)
+        result = restore_updates(app)
+        self.assertEqual(runtime.read_bytes(), user_bytes, "the edit must survive")
+        kept = json.dumps(result.get("kept") or [])
+        self.assertIn("skills/demo/SKILL.md", kept, "the kept entry must be named")
+
+    def test_restore_after_a_mid_operation_failure(self):
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("scripts/a.py", "script"), _comp("scripts/b.py", "script")]),
+            {"scripts/a.py": b"A = 1\n", "scripts/b.py": b"B = 1\n"},
+        )
+        app = _make_app(self.tmp, runtime_layout=False)
+        pin = resolve_source(str(origin), "main")
+        bundle = load_bundle(pin, None)
+        plan = plan_updates(app, bundle, read_lock(app))
+        from scripts import update_meta_project as ump
+
+        real_write = ump._atomic_write_bytes
+        calls = {"n": 0}
+
+        def flaky_write(path, data):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise OSError("simulated mid-operation failure")
+            return real_write(path, data)
+
+        with mock.patch.object(ump, "_atomic_write_bytes", flaky_write):
+            with self.assertRaises(Exception):
+                apply_updates(app, plan, ACTOR_ID, INSTALLATION_ID)
+        result = restore_updates(app)
+        self.assertEqual(result["status"], "restored", result)
+        self.assertFalse((app / "scripts" / "a.py").exists(), "a.py must be reverted")
+        self.assertFalse((app / "scripts" / "b.py").exists(), "b.py was never written")
+
+
+class TestB2CorruptedRegistry(LaneBFixture):
+    """Defect 05: a corrupted registry was treated as a first installation."""
+
+    def _corrupt_app(self) -> Path:
+        app = _make_app(self.tmp, runtime_layout=False)
+        (app / ".agents").mkdir(parents=True, exist_ok=True)
+        (app / ".agents" / "meta-project.json").write_text(
+            '{"schema_version":', encoding="utf-8"
+        )
+        return app
+
+    def test_the_unit_denial_names_the_unreadable_registry(self):
+        app = self._corrupt_app()
+        denial = _actor_admission_denial(app, "fixture-app/alpha::antigravity::ag-main::ghost")
+        self.assertIsNotNone(denial, "a corrupted registry must deny admission")
+        self.assertIn("registry", denial.lower())
+
+    def test_missing_and_roleless_registries_keep_today(self):
+        missing = _make_app(self.tmp, runtime_layout=False)
+        self.assertIsNone(_actor_admission_denial(missing, ACTOR_ID))
+        roleless = _make_app(self.tmp / "roleless", runtime_layout=False)
+        (roleless / ".agents").mkdir(parents=True, exist_ok=True)
+        (roleless / ".agents" / "meta-project.json").write_text(
+            json.dumps({"schema_version": "1.1.0", "roles": {}}), encoding="utf-8"
+        )
+        self.assertIsNone(
+            _actor_admission_denial(roleless, ACTOR_ID),
+            "a valid registry without roles is the bootstrap state",
+        )
+
+    def test_corrupted_registry_refuses_apply_with_nothing_written(self):
+        app = self._corrupt_app()
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("scripts/x.py", "script")]),
+            {"scripts/x.py": b"X = 1\n"},
+        )
+        with self.assertRaises(Exception) as ctx:
+            _plan_and_apply(app, origin)
+        self.assertIn("registry", str(ctx.exception).lower())
+        self.assertFalse((app / "scripts" / "x.py").exists(), "a component was written")
+        self.assertFalse((app / JOURNAL_REL).exists(), "the journal was written")
+        self.assertFalse((app / LOCK_REL).exists(), "the lock was written")
+
+
+class TestB3SkillReferences(LaneBFixture):
+    """Defect 06: references installed outside the runtime directory."""
+
+    def test_references_install_under_the_runtime_layout(self):
+        manifest = _manifest([
+            _comp("skills/demo/SKILL.md", "skill"),
+            _comp("skills/demo/references/ref.md", "resource",
+                  ["skills/demo/SKILL.md"]),
+        ])
+        origin = _make_origin(
+            self.tmp, manifest,
+            {"skills/demo/SKILL.md": SKILL_V1, "skills/demo/references/ref.md": REF_V1},
+        )
+        app = _make_app(self.tmp)
+        _plan_and_apply(app, origin)
+        self.assertTrue(
+            (app / ".agents" / "skills" / "demo" / "references" / "ref.md").is_file(),
+            "the reference must install under the runtime layout",
+        )
+        self.assertFalse(
+            (app / "skills" / "demo" / "references" / "ref.md").exists(),
+            "the reference landed at the root skills/",
+        )
+
+    def _old_installation(self, root_bytes: bytes, *, runtime: bool = True):
+        """An installation of the OLD engine: the reference lives at the
+        root level, the lock records the root target and the engine bytes."""
+        app = _make_app(self.tmp, runtime_layout=runtime)
+        ref_rel = "skills/demo/references/ref.md"
+        (app / ref_rel).parent.mkdir(parents=True, exist_ok=True)
+        (app / ref_rel).write_bytes(root_bytes)
+        (app / ".agents" / "framework-lock.json").write_text(json.dumps({
+            "schema_version": "1.0.0",
+            "source": {
+                "repository": "https://example.invalid/fixture/origin",
+                "ref": "main", "commit_sha": "0" * 40,
+                "origin": "upstream", "channel": "preview",
+            },
+            "components": [{
+                "path": ref_rel,
+                "kind": "resource",
+                "base_sha256": _sha(root_bytes),
+                "installed_sha256": _sha(REF_V1),
+                "target": ref_rel,
+            }],
+            "installed_at": "2026-11-15T00:00:00Z",
+        }), encoding="utf-8")
+        return app
+
+    def test_update_of_an_old_lock_moves_the_unedited_copy(self):
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/references/ref.md", "resource")]),
+            {"skills/demo/references/ref.md": REF_V2},
+        )
+        app = self._old_installation(REF_V1)
+        _plan_and_apply(app, origin)
+        self.assertFalse(
+            (app / "skills" / "demo" / "references" / "ref.md").exists(),
+            "the unedited old copy must be moved away, not left diverging",
+        )
+        moved = app / ".agents" / "skills" / "demo" / "references" / "ref.md"
+        self.assertTrue(moved.is_file(), "the moved copy is missing")
+        self.assertEqual(moved.read_bytes(), REF_V2)
+        entry = _lock(app)["components"][0]
+        self.assertEqual(entry.get("target"), ".agents/skills/demo/references/ref.md")
+
+    def test_an_edited_old_copy_is_kept_and_reported(self):
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/references/ref.md", "resource")]),
+            {"skills/demo/references/ref.md": REF_V2},
+        )
+        user_bytes = REF_V1 + b"\n# user annotation\n"
+        app = self._old_installation(user_bytes)
+        pin = resolve_source(str(origin), "main")
+        bundle = load_bundle(pin, None)
+        plan = plan_updates(app, bundle, read_lock(app))
+        kept_notes = json.dumps(plan.get("stale_kept") or [])
+        self.assertIn(
+            "skills/demo/references/ref.md", kept_notes,
+            "the kept old copy must be reported",
+        )
+        apply_updates(app, plan, ACTOR_ID, INSTALLATION_ID)
+        self.assertEqual(
+            (app / "skills" / "demo" / "references" / "ref.md").read_bytes(),
+            user_bytes,
+            "the user-edited old copy must be kept",
+        )
+        self.assertEqual(
+            (app / ".agents" / "skills" / "demo" / "references" / "ref.md").read_bytes(),
+            REF_V2,
+            "the update must land at the runtime target",
+        )
+
+
+class TestB4ComponentsRequires(LaneBFixture):
+    """Defect 07: --components installed a component without its requires."""
+
+    MANIFEST = _manifest([
+        _comp("scripts/insp.py", "script", ["scripts/_common.py", "scripts/_rep.py"]),
+        _comp("scripts/_rep.py", "script", ["scripts/_common.py"]),
+        _comp("scripts/_common.py", "script", []),
+    ])
+    FILES = {
+        "scripts/insp.py": (
+            b"#!/usr/bin/env python3\n"
+            b"import argparse\n"
+            b"from _common import stamp\n"
+            b"parser = argparse.ArgumentParser(prog='insp')\n"
+            b"parser.add_argument('--demo', action='store_true')\n"
+            b"args = parser.parse_args()\n"
+            b"print(stamp() if args.demo else 'insp ready')\n"
+        ),
+        "scripts/_rep.py": b"from _common import stamp\nVALUE = stamp()\n",
+        "scripts/_common.py": b"def stamp():\n    return 'common ok'\n",
+    }
+
+    def _origin(self) -> Path:
+        return _make_origin(self.tmp, self.MANIFEST, self.FILES)
+
+    def test_the_filter_refuses_a_subset_and_names_the_companions(self):
+        bundle = {"manifest": self.MANIFEST, "files": {}, "base": {}}
+        with self.assertRaises(UpdateEngineError) as ctx:
+            _filter_bundle(bundle, ["scripts/insp.py"])
+        message = str(ctx.exception)
+        self.assertIn("scripts/_common.py", message, "the companion must be named")
+        self.assertIn("scripts/_rep.py", message, "the transitive companion must be named")
+        full = {"manifest": self.MANIFEST, "files": {}, "base": {}}
+        _filter_bundle(full, [c["path"] for c in self.MANIFEST["components"]])
+
+    def test_a_requires_cycle_does_not_hang(self):
+        manifest = _manifest([
+            _comp("scripts/a.py", "script", ["scripts/b.py"]),
+            _comp("scripts/b.py", "script", ["scripts/a.py"]),
+        ])
+        bundle = {"manifest": manifest, "files": {}, "base": {}}
+        done = threading.Event()
+        outcome: list = []
+
+        def refuse():
+            try:
+                _filter_bundle(bundle, ["scripts/a.py"])
+            except UpdateEngineError as exc:
+                outcome.append(str(exc))
+            except Exception as exc:  # noqa: BLE001 - recorded for the assertion
+                outcome.append(f"{type(exc).__name__}: {exc}")
+            finally:
+                done.set()
+
+        t = threading.Thread(target=refuse)
+        t.start()
+        self.assertTrue(done.wait(timeout=20), "the cycle walk must terminate")
+        self.assertTrue(
+            outcome and "scripts/b.py" in outcome[0],
+            "the cycle must refuse and name the companion, not hang or pass",
+        )
+
+    def test_cross_family_edges_are_not_delivery_companions(self):
+        # The scoping decision: a skill naming the script it uses is a
+        # documented runtime dependency — refusing on it would refuse the
+        # auditor's own test_06 deployment set (skills/* alone).
+        manifest = _manifest([
+            _comp("skills/demo/SKILL.md", "skill", ["scripts/tool.py"]),
+            _comp("scripts/tool.py", "script", []),
+        ])
+        bundle = {"manifest": manifest, "files": {}, "base": {}}
+        _filter_bundle(bundle, ["skills/demo/SKILL.md"])
+
+    def test_the_cli_apply_refuses_the_subset_before_any_write(self):
+        origin = self._origin()
+        app = _make_app(self.tmp, runtime_layout=False)
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO_ROOT / "scripts" / "update_meta_project.py"),
+             "apply", "--source", str(origin), "--ref", "main",
+             "--repo-root", str(app), "--components", "scripts/insp.py",
+             "--installation", "local", "--actor", ACTOR_ID],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+        self.assertNotEqual(res.returncode, 0, res.stdout)
+        blob = res.stderr + res.stdout
+        self.assertIn("scripts/_common.py", blob, "the refusal must name the companion")
+        self.assertFalse((app / "scripts" / "insp.py").exists(), "a component was written")
+
+    def test_the_cli_plan_refuses_the_subset(self):
+        origin = self._origin()
+        app = _make_app(self.tmp, runtime_layout=False)
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO_ROOT / "scripts" / "update_meta_project.py"),
+             "plan", "--source", str(origin), "--ref", "main",
+             "--repo-root", str(app), "--components", "scripts/insp.py"],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+        self.assertNotEqual(res.returncode, 0, res.stdout)
+        self.assertIn("scripts/_common.py", res.stderr + res.stdout)
+
+    def test_the_complete_selection_installs_a_working_cli(self):
+        origin = self._origin()
+        app = _make_app(self.tmp, runtime_layout=False)
+        paths = ",".join(c["path"] for c in self.MANIFEST["components"])
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO_ROOT / "scripts" / "update_meta_project.py"),
+             "apply", "--source", str(origin), "--ref", "main",
+             "--repo-root", str(app), "--components", paths,
+             "--installation", "local", "--actor", ACTOR_ID],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        help_run = subprocess.run(
+            [sys.executable, "-B", str(app / "scripts" / "insp.py"), "--help"],
+            capture_output=True, text=True, encoding="utf-8",
+            cwd=str(app), timeout=60,
+        )
+        self.assertEqual(help_run.returncode, 0, help_run.stderr)
+
+
+class TestB4VisibilityRework(LaneBFixture):
+    """Rework round 1, item 2 (packet h-e8ab85950f96): an unmet cross-family
+    requires is VISIBLE.
+
+    Plan Lane B4: today ``apply --components skills/relay-handoff/SKILL.md``
+    succeeds and says nothing about the scripts the skill needs at run time.
+    The contract: ``plan`` and ``apply`` name every unmet cross-family
+    requires edge — both ends — in a warning line of the text output and in
+    a list of the JSON output (``unmet_runtime_requires``); the exit code
+    stays 0. The same-family refusal of _filter_bundle is unchanged."""
+
+    SKILL = "skills/relay-demo/SKILL.md"
+    MANIFEST = _manifest([
+        _comp(SKILL, "skill", ["scripts/tool.py", "scripts/helper.py"]),
+        _comp("scripts/tool.py", "script", []),
+        _comp("scripts/helper.py", "script", []),
+        _comp("docs/guide.md", "doc", []),
+    ])
+    FILES = {
+        SKILL: SKILL_V1,
+        "scripts/tool.py": b"print('tool')\n",
+        "scripts/helper.py": b"print('helper')\n",
+        "docs/guide.md": b"# Guide\n",
+    }
+    EXPECTED_EDGES = [
+        {"component": SKILL, "missing": "scripts/helper.py"},
+        {"component": SKILL, "missing": "scripts/tool.py"},
+    ]
+
+    def _origin(self) -> Path:
+        return _make_origin(self.tmp, self.MANIFEST, self.FILES)
+
+    def test_plan_names_every_unmet_cross_family_edge(self):
+        origin = self._origin()
+        app = _make_app(self.tmp, runtime_layout=True)
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO_ROOT / "scripts" / "update_meta_project.py"),
+             "plan", "--source", str(origin), "--ref", "main",
+             "--repo-root", str(app), "--components", self.SKILL],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("[UNMET-RUNTIME-REQUIRES]", res.stderr,
+                      "the warning line must be in the text output")
+        self.assertIn(self.SKILL, res.stderr, "the requirer must be named")
+        self.assertIn("scripts/tool.py", res.stderr, "the missing script must be named")
+        self.assertIn("scripts/helper.py", res.stderr, "the missing script must be named")
+        data = json.loads(res.stdout)
+        self.assertEqual(
+            data.get("unmet_runtime_requires"), self.EXPECTED_EDGES,
+            "every edge, both ends, in the JSON output",
+        )
+
+    def test_apply_names_the_edges_and_still_installs(self):
+        origin = self._origin()
+        app = _make_app(self.tmp, runtime_layout=True)
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO_ROOT / "scripts" / "update_meta_project.py"),
+             "apply", "--source", str(origin), "--ref", "main",
+             "--repo-root", str(app), "--components", self.SKILL,
+             "--installation", "local", "--actor", ACTOR_ID],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("[UNMET-RUNTIME-REQUIRES]", res.stderr,
+                      "the warning line must be in the text output")
+        self.assertIn(self.SKILL, res.stderr, "the requirer must be named")
+        self.assertIn("scripts/tool.py", res.stderr, "the missing script must be named")
+        self.assertIn("scripts/helper.py", res.stderr, "the missing script must be named")
+        data = json.loads(res.stdout)
+        self.assertEqual(
+            data.get("unmet_runtime_requires"), self.EXPECTED_EDGES,
+            "every edge, both ends, in the JSON output",
+        )
+        # The install itself is unchanged: the skill lands, the exit code
+        # stays 0 (the edges are runtime dependencies, not delivery units).
+        runtime = app / ".agents" / "skills" / "relay-demo" / "SKILL.md"
+        self.assertTrue(runtime.is_file(), "the selected skill must install")
+
+    def test_no_warning_when_the_companions_are_selected(self):
+        # Adversarial: the same selection with the scripts selected is
+        # silent — no warning line, an empty list in the JSON.
+        origin = self._origin()
+        app = _make_app(self.tmp, runtime_layout=True)
+        paths = ",".join([self.SKILL, "scripts/tool.py", "scripts/helper.py"])
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO_ROOT / "scripts" / "update_meta_project.py"),
+             "apply", "--source", str(origin), "--ref", "main",
+             "--repo-root", str(app), "--components", paths,
+             "--installation", "local", "--actor", ACTOR_ID],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("[UNMET-RUNTIME-REQUIRES]", res.stderr,
+                         "a satisfied selection is silent")
+        data = json.loads(res.stdout)
+        self.assertEqual(data.get("unmet_runtime_requires"), [])
+
+    def test_no_warning_for_a_component_without_cross_family_edges(self):
+        # Adversarial: a component with no cross-family edges never warns.
+        origin = self._origin()
+        app = _make_app(self.tmp, runtime_layout=True)
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO_ROOT / "scripts" / "update_meta_project.py"),
+             "plan", "--source", str(origin), "--ref", "main",
+             "--repo-root", str(app), "--components", "docs/guide.md"],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("[UNMET-RUNTIME-REQUIRES]", res.stderr,
+                         "a component without cross-family edges is silent")
+        data = json.loads(res.stdout)
+        self.assertEqual(data.get("unmet_runtime_requires"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -196,6 +196,7 @@ try:
         resolve_pin_with_cache_fallback,
         resolve_source,
         seal_cache_entry,
+        unmet_runtime_requires,
         write_lock_atomic,
     )
 except ImportError:
@@ -250,6 +251,7 @@ except ImportError:
         resolve_pin_with_cache_fallback,
         resolve_source,
         seal_cache_entry,
+        unmet_runtime_requires,
         write_lock_atomic,
     )
 
@@ -261,6 +263,7 @@ try:
         RED_ZONE_REFUSAL_TEXT,
         _HASH_MARKER_EXTENSIONS,
         _HTML_MARKER_EXTENSIONS,
+        _SKILL_REFERENCE_RUNTIME_LAYOUT_RE,
         _SKILL_RESOURCE_RUNTIME_LAYOUT_RE,
         _SKILL_RUNTIME_LAYOUT_RE,
         _actor_admission_denial,
@@ -291,6 +294,7 @@ except ImportError:
         RED_ZONE_REFUSAL_TEXT,
         _HASH_MARKER_EXTENSIONS,
         _HTML_MARKER_EXTENSIONS,
+        _SKILL_REFERENCE_RUNTIME_LAYOUT_RE,
         _SKILL_RESOURCE_RUNTIME_LAYOUT_RE,
         _SKILL_RUNTIME_LAYOUT_RE,
         _actor_admission_denial,
@@ -465,6 +469,9 @@ def plan_updates(
     protected: List[Dict[str, Any]] = []
     needs_base: List[Dict[str, Any]] = []
     up_to_date: List[Dict[str, Any]] = []
+    # Lane B / B3 (defect 06): what the update moves, and what it keeps.
+    migrations: List[Dict[str, Any]] = []
+    stale_kept: List[Dict[str, Any]] = []
 
     legacy_notes = _legacy_duplicates(repo_root, manifest)
     effective_patterns: Tuple[str, ...] = tuple(DEFAULT_PROTECT_PATTERNS) + tuple(
@@ -485,6 +492,20 @@ def plan_updates(
 
         lock_entry = lock_by_path.get(rel)
         dest_rel = _resolve_target(rel, repo_root, lock_entry)
+        # Lane B / B3 (defect 06): an installation whose lock holds the old
+        # root-level path of a references component must not leave a second
+        # diverging copy. With the runtime layout active the recorded root
+        # target stops being authoritative FOR THIS FAMILY: the update lands
+        # at the mapped runtime target, and what the engine installed and
+        # nobody edited since is moved there below (op migrate); what the
+        # user edited is kept where it is and reported. Every other
+        # component keeps the no-silent-migration rule.
+        if (
+            _SKILL_REFERENCE_RUNTIME_LAYOUT_RE.match(rel)
+            and (repo_root / ".agents" / "skills").is_dir()
+            and dest_rel == rel
+        ):
+            dest_rel = _resolve_target(rel, repo_root, None)
 
         if _is_protected(rel, effective_patterns):
             protected.append({
@@ -517,6 +538,44 @@ def plan_updates(
         recorded_base = _entry_base_sha(lock_entry)
         current_sha = _sha256_bytes(local_bytes) if local_bytes is not None else None
         upstream_sha = _sha256_bytes(new_bytes)
+
+        # Lane B / B3 (defect 06): the old root-level copy of a references
+        # component — unedited (the sha the engine recorded) is MOVED to the
+        # runtime target; edited, it is kept where it is and reported.
+        if dest_rel != rel and (repo_root / rel).is_file():
+            old_root_bytes = (repo_root / rel).read_bytes()
+            if (
+                recorded_installed
+                and _sha256_bytes(old_root_bytes) == recorded_installed
+            ):
+                actions.append({
+                    "path": rel, "kind": kind, "op": "migrate",
+                    "target": dest_rel,
+                    "migrate_from": rel,
+                    "content": new_bytes,
+                    "upstream_sha256": upstream_sha,
+                    "expected_before_sha256": current_sha,
+                })
+                migrations.append({
+                    "path": rel,
+                    "from": rel,
+                    "to": dest_rel,
+                    "note": (
+                        "the engine-installed copy at the old root-level path "
+                        "is moved to the runtime target — no second diverging "
+                        "copy is left behind"
+                    ),
+                })
+                continue
+            stale_kept.append({
+                "path": rel,
+                "kept_at": rel,
+                "note": (
+                    "an old root-level copy edited after the engine installed "
+                    "it is kept where it is and reported; the update lands at "
+                    "the runtime target"
+                ),
+            })
 
         if lock_entry is None:
             if local_bytes is None:
@@ -657,6 +716,11 @@ def plan_updates(
         "needs_base": needs_base,
         "up_to_date": up_to_date,
         "legacy": legacy_notes,
+        # Lane B / B3 (defect 06): the migration record and the kept-and-
+        # reported stale copies travel with the plan (the round-trip is
+        # generic — an approved plan file carries them verbatim).
+        "migrations": migrations,
+        "stale_kept": stale_kept,
         # п.4: the plan pins the exact source revision it was computed at;
         # apply must refuse any deviation from this pin.
         "pin": {
@@ -854,9 +918,27 @@ def _apply_updates_locked(
                 raise ApplyError(
                     f"plan action for '{rel}' carries no content bytes"
                 )
-            before_bytes = dest.read_bytes() if dest.is_file() else None
+            # Lane B / B3 (defect 06): a migrate action's pre-apply state is
+            # the OLD root-level copy, not the (usually absent) runtime
+            # target — the journal records the old bytes so restore can put
+            # them back and remove the runtime write.
+            migrate_from_rel = _posix(action.get("migrate_from") or "")
+            old_path = (
+                assert_within(repo_root, migrate_from_rel)
+                if migrate_from_rel
+                else None
+            )
+            if old_path is not None and old_path.is_file():
+                before_bytes = old_path.read_bytes()
+            else:
+                before_bytes = dest.read_bytes() if dest.is_file() else None
             entry = {
                 "path": rel,
+                # Lane B / B1 (defect 01): the resolved destination next to
+                # the logical path — restore reverts THE TARGET, and an old
+                # journal resolves it with the same mapping before it can
+                # say "target absent".
+                "target": dest_rel,
                 "op": action.get("op", "update"),
                 "kind": action.get("kind", ""),
                 "before_sha256": _sha256_bytes(before_bytes) if before_bytes is not None else None,
@@ -865,11 +947,25 @@ def _apply_updates_locked(
                 "after_b64": _b64(content),
                 "status": "pending",
             }
+            if migrate_from_rel:
+                entry["migrate_from"] = migrate_from_rel
             journal["entries"].append(entry)
             _persist_journal()
             try:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 _atomic_write_bytes(dest, content)
+                if old_path is not None and old_path.is_file():
+                    # Re-verified under the lock: the old copy is removed
+                    # only while it still carries the sha recorded a moment
+                    # ago; an edit during the apply window is kept, never
+                    # clobbered.
+                    if (
+                        _sha256_bytes(old_path.read_bytes())
+                        == entry["before_sha256"]
+                    ):
+                        old_path.unlink()
+                    else:
+                        entry["stale_kept"] = True
             except OSError as exc:
                 entry["status"] = "failed"
                 entry["error"] = str(exc)
@@ -1043,7 +1139,10 @@ def restore_updates(repo_root: Path) -> Dict[str, Any]:
     journaled path is containment-checked (hostile journal paths and symlink
     destinations are refused, never followed). U11 (T-X5): the update report
     of the journaled run is marked ``status: "restored"`` (audit trail
-    preserved in place).
+    preserved in place). Lane B / B1 (defect 01): the journal records the
+    resolved ``target`` and restore reverts it; an entry that cannot be
+    resolved with certainty yields status ``partial`` with the entry named
+    in ``unresolved`` and the framework lock kept.
     """
     repo_root = Path(repo_root)
     with engine_operation_lock(repo_root):
@@ -1052,7 +1151,21 @@ def restore_updates(repo_root: Path) -> Dict[str, Any]:
 
 
 def _restore_updates_locked(repo_root: Path) -> Dict[str, Any]:
-    """restore_updates body, running under the exclusive engine lock (SEC-4)."""
+    """restore_updates body, running under the exclusive engine lock (SEC-4).
+
+    Lane B / B1 (defect 01): the journal entry records the resolved
+    ``target`` next to the logical ``path`` and restore reverts THE TARGET —
+    an old journal without ``target`` resolves the runtime target with the
+    same mapping before it says "target absent". A target that cannot be
+    resolved with certainty gives an explicit partial state: the status is
+    ``partial``, the entry is named in ``unresolved``, and the framework
+    lock is kept. Lane B / B3: a ``migrate`` entry is reverted by removing
+    the engine's write at the runtime target and putting the old root-level
+    copy back — both layouts end with the engine's post-apply write removed.
+
+    Two passes under the one lock hold: classify every entry first (no
+    writes), because a partial state must keep the lock entry — and the
+    lock entry is journaled LAST, so it would be processed FIRST."""
     journal_path = repo_root / UPDATE_JOURNAL_RELPATH
     if not journal_path.is_file():
         return {
@@ -1060,77 +1173,191 @@ def _restore_updates_locked(repo_root: Path) -> Dict[str, Any]:
             "restored": [],
             "kept": [],
             "skipped": [],
+            "unresolved": [],
         }
     journal = _read_json(journal_path)
     entries = journal.get("entries") or []
-    restored: List[Dict[str, Any]] = []
-    kept: List[Dict[str, Any]] = []
-    skipped: List[Dict[str, Any]] = []
 
+    # Pass 1 — classify every entry, without writing.
+    fates: List[Tuple[dict, Dict[str, Any]]] = []
+    unresolved: List[Dict[str, Any]] = []
     for entry in reversed(entries):
         if not isinstance(entry, dict):
             continue
         rel = _posix(entry.get("path", ""))
         if not rel:
             continue
-        # SEC-1: a journal is engine data, but restore never follows a path
-        # outside the repository root or through a symlink.
-        target = assert_within(repo_root, rel)
+        if entry.get("status") == "failed":
+            fates.append((entry, {
+                "kind": "skip",
+                "reason": "apply never completed this step; nothing to revert",
+            }))
+            continue
         after_sha = entry.get("after_sha256")
         before_sha = entry.get("before_sha256")
         before_bytes = _unb64(entry.get("before_b64"))
-        current_bytes = target.read_bytes() if target.is_file() else None
-        current_sha = _sha256_bytes(current_bytes) if current_bytes is not None else None
+        recorded = _posix(entry.get("target") or "")
+        if recorded:
+            candidates = [recorded]
+        else:
+            # An old journal: the same mapping apply used — the runtime
+            # target is resolved before anything is called absent.
+            candidates = list(
+                dict.fromkeys([rel, _resolve_target(rel, repo_root, None)])
+            )
+        chosen: Optional[Dict[str, Any]] = None
+        for cand in candidates:
+            # SEC-1: a journal is engine data, but restore never follows a
+            # path outside the repository root or through a symlink.
+            target = assert_within(repo_root, cand)
+            current_bytes = target.read_bytes() if target.is_file() else None
+            current_sha = (
+                _sha256_bytes(current_bytes) if current_bytes is not None else None
+            )
+            if current_bytes is not None and after_sha and current_sha == after_sha:
+                # Exactly the engine's own write: safe to revert.
+                chosen = {"kind": "revert", "at": cand}
+                break
+            if current_bytes is not None and before_sha and current_sha == before_sha:
+                chosen = {"kind": "skip", "reason": "already at the pre-apply state"}
+                break
+            if current_bytes is not None:
+                chosen = {
+                    "kind": "keep",
+                    "reason": (
+                        "content changed after the engine wrote it "
+                        "(third-party edit during the apply window); "
+                        "preserved, never clobbered"
+                    ),
+                }
+                break
+        if chosen is None:
+            if recorded:
+                # The exact target is known and absent — certain.
+                if before_bytes is None:
+                    chosen = {"kind": "skip", "reason": "target absent; nothing created"}
+                else:
+                    chosen = {
+                        "kind": "keep",
+                        "reason": (
+                            "the pre-apply file is absent; recorded as kept, "
+                            "never invented"
+                        ),
+                    }
+            else:
+                # An old journal, and no candidate carries the engine's
+                # write or the pre-apply state — the destination cannot be
+                # resolved with certainty: the explicit partial state.
+                chosen = {"kind": "unresolved"}
+                unresolved.append({
+                    "path": rel,
+                    "reason": (
+                        "old journal without a recorded target and no "
+                        "candidate file found — the state cannot be resolved "
+                        "with certainty"
+                    ),
+                })
+        fates.append((entry, chosen))
 
-        if entry.get("status") == "failed":
-            skipped.append({
-                "path": rel,
-                "reason": "apply never completed this step; nothing to revert",
-            })
+    has_partial = bool(unresolved)
+    if has_partial:
+        # A partial restore keeps the framework lock: the lock is journaled
+        # last and would be processed first — its fate is overridden here.
+        fates = [
+            (
+                entry,
+                (
+                    {
+                        "kind": "keep",
+                        "reason": (
+                            "a partial restore keeps the framework lock — "
+                            "the rollback is not complete"
+                        ),
+                    }
+                    if _posix(entry.get("path", "")) == FRAMEWORK_LOCK_RELPATH
+                    else fate
+                ),
+            )
+            for entry, fate in fates
+        ]
+
+    # Pass 2 — execute the classified fates, in the same order.
+    restored: List[Dict[str, Any]] = []
+    kept: List[Dict[str, Any]] = []
+    skipped: List[Dict[str, Any]] = []
+    for entry, fate in fates:
+        rel = _posix(entry.get("path", ""))
+        kind = fate["kind"]
+        if kind == "unresolved":
+            continue  # named in `unresolved` above
+        if kind == "skip":
+            skipped.append({"path": rel, "reason": fate["reason"]})
             continue
-        if current_bytes is not None and after_sha and current_sha == after_sha:
-            # Exactly the engine's own write: safe to revert.
-            if before_bytes is None:
+        if kind == "keep":
+            kept.append({"path": rel, "reason": fate["reason"]})
+            continue
+        # revert — the engine's own write, verified in pass 1
+        target = assert_within(repo_root, fate["at"])
+        before_bytes = _unb64(entry.get("before_b64"))
+        if entry.get("op") == "migrate":
+            after_sha = entry.get("after_sha256")
+            if target.is_file() and (
+                not after_sha
+                or _sha256_bytes(target.read_bytes()) == after_sha
+            ):
+                target.unlink()
+            old_rel = _posix(entry.get("migrate_from") or "")
+            old_path = assert_within(repo_root, old_rel) if old_rel else None
+            if old_path is not None and before_bytes is not None:
+                old_path.parent.mkdir(parents=True, exist_ok=True)
+                _atomic_write_bytes(old_path, before_bytes)
+                restored.append({
+                    "path": rel,
+                    "action": (
+                        f"migrated back: the runtime write removed, "
+                        f"{old_rel} restored"
+                    ),
+                })
+            else:
+                restored.append({
+                    "path": rel,
+                    "action": "migrated back: the runtime write removed",
+                })
+            continue
+        if before_bytes is None:
+            if target.is_file():
                 try:
                     target.unlink()
                 except OSError as exc:
                     kept.append({"path": rel, "reason": f"removal failed: {exc}"})
                     continue
-                restored.append({"path": rel, "action": "removed (created by apply)"})
-            else:
-                _atomic_write_bytes(target, before_bytes)
-                restored.append({"path": rel, "action": "reverted to pre-apply content"})
-            continue
-        if current_bytes is not None and before_sha and current_sha == before_sha:
-            skipped.append({"path": rel, "reason": "already at the pre-apply state"})
-            continue
-        if current_bytes is None and before_bytes is None:
-            skipped.append({"path": rel, "reason": "target absent; nothing created"})
-            continue
-        kept.append({
-            "path": rel,
-            "reason": (
-                "content changed after the engine wrote it (third-party "
-                "edit during the apply window); preserved, never clobbered"
-            ),
-        })
+            restored.append({"path": rel, "action": "removed (created by apply)"})
+        else:
+            _atomic_write_bytes(target, before_bytes)
+            restored.append({"path": rel, "action": "reverted to pre-apply content"})
 
-    journal["status"] = "restored"
+    journal["status"] = "partial" if has_partial else "restored"
     journal["restored_at"] = _utc_now_iso()
     _save_journal(repo_root, journal)
 
     # U11 (T-X5): the report of the journaled run is marked "restored" so
-    # the audit trail shows the update was rolled back.
-    marked_report = _mark_update_report_restored(
-        repo_root, str(journal.get("run_id", "") or "")
+    # the audit trail shows the update was rolled back. A partial rollback
+    # is not marked restored — the journal and the result name it.
+    marked_report = (
+        None
+        if has_partial
+        else _mark_update_report_restored(
+            repo_root, str(journal.get("run_id", "") or "")
+        )
     )
 
     return {
-        "status": "restored",
+        "status": "partial" if has_partial else "restored",
         "journal": UPDATE_JOURNAL_RELPATH,
         "restored": restored,
         "kept": kept,
         "skipped": skipped,
+        "unresolved": unresolved,
         "marked_report": marked_report,
     }
 
@@ -1238,6 +1465,18 @@ def build_cli_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _write_unmet_runtime_warnings(unmet: List[Dict[str, str]]) -> None:
+    """The text-output half of the B4 visibility contract (rework round 1,
+    item 2): one warning line per unmet cross-family requires edge, both
+    ends named. stderr — stdout stays the JSON channel."""
+    for edge in unmet:
+        sys.stderr.write(
+            f"[UNMET-RUNTIME-REQUIRES] {edge['component']} requires "
+            f"{edge['missing']} - not selected; a runtime dependency, not "
+            "a delivery companion\n"
+        )
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """CLI entry point: check | plan | apply | restore."""
     parser = build_cli_parser()
@@ -1271,10 +1510,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0 if not (result["updates_available"] or result["drifted"]) else 1
 
     if args.subcommand == "plan":
+        unmet: Optional[List[Dict[str, str]]] = None
         try:
             pin = resolve_pin_with_cache_fallback(args.source, args.ref, cache_dir)
             bundle = load_bundle(pin, cache_dir)
             if components:
+                # Rework round 1, item 2 (plan Lane B4): the cross-family
+                # edges are computed from the FULL manifest, before the
+                # filter — visible, never fatal (the exit code stays 0;
+                # the same-family refusal inside _filter_bundle is
+                # unchanged).
+                unmet = unmet_runtime_requires(bundle, components)
                 bundle = _filter_bundle(bundle, components)
             lock = read_lock(repo_root)
             plan = plan_updates(
@@ -1283,15 +1529,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         except UpdateEngineError as exc:
             sys.stderr.write(f"[PLAN-HALT] {exc}\n")
             return 1
-        print(json.dumps(
-            _plan_to_jsonable(plan, full=bool(getattr(args, "full", False))),
-            indent=2,
-            default=str,
-        ))
+        payload = _plan_to_jsonable(plan, full=bool(getattr(args, "full", False)))
+        if unmet is not None:
+            _write_unmet_runtime_warnings(unmet)
+            payload["unmet_runtime_requires"] = unmet
+        print(json.dumps(payload, indent=2, default=str))
         return 0
 
     if args.subcommand == "apply":
         plan_file = getattr(args, "plan_file", None)
+        unmet: Optional[List[Dict[str, str]]] = None
         try:
             if plan_file:
                 # The user-approved plan is loaded verbatim; --source/--ref,
@@ -1322,6 +1569,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 # load time so later offline loads can verify it.
                 bundle = load_bundle(pin, cache_dir, seal_cache=True)
                 if components:
+                    # Rework round 1, item 2 (plan Lane B4): the
+                    # cross-family edges of the subset are visible in the
+                    # result JSON and as warning lines — visible, never
+                    # fatal; the same-family refusal is unchanged.
+                    unmet = unmet_runtime_requires(bundle, components)
                     bundle = _filter_bundle(bundle, components)
                 lock = read_lock(repo_root)
                 plan = plan_updates(
@@ -1384,6 +1636,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             ) + "\n")
             sys.stderr.write(f"[APPLY-FAILED] {exc}\n")
             return 1
+        if unmet is not None:
+            _write_unmet_runtime_warnings(unmet)
+            result["unmet_runtime_requires"] = unmet
         print(json.dumps(result, indent=2, default=str))
         return 0
 
@@ -1407,6 +1662,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             sys.stderr.write(f"[RESTORE-FAILED] {exc}\n")
             return 1
         print(json.dumps(result, indent=2, default=str))
+        if result.get("status") == "partial":
+            # Lane B / B1 (defect 01): an explicit partial state is never a
+            # silent success — the unresolved entries are named in the JSON
+            # above, the framework lock is kept, and the exit code says so.
+            sys.stderr.write(
+                f"[RESTORE-PARTIAL] {len(result.get('unresolved') or [])} "
+                "journal entr(ies) could not be resolved with certainty; the "
+                "framework lock is kept — resolve the named entries manually "
+                "before trusting the rollback\n"
+            )
+            return 1
         return 0
 
     parser.error(f"unknown subcommand: {args.subcommand}")
@@ -1432,6 +1698,7 @@ __all__ = [
     '_EXACT_SHA_RE',
     '_HASH_MARKER_EXTENSIONS',
     '_HTML_MARKER_EXTENSIONS',
+    '_SKILL_REFERENCE_RUNTIME_LAYOUT_RE',
     '_SKILL_RESOURCE_RUNTIME_LAYOUT_RE',
     '_SKILL_RUNTIME_LAYOUT_RE',
     '_WINDOWS_DRIVE_RE',
@@ -1477,4 +1744,5 @@ __all__ = [
     'resolve_source',
     'restore_updates',
     'seal_cache_entry',
+    'unmet_runtime_requires',
 ]

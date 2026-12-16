@@ -806,11 +806,54 @@ def load_bundle(
 def _filter_bundle(bundle: Dict[str, Any], components: List[str]) -> Dict[str, Any]:
     """Restrict a bundle to an explicit component subset (manifest != lock:
     the caller selects the installed subset; `requires` companions must be
-    selected explicitly)."""
+    selected explicitly).
+
+    Lane B / B4 (defect 07): a subset that leaves a DELIVERY companion of a
+    selected component unselected is refused HERE — before any write, in
+    both plan and apply — naming the missing companions transitively. The
+    delivery family is the top-level directory: scripts carry their helpers
+    (ADR #22: a subset deployment must select the helper together with any
+    consumer script), and a skill's references/resources carry their own
+    SKILL.md. Cross-family edges (a skill naming the script it uses) are
+    documented runtime dependencies, not delivery units: refusing on them
+    would refuse legitimate skill-only deployments, including the auditor's
+    own references-together check. Automatic inclusion of the closure is a
+    change for after 1.0.0."""
     wanted = {_posix(c) for c in components}
     manifest = dict(bundle.get("manifest") or {})
+    manifest_components = _components_of(manifest)
+    by_path = {
+        _posix(c.get("path", "")): c
+        for c in manifest_components
+        if isinstance(c, dict) and _posix(c.get("path", ""))
+    }
+    missing: List[str] = []
+    seen: set = set()
+
+    def _walk(path: str) -> None:
+        family = path.split("/", 1)[0]
+        for req in (by_path.get(path, {}).get("requires") or []):
+            req = _posix(req)
+            if req in wanted or req in seen:
+                continue
+            if req.split("/", 1)[0] != family:
+                continue  # cross-family: a documented runtime dependency
+            seen.add(req)
+            missing.append(req)
+            _walk(req)  # a cycle revisits through `seen` — the walk ends
+
+    for w in sorted(wanted):
+        _walk(w)
+    if missing:
+        raise UpdateEngineError(
+            f"the --components subset {sorted(wanted)} leaves required "
+            f"companions unselected: {missing}; requires companions are "
+            "selected explicitly (ADR #22) — add the named components to "
+            "the subset or select the full set; automatic inclusion of the "
+            "requires closure is a post-1.0.0 change"
+        )
     manifest["components"] = [
-        c for c in _components_of(manifest)
+        c for c in manifest_components
         if _posix(c.get("path", "")) in wanted
     ]
     filtered = dict(bundle)
@@ -823,6 +866,44 @@ def _filter_bundle(bundle: Dict[str, Any], components: List[str]) -> Dict[str, A
         p: b for p, b in (bundle.get("base") or {}).items() if p in wanted
     }
     return filtered
+
+
+def unmet_runtime_requires(
+    bundle: Dict[str, Any], components: List[str]
+) -> List[Dict[str, str]]:
+    """Every unmet CROSS-FAMILY ``requires`` edge of an explicit component
+    subset — both ends (rework round 1, item 2 / plan Lane B4).
+
+    ``_filter_bundle`` refuses the same-family case (a delivery companion
+    left unselected); the cross-family case — a skill naming the script it
+    runs at execution time — is a documented runtime dependency, not a
+    delivery unit, and must not be silent: ``plan`` and ``apply`` name
+    every edge in a warning line of the text output and in the
+    ``unmet_runtime_requires`` list of the JSON output, and the exit code
+    stays 0. Each edge is ``{"component": <the selected requirer>,
+    "missing": <the unselected cross-family target>}``, sorted by both
+    ends."""
+    wanted = {_posix(c) for c in components}
+    manifest = dict(bundle.get("manifest") or {})
+    by_path = {
+        _posix(c.get("path", "")): c
+        for c in _components_of(manifest)
+        if isinstance(c, dict) and _posix(c.get("path", ""))
+    }
+    edges: List[Dict[str, str]] = []
+    seen: set = set()
+    for w in sorted(wanted):
+        family = w.split("/", 1)[0]
+        for req in (by_path.get(w, {}).get("requires") or []):
+            req = _posix(req)
+            if req in wanted or req.split("/", 1)[0] == family:
+                continue  # selected — or a same-family refusal case, not a warning
+            if (w, req) in seen:
+                continue
+            seen.add((w, req))
+            edges.append({"component": w, "missing": req})
+    edges.sort(key=lambda e: (e["component"], e["missing"]))
+    return edges
 
 
 # ---------------------------------------------------------------------------

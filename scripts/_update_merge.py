@@ -41,6 +41,7 @@ except ImportError:
 
 try:
     from scripts.verify_identity import (
+        DEFAULT_REGISTRY_REL,
         evaluate_actor_admission,
         load_registry,
         resolve_actor_binding,
@@ -48,11 +49,13 @@ try:
 except ImportError:
     try:
         from verify_identity import (
+            DEFAULT_REGISTRY_REL,
             evaluate_actor_admission,
             load_registry,
             resolve_actor_binding,
         )
     except ImportError:
+        DEFAULT_REGISTRY_REL = None
         evaluate_actor_admission = None
         load_registry = None
         resolve_actor_binding = None
@@ -303,16 +306,33 @@ def _actor_admission_denial(repo_root: Path, actor_id: str) -> Optional[str]:
     bindings — the bootstrap state, cf. manage-meta-project Phase 0.5) are
     not blocked either; otherwise the actor must be registered AND active on
     an active installation. Returns None when admitted, else a denial reason
-    starting with ``actor not admitted``."""
+    starting with ``actor not admitted`` — or, since Lane B (defect 05),
+    with the corrupted-registry refusal: a registry that EXISTS and does not
+    parse is not a first installation, so every engine action that admits an
+    actor stops here, before any write to a component, the journal or a
+    report, and names the unreadable registry."""
     if resolve_actor_binding is None:
         return None
     repo_root = Path(repo_root)
     registry: Optional[Dict[str, Any]] = None
     if load_registry is not None:
         try:
-            registry, _err = load_registry(repo_root)
+            registry, load_err = load_registry(repo_root)
         except Exception:  # noqa: BLE001 - admission must never crash apply setup
-            registry = None
+            registry, load_err = None, "the registry could not be read"
+        if (
+            registry is None
+            and load_err
+            and DEFAULT_REGISTRY_REL is not None
+            and (repo_root / DEFAULT_REGISTRY_REL).is_file()
+        ):
+            # Defect 05: the file exists and does not parse — a corrupted
+            # installation, never the bootstrap state.
+            return (
+                f"corrupted registry: {load_err}; an unreadable "
+                f"{DEFAULT_REGISTRY_REL} is not a first installation — repair "
+                "it or remove it deliberately before applying updates"
+            )
     if not isinstance(registry, dict) or not (registry.get("roles") or {}):
         return None  # identity-less installation (bootstrap): admission not applicable
     try:
@@ -378,6 +398,11 @@ _SKILL_RUNTIME_LAYOUT_RE = re.compile(r"^skills/([^/]+)/SKILL\.md$")
 # Wave E Lane P2: skill resources ship WITH the skill (bootstrap invariant),
 # so a resource component follows its skill into the runtime layout.
 _SKILL_RESOURCE_RUNTIME_LAYOUT_RE = re.compile(r"^skills/([^/]+)/resources/(.+)$")
+# Lane B / B3 (defect 06): the references of a skill ship WITH the skill
+# exactly like its resources — a references component follows its skill
+# into the runtime layout, or the installed SKILL.md and its references
+# diverge into two directories.
+_SKILL_REFERENCE_RUNTIME_LAYOUT_RE = re.compile(r"^skills/([^/]+)/references/(.+)$")
 
 
 def _resolve_target(
@@ -389,9 +414,11 @@ def _resolve_target(
 
     A previously recorded lock ``target`` stays authoritative (no silent
     migration of installed components); otherwise ``skills/<name>/SKILL.md``
-    maps to the runtime layout ``.agents/skills/<name>/SKILL.md``, and
+    maps to the runtime layout ``.agents/skills/<name>/SKILL.md``,
     ``skills/<name>/resources/<file>`` maps to
-    ``.agents/skills/<name>/resources/<file>`` (Wave E Lane P2), when the
+    ``.agents/skills/<name>/resources/<file>`` (Wave E Lane P2) and
+    ``skills/<name>/references/<file>`` maps to
+    ``.agents/skills/<name>/references/<file>`` (Lane B / B3), when the
     target repository has ``.agents/skills/``; everything else installs at
     the distribution path."""
     recorded = _posix((lock_entry or {}).get("target") or "")
@@ -404,6 +431,9 @@ def _resolve_target(
     res_match = _SKILL_RESOURCE_RUNTIME_LAYOUT_RE.match(_posix(rel))
     if res_match and (repo_root / ".agents" / "skills").is_dir():
         return f".agents/skills/{res_match.group(1)}/resources/{res_match.group(2)}"
+    ref_match = _SKILL_REFERENCE_RUNTIME_LAYOUT_RE.match(_posix(rel))
+    if ref_match and (repo_root / ".agents" / "skills").is_dir():
+        return f".agents/skills/{ref_match.group(1)}/references/{ref_match.group(2)}"
     return _posix(rel)
 
 
