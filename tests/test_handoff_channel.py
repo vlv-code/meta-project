@@ -38,6 +38,7 @@ UNKNOWN_ACTOR = f"{PROJECT_ID}::claude-code::cc-main::agent-ghost"
 
 PROFILE_ALPHA = ".agents/team/agent-alpha/profile.md"
 PROFILE_BETA = ".agents/team/agent-beta/profile.md"
+PROFILE_DISPATCHER = ".agents/team/agent-intake-dispatcher/profile.md"
 
 PACKET_ID_RE = re.compile(r"^h-[0-9a-f]{12}$")
 PACKET_FILE_RE = re.compile(r"^\d{8}T\d{6}Z-h-[0-9a-f]{12}\.json$")
@@ -170,6 +171,11 @@ def _run_cli(
     timeout: float = 15.0,
     env: Optional[Dict[str, str]] = None,
 ) -> subprocess.CompletedProcess:
+    proc_env = dict(os.environ)
+    for key in ("ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN"):
+        proc_env.pop(key, None)
+    if env is not None:
+        proc_env.update(env)
     return subprocess.run(
         [sys.executable, "-X", "utf8", str(SCRIPT_PATH), *args],
         cwd=str(cwd),
@@ -177,7 +183,7 @@ def _run_cli(
         text=True,
         encoding="utf-8",
         timeout=timeout,
-        env=({**os.environ, **env} if env is not None else None),
+        env=proc_env,
     )
 
 
@@ -1378,6 +1384,7 @@ AG_PROJECT = "acme/app"
 AG_INSTALL = "ag-main"
 AG_ACTOR_ALPHA = f"{AG_PROJECT}::antigravity::ag-main::agent-alpha"
 AG_ACTOR_BETA = f"{AG_PROJECT}::antigravity::ag-main::agent-beta"
+AG_ACTOR_DISPATCHER = f"{AG_PROJECT}::antigravity::ag-main::agent-intake-dispatcher"
 AG_TOKEN_SENTINEL = "SENTINEL-CSRF-DO-NOT-LEAK-9f3a"
 AG_CONV_NEW = "conv-new-42"
 AG_CONV_EXISTING = "conv-existing-7"
@@ -1441,6 +1448,15 @@ def _ag_registry(*, harness: str = "antigravity", binding: str = "orchestrator-h
                     }
                 }
             },
+            "agent-intake-dispatcher": {
+                "bindings": {
+                    AG_INSTALL: {
+                        "actor_id": _ag_actor("agent-intake-dispatcher", harness),
+                        "status": "active",
+                        "profile_path": PROFILE_DISPATCHER,
+                    }
+                }
+            },
         },
         "scenario": {
             "profile": "active_development",
@@ -1454,6 +1470,7 @@ def _build_ag_repo(root: Path, *, harness: str = "antigravity", binding: str = "
     _write_text(root / REGISTRY_REL, json.dumps(_ag_registry(harness=harness, binding=binding), indent=2) + "\n")
     _write_text(root / PROFILE_ALPHA, _ag_profile_text("agent-alpha", _ag_actor("agent-alpha", harness), harness))
     _write_text(root / PROFILE_BETA, _ag_profile_text("agent-beta", _ag_actor("agent-beta", harness), harness))
+    _write_text(root / PROFILE_DISPATCHER, _ag_profile_text("agent-intake-dispatcher", _ag_actor("agent-intake-dispatcher", harness), harness))
     _write_text(root / BOUNDARIES_REL, "# Boundaries\n\n## Green Zone\n- `scripts/**`\n")
 
 
@@ -1543,12 +1560,15 @@ def _ag_env(
     ls: bool = True,
     token: Optional[str] = AG_TOKEN_SENTINEL,
     path_override: Optional[str] = None,
+    conversation_id: Optional[str] = None,
 ) -> Dict[str, str]:
     env: Dict[str, str] = {}
     if ls:
         env["ANTIGRAVITY_LS_ADDRESS"] = AG_LS_ADDRESS
     if token is not None:
         env["ANTIGRAVITY_CSRF_TOKEN"] = token
+    if conversation_id is not None:
+        env["ANTIGRAVITY_CONVERSATION_ID"] = conversation_id
     if path_override is not None:
         env["PATH"] = path_override
     elif fake_dir is not None:
@@ -1725,11 +1745,11 @@ class TestAntigravityProviderPrecondition(AntigravityFixture):
 
 class TestAntigravityPushContract(AntigravityFixture):
     def test_new_conversation_path_prints_the_id_and_leaves_the_packet_pending(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id,
             ],
             cwd=self.root,
@@ -1740,11 +1760,11 @@ class TestAntigravityPushContract(AntigravityFixture):
         self.assertEqual(self.inbox_count(), 1, "push does not move the packet")
 
     def test_send_message_path_prints_the_target_id(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_SEND_ANSWER]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id, "--conversation", AG_CONV_EXISTING,
             ],
             cwd=self.root,
@@ -1754,11 +1774,11 @@ class TestAntigravityPushContract(AntigravityFixture):
         self.assertIn(AG_CONV_EXISTING, res.stdout)
 
     def test_json_output_carries_the_conversation_id_and_response(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id, "--json",
             ],
             cwd=self.root,
@@ -1800,12 +1820,12 @@ class TestAntigravityPushContract(AntigravityFixture):
 
 class TestAntigravityPushFailClosed(AntigravityFixture):
     def test_missing_cli_is_refused(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         bare = Path(self.temp_dir) / "barebin"
         bare.mkdir(parents=True, exist_ok=True)
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id,
             ],
             cwd=self.root,
@@ -1816,11 +1836,11 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         self.assertEqual(self.inbox_count(), 1)
 
     def test_absent_ls_address_is_refused_before_any_call(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id,
             ],
             cwd=self.root,
@@ -1830,14 +1850,14 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         self.assertIn("ANTIGRAVITY_LS_ADDRESS", res.stderr)
 
     def test_nonzero_exit_relays_the_raw_error_without_the_token(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(
             Path(self.temp_dir),
             _ag_spec(stderr=['{"error": "fake agentapi failure"}'], exit_code=1),
         )
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id,
             ],
             cwd=self.root,
@@ -1849,11 +1869,11 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         self.assertNotIn(AG_TOKEN_SENTINEL, res.stdout)
 
     def test_garbage_answer_is_refused(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=["this is not json"]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id,
             ],
             cwd=self.root,
@@ -1864,14 +1884,14 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr + res.stdout)
 
     def test_empty_conversation_id_is_refused(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(
             Path(self.temp_dir),
             _ag_spec(stdout=['{"response":{"newConversation":{"conversationId":""}}}']),
         )
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id,
             ],
             cwd=self.root,
@@ -1882,11 +1902,11 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr + res.stdout)
 
     def test_over_limit_full_body_is_refused_never_truncated(self) -> None:
-        packet_id = self.send_packet(body="a" * 8001)
+        packet_id = self.send_packet(body="a" * 8001, actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id, "--full-body",
             ],
             cwd=self.root,
@@ -1897,14 +1917,14 @@ class TestAntigravityPushFailClosed(AntigravityFixture):
         self.assertNotIn(AG_TOKEN_SENTINEL, res.stderr + res.stdout)
 
     def test_a_hanging_cli_is_bounded_by_the_timeout(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(
             Path(self.temp_dir),
             _ag_spec(stdout=[AG_NEW_ANSWER], sleep=6),
         )
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id, "--timeout-seconds", "1",
             ],
             cwd=self.root,
@@ -1924,10 +1944,10 @@ class TestAntigravityPushAdversarial(AntigravityFixture):
             with self.subTest(char=char):
                 for stale in inbox.glob("*.json"):
                     stale.unlink()
-                packet_id = self.send_packet(subject=f"Review the {char} seam")
+                packet_id = self.send_packet(subject=f"Review the {char} seam", actor=AG_ACTOR_DISPATCHER)
                 res = _run_cli(
                     [
-                        "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                        "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                         "--packet", packet_id,
                     ],
                     cwd=self.root,
@@ -1938,11 +1958,11 @@ class TestAntigravityPushAdversarial(AntigravityFixture):
                 self.assertEqual(self.inbox_count(), 1, "a refusal moves nothing")
 
     def test_a_newline_in_the_full_body_is_refused(self) -> None:
-        packet_id = self.send_packet(body="line one\nline two")
+        packet_id = self.send_packet(body="line one\nline two", actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id, "--full-body",
             ],
             cwd=self.root,
@@ -1952,11 +1972,11 @@ class TestAntigravityPushAdversarial(AntigravityFixture):
         self.assertIn("newline", res.stderr, "the refusal names the line break")
 
     def test_a_cyrillic_subject_is_not_refused(self) -> None:
-        packet_id = self.send_packet(subject="Проверить шов C11")
+        packet_id = self.send_packet(subject="Проверить шов C11", actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id,
             ],
             cwd=self.root,
@@ -1966,11 +1986,11 @@ class TestAntigravityPushAdversarial(AntigravityFixture):
         self.assertIn(AG_CONV_NEW, res.stdout)
 
     def test_the_token_never_appears_in_any_output_on_the_success_path(self) -> None:
-        packet_id = self.send_packet()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
         fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
         res = _run_cli(
             [
-                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
                 "--packet", packet_id,
             ],
             cwd=self.root,
@@ -2000,6 +2020,152 @@ class TestDoctorAntigravityProvider(AntigravityFixture):
         self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
         self.assertIn("zcode-session", res.stdout)
         self.assertNotIn("antigravity-agentapi", res.stdout)
+
+
+class TestAntigravityPushMonopolyGate(AntigravityFixture):
+    """Assignment 9, Lane F2: push enforces antigravity-agentapi provider
+    preconditions and dispatcher monopoly (both --from-actor and recorded
+    ANTIGRAVITY_CONVERSATION_ID impersonation in route mode)."""
+
+    DISP_CONV = "11111111-1111-4111-8111-111111111111"
+    ALPHA_CONV = "22222222-2222-4222-8222-222222222222"
+    BOOTSTRAP_CONV = "33333333-3333-4333-8333-333333333333"
+
+    def _write_manage_launch(self) -> None:
+        report_dir = self.root / ".agents" / "reports" / AG_INSTALL / "manage"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report = {
+            "schema_version": "1.0.0",
+            "report_type": "manage",
+            "project_id": AG_PROJECT,
+            "installation_id": AG_INSTALL,
+            "harness_id": "antigravity",
+            "actor_id": AG_ACTOR_DISPATCHER,
+            "run_id": "manage-f2-1",
+            "init_run_id": "init-f2-1",
+            "created_at": "2026-12-16T07:08:18Z",
+            "status": "completed",
+            "git_state": {"is_clean": True, "commit_sha": "unknown", "branch": "dev"},
+            "scenario": {},
+            "roles": {
+                "preserved": ["agent-intake-dispatcher", "agent-alpha", "agent-beta"],
+                "created": [],
+                "adapted": [],
+                "archived": [],
+            },
+            "bindings": {
+                "agent-intake-dispatcher": {AG_INSTALL: {"status": "active"}},
+                "agent-alpha": {AG_INSTALL: {"status": "active"}},
+                "agent-beta": {AG_INSTALL: {"status": "active"}},
+            },
+            "launch": {
+                "binding": "orchestrator-hosted",
+                "interaction_mode": "route",
+                "models": {
+                    "agent-intake-dispatcher": "antigravity/default",
+                    "agent-alpha": "antigravity/default",
+                },
+                "roles": {
+                    "agent-intake-dispatcher": {
+                        "session_id": self.DISP_CONV,
+                        "model": "antigravity/default",
+                        "activation": "verified",
+                        "attempts": 1,
+                        "detail": f"ACTIVATED | {AG_ACTOR_DISPATCHER}",
+                    },
+                    "agent-alpha": {
+                        "session_id": self.ALPHA_CONV,
+                        "model": "antigravity/default",
+                        "activation": "verified",
+                        "attempts": 1,
+                        "detail": f"ACTIVATED | {AG_ACTOR_ALPHA}",
+                    },
+                },
+            },
+        }
+        _write_text(report_dir / "manage-f2-1.json", json.dumps(report, indent=2) + "\n")
+
+    def test_non_dispatcher_actor_is_refused(self) -> None:
+        packet_id = self.send_packet(actor=AG_ACTOR_ALPHA)
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_ALPHA, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 2, f"non-dispatcher push must fail closed: {res.stdout}")
+        self.assertIn("HANDOFF_RELAY_REFUSED", res.stderr)
+        self.assertIn("agent-intake-dispatcher", res.stderr)
+
+    def test_non_hosted_and_non_antigravity_installations_are_refused(self) -> None:
+        _build_ag_repo(self.root, binding="standalone")
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("orchestrator-hosted", res.stderr)
+
+        _build_ag_repo(self.root, harness="zcode", binding="orchestrator-hosted")
+        zcode_disp = _ag_actor("agent-intake-dispatcher", "zcode")
+        inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
+        for stale in inbox.glob("*.json"):
+            stale.unlink()
+        packet_id2 = self.send_packet(actor=zcode_disp)
+        res2 = _run_cli(
+            [
+                "push", "--from-actor", zcode_disp, "--role", "agent-beta",
+                "--packet", packet_id2,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake),
+        )
+        self.assertEqual(res2.returncode, 2)
+        self.assertIn("antigravity", res2.stderr)
+
+    def test_recorded_non_dispatcher_chat_impersonating_dispatcher_is_refused(self) -> None:
+        self._write_manage_launch()
+        packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        res = _run_cli(
+            [
+                "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
+                "--packet", packet_id,
+            ],
+            cwd=self.root,
+            env=_ag_env(fake, conversation_id=self.ALPHA_CONV),
+        )
+        self.assertEqual(res.returncode, 2, f"recorded role chat impersonation must fail closed: {res.stdout}")
+        self.assertIn("HANDOFF_RELAY_REFUSED", res.stderr)
+
+    def test_recorded_dispatcher_and_unrecorded_bootstrap_chat_are_admitted(self) -> None:
+        self._write_manage_launch()
+        fake = _fake_ag_dir(Path(self.temp_dir), _ag_spec(stdout=[AG_NEW_ANSWER]))
+        for conv_id in (self.DISP_CONV, self.BOOTSTRAP_CONV):
+            with self.subTest(conv_id=conv_id):
+                inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
+                for stale in inbox.glob("*.json"):
+                    stale.unlink()
+                packet_id = self.send_packet(actor=AG_ACTOR_DISPATCHER)
+                res = _run_cli(
+                    [
+                        "push", "--from-actor", AG_ACTOR_DISPATCHER, "--role", "agent-beta",
+                        "--packet", packet_id,
+                    ],
+                    cwd=self.root,
+                    env=_ag_env(fake, conversation_id=conv_id),
+                )
+                self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+                self.assertIn(AG_CONV_NEW, res.stdout)
 
 
 if __name__ == "__main__":

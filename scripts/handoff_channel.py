@@ -68,6 +68,7 @@ try:  # shared helpers (ADR #22): package-style import
     from scripts.verify_identity import (
         evaluate_actor_admission,
         load_registry,
+        resolve_conversation_identity,
         resolve_handoff_relay_policy,
         resolve_interaction_mode,
         validate_identity_registry,
@@ -83,6 +84,7 @@ except ImportError:  # direct script execution: python scripts/handoff_channel.p
     from verify_identity import (
         evaluate_actor_admission,
         load_registry,
+        resolve_conversation_identity,
         resolve_handoff_relay_policy,
         resolve_interaction_mode,
         validate_identity_registry,
@@ -1435,6 +1437,50 @@ def _ag_message_refusal(text: str) -> Optional[HandoffRelayRefusal]:
     return None
 
 
+def _require_push_conversation_allowed(
+    repo_root: Path, registry: Dict[str, Any], from_inst: str
+) -> None:
+    """Enforce dispatcher monopoly when push runs inside an Antigravity chat:
+    a recorded non-dispatcher role chat in route mode cannot impersonate the
+    dispatcher via --from-actor, while an unrecorded bootstrap chat stays
+    admitted for initial deployment."""
+    conversation_id = (os.environ.get("ANTIGRAVITY_CONVERSATION_ID") or "").strip()
+    if not conversation_id:
+        return
+    try:
+        conv_role_id, conv_inst_id, _conv_actor_id = resolve_conversation_identity(
+            repo_root, conversation_id
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        if "not recorded in any latest manage report" in msg:
+            return
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "the calling Antigravity conversation identity could not be verified",
+            "an unrecorded bootstrap conversation or a dispatcher conversation",
+            msg,
+            "repair the manage report launch section before calling push",
+        )
+    if conv_inst_id != from_inst:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "push cannot cross installation boundaries",
+            f"a conversation on installation '{from_inst}'",
+            f"conversation '{conversation_id}' belongs to '{conv_inst_id}'",
+            "use the --from-actor bound to this conversation's installation",
+        )
+    mode_info = resolve_interaction_mode(registry, conv_inst_id)
+    if conv_role_id != DISPATCHER_ROLE_ID and mode_info.get("mode") == "route":
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"recorded role chat '{conv_role_id}' cannot invoke push in route mode",
+            f"a conversation recorded for '{DISPATCHER_ROLE_ID}'",
+            f"ANTIGRAVITY_CONVERSATION_ID '{conversation_id}' belongs to '{conv_role_id}'",
+            "hand work over via 'send' instead of pushing from a non-dispatcher role chat",
+        )
+
+
 def _cmd_push(args: argparse.Namespace) -> int:
     """Lane N1: push a stored packet into an Antigravity role conversation
     through the app's own agentapi CLI. The packet stays pending — the sender
@@ -1446,7 +1492,18 @@ def _cmd_push(args: argparse.Namespace) -> int:
     registry = _load_and_validate_registry(repo_root)
     _require_relay_enabled(registry)
     actor_id = args.from_actor.strip()
-    _require_admitted_actor(registry, actor_id)
+    _binding, from_role, from_inst = _require_admitted_actor(registry, actor_id)
+    _require_provider_allowed(registry, AG_CARRIER_REF, from_inst)
+    if from_role != DISPATCHER_ROLE_ID:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"push is reserved for '{DISPATCHER_ROLE_ID}'",
+            f"--from-actor bound to '{DISPATCHER_ROLE_ID}'",
+            f"actor '{actor_id}' is bound to '{from_role}'",
+            "only the intake dispatcher starts or addresses role conversations; "
+            "hand work over via 'send' instead",
+        )
+    _require_push_conversation_allowed(repo_root, registry, from_inst)
     role_id = _require_valid_role(registry, args.role, "--role")
 
     packet_id = (args.packet or "").strip()

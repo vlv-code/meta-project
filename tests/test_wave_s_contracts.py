@@ -283,6 +283,25 @@ class TestLaunchReference(unittest.TestCase):
             "session-launch.md",
         )
 
+    def test_antigravity_two_phase_launch_and_return_channel(self):
+        # Assignment 9, Lane F2: codify two-phase Antigravity launch, direct
+        # read_file of system_prompt.md, send_message return path, and
+        # antigravity/default model placeholder.
+        _assert_phrases(
+            self,
+            self.text,
+            [
+                "Phase A",
+                "Phase B",
+                "read_file",
+                ".agents/team/<role_id>/system_prompt.md",
+                "send_message",
+                "session_tools=none",
+                "antigravity/default",
+            ],
+            "session-launch.md",
+        )
+
     def test_declared_in_the_release_manifest(self):
         manifest = json.loads(
             (REPO_ROOT / "templates" / "release_manifest.json").read_text(encoding="utf-8")

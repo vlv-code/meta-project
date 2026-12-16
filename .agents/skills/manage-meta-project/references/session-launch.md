@@ -45,40 +45,62 @@ ACTIVATION (meta-project). Before any other work:
 ## Per role — the Antigravity carrier
 
 The steps above are the ZCode session-tools path. On an Antigravity
-installation the launcher has no session tools: the launch is a push, and the
-algorithm keeps its shape — compose, start, confirm, record.
+installation the launcher has no cross-chat session tools (`ListModels`,
+`WaitSessions`, `ReadSession`, `RenameSession` are absent, and
+`get-conversation-metadata` returns `"modelName": ""`): the launch is a
+**two-phase push** (`Phase A` bootstrap, then `Phase B` confirm) because
+`SessionStart` and `verify_identity.py --check` fail closed
+(`IDENTITY_UNRESOLVED`) until a newly spawned conversation UUID is recorded in
+the installation's `manage` report `launch` section.
 
 1. Preconditions 1-4 and 6 stand unchanged; precondition 5 is read against
    the carrier: the launcher runs inside an Antigravity agent terminal
    (`ANTIGRAVITY_LS_ADDRESS` set, `agentapi` on PATH — `handoff_channel.py
    doctor` states the provider), and the user authorized the deployment.
-2. Compose the role's first packet: the subject names the role, the body
-   carries the activation block above with `<ACTOR_ID>` filled in. The packet
-   is stored by the ordinary `send` — the packet is the file, the message is
-   the doorbell (`relay-handoff`).
-3. Start: `python scripts/handoff_channel.py push --from-actor <launcher
-   actor> --role <role_id> --packet <packet_id>` — the helper runs
-   `agentapi new-conversation` with the doorbell (the role and the files it
-   activates from) and answers with the conversation id. There is no
-   `RenameSession` step: findability lives in the manage report, never in a
-   title. A missing CLI, an absent environment or an unexpected answer fails
-   closed with the error envelope; the role is recorded `failed` with the
-   refusal text, and no other start is attempted on its own.
-4. Confirm: the role's `ACTIVATED | ...` verdict arrives in the launcher
-   conversation — the carrier's return path — or as its ledger row; the
-   verdict line stays the contract. Inside the conversation
-   `verify_identity.py --check` resolves the conversation id to the actor.
-   One idle nudge stands in for the `SendToSession` retry: a short packet
-   pushed to the recorded conversation (`push ... --conversation <id>`),
-   once.
-5. Record: the `launch` section of the manage report as the ZCode path
-   records it, with one difference to state: on an Antigravity installation
-   the field `session_id` carries the conversation id (a UUID), not a `sess_`
-   id (`LAUNCH_ID_PATTERNS` of `scripts/_report_models.py`).
+   Record `"antigravity/default"` as the model placeholder in `launch.models`
+   and `launch.roles.<role_id>.model` when Antigravity exposes no model list.
+2. **Phase A (Bootstrap — short packet, spawn, Phase-A manage report):**
+   - Compose a short bootstrap packet (`send`): do NOT embed the ~11 KB
+     `.agents/team/<role_id>/system_prompt.md` inside the packet body (large
+     `handoff_channel.py read` output is truncated in the middle by
+     `run_command`). Instead instruct the role to read
+     `.agents/team/<role_id>/system_prompt.md` and `.agents/project_knowledge/`
+     directly via `read_file`.
+   - Start each role chat with `python scripts/handoff_channel.py push
+     --from-actor <dispatcher actor_id> --role <role_id> --packet <packet_id>`
+     (reserved for `agent-intake-dispatcher` under `orchestrator-hosted` on
+     `antigravity`). The helper runs `agentapi new-conversation` with the
+     doorbell and returns the UUID (`session_id`). A missing CLI, an absent
+     environment or an unexpected answer fails closed; record that role as
+     `failed` with the refusal text and do not attempt another start on its own.
+   - Because an unrecorded UUID fails closed at `SessionStart`, write the
+     Phase-A `manage` report immediately with every spawned UUID and
+     `activation: "needs_attention"` (there is no `RenameSession` step;
+     findability lives in the manage report, never in a title).
+3. **Phase B (Confirm — verify identity, full prompt/slices, `send_message`):**
+   - Push a short confirmation packet (`push ... --conversation <uuid>`) to
+     each recorded chat requiring: (a) `python scripts/verify_identity.py
+     --check --actor <ACTOR_ID>` (verifies registry, actor admission, and
+     `ANTIGRAVITY_CONVERSATION_ID`), (b) direct `read_file` verification of
+     the full `.agents/team/<role_id>/system_prompt.md` and
+     `.agents/project_knowledge/` slices, and (c) replying with the single
+     verdict line `ACTIVATED | <actor_id> | identity=0 errors | state=<STATE> | session_tools=none`
+     to the launcher conversation UUID via Antigravity's built-in
+     `send_message` tool (Antigravity's return channel — never
+     `agentapi send-message`). One idle nudge stands in for the
+     `SendToSession` retry: a short packet pushed to `<uuid>`, once.
+   - After receiving the `ACTIVATED | ...` lines (or ledger confirmation),
+     write the verified `manage` report (`activation: "verified"`). When
+     launching a new `agent-intake-dispatcher` chat, treat the prior
+     launcher/dispatcher conversation as retired so subsequent work enters
+     through the newly recorded dispatcher UUID.
 
-A spawned conversation names no session tools, so the mode check below
-resolves this installation to `route`; `chain` stays a ZCode session-tools
-topology until a live run evidences otherwise.
+Antigravity's built-in `send_message` targets subagents/peer messaging rather
+than the four cross-chat ZCode session tools (`SendToSession`, `OpenSession`,
+`WaitSessions`, `ReadSession`), so spawned Antigravity conversations report
+`session_tools=none` and the mode check below resolves this installation to
+`route`; `chain` stays a ZCode session-tools topology until a live run
+evidences otherwise.
 
 ## Interaction mode at launch
 
