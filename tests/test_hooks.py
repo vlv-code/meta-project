@@ -470,6 +470,128 @@ class TestHooksDispatchPreToolUse(HooksTestBase):
         data = json.loads(out)
         self.assertEqual(data["decision"], "allow")
 
+    # -- Lane R FIX 1 (packet h-123da623e6a3): the apply_patch command
+    # format and the fail-closed discriminator. The DOCUMENTED Codex
+    # apply_patch is a freeform grammar tool (lark "start: begin_patch
+    # hunk+ end_patch", "do not wrap the patch in JSON" -
+    # codex-rs/core/src/tools/handlers/apply_patch_spec.rs) whose body
+    # rides tool_input.command. Pre-fix the parser read only patch/input,
+    # so a command-format mutation extracted ZERO paths and fell into the
+    # non-file allow branch - fail-OPEN.
+
+    def test_codex_apply_patch_command_format_blocks_like_standard(self):
+        # The auditor's exact discriminator: the SAME two-file zone change
+        # (README.md Green + LICENSE Red) in the documented command format
+        # must block exactly like the standard patch format above.
+        command_text = (
+            "*** Begin Patch\n"
+            "*** Update File: README.md\n"
+            "@@\n"
+            "-# Readme\n"
+            "+# Readme Updated\n"
+            "*** Update File: LICENSE\n"
+            "@@\n"
+            "-MIT\n"
+            "+Apache\n"
+            "*** End Patch\n"
+        )
+        payload = {"tool_name": "apply_patch", "tool_input": {"command": command_text}}
+        rc, out, err = self._run_dispatch(["--harness", "codex", "--event", "pre-tool-use"], payload)
+        self.assertEqual(
+            rc, 2,
+            f"the command format must block like the standard one: {err}",
+        )
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "block")
+
+    def test_codex_apply_patch_command_format_green_only_allowed(self):
+        # The parsing leg, not a blanket block: a green-only command-format
+        # patch still passes.
+        command_text = (
+            "*** Begin Patch\n"
+            "*** Update File: README.md\n"
+            "@@\n"
+            "-# Readme\n"
+            "+# Readme Green\n"
+            "*** End Patch\n"
+        )
+        payload = {"tool_name": "apply_patch", "tool_input": {"command": command_text}}
+        rc, out, err = self._run_dispatch(["--harness", "codex", "--event", "pre-tool-use"], payload)
+        self.assertEqual(rc, 0, f"a green-only command patch must pass: {err}")
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "allow")
+
+    def test_add_delete_and_update_forms_all_land_in_command_format(self):
+        # A multi-file patch crossing zones in the command format: Add
+        # (docs/, Green) + Delete (README.md, Green) + Update (LICENSE, Red)
+        # - all three file forms must land and the most restrictive wins.
+        command_text = (
+            "*** Begin Patch\n"
+            "*** Add File: docs/added.md\n"
+            "+content\n"
+            "*** Delete File: README.md\n"
+            "*** Update File: LICENSE\n"
+            "@@\n"
+            "-MIT\n"
+            "+Apache\n"
+            "*** End Patch\n"
+        )
+        payload = {"tool_name": "apply_patch", "tool_input": {"command": command_text}}
+        rc, out, err = self._run_dispatch(["--harness", "codex", "--event", "pre-tool-use"], payload)
+        self.assertEqual(rc, 2, f"the red Update File must govern: {err}")
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "block")
+
+    def test_unparseable_file_request_fails_closed(self):
+        # apply_patch naming a file mutation with an empty or missing patch
+        # body: zero parsed paths must BLOCK (fail-closed), never fall into
+        # the non-file allow branch.
+        for tool_input in (
+            {"patch": ""},
+            {"patch": "   \n  \n"},
+            {"command": ""},
+            {},
+        ):
+            payload = {"tool_name": "apply_patch", "tool_input": tool_input}
+            rc, out, err = self._run_dispatch(
+                ["--harness", "codex", "--event", "pre-tool-use"], payload
+            )
+            self.assertEqual(
+                rc, 2,
+                f"an unparseable apply_patch request must fail closed "
+                f"({tool_input!r}): {err}",
+            )
+            data = json.loads(out)
+            self.assertEqual(data["decision"], "block")
+
+    def test_malformed_patch_body_fails_closed(self):
+        # Patch markers present but no parsable File: line - a file request
+        # we could not parse must BLOCK, never allow.
+        payload = {
+            "tool_name": "apply_patch",
+            "tool_input": {"patch": "*** Begin Patch\n*** End Patch\n"},
+        }
+        rc, out, err = self._run_dispatch(["--harness", "codex", "--event", "pre-tool-use"], payload)
+        self.assertEqual(rc, 2, f"a marker-only patch body must fail closed: {err}")
+        data = json.loads(out)
+        self.assertEqual(data["decision"], "block")
+
+    def test_non_file_tools_still_allowed(self):
+        # The discriminator's other side: tools with no mutation name and no
+        # patch shape keep the allow branch.
+        for payload in (
+            {"tool_name": "bash", "tool_input": {"command": "ls -la && git status"}},
+            {"tool_name": "search", "tool_input": {"query": "boundary"}},
+            {"tool_name": "read_file", "tool_input": {"path": "README.md"}},
+        ):
+            rc, out, err = self._run_dispatch(["--harness", "codex", "--event", "pre-tool-use"], payload)
+            self.assertEqual(
+                rc, 0,
+                f"non-file tool {payload['tool_name']!r} must stay allowed: {err}",
+            )
+            data = json.loads(out)
+            self.assertEqual(data["decision"], "allow")
+
     def test_gemini_strict_stdout_purity(self):
         payload = {"tool_name": "write_file", "tool_input": {"path": "scripts/check_boundaries.py"}}
         rc, out, err = self._run_dispatch(["--harness", "gemini", "--event", "pre-tool-use"], payload)
@@ -597,10 +719,26 @@ class TestHooksDispatchSessionStart(HooksTestBase):
             self.assertEqual(rc, 0, f"Failed for {harness}: {err}")
             data = json.loads(out)
             context = ""
-            if harness in ("claude-code", "zcode"):
+            if harness in ("claude-code", "zcode", "codex"):
+                # Lane R FIX 2 (packet h-123da623e6a3): codex joins the
+                # hookSpecificOutput shape per its generated output schema
+                # (session-start.command.output.schema.json: top-level
+                # additionalProperties false; hookSpecificOutput.hookEventName
+                # is a REQUIRED const "SessionStart" - the top-level
+                # additionalContext the code used is not in the schema).
                 context = data["hookSpecificOutput"]["additionalContext"]
+                if harness == "codex":
+                    self.assertEqual(
+                        data["hookSpecificOutput"]["hookEventName"], "SessionStart",
+                        "the codex schema requires the hookEventName const",
+                    )
             elif harness == "gemini":
-                context = data["systemMessage"]
+                # Gemini doc (geminicli.com/docs/hooks/reference/,
+                # #sessionstart): hookSpecificOutput.additionalContext is the
+                # injection channel ("Injected as the first turn in history");
+                # systemMessage is a SEPARATE user-visible field and no
+                # longer carries the context.
+                context = data["hookSpecificOutput"]["additionalContext"]
             else:
                 context = data["additionalContext"]
 

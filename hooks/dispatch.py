@@ -122,25 +122,52 @@ def _failure_window_token(repo_root: Optional[Path], payload: Dict[str, Any]) ->
     return hashlib.sha256(f"{repo_token}:{session_id}".encode("utf-8")).hexdigest()[:16]
 
 
+# Patch grammar shared by the extractor and the fail-closed discriminator
+# (packet h-123da623e6a3, FIX 1): the apply_patch line shapes, and any
+# patch marker that makes a text field "patch-shaped".
+_PATCH_FILE_RE = re.compile(
+    r"^\*\*\*\s*(?:Update|Add|Delete)\s*File:\s*(.+)$", re.IGNORECASE
+)
+_PATCH_SHAPE_RE = re.compile(
+    r"\*\*\*\s*(?:Begin|End)\s*Patch|^\*\*\*\s*(?:Update|Add|Delete)\s*File:",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+# Mutation tool names: a payload naming one of these IS a file request even
+# when no path could be parsed - the fail-closed discriminator's name side.
+_MUTATION_TOOL_NAMES = frozenset({
+    "apply_patch", "write", "write_file", "edit", "str_replace",
+    "create_file", "delete_file", "move_file", "rename_file",
+})
+
+
 def _extract_paths_from_payload(payload: Dict[str, Any]) -> List[str]:
     """Extract candidate target file paths from hook payload."""
-    tool_name = _extract_tool_name(payload)
     tool_input = _extract_tool_input(payload)
     if not tool_input:
         return []
 
     extracted: List[str] = []
 
-    # Check for Codex apply_patch or patch input
+    # Patch bodies: the standard shape carries them in tool_input.patch/input;
+    # the DOCUMENTED Codex apply_patch is a freeform grammar tool (lark
+    # "start: begin_patch hunk+ end_patch", "do not wrap the patch in JSON" -
+    # codex-rs/core/src/tools/handlers/apply_patch_spec.rs) whose body rides
+    # tool_input.command (packet h-123da623e6a3, FIX 1). Every patch-shaped
+    # text field is scanned; Update/Add/Delete File lines all land, in every
+    # patch, deduplicated in first-seen order.
     patch_text = ""
-    if tool_name == "apply_patch" or "patch" in tool_input or "input" in tool_input:
-        patch_text = str(tool_input.get("patch") or tool_input.get("input") or "")
-        if patch_text:
-            for line in patch_text.splitlines():
-                line_s = line.strip()
-                m = re.match(r"^\*\*\*\s*(?:Update|Add|Delete)\s*File:\s*(.+)$", line_s, re.IGNORECASE)
-                if m:
-                    extracted.append(m.group(1).strip())
+    for key in ("patch", "input", "command"):
+        val = tool_input.get(key)
+        if val:
+            patch_text += str(val) + "\n"
+    if patch_text:
+        for line in patch_text.splitlines():
+            m = _PATCH_FILE_RE.match(line.strip())
+            if m:
+                path = m.group(1).strip()
+                if path and path not in extracted:
+                    extracted.append(path)
 
     # Candidate path keys
     candidate_keys = [
@@ -161,6 +188,27 @@ def _extract_paths_from_payload(payload: Dict[str, Any]) -> List[str]:
     return extracted
 
 
+def _payload_names_file_request(payload: Dict[str, Any]) -> bool:
+    """The fail-closed discriminator (packet h-123da623e6a3, FIX 1).
+
+    True when the payload NAMES a file mutation: a mutation tool name
+    (apply_patch, write_file, edit, ...) or any patch-shaped text field (a
+    patch/input/command carrying a Begin/End Patch marker or a line-anchored
+    Update/Add/Delete File line). False for a non-file tool (bash, search,
+    status) with no mutation name and no patch shape - the allow branch's
+    premise. The caller BLOCKS an unparseable file request instead of
+    letting it fall into the non-file allow (the pre-fix fail-open)."""
+    tool_name = _extract_tool_name(payload).strip().lower()
+    if tool_name in _MUTATION_TOOL_NAMES:
+        return True
+    tool_input = _extract_tool_input(payload)
+    for key in ("patch", "input", "command"):
+        val = tool_input.get(key)
+        if val and _PATCH_SHAPE_RE.search(str(val)):
+            return True
+    return False
+
+
 def _emit_response(
     harness: str,
     event: str,
@@ -174,7 +222,13 @@ def _emit_response(
     res: Dict[str, Any] = {}
 
     if event_norm == "session-start":
-        if harness_norm in ("claude-code", "zcode"):
+        if harness_norm in ("claude-code", "zcode", "codex"):
+            # codex joins the hookSpecificOutput shape per its generated
+            # output schema (session-start.command.output.schema.json:
+            # top-level additionalProperties false; hookSpecificOutput
+            # .hookEventName is a REQUIRED const "SessionStart" - the
+            # top-level additionalContext this branch used is not in the
+            # schema; packet h-123da623e6a3, FIX 2).
             res = {
                 "hookSpecificOutput": {
                     "hookEventName": "SessionStart",
@@ -188,9 +242,14 @@ def _emit_response(
                 else {}
             )
         elif harness_norm == "gemini":
-            res = {"systemMessage": context}
+            # Gemini doc (geminicli.com/docs/hooks/reference/, #sessionstart):
+            # hookSpecificOutput.additionalContext is the injection channel
+            # ("Injected as the first turn in history"); systemMessage is a
+            # SEPARATE user-visible field, so the context no longer rides it
+            # (packet h-123da623e6a3, FIX 2).
+            res = {"hookSpecificOutput": {"additionalContext": context}}
         else:
-            # cursor, copilot, codex
+            # cursor, copilot keep their current shape
             res = {"additionalContext": context}
 
     elif event_norm == "pre-invocation":
@@ -2274,6 +2333,25 @@ def _handle_pre_tool_use(
 
     raw_paths = _extract_paths_from_payload(payload)
     if not raw_paths:
+        if _payload_names_file_request(payload):
+            # FAIL-CLOSED (packet h-123da623e6a3, FIX 1): the payload names a
+            # file mutation (apply_patch tool or patch-shaped text) but no
+            # target path could be parsed. An unparseable file request is
+            # BLOCKED, never allowed - the pre-fix code let it fall into the
+            # non-file branch below (fail-open). The discriminator is
+            # _payload_names_file_request: a non-file tool (bash, search,
+            # status) carries no mutation name and no patch shape.
+            _emit_response(
+                harness,
+                "pre-tool-use",
+                decision="deny",
+                reason=(
+                    "the payload names a file mutation but no target path "
+                    "could be parsed - failing closed; report the tool or "
+                    "patch format to the intake dispatcher"
+                ),
+            )
+            sys.exit(0 if harness in ("gemini", "antigravity") else 2)
         # Non-file tool (e.g. bash, search, status) -> allow
         _emit_response(harness, "pre-tool-use", decision="allow")
         sys.exit(0)
