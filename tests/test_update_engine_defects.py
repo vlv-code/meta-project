@@ -49,7 +49,7 @@ if str(REPO_ROOT / "tests") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tests"))
 
 from scripts._update_bundle import UpdateEngineError, _filter_bundle  # noqa: E402
-from scripts._update_merge import _actor_admission_denial, _resolve_target  # noqa: E402
+from scripts._update_merge import _actor_admission_denial  # noqa: E402
 from scripts.update_meta_project import (  # noqa: E402
     apply_updates,
     load_bundle,

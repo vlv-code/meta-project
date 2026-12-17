@@ -585,7 +585,10 @@ class TestAdversarialLockCases(unittest.TestCase):
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   text=True, encoding="utf-8")
             tri_out = tri.communicate(timeout=120)
-            rs_out = rs.communicate(timeout=120)
+            # The call drains the pipes (a returncode check before it can
+            # block); the first run's output is unused — the refusal branch
+            # below asserts on the re-run's stderr.
+            rs.communicate(timeout=120)
             self.assertEqual(tri.returncode, 0, f"triage failed: {tri_out}")
             if rs.returncode != 0:
                 # the concurrent-writer refusal: re-run, the guard is the
