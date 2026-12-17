@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "framework_version": "1.0.0-beta.8",
+  "framework_version": "1.0.0",
   "channel": "preview",
   "supported_registry_schemas": [
     "1.0",
@@ -63,14 +63,16 @@
         "scripts/_report_intake.py",
         "scripts/_report_models.py",
         "scripts/verify_identity.py",
-        "scripts/_common.py"
+        "scripts/_common.py",
+        "scripts/_privacy.py"
       ]
     },
     {
       "path": "scripts/record_obs.py",
       "kind": "script",
       "requires": [
-        "scripts/_common.py"
+        "scripts/_common.py",
+        "scripts/_privacy.py"
       ]
     },
     {
@@ -111,7 +113,8 @@
       "path": "scripts/triage_incident.py",
       "kind": "script",
       "requires": [
-        "scripts/_common.py"
+        "scripts/_common.py",
+        "scripts/_privacy.py"
       ]
     },
     {
@@ -121,7 +124,8 @@
         "scripts/record_obs.py",
         "scripts/triage_incident.py",
         "scripts/verify_identity.py",
-        "scripts/_common.py"
+        "scripts/_common.py",
+        "scripts/_privacy.py"
       ]
     },
     {
@@ -131,6 +135,18 @@
         "scripts/_common.py",
         "scripts/_report_intake.py",
         "scripts/verify_identity.py"
+      ]
+    },
+    {
+      "path": "scripts/_privacy.py",
+      "kind": "script",
+      "requires": []
+    },
+    {
+      "path": "scripts/check_privacy.py",
+      "kind": "script",
+      "requires": [
+        "scripts/_privacy.py"
       ]
     },
     {

@@ -5,7 +5,8 @@ compatibility: "Requires Python 3.10+ and Git"
 description: >-
   OPTIONAL skill (scenario handoff_relay: enabled): delivers a structured Handoff Packet
   into another role's session — instantly via a channel provider (Claude Code channel
-  server) or native session tools (ZCode, orchestrator-hosted), otherwise at the next
+  server), native session tools (ZCode, orchestrator-hosted), or the app's own agentapi
+  CLI (the push helper, Antigravity orchestrator-hosted), otherwise at the next
   session start via the session-start hook banner.
   Triggers: "relay handoff", "deliver handoff packet", "send packet to <role>",
   "передай пакет", "handoff relay".
@@ -135,9 +136,11 @@ Automatic mode implies `handoff_relay: enabled`, the `orchestrator-hosted` bindi
 `antigravity` harness on the sender's installation; `doctor` states all three. The sender
 pushes a stored packet into a role conversation through the app's own `agentapi` CLI, then
 marks it: a packet is sent before it is delivered (at-least-once), and only the sender may
-mark it. The CSRF token is never read or printed by the tool.
+mark it. The `push` helper never reads the CSRF token — the `agentapi` child reads its own
+environment; the dispatcher-only loopback `conv-*` lifecycle commands read the token in
+memory alone, for the request header, and never print or log it.
 1. `python scripts/handoff_channel.py send ...` stores the packet and prints its id.
-2. `python scripts/handoff_channel.py push --from-actor <actor> --role <role_id> --packet <packet_id> [--conversation <id>]` starts a role conversation (no `--conversation`) or sends to a recorded one; the message is the doorbell — the pointer line plus the subject — and the receiver reads the packet with `read`. The push leaves the packet pending.
+2. `python scripts/handoff_channel.py push --from-actor <actor> --role <role_id> --packet <packet_id> [--conversation <id>] [--title <t>] [--model <m>]` starts a role conversation (no `--conversation`; `--title` and `--model` apply there) or sends to a recorded one (`--title` only, `--model` refused); the message is the doorbell — the pointer line plus the subject — and the receiver reads the packet with `read` (`--path-only` / `--out` for a large packet). The push leaves the packet pending. On an `orchestrator-hosted` Antigravity installation the dispatcher also owns the conversation lifecycle through the loopback client: `conv-create-idle`, `conv-status`, `conv-update`, `conv-list` (`references/dispatcher-loop.md`).
 3. `python scripts/handoff_channel.py delivered --from-actor <actor> --role <role_id> --packet <packet_id> --via antigravity-agentapi` moves the packet to `delivered/`.
 
 ### Phase 5: Receiving side

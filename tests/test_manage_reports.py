@@ -236,6 +236,40 @@ class TestManageReports(unittest.TestCase):
         errors = validate_report(corrupted, expected_type="manage")
         self.assertTrue(any("init_run_id" in err for err in errors))
 
+    def test_manage_template_carries_schema_keys(self):
+        """The canonical manage-report template is the shipped example of the
+        schema: it must carry the operation keys the engine and the skills
+        read and write — the declared changes[] of the operation (Wave D/J
+        intake vocabulary) and the native-session launch section (Wave S/U) —
+        shaped like the engine's own models, and still pass strict
+        validation."""
+        from scripts._report_intake import _normalize_declared_changes
+
+        self.assertIn(
+            "changes",
+            self.valid_manage_data,
+            "manage_report.json must define changes[]",
+        )
+        changes = self.valid_manage_data["changes"]
+        self.assertIsInstance(changes, list)
+        self.assertTrue(
+            changes,
+            "manage_report.json must carry a real-shaped changes[] example",
+        )
+        _declared, problems = _normalize_declared_changes(changes)
+        self.assertEqual(
+            problems, [], f"changes[] example must be well-formed: {problems}"
+        )
+        self.assertIn(
+            "launch",
+            self.valid_manage_data,
+            "manage_report.json must define the launch section",
+        )
+        errors = validate_report(self.valid_manage_data, expected_type="manage")
+        self.assertEqual(
+            errors, [], f"manage_report.json must pass strict validation: {errors}"
+        )
+
     def test_atomic_write_and_latest_symlink_or_pointer(self):
         """Verifies atomic report write and latest.json pointer creation without races."""
         self.assertIsNotNone(save_report, "manage_reports module must be implemented")
@@ -2711,6 +2745,144 @@ class TestReportWritesLandLF(TempDirTestCase):
         data = prof.read_bytes()
         self.assertGreater(data.count(b"\n"), 0, "the passport is empty")
         self.assertNotIn(b"\r\n", data, "the deconflicted passport carries CRLF")
+
+
+# ---------------------------------------------------------------------------
+# TestJsonInputBomAndFailClosed (Assignment 9, Lane F1)
+# ---------------------------------------------------------------------------
+class TestJsonInputBomAndFailClosed(TempDirTestCase):
+    """UTF-8 BOM files written by PowerShell 5.1 Set-Content -Encoding UTF8
+    must load cleanly; missing, malformed, or non-object JSON inputs must
+    fail closed with rc=1 and no raw Python traceback."""
+
+    def _prep_repo(self) -> Path:
+        repo = _init_git_repo(self.base / "repo")
+        (repo / "AGENTS.md").write_text(AGENTS_MD, encoding="utf-8")
+        (repo / ".agents" / "project_knowledge").mkdir(parents=True, exist_ok=True)
+        (repo / BOUNDARIES_REL).write_text(BOUNDARIES_MD, encoding="utf-8")
+        reg = {
+            "schema_version": "1.1.0",
+            "project_id": PROJECT_ID,
+            "scenario": {
+                "profile": "active_development",
+                "deployment_mode": "shared_repo",
+                "collaboration_model": "triad",
+                "verification_policy": "strict_independent",
+                "delegation_level": "controlled",
+                "constraints": [],
+                "unresolved_questions": [],
+            },
+            "installations": {
+                INSTALLATION: {
+                    "harness_id": HARNESS,
+                    "status": "active",
+                }
+            },
+            "roles": {
+                "agent-dev-lead": _role_entry("agent-dev-lead"),
+            },
+        }
+        (repo / REGISTRY_REL).write_text(json.dumps(reg, indent=2), encoding="utf-8")
+        _commit_all(repo)
+        return repo
+
+    def _run_cli(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(MANAGE_REPORTS_SCRIPT), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def test_init_and_manage_accept_utf8_bom_json_inputs(self):
+        repo = self._prep_repo()
+        scenario_file = self.base / "scenario_bom.json"
+        init_data_file = self.base / "init_data_bom.json"
+        manage_data_file = self.base / "manage_data_bom.json"
+        scenario_file.write_text(
+            json.dumps({
+                "profile": "active_development",
+                "deployment_mode": "shared_repo",
+                "collaboration_model": "triad",
+                "verification_policy": "strict_independent",
+                "delegation_level": "controlled",
+                "constraints": [],
+                "unresolved_questions": [],
+            }),
+            encoding="utf-8-sig",
+        )
+        init_data_file.write_text(
+            json.dumps({"next_step_readiness": {"ready_for_manage": True}}),
+            encoding="utf-8-sig",
+        )
+        manage_data_file.write_text(
+            json.dumps({
+                "roles": {"preserved": ["agent-dev-lead"], "created": [], "adapted": [], "archived": []},
+                "changes": [],
+            }),
+            encoding="utf-8-sig",
+        )
+        self.assertTrue(scenario_file.read_bytes().startswith(b"\xef\xbb\xbf"))
+
+        res_init = self._run_cli([
+            "init", "--action", "create",
+            "--repo-root", str(repo),
+            "--installation", INSTALLATION,
+            "--harness", HARNESS,
+            "--actor", ACTOR,
+            "--status", "completed",
+            "--scenario-file", str(scenario_file),
+            "--data-file", str(init_data_file),
+            "--json",
+        ])
+        self.assertEqual(res_init.returncode, 0, f"stderr={res_init.stderr}\nstdout={res_init.stdout}")
+        init_out = json.loads(res_init.stdout)
+        self.assertTrue(init_out["success"])
+
+        res_manage = self._run_cli([
+            "manage", "--action", "create",
+            "--repo-root", str(repo),
+            "--installation", INSTALLATION,
+            "--harness", HARNESS,
+            "--actor", ACTOR,
+            "--init-run-id", init_out["run_id"],
+            "--status", "completed",
+            "--data-file", str(manage_data_file),
+            "--json",
+        ])
+        self.assertEqual(res_manage.returncode, 0, f"stderr={res_manage.stderr}\nstdout={res_manage.stdout}")
+        self.assertTrue(json.loads(res_manage.stdout)["success"])
+
+    def test_init_create_fails_closed_without_traceback_on_bad_json_inputs(self):
+        repo = self._prep_repo()
+        bad_json = self.base / "malformed.json"
+        bad_json.write_text("{not valid json", encoding="utf-8")
+        list_json = self.base / "array.json"
+        list_json.write_text('["not", "an", "object"]', encoding="utf-8")
+        missing = self.base / "missing.json"
+
+        cases = [
+            ("--scenario-file", missing),
+            ("--scenario-file", bad_json),
+            ("--scenario-file", list_json),
+            ("--data-file", missing),
+            ("--data-file", bad_json),
+            ("--data-file", list_json),
+        ]
+        for flag, path in cases:
+            with self.subTest(flag=flag, path=path.name):
+                res = self._run_cli([
+                    "init", "--action", "create",
+                    "--repo-root", str(repo),
+                    "--installation", INSTALLATION,
+                    "--harness", HARNESS,
+                    "--actor", ACTOR,
+                    "--status", "completed",
+                    flag, str(path),
+                ])
+                self.assertEqual(res.returncode, 1, f"expected rc=1, got {res.returncode}: {res.stderr}")
+                self.assertNotIn("Traceback", res.stderr + res.stdout)
+                self.assertIn("Error:", res.stderr)
 
 
 if __name__ == "__main__":

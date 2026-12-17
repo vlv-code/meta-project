@@ -24,4 +24,6 @@ What actually occurred (command output, stack trace, context distortion).
 **Environment**
 - OS: [e.g., Windows 11, macOS Sequoia, Ubuntu 24.04]
 - Python Version: [e.g., 3.10, 3.12, 3.14]
-- Agent Environment: [e.g., Google Antigravity, Claude Code, Cursor]
+- Agent Environment: [e.g., Google Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Codex, Copilot]
+- Meta-Project Version: [e.g., 1.0.0-beta.8 — the tag, the plugin version, or the output of `python scripts/inspect_meta_project.py`]
+- Installation: [plugin marketplace / skills.sh / clone of the repository]

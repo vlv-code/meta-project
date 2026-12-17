@@ -12,7 +12,7 @@ Files and directories that the agent can modify autonomously to accomplish the c
 - Creating new test files (`tests/test_*.py`, `*_test.go`, `*.test.ts`, `*.spec.ts`) to cover new features within a TDD session.
 - `src/utils/**`, `src/helpers/**`, `lib/utils/**` — auxiliary local utilities without side effects.
 - `docs/**`, `*.md` (except the root `AGENTS.md`) — technical documentation.
-- `.gitattributes`, `.gitignore`, `LICENSE` — VCS and repository metadata hygiene.
+- `.gitattributes` — repository-wide EOL contract configuration (LF checkout policy).
 - `.agents/handoffs/**` — handoff relay packets (local working state, ignored by VCS; never committed).
 - In-code documentation (docstrings, JSDoc, function comments).
 
@@ -46,6 +46,8 @@ Critical areas of the project. Any modification requires mandatory prior confirm
 - `Dockerfile*`, `docker-compose*.yml`, `k8s/**`, `helm/**` — containerization and deployment infrastructure.
 - `.github/workflows/**`, `.gitlab-ci.yml`, `Jenkinsfile` — CI/CD pipelines.
 - `.github/CODEOWNERS` — repository code ownership and pull request approval rules.
+- `LICENSE` — repository legal license (MIT).
+- `.gitignore` — global git ignore rules.
 - `src/auth/**`, `src/security/**`, `src/crypto/**` — authentication, authorization, sessions, tokens.
 - `src/billing/**`, `src/payments/**` — billing and financial transactions.
 

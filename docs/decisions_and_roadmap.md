@@ -297,11 +297,13 @@
 
 ## 7. Стратегический обзор архитектуры, дефекты ядра и актуализированный бэклог (2026-11-12)
 
-> Snapshot as of v1.0.0-alpha.1; superseded facts are kept for provenance.
+> Snapshot as of v1.0.0-alpha.1, amended through 2026-11-23 (закрытия ADR #21–#23 внесены в текст после alpha.1); superseded facts are kept for provenance.
 
 Раздел обобщает результаты независимого архитектурного аудита (коммит `398a171`) и сравнительного анализа экосистемы (подробный концептуальный анализ, обзор аналогов и философия зафиксированы в `docs/framework_philosophy_and_vision.md`).
 
 ### 1. Зафиксированные архитектурные решения (ADR #14–#23)
+
+> Примечание о нумерации: **ADR #24 не существует** — номер пропущен и ни разу не использован (история нумерации переходит с #23 сразу на #25, см. P1.4 ниже и канонический английский документ). Нумерация #25–#28 ведётся в каноническом английском документе [`docs/decisions_and_roadmap.en.md`](decisions_and_roadmap.en.md).
 
 14. **Единое stdlib-ядро и адаптеры сред для хуков (Core Library vs Environment Adapters):**  
     - *Проблема:* Попытка поддерживать два отдельных репозитория (базовый и с хуками) неизбежно ведет к рассинхрону правил, шаблонов и версий. Написание разнородных проверок под разные харнессы (Claude Code, Cursor, Codex, Gemini CLI) размывает гарантии безопасности.
@@ -554,7 +556,7 @@
   - целостность внутренних ссылок и якорей в `README.md` / `README.ru.md` / `CONTRIBUTING*.md`;
   - построчный паритет `README.md == README.ru.md` и `CONTRIBUTING.md == CONTRIBUTING.ru.md`;
   - политика версионирования и совместимость парсера заголовков релизов `CHANGELOG.md`;
-  - наличие базовых Green-корневых паттернов (`.gitattributes`, `.gitignore`, `LICENSE`) в `templates/project_knowledge/boundaries.md`;
+  - наличие базовых корневых паттернов (`.gitattributes`, `.gitignore`, `LICENSE`) в `templates/project_knowledge/boundaries.md`; *(уточнено решением владельца 2026-12-16: `.gitignore` и `LICENSE` перенесены в Red Zone шаблона, `.gitattributes` остаётся Green — лочит `tests.test_check_boundaries.TestCanonicalTemplateZones`)*;
   - **динамическая** сверка числа скиллов с фактическим `skills/` и максимального номера ADR с `docs/decisions_and_roadmap.md` (без захардкоженных строк `"eight"` / `"ADR #14–#23"`).
 - **Убрать (санкционировано владельцем):** одноразовые дословные проверки исторических формулировок прошлых патчей (например, буквальных фраз в §9, статических счётчиков скиллов и замороженных диапазонов ADR).
 - **Обновить ссылки:** актуализировать список тестов в `.agents/project_knowledge/architecture.md` (и упомянуть `python tests/run_parallel.py` как быстрый локальный прогон).

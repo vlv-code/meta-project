@@ -6,6 +6,7 @@ Consolidated from test_acceptance_scenarios.py and test_report_and_manage_cycle.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -622,10 +623,14 @@ class TestReportAndManageCycle(unittest.TestCase):
         self.assertTrue(valid, f"Registry verification failed: {errors}")
 
         # 2. Verify via CLI scripts/verify_identity.py --check
+        clean_env = dict(os.environ)
+        for key in ("ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN"):
+            clean_env.pop(key, None)
         res = subprocess.run(
             [sys.executable, str(VERIFY_SCRIPT), "--check", "--repo-root", str(self.root)],
             capture_output=True,
             text=True,
+            env=clean_env,
         )
         self.assertEqual(res.returncode, 0, f"CLI verification failed: {res.stderr}\n{res.stdout}")
         self.assertIn("[OK]", res.stdout)
@@ -1067,7 +1072,7 @@ class TestReportAndManageCycle(unittest.TestCase):
         # Initialize git repository in self.root
         subprocess.run(["git", "init"], cwd=str(self.root), capture_output=True, check=True)
         subprocess.run(["git", "config", "user.name", "Tester"], cwd=str(self.root), capture_output=True)
-        subprocess.run(["git", "config", "user.email", "tester@test.local"], cwd=str(self.root), capture_output=True)
+        subprocess.run(["git", "config", "user.email", "tester@test.local"], cwd=str(self.root), capture_output=True)  # PRIVACY-WAIVE: INTERNAL_DNS
         subprocess.run(["git", "add", "."], cwd=str(self.root), capture_output=True, check=True)
         subprocess.run(["git", "commit", "-m", "Initial commit"], cwd=str(self.root), capture_output=True, check=True)
 

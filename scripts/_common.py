@@ -27,9 +27,12 @@ Zero-dependency: Python 3.10+ standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import os
-from typing import Dict, Optional
+from pathlib import Path
+import sys
+from typing import Any, Dict, Optional, Union
 
 
 # ---------------------------------------------------------------------------
@@ -55,7 +58,11 @@ from typing import Dict, Optional
 #    in both worlds.
 # 3. CODEX_HOME is removed from the codex signature: it is machine-scoped
 #    (set by a user-level Codex installation and leaking into ANY harness),
-#    not session evidence. CODEX_AGENT remains the sole codex marker.
+#    not session evidence. Lane D (defect 11, plan 2026-12-16): codex-rs
+#    injects CODEX_SESSION_ID and CODEX_THREAD_ID into every session
+#    (inject_session_env, shell_environment.rs) — session-scoped evidence,
+#    so they lead the signature; CODEX_AGENT stays as the fallback, the way
+#    the ZCode legacy markers do.
 # 4. antigravity/cursor table audited for the same machine-scoped defect:
 #    ANTIGRAVITY_APP_DATA_DIR is machine-scoped by nature but no live
 #    evidence of foreign-session leakage exists; flagged in the lane report,
@@ -66,7 +73,7 @@ HOST_HARNESS_SIGNATURES: list[tuple[str, tuple[str, ...]]] = [
     ("zcode", ("ZCODE_PROJECT_DIR", "ZCODE_SESSION_ID", "ZCODE_AGENT", "ZCODE_WORKSPACE")),
     ("cursor", ("CURSOR_AGENT", "CURSOR_TRACE", "CURSOR_VERSION")),
     ("claude-code", ("CLAUDE_CODE", "CLAUDE_PROJECT_DIR")),
-    ("codex", ("CODEX_AGENT",)),
+    ("codex", ("CODEX_SESSION_ID", "CODEX_THREAD_ID", "CODEX_AGENT")),
 ]
 
 
@@ -82,7 +89,9 @@ def detect_host_harness(env: Optional[Dict[str, str]] = None) -> Optional[str]:
     - ZCode: ZCODE_PROJECT_DIR, ZCODE_SESSION_ID (+ legacy ZCODE_AGENT, ZCODE_WORKSPACE)
     - Cursor: CURSOR_AGENT, CURSOR_TRACE, CURSOR_VERSION
     - Claude Code: CLAUDE_CODE, CLAUDE_PROJECT_DIR
-    - Codex: CODEX_AGENT (CODEX_HOME removed — machine-scoped)
+    - Codex: CODEX_SESSION_ID, CODEX_THREAD_ID (session-scoped, codex-rs
+      inject_session_env); CODEX_AGENT fallback (CODEX_HOME removed —
+      machine-scoped)
 
     Returns canonical harness id (e.g. 'antigravity', 'zcode') or None.
     """
@@ -194,3 +203,120 @@ def _local_now_hm() -> str:
     ``mtime_utc`` of an artifact clause, the ``created_at`` of a packet.
     """
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+# ---------------------------------------------------------------------------
+# Ledger file lock — SINGLE SOURCE OF TRUTH (Lane A, Assignment 12, defect 02;
+# ADR #22 delivery contract: registered manifest component, consumers import
+# through the mirror try/except pattern, no local fallback copies).
+#
+# One implementation for every writer of the shared ledger files
+# (observations.md, tasks.md, the archive files): record_obs.py,
+# record_step.py, triage_incident.py, compact_memory.py. The private copies
+# and their unlink-after-release were the defect: a waiter could hold the
+# deleted lock file open while the next creator made a new one under the
+# same name — two independent locks, lost records (the auditor's Linux
+# stress: 200/300 records survived; the same code with the unlink disabled:
+# 300/300).
+#
+# Declared semantics:
+# - Windows msvcrt.locking: a BLOCKING acquisition WAITS until it gets the
+#   lock — a retry loop on LK_NBLCK with a short, slightly jittered sleep
+#   (50-100 ms) and one generous deadline (_LOCK_WAIT_DEADLINE_SECONDS,
+#   120 s), after which the last contention OSError propagates fail-closed.
+#   Rework round 1, item 1 (Assignment 12, packet h-e8ab85950f96): the
+#   previous Windows semantics (LK_LOCK, 10 retries at 1 s, then OSError
+#   [Errno 36] "Resource deadlock avoided") killed a writer of six under
+#   the 6x50 stress with records unwritten — 250 of 300 before the fix.
+#   A NON-BLOCKING acquisition raises OSError at once on both platforms.
+# - POSIX fcntl.flock (LOCK_EX) is unchanged: blocking waits, non-blocking
+#   raises at once.
+# - A lock file that cannot be created or acquired fails closed: the OSError
+#   propagates, nothing is written.
+# - The lock file is NEVER removed after release — it stays on disk, outside
+#   the Git index (*.lock is ignored in this repository; user repositories
+#   are covered by the scaffold block). A stale lock file without a holder
+#   is acquired like any other; a lock whose holder died is released by the
+#   OS with the process.
+# - Exclusivity holds against the writers of this protocol. An external
+#   actor deleting the lock file mid-hold defeats a name-based advisory
+#   lock — no writer ever does, and none may start.
+# ---------------------------------------------------------------------------
+
+
+# The single generous deadline of a BLOCKING Windows acquisition, in seconds
+# (rework round 1, item 1). A module constant because the public signature
+# of file_lock is locked to {target, blocking} by the protocol tests — the
+# deadline test patches this constant instead of passing an argument.
+_LOCK_WAIT_DEADLINE_SECONDS = 120.0
+
+
+@contextlib.contextmanager
+def file_lock(
+    target: Union[str, os.PathLike[str], Any],
+    blocking: bool = True,
+):
+    """Cross-platform file locking context manager (Windows msvcrt / Unix fcntl).
+    Accepts an open file object or a Path/str path.
+
+    The lock file is never unlinked after release (Lane A, defect 02): it
+    stays on disk as the single name every writer of the ledger serialises
+    on. If acquisition itself fails, the lock file is left untouched (another
+    holder owns it). See the section comment above for the declared
+    semantics."""
+    opened_here = False
+    if isinstance(target, (str, os.PathLike)):
+        p = Path(target)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        f = open(p, "a+b")
+        opened_here = True
+    else:
+        f = target
+
+    fd = f.fileno()
+
+    if sys.platform == "win32":
+        import msvcrt
+        import random
+        import time
+
+        f.seek(0)
+        if blocking:
+            # A blocking acquisition waits until it gets the lock: retry
+            # loop on LK_NBLCK with a short, slightly jittered sleep and
+            # one generous deadline; after it the last contention OSError
+            # propagates (fail closed, nothing written). See the section
+            # comment above for the declared semantics.
+            deadline = time.monotonic() + _LOCK_WAIT_DEADLINE_SECONDS
+            while True:
+                try:
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.05 + random.random() * 0.05)
+        else:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        try:
+            yield f
+        finally:
+            f.seek(0)
+            try:
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            finally:
+                if opened_here:
+                    f.close()
+    else:
+        import fcntl
+
+        mode = fcntl.LOCK_EX if blocking else (fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd, mode)
+        try:
+            yield f
+        finally:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                if opened_here:
+                    f.close()

@@ -11,17 +11,20 @@
   - **Circuit Breaker & Flow Tracing:** repeatedly failing edits targeting one defect, contradictory evidence against the working hypothesis, repeated hypothesis revisions, or new regressions in adjacent code are a semantic signal to STOP editing, audit Error-Path and Fallback-Masking paths, and trace the full data path (origin ➔ transport ➔ persistence ➔ consumer) before the next diff. A normal iterative TDD loop is NOT a violation.
   - **Evidence-First Triage & Probe Discipline:** label unverified causes `HYPOTHESIS`; treat any leading user premise as a testable hypothesis verified by a 1-step discriminator before answering; promote to fixes only with verified `evidence:` via `triage-incident`.
   - **Default Deny Boundaries:** Any directory not explicitly mapped in boundaries is strictly Red Zone.
+  - **Use Is Not Publish:** Permission to use information to solve a task is not permission to publish it.
   - **Default Closed Tooling:** Core framework and agents operate in a zero-dependency closed loop by default. External tools and third-party dependencies are permitted ONLY when explicitly declared (opt-in) in project specification or requested by user. Liability for external tool failures rests on the project/operator.
   - **TDD-First:** Implementation work starts from a failing test: the contract is written RED before implementation code exists, adversarial cases ride the same phase, and GREEN is reached only by making the test pass - no implementation lands without a test that failed first. Docs-only and records work are exempt where no testable contract exists.
   - **Adversarial Testing Invariant:** When applying TDD, write negative/adversarial tests (boundary conditions, malformed input, failure modes) and confirm RED before writing implementation code to transition to GREEN.
+  - **Privacy by Default & Portable Knowledge:** Repository knowledge must remain portable across machines, operators and agent harnesses. Persist technical facts, decisions, verified causes and remediation procedures. Personal identifiers, credentials, machine-specific paths and sensitive infrastructure details must never enter shared knowledge without an explicitly permitted disclosure policy. Local runtime state remains outside version control.
   *(Any decisions contradicting these principles are prohibited)*
 
 ## 2. Repository Meta-Map
-- Core Code & Skills: `skills/` (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project`, `scan-meta-project`, `tune-meta-project`, `update-meta-project`, `record-observation`, `sync-architecture`, `triage-incident`)
-- Canonical Templates: `templates/` (`templates/AGENTS.md`, `templates/project_knowledge/`, `templates/team/`)
-- CI/CD & Ownership: `.github/workflows/ci.yml`, `.github/CODEOWNERS`
+- Core Code & Skills: `skills/` (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project`, `scan-meta-project`, `tune-meta-project`, `update-meta-project`, `record-observation`, `sync-architecture`, `triage-incident`, `relay-handoff`, `relaunch-team`)
+- Canonical Templates: `templates/` (`templates/AGENTS.md`, `templates/global/`, `templates/project_knowledge/`, `templates/team/`, `templates/reports/`, `templates/release_manifest.json`)
+- CI/CD & Ownership: `.github/workflows/` (`ci.yml`, `release.yml`, `sync-dist.yml`), `.github/CODEOWNERS`
 - Integrity Tests: `tests/test_integrity.py`
-- Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`, `scripts/handoff_channel.py`, `scripts/sync_dist_branch.py`, `scripts/dist_battery.py`
+- Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/record_step.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`, `scripts/handoff_channel.py`, `scripts/sync_dist_branch.py`, `scripts/dist_battery.py`
+- Harness Hooks: `hooks/` (`dispatch.py`, `install.py`, `hooks/hooks.json`), root `hooks.json` (Antigravity manifest) — see `hooks/README.md`.
 - Documentation and Decisions: `docs/decisions_and_roadmap.md`, `README.md`, `CHANGELOG.md`
 
 ## 3. Directive Meta-Knowledge Protocol
@@ -56,8 +59,8 @@ Before taking any action, the agent MUST consult the corresponding knowledge sli
 - `record-observation` — atomic logging of findings and quirks into `observations.md`.
 - `sync-architecture` — updating the component map and data flows in `architecture.md`.
 - `triage-incident` — split-runtime epistemic triage, probe discipline, and evidence-gated handoff.
-- `relay-handoff` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly on a harness with a channel (Claude Code) or with native session tools (ZCode, `orchestrator-hosted`), at the next session start elsewhere.
-- `relaunch-team` — OPTIONAL (installation binding `orchestrator-hosted`): recreates the role chats that manage launched on this installation and records them in a new manage report; touches neither registry, passports, telemetry nor tasks.
+- `relay-handoff` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly on a harness with a channel (Claude Code), with native session tools (ZCode, `orchestrator-hosted`), or via the app's own `agentapi` CLI (the `push` helper, Antigravity `orchestrator-hosted`), at the next session start elsewhere.
+- `relaunch-team` — OPTIONAL (installation binding `orchestrator-hosted`, scenario `handoff_relay: enabled`): recreates the role chats that manage launched on this installation and records them in a new manage report; touches neither registry, passports, telemetry nor tasks.
 
 ### Skill Responsibility Boundaries (invariant):
 | Skill | Owns | Must NOT do |
@@ -88,7 +91,7 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
 - **Working Tree Diff Verification:**
   `python scripts/check_boundaries.py --boundaries .agents/project_knowledge/boundaries.md --diff HEAD --allow-red-zone`
 - **Full Test Battery (this repository):**
-  `python tests/run_parallel.py` — same test classes as the serial `unittest discover`, about 2 minutes instead of 12.
+  `python tests/run_parallel.py` — same test classes as the serial `unittest discover`, more than 7x faster (the CHANGELOG records ~55–60 s where the serial run took ~12–13 min).
 - **Memory Compaction Check:**
   `python scripts/compact_memory.py --dry-run`
 - **Atomic Observation Logging:**
@@ -104,6 +107,8 @@ If global agent skills (such as `python-pro` or Meta-Project skills) are unavail
   `python scripts/manage_reports.py verify --report <path>`
 - **Epistemic Incident Triage:**
   `python scripts/triage_incident.py [probe|record-evidence|promote|close-probe|check-tasks|artifact]`
+- **Handoff Packet Relay (scenario `handoff_relay: enabled`):**
+  `python scripts/handoff_channel.py [send|list|read|ack|delivered|push|conv-create-idle|conv-status|conv-update|conv-list|serve|doctor] ...` — queue a packet for a role, list or read pending packets (`read --path-only` / `--out` for large packets), move delivered packets, push into an Antigravity role conversation via the `agentapi` CLI, serve the Claude Code channel provider, or inspect relay state; the `conv-*` commands run the conversation lifecycle (create idle, status, update, list) through the loopback-only `ConversationService` client and are reserved for the intake dispatcher on an `orchestrator-hosted` Antigravity installation.
 
 ### Read-Only Exploration Mode
 When tasked with code exploration, repository assessment, or architecture review without explicit instruction to implement changes:
@@ -138,10 +143,10 @@ Authoritative role bindings and installation identities are defined in `.agents/
 - **Identity Determination Protocol:** In runtime execution, every active agent determines its qualified `actor_id` (`<project_id>::<harness_id>::<installation_id>::<role_id>`) from `.agents/meta-project.json` and verifies integrity via `scripts/verify_identity.py --check`.
 - **Invariance of Identity:** Reading another role's passport (`profile.md`) or private workspace (`notes.md`) does NOT alter the active actor's identity. If identity cannot be validated against `.agents/meta-project.json`, the agent must fail closed and report an unresolved identity.
 - **Launched Role Chats (`orchestrator-hosted`):** a role may run in a chat that `manage-meta-project` launched and recorded in the latest manage report's `launch` section; its identity is the `ACTIVATED | <actor_id> | ...` verdict line recorded at launch, never a chat title, and session tools stay with the intake dispatcher except the four session tools a role chat may call toward its roster peers under `chain`.
-- [Intake Dispatcher](.agents/team/agent-intake-dispatcher/profile.md) [ag-main: standalone, zc-main: orchestrator-hosted] — Task decomposition, user request intake analysis, prompt preparation, and routing across team roles (invoked by: "plan task", "decompose request", "intake", "route task", "prepare prompt for role")
-- [Lead Developer](.agents/team/agent-dev-lead/profile.md) [ag-main, zc-main] — Rapid execution of core Python utilities, scripts, architectural refactoring, and feature implementation (invoked by: "implement feature", "write script", "develop component", "fix logic")
-- [Quality & Meta-Architecture Guardian](.agents/team/agent-quality-guardian/profile.md) [ag-main, zc-main] — Ecosystem integrity oversight, canonical passport audit, test suite execution, knowledge base consistency, and dead code/broken links auditing (invoked by: "verify meta-project structure", "run tests", "audit passport", "audit knowledge base", "check links", "check dead code")
-- [GitHub Steward & Release Captain](.agents/team/agent-github-steward/profile.md) [ag-main, zc-main] — Git hygiene, conventional commits, GitHub Actions CI/CD workflows, release readiness, and Code-to-README truth parity (invoked by: "git hygiene", "audit ci", "prepare release", "check readme parity", "conventional commit")
+- [Intake Dispatcher](https://github.com/vlv-code/meta-project/blob/dev/.agents/team/agent-intake-dispatcher/profile.md) [ag-main: orchestrator-hosted, zc-main: orchestrator-hosted] — Task decomposition, user request intake analysis, prompt preparation, and routing across team roles (invoked by: "plan task", "decompose request", "intake", "route task", "prepare prompt for role")
+- [Lead Developer](https://github.com/vlv-code/meta-project/blob/dev/.agents/team/agent-dev-lead/profile.md) [ag-main, zc-main] — Rapid execution of core Python utilities, scripts, architectural refactoring, and feature implementation (invoked by: "implement feature", "write script", "develop component", "fix logic")
+- [Quality & Meta-Architecture Guardian](https://github.com/vlv-code/meta-project/blob/dev/.agents/team/agent-quality-guardian/profile.md) [ag-main, zc-main] — Ecosystem integrity oversight, canonical passport audit, test suite execution, knowledge base consistency, and dead code/broken links auditing (invoked by: "verify meta-project structure", "run tests", "audit passport", "audit knowledge base", "check links", "check dead code")
+- [GitHub Steward & Release Captain](https://github.com/vlv-code/meta-project/blob/dev/.agents/team/agent-github-steward/profile.md) [ag-main, zc-main] — Git hygiene, conventional commits, GitHub Actions CI/CD workflows, release readiness, and Code-to-README truth parity (invoked by: "git hygiene", "audit ci", "prepare release", "check readme parity", "conventional commit")
 *(Granular legacy roles archived in `.agents/team/archive/`)*
 
 ## 8. Dual-Entry & Canonical Repository Badge
@@ -154,3 +159,4 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 *To inspect, configure, or adapt your environment, run `python scripts/inspect_meta_project.py` or invoke the `init-meta-project` skill.*
 <!-- META-PROJECT:ENTRY:END -->
 ```
+*The framework's own `README.md` links the policy by the absolute `dev`-branch URL instead of the relative link above, because the distribution branch (`main`) carries no `.agents/` directory; downstream repositories keep the relative link.*

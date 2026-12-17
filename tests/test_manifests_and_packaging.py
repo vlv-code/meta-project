@@ -648,6 +648,21 @@ class TestSyncDistBranchFiltering(unittest.TestCase):
         self.assertIn(".cursor-plugin", DIST_PATHS)
         self.assertIn("gemini-extension.json", DIST_PATHS)
 
+    def test_security_policy_and_github_templates_reach_dist(self):
+        """Review LINK-2 (2026-12-16): GitHub reads SECURITY.md from the
+        default branch (main), so the dist mirror must carry it; leaving it
+        off DIST_PATHS strands the security policy on dev. The owner-commit
+        issue-form configuration rides the existing `.github` entry, and the
+        canonical templates ride `templates`."""
+        from scripts.sync_dist_branch import DIST_PATHS, _is_dist_allowed
+
+        self.assertIn("SECURITY.md", DIST_PATHS)
+        self.assertTrue(_is_dist_allowed("SECURITY.md"))
+        self.assertIn(".github", DIST_PATHS)
+        self.assertTrue(_is_dist_allowed(".github/ISSUE_TEMPLATE/config.yml"))
+        self.assertTrue(_is_dist_allowed("templates/project_knowledge/boundaries.md"))
+        self.assertTrue(_is_dist_allowed("templates/AGENTS.md"))
+
     def test_dist_filtering_allows_plugins_and_excludes_all_dogfooding(self):
         from scripts.sync_dist_branch import _is_dist_allowed
         # Allowed files

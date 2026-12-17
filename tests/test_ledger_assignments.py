@@ -187,7 +187,15 @@ class AssignmentFixtureTest(unittest.TestCase):
         self.assertIn("[RECORD_STEP_REFUSED]", err)
         self.assertIn(reason, err)
         self.assertEqual(self._snapshot(), before, "a refusal writes nothing")
-        self.assertEqual(sorted(self.root.rglob("*.lock")), [], "no lock may survive")
+        # Lane A (defect 02): a refused run may still have taken the ledger
+        # lock, and a writer never removes the lock file after release —
+        # only a lock whose base file exists may survive a refusal.
+        unexpected = [
+            str(p.relative_to(self.root))
+            for p in self.root.rglob("*.lock")
+            if not p.with_name(p.name[: -len(".lock")]).exists()
+        ]
+        self.assertEqual(sorted(unexpected), [], "only the ledger locks may survive")
         return err
 
 

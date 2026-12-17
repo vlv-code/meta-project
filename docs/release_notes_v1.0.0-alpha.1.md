@@ -1,5 +1,7 @@
 # Meta-Project v1.0.0-alpha.1
 
+> Snapshot: historical release record for v1.0.0-alpha.1 (2026-11-10); facts are frozen at the release date and are not updated.
+
 > [!WARNING]
 > **Active Development & Experimental Status (Alpha)**
 > Meta-Project is currently under rapid iterative development and empirical testing. Specifications, boundary rules, CLI utilities, and skill formats may evolve based on real-world findings.

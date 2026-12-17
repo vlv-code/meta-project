@@ -63,7 +63,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from scripts.verify_identity import (
@@ -86,8 +86,10 @@ except ImportError:  # direct script execution: python scripts/manage_reports.py
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.manage_reports import ...)
     from scripts._common import _error_envelope
+    from scripts._privacy import classify as _privacy_classify
 except ImportError:  # direct script execution: python scripts/manage_reports.py
     from _common import _error_envelope
+    from _privacy import classify as _privacy_classify
 
 
 try:
@@ -398,6 +400,24 @@ def build_cli_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _load_json_object_file(
+    path_str: Optional[str], flag_name: str
+) -> Tuple[Optional[Dict[str, Any]], int]:
+    """Load a UTF-8 (with optional BOM) JSON object file cleanly (fail-closed rc=1)."""
+    if not path_str:
+        return {}, 0
+    try:
+        with open(path_str, "r", encoding="utf-8-sig") as f:
+            data = json.load(f)
+    except Exception as e:
+        sys.stderr.write(f"Error: cannot read {flag_name} '{path_str}': {e}\n")
+        return None, 1
+    if not isinstance(data, dict):
+        sys.stderr.write(f"Error: {flag_name} content must be a JSON object\n")
+        return None, 1
+    return data, 0
+
+
 def _emit_invalid_report_envelope(report_path: Path, errors: List[str]) -> None:
     """Writes the INVALID_REPORT envelope (Wave E) for a failed report
     verification. Presentation only: verdicts and rc are unchanged."""
@@ -427,6 +447,26 @@ def _emit_stale_input_envelope(report_path: Path, reason: str) -> None:
         "restore git operation (or resolve the recorded git failure), then "
         "re-run 'latest' to re-certify freshness",
     ) + "\n")
+
+
+def _privacy_findings_report(findings: List[Any]) -> Dict[str, Any]:
+    """The machine-readable privacy summary of a verified report's text
+    (Assignment 13 P3): counts per severity plus one entry per finding with
+    line, category, severity and digest8 — never the matched value."""
+    return {
+        "block": sum(1 for f in findings if f.severity == "BLOCK"),
+        "review": sum(1 for f in findings if f.severity == "REVIEW"),
+        "info": sum(1 for f in findings if f.severity == "INFO"),
+        "findings": [
+            {
+                "line": f.line,
+                "category": f.category,
+                "severity": f.severity,
+                "digest8": f.digest8,
+            }
+            for f in findings
+        ],
+    }
 
 
 def main() -> int:
@@ -504,15 +544,15 @@ def main() -> int:
                 sys.stderr.write(f"Error: {pid_err}\n")
                 return 2
 
-            scenario = {}
-            if args.scenario_file:
-                with open(args.scenario_file, "r", encoding="utf-8") as f:
-                    scenario = json.load(f)
+            scenario, rc = _load_json_object_file(args.scenario_file, "--scenario-file")
+            if rc != 0:
+                return rc
+            assert scenario is not None
 
-            extra_data = {}
-            if args.data_file:
-                with open(args.data_file, "r", encoding="utf-8") as f:
-                    extra_data = json.load(f)
+            extra_data, rc = _load_json_object_file(args.data_file, "--data-file")
+            if rc != 0:
+                return rc
+            assert extra_data is not None
 
             report = create_init_report(
                 repo_root=repo_root,
@@ -632,22 +672,11 @@ def main() -> int:
 
             # Load the operation payload BEFORE intake: its declared
             # changes[] participate in the admission decision (Wave D T2.1).
-            extra_data: Dict[str, Any] = {}
-            if args.data_file:
-                try:
-                    with open(args.data_file, "r", encoding="utf-8") as f:
-                        extra_data = json.load(f)
-                except Exception as e:
-                    sys.stderr.write(
-                        f"Error: cannot read --data-file "
-                        f"'{args.data_file}': {e}\n"
-                    )
-                    return 1
-            if not isinstance(extra_data, dict):
-                sys.stderr.write(
-                    "Error: --data-file content must be a JSON object\n"
-                )
-                return 1
+            loaded_data, rc = _load_json_object_file(args.data_file, "--data-file")
+            if rc != 0:
+                return rc
+            assert loaded_data is not None
+            extra_data: Dict[str, Any] = loaded_data
 
             # Intake admission (audit §5 + Guardian Step 64 finding): a
             # manage operation is authorized ONLY by an admitted init report
@@ -821,21 +850,11 @@ def main() -> int:
                 sys.stderr.write(f"Error: {pid_err}\n")
                 return 2
 
-            extra_data: Dict[str, Any] = {}
-            if args.data_file:
-                try:
-                    with open(args.data_file, "r", encoding="utf-8") as f:
-                        extra_data = json.load(f)
-                except Exception as e:
-                    sys.stderr.write(
-                        f"Error: cannot read --data-file '{args.data_file}': {e}\n"
-                    )
-                    return 1
-            if not isinstance(extra_data, dict):
-                sys.stderr.write(
-                    "Error: --data-file content must be a JSON object\n"
-                )
-                return 1
+            loaded_data, rc = _load_json_object_file(args.data_file, "--data-file")
+            if rc != 0:
+                return rc
+            assert loaded_data is not None
+            extra_data: Dict[str, Any] = loaded_data
 
             proposals = extra_data.get("proposals")
             if not isinstance(proposals, list) or not proposals:
@@ -984,8 +1003,22 @@ def main() -> int:
             return 1
         try:
             with open(report_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
+                raw_text = f.read()
+            data = json.loads(raw_text)
             errors = _validate_report_in(data, args.type, Path(args.repo_root))
+            # Privacy stage (Assignment 13 P3): the exported report fields go
+            # through the classifier — a BLOCK-severity finding fails the
+            # verify like a schema error; REVIEW/INFO findings are reported
+            # on the valid path, never fatal. The matched value is never
+            # printed: only the category, the line and the digest8.
+            privacy_findings = _privacy_classify(raw_text)
+            privacy_blocks = [f for f in privacy_findings if f.severity == "BLOCK"]
+            if privacy_blocks:
+                errors = errors + [
+                    f"privacy BLOCK: {f.category} at line {f.line} "
+                    f"(digest8={f.digest8})"
+                    for f in privacy_blocks
+                ]
             if errors:
                 _emit_invalid_report_envelope(report_path, errors)
                 if args.json:
@@ -1013,11 +1046,19 @@ def main() -> int:
                             "report_type": data.get("report_type"),
                             "run_id": data.get("run_id"),
                             "status": data.get("status"),
+                            "privacy": _privacy_findings_report(privacy_findings),
                         }
                     )
                 )
             else:
                 print(f"[OK] Report '{report_path}' is valid.")
+                for finding in privacy_findings:
+                    if finding.severity != "BLOCK":  # a BLOCK never reaches here
+                        print(
+                            f"[PRIVACY-{finding.severity}] {report_path}:"
+                            f"{finding.line}: {finding.category} "
+                            f"(digest8={finding.digest8})"
+                        )
             return 0
         except Exception as e:
             sys.stderr.write(_error_envelope(

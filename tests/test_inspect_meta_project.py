@@ -355,6 +355,91 @@ class TestInspectMetaProject(unittest.TestCase):
         self.assertEqual(data["recommended_action"], "diagnose_and_repair")
         self.assertIn(".agents/project_knowledge/boundaries.md", data["missing_components"])
 
+    # -------------------------------------------------------------------------
+    # Lane D (defect 08): a missing canonical knowledge slice is never HEALTHY_*
+    # — PARTIAL_CORRUPTED with the absent file named in missing_components and
+    # a restore-from-Git-first recommendation. The adversarial lock (all five
+    # present keeps today's verdict) is test_state_healthy_registered above;
+    # the scenario tables know no scenario that legitimately lacks a slice
+    # (init materializes all five in every scenario — verified against
+    # skills/init-meta-project/references/scenarios.md and the scenario
+    # validation tables), so nothing is exempt.
+    # -------------------------------------------------------------------------
+    def _assert_missing_slice_is_visible(self, name):
+        (self.root / ".agents" / "project_knowledge" / name).unlink()
+        proc = self.run_inspect(["--repo-root", str(self.root), "--json"])
+        self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}")
+        data = json.loads(proc.stdout)
+        self.assertNotIn("HEALTHY", data["state"])
+        self.assertEqual(data["state"], "PARTIAL_CORRUPTED")
+        self.assertEqual(data["recommended_action"], "diagnose_and_repair")
+        rel = f".agents/project_knowledge/{name}"
+        self.assertIn(rel, data["missing_components"])
+        rec = (data.get("recommendation") or "").lower()
+        self.assertIn("git", rec, "the recommendation must offer Git restore first")
+        self.assertIn("restore", rec)
+
+    def test_state_partial_corrupted_missing_architecture(self):
+        self._create_minimal_metaproject()
+        self._assert_missing_slice_is_visible("architecture.md")
+
+    def test_state_partial_corrupted_missing_weak_spots(self):
+        self._create_minimal_metaproject()
+        self._assert_missing_slice_is_visible("weak_spots.md")
+
+    def test_state_partial_corrupted_missing_observations(self):
+        self._create_minimal_metaproject()
+        self._assert_missing_slice_is_visible("observations.md")
+
+    def test_state_partial_corrupted_missing_tasks(self):
+        self._create_minimal_metaproject()
+        (self.root / ".agents" / "project_knowledge" / "tasks.md").unlink()
+        proc = self.run_inspect(["--repo-root", str(self.root), "--json"])
+        self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}")
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["state"], "PARTIAL_CORRUPTED")
+        self.assertIn(".agents/project_knowledge/tasks.md", data["missing_components"])
+        # --facts-digest keeps its nulls: the absent slice hashes as null and
+        # the state change never leaks into the locked digest key set.
+        proc_d = self.run_inspect(["--repo-root", str(self.root), "--facts-digest"])
+        self.assertEqual(proc_d.returncode, 0, f"stderr: {proc_d.stderr}")
+        digest = json.loads(proc_d.stdout)
+        self.assertIsNone(digest["slices"][".agents/project_knowledge/tasks.md"])
+        self.assertEqual(
+            sorted(digest.keys()),
+            ["capabilities", "facts_digest_version", "harness", "installation", "slices", "state"],
+        )
+
+    # -------------------------------------------------------------------------
+    # Lane D (defect 12): the first run inside the distribution — plugin.json
+    # present, no registry — the report carries a distribution_notice; a
+    # genuine legacy installation (no plugin.json) is unchanged.
+    # -------------------------------------------------------------------------
+    def test_state_legacy_carries_distribution_notice_with_plugin_json(self):
+        self._create_minimal_metaproject()
+        (self.root / ".agents" / "meta-project.json").unlink()
+        (self.root / "plugin.json").write_text(
+            json.dumps({"name": "meta-project"}), encoding="utf-8"
+        )
+        proc = self.run_inspect(["--repo-root", str(self.root), "--json"])
+        self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}")
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["state"], "LEGACY_UNREGISTERED")
+        self.assertEqual(data["recommended_action"], "adopt_legacy")
+        notice = data.get("distribution_notice")
+        self.assertTrue(notice, "the distribution checkout must carry the notice")
+        self.assertIn("target repository", notice)
+
+    def test_state_legacy_without_plugin_json_has_no_distribution_notice(self):
+        self._create_minimal_metaproject()
+        (self.root / ".agents" / "meta-project.json").unlink()
+        proc = self.run_inspect(["--repo-root", str(self.root), "--json"])
+        self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}")
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["state"], "LEGACY_UNREGISTERED")
+        self.assertEqual(data["recommended_action"], "adopt_legacy")
+        self.assertFalse(data.get("distribution_notice"))
+
     def test_state_partial_corrupted_malformed_json_registry(self):
         self._create_minimal_metaproject()
         (self.root / ".agents" / "meta-project.json").write_text("{ malformed json", encoding="utf-8")
@@ -680,6 +765,11 @@ class TestDetectHostHarness(unittest.TestCase):
     3. CODEX_HOME removed from the codex signature: machine-scoped
        (user-level Codex installation leaks into any harness), not session
        evidence. CODEX_AGENT stays.
+    4. Lane D (defect 11, plan 2026-12-16): CODEX_SESSION_ID and
+       CODEX_THREAD_ID — the session-scoped variables codex-rs injects in
+       every session (inject_session_env / shell_environment.rs) — lead the
+       codex signature; CODEX_AGENT stays as the fallback, the way the ZCode
+       legacy markers do.
     """
 
     def setUp(self):
@@ -711,7 +801,7 @@ class TestDetectHostHarness(unittest.TestCase):
         self.assertEqual(detect_host_harness(env=env), "claude-code")
 
     def test_codex_home_alone_is_machine_noise_not_codex(self):
-        env = {"CODEX_HOME": "C:/Users/x/.codex"}
+        env = {"CODEX_HOME": "C:/Users/x/.codex"}  # PRIVACY-WAIVE: LOCAL_USER_PATH
         self.assertIsNone(
             detect_host_harness(env=env),
             "CODEX_HOME is machine-scoped (user installation) and must not "
@@ -720,6 +810,35 @@ class TestDetectHostHarness(unittest.TestCase):
 
     def test_codex_agent_attests_codex(self):
         self.assertEqual(detect_host_harness(env={"CODEX_AGENT": "1"}), "codex")
+
+    def test_codex_session_vars_attest_codex(self):
+        """Lane D (defect 11): the codex-rs session variables lead the signature."""
+        self.assertEqual(detect_host_harness(env={"CODEX_SESSION_ID": "sess_x"}), "codex")
+        self.assertEqual(detect_host_harness(env={"CODEX_THREAD_ID": "thr_x"}), "codex")
+
+    def test_codex_session_vars_empty_values_attest_nothing(self):
+        self.assertIsNone(
+            detect_host_harness(env={"CODEX_SESSION_ID": "", "CODEX_THREAD_ID": ""})
+        )
+
+    def test_codex_vars_never_steal_an_earlier_harness(self):
+        """Adversarial: codex vars must not flip a harness checked earlier."""
+        self.assertEqual(
+            detect_host_harness(env={"CODEX_SESSION_ID": "s", "CLAUDE_CODE": "1"}),
+            "claude-code",
+        )
+        self.assertEqual(
+            detect_host_harness(env={"CODEX_THREAD_ID": "t", "CURSOR_AGENT": "1"}),
+            "cursor",
+        )
+        self.assertEqual(
+            detect_host_harness(env={"CODEX_SESSION_ID": "s", "ZCODE_SESSION_ID": "z"}),
+            "zcode",
+        )
+        self.assertEqual(
+            detect_host_harness(env={"CODEX_AGENT": "a", "ANTIGRAVITY_AGENT": "1"}),
+            "antigravity",
+        )
 
     def test_antigravity_env_still_detected(self):
         self.assertEqual(
@@ -1720,21 +1839,28 @@ class TestAgentsMdSection7Annotations(unittest.TestCase):
     """Verify Section 7 in AGENTS.md annotates role bindings to installations."""
 
     def test_section_7_role_annotations(self):
+        # Changed assertion, named with its reason (Assignment 12, lane F,
+        # plan 2026-12-16): the four Section 7 profile links are absolute
+        # dev-branch URLs — the distribution branch carries no .agents/team/,
+        # and the DIST_PATHS link-integrity lock of the same lane requires
+        # every relative link of a packaged passport to resolve there. The
+        # installation annotations stay locked exactly as before.
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        base = "https://github.com/vlv-code/meta-project/blob/dev/.agents/team/"
         self.assertIn(
-            "[Intake Dispatcher](.agents/team/agent-intake-dispatcher/profile.md) [ag-main: standalone, zc-main: orchestrator-hosted]",
+            f"[Intake Dispatcher]({base}agent-intake-dispatcher/profile.md) [ag-main: orchestrator-hosted, zc-main: orchestrator-hosted]",
             agents_md,
         )
         self.assertIn(
-            "[Lead Developer](.agents/team/agent-dev-lead/profile.md) [ag-main, zc-main]",
+            f"[Lead Developer]({base}agent-dev-lead/profile.md) [ag-main, zc-main]",
             agents_md,
         )
         self.assertIn(
-            "[Quality & Meta-Architecture Guardian](.agents/team/agent-quality-guardian/profile.md) [ag-main, zc-main]",
+            f"[Quality & Meta-Architecture Guardian]({base}agent-quality-guardian/profile.md) [ag-main, zc-main]",
             agents_md,
         )
         self.assertIn(
-            "[GitHub Steward & Release Captain](.agents/team/agent-github-steward/profile.md) [ag-main, zc-main]",
+            f"[GitHub Steward & Release Captain]({base}agent-github-steward/profile.md) [ag-main, zc-main]",
             agents_md,
         )
 

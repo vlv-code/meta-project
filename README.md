@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://www.python.org/)
-[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0--beta.8-orange.svg)](CHANGELOG.md)
+[![Status: Alpha](https://img.shields.io/badge/Status-1.0.0-orange.svg)](CHANGELOG.md)
 [![CI](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml/badge.svg)](https://github.com/vlv-code/meta-project/actions/workflows/ci.yml)
 [![Boosty](https://img.shields.io/badge/Donate-Boosty-F15F2C.svg)](https://boosty.to/oovlvoo)
 [![USDT TON](https://img.shields.io/badge/Donate-USDT%20TON-26A17B.svg)](#support-the-project)
@@ -12,7 +12,7 @@
 <!-- META-PROJECT:ENTRY:BEGIN -->
 [![Built with Meta-Project](https://img.shields.io/badge/Built%20with-Meta--Project-blueviolet)](https://github.com/vlv-code/meta-project)
 
-Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/boundaries.md](.agents/project_knowledge/boundaries.md)  
+Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/boundaries.md](https://github.com/vlv-code/meta-project/blob/dev/.agents/project_knowledge/boundaries.md)  
 *To inspect, configure, or adapt your environment, run `python scripts/inspect_meta_project.py` or invoke the `init-meta-project` skill.*
 <!-- META-PROJECT:ENTRY:END -->
 
@@ -45,7 +45,7 @@ Context organization framework and separation of concerns between permanent rule
 
 ## Installation
 
-Install Meta-Project as a plugin or package across Claude Code, Cursor, Codex, Gemini CLI, or Agent Plugins:
+Install Meta-Project as a plugin or package across Claude Code, ZCode, Google Antigravity, Cursor, Codex, Gemini CLI, or Agent Plugins:
 
 ### Claude Code (plugin marketplace)
 
@@ -54,6 +54,24 @@ claude plugin marketplace add vlv-code/meta-project
 ```
 
 Then inside Claude Code: `/plugin install meta-project`
+
+### ZCode
+
+ZCode consumes the same plugin package as Claude Code: the marketplace named `meta-project` with the source `https://github.com/vlv-code/meta-project.git`, and the plugin `meta-project`. Hooks can also be wired locally:
+
+```bash
+python hooks/install.py install --harness zcode
+```
+
+### Google Antigravity (native plugin manifest)
+
+The repository-root `hooks.json` is the native Antigravity plugin manifest (`meta-project-guard`: `SessionStart`, `PreToolUse` with `--red-policy ask`, `PostToolUse`, `PreInvocation`). Hooks can also be wired locally:
+
+```bash
+python hooks/install.py install --harness antigravity
+```
+
+On an `orchestrator-hosted` installation the `relay-handoff` skill delivers Handoff Packets through the app's own `agentapi` CLI (the `push` helper of `scripts/handoff_channel.py`).
 
 ### Agent Plugins (VS Code, Cursor, Copilot, Codex)
 
@@ -124,7 +142,7 @@ After initialization, the following standardized structure is created in any tar
 
 ## Repository Inspection & Canonical States
 
-Meta-Project features a deterministic, zero-write inspection engine (`scripts/inspect_meta_project.py`) using only the Python 3.10+ standard library. It classifies any repository into one of 8 canonical states and evaluates readiness across 5 capability dimensions (`read_instructions`, `local_checks`, `skills`, `roles`, `hooks`):
+Meta-Project features a deterministic, zero-write inspection engine (`scripts/inspect_meta_project.py`) using only the Python 3.10+ standard library. Inside the framework's own checkout the inspector reports a `distribution_notice` — nothing is installed there; the `CONTEXT_UNRESOLVED` row below is the answer for a target repository. It classifies any repository into one of 8 canonical states and evaluates readiness across 5 capability dimensions (`read_instructions`, `local_checks`, `skills`, `roles`, `hooks`):
 
 | State Code | Canonical State | Criteria & Signatures | Action & Strategy |
 | :--- | :--- | :--- | :--- |
@@ -155,7 +173,7 @@ Project vocabulary used across this README, the skills, and the scripts — ever
 
 | Term | Definition | Canonical source |
 | :--- | :--- | :--- |
-| North Stars | The project's non-negotiable invariants. | [Framework Philosophy and Vision (RU)](docs/framework_philosophy_and_vision.md) |
+| North Stars | The project's non-negotiable invariants. | [templates/AGENTS.md (§1)](templates/AGENTS.md); rationale: [Framework Philosophy and Vision (RU)](docs/framework_philosophy_and_vision.md) |
 | Passport | The root `AGENTS.md`: invariants plus navigation to the knowledge slices. | [templates/AGENTS.md](templates/AGENTS.md) |
 | Knowledge slice | A themed knowledge file under `.agents/project_knowledge/`, read just in time. | [templates/project_knowledge/](templates/project_knowledge/) |
 | Zones | Green (autonomous) / Yellow (mandatory verification) / Red (explicit user confirmation only). | [templates/project_knowledge/boundaries.md](templates/project_knowledge/boundaries.md) |
@@ -166,7 +184,7 @@ Project vocabulary used across this README, the skills, and the scripts — ever
 | Facts digest | SHA-256 fingerprints of the slices so unchanged ones need not be re-read (`inspect --facts-digest`). | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
 | Decision-RTL | The template for justifying an architectural decision. | [Framework Philosophy and Vision (RU)](docs/framework_philosophy_and_vision.md) |
 | Astra primitives | Names for 4 existing operations: deterministic survey, identity admission, report intake, observation recording. | [docs/primitives.md](docs/primitives.md) |
-| Harness | An agent environment (Claude Code, Cursor, Windsurf, ZCode, ...) detected from environment signatures. | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
+| Harness | An agent environment (Claude Code, Cursor, Windsurf, ZCode, Google Antigravity, ...) detected from environment signatures. | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
 | Installation | An entry in `.agents/meta-project.json` registering a harness in this repository. | [Architecture Decision Records and Roadmap (RU)](docs/decisions_and_roadmap.md) |
 | Deployment modes | Shared (committed to Git) / invisible overlay (local only). | [Deployment Modes (Quickstart #6)](#6-deployment-modes-shared-repo-level-vs-invisible-overlay) |
 | Interaction modes | The handoff topology of an `orchestrator-hosted` installation: `route` (every hop mediated by the intake dispatcher) or `chain` (recorded roster peers exchange Handoff Packets directly); declared in the registry (`orchestration.interaction_mode`), read by a role from the mode line of its task's Assignment, fail-closed to `route`. | [Canonical Architecture Decisions & Lessons Learned (EN) — ADR #27](docs/decisions_and_roadmap.en.md) |
@@ -208,6 +226,7 @@ Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zon
   - `scripts/inspect_meta_project.py` — Zero-dependency deterministic inspection engine evaluating the 8 canonical repository states, capability matrix, and worktree awareness (supports `--json`, `--read-only`, and `--harness`/`--installation` runtime context).
   - `scripts/check_boundaries.py` — Zero-dependency Boundary Gate CLI enforcing Green/Yellow/Red zones and Default Deny (Black Zone) on Git diffs locally and in GitHub Actions CI (supports `--audit-tree` for 100% path coverage and `--install-hook` for pre-commit installation; the installed hook admits a user-sanctioned Red Zone change only via the explicit `META_PROJECT_ALLOW_RED_ZONE=1` commit environment).
     Enforcement against self-certification is handled in CI (trusted-base gate); the local pre-commit hook is a convenience layer, and `META_PROJECT_ALLOW_RED_ZONE=1` is a local operator override.
+    In CI the gate also accepts a SHA-bound maintainer sanction carried by an incoming push (`--sanction-file` + `--sanction-base-sha` + `--sanction-actor`, verified against the pre-push base SHA and the authorized maintainer — the `CODEOWNERS` owner).
   - `scripts/compact_memory.py` — Context Rot Shield utility automatically rotating oversized observation tables (>20 rows) and completed tasks into `.agents/project_knowledge/archive/`, retaining permanent `[pin]` invariants with cross-platform file locking (`msvcrt`/`fcntl`).
   - `scripts/sync_templates.py` — Zero-dependency utility synchronizing canonical templates into embedded skills, byte-copying canonical sources into the init lazy-load pilot `resources/` payload, and maintaining 1-to-1 parity between `skills/` and `.agents/skills/` (with `--check` mode for CI).
   - `scripts/record_obs.py` — Zero-dependency CLI for atomic observation logging into `observations.md` with a unified 16-category vocabulary shared with the skill documentation, Markdown pipe escaping, `--actor-id` attribution, and file locking.
@@ -215,11 +234,17 @@ Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zon
   - `scripts/manage_reports.py` — Zero-dependency report engine for init/manage/update/tune scenario reports: canonical schemas (`templates/reports/`), deterministic run IDs, staleness and intake admission checks (`latest`/`verify` accept `--type {init,manage,update,tune}`).
   - `scripts/update_meta_project.py` — Managed update engine (SHA-pinned, atomic, journaled): read-only `check`/`plan`, atomic `apply` with rollback journal, approved-plan integrity and update report, offline cache fallback (dead origin + exact SHA + integral cache), runtime-layout target mapping, manifest `resource` component mapping, `--adopt-existing` sha-match adoption, and `restore` of the engine's own changes.
   - `scripts/triage_incident.py` — Zero-dependency epistemic triage CLI implementing deterministic subcommands: `probe`, `record-evidence`, `promote` (fail-closed gate preventing premature fix tasks), `close-probe` (closes a verified probe in place), `check-tasks`, and `artifact` comparison.
+  - `scripts/record_step.py` — Fail-closed ledger CLI writing validated task-step rows and dispatcher Assignments into `tasks.md` (`--open/--done/--close`, `--assignment-open/--assignment-close/--assignment-mode/--assignment-recount`); every write lands one telemetry row in the acting role's profile and requires a qualified `--actor-id`.
+  - `scripts/dist_battery.py` — Distribution acceptance battery: mirrors the distribution content of the working tree into a scratch directory outside the repository and runs the full test battery inside the mirror.
+  - `scripts/handoff_channel.py` — Handoff packet inbox and relay channel tooling (internal, supporting `relay-handoff`): `send`/`list`/`read`/`ack`/`delivered` (`read --path-only` / `--out` for large packets), the Claude Code stdio channel provider (`serve`), the Antigravity carrier (`push` through the app's own `agentapi` CLI, optional `--title`/`--model`) with the conversation lifecycle commands `conv-create-idle`/`conv-status`/`conv-update`/`conv-list` for the intake dispatcher on an `orchestrator-hosted` Antigravity installation (loopback-only client), and the self-test `doctor`.
+  - `scripts/sync_dist_branch.py` — Distribution mirror utility (internal, backing `.github/workflows/sync-dist.yml`): mirrors the distribution content of a source branch (default `origin/dev`) into the distribution branch of the current working tree (default `main`); dry-run by default.
 - **`hooks/`**:
   - `hooks/install.py` — Zero-dependency multi-harness hook installer (`install`/`verify`/`uninstall` for Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex, and local Git `pre-commit`).
   - `hooks/dispatch.py` — Zero-dependency event dispatcher mapping `pre-tool-use` (boundary gate, `Bash`/`run_command` anti-bypass guard, the CSRF-token print guard and the agentapi monopoly guard — fail-closed, matched by command position, honest boundary in `skills/relay-handoff/references/dispatcher-loop.md` — and, on `orchestrator-hosted` installations with launch records, the mode-aware session-tool red line and the ledger-write guard of the interaction topology), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation`, and `session-start` (<4000-character context injection) with strict stdout purity.
   - `hooks/hooks.json` — Native plugin hooks manifest for Claude Code / ZCode registering `SessionStart`, `PreToolUse` (`--red-policy ask`), `PostToolUseFailure`, and `PreCompact`.
   - `hooks.json` — Native Antigravity plugin-root hooks manifest (`meta-project-guard`: `SessionStart`, `PreToolUse` with `--red-policy ask`, `PostToolUse`, `PreInvocation`).
+
+The two Antigravity command guards (the CSRF-token print guard and the agentapi monopoly guard) prevent casual disclosure and casual monopoly calls from a command line; they are not a sandbox — a role with a shell reaches the environment through code (python, node, a compiled program) and runs the carrier through variable indirection, a script file, an `-EncodedCommand` payload, code embedding or an unknown interpreter or launcher. The full honest-boundary declaration lives verbatim in [skills/relay-handoff/references/dispatcher-loop.md](skills/relay-handoff/references/dispatcher-loop.md).
 - **`docs/`**:
   - `docs/decisions_and_roadmap.md` — Architecture Decision Records (canonical range ADR #14–#23, Polyglot Monorepo Incident, and Split-Runtime Silent-Failure Incident §10) and roadmap.
   - `docs/test_report_alpha_skill.md` — Empirical test report from test cycles (Tests 1–6) on a sample bot service.
@@ -240,9 +265,8 @@ To enable autonomous agents to discover and respect Meta-Project passports (`AGE
 | **Open Agent Runners** | `~/AGENTS.md` | Copy `templates/global/AGENTS.md` |
 
 ### 2. Connecting Skills to the Agent Environment
-Copy the meta-project skills (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project`) to your agent environment's skill directory:
-- For Google Antigravity: `~/.gemini/config/skills/<skill-name>`
-- Or use locally as part of your tooling suite.
+Install the full plugin or package for your harness (see [Installation](#installation)) — it ships all twelve skills (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project`, and eight more).
+Per-skill copies are not the deployment path: `sync-architecture` is the only standalone skill; the other eleven require the repository's `scripts/` and `templates/` to run (see the note in [Installation](#installation)).
 
 ### 3. Project Initialization
 Navigate to the root of any target repository and issue the command to the agent:
@@ -266,6 +290,8 @@ To safely archive or resize agent roles without data loss:
 Decommission agent team using decommission-meta-project skill
 ```
 
+On an `orchestrator-hosted` installation the canonical team is the quad: `agent-intake-dispatcher` (intake, decomposition, and routing), `agent-dev-lead` (implementation), `agent-quality-guardian` (independent integrity audit), and `agent-github-steward` (git hygiene and release governance). Under the default `route` interaction mode every hop between role chats is mediated by the intake dispatcher, and it is the only role allowed to use the session tools; under `chain` recorded roster peers exchange Handoff Packets directly (ADR #27 in [docs/decisions_and_roadmap.en.md](docs/decisions_and_roadmap.en.md)). The optional `relay-handoff` skill (scenario `handoff_relay: enabled`) delivers the packets, and `relaunch-team` recreates the role chats recorded at launch.
+
 #### Tier 0 (Micro) Mode (<3–5k LOC)
 For compact repositories, avoid multi-role overhead using two lightweight options via `manage-meta-project`:
 - **Solo (No Team):** Operate directly with your primary agent under machine-enforced boundary gates.
@@ -283,7 +309,7 @@ Meta-Project supports two usage scenarios:
 - **Shared Repo-Level (Team / Open Standard):**  
   `AGENTS.md` and `.agents/` are committed to Git. Rules, architecture maps, and risk logs are shared across all developers, agents, and CI pipelines.
 - **Invisible Overlay (Personal Dashboard for Third-Party/Work Repos):**  
-  `AGENTS.md` and `.agents/` are added to the target project's local `.git/info/exclude`. The agent gains full access to meta-knowledge on your local machine, keeping Git commits completely clean in external repositories.
+  `AGENTS.md` and `.agents/` are added to the target project's local `.git/info/exclude`, keeping them out of Git. The mode is experimental: the scaffold also edits `.gitignore` and deploys `scripts/`, which stay visible in the repository.
 
 #### Optional Easter Egg Badge
 To indicate that a project is designed or maintained with an agentic environment, add the badge to its `README.md`:
@@ -303,6 +329,10 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 # Fast parallel execution across all available CPU cores:
 python tests/run_parallel.py
+
+# Distribution acceptance battery: mirrors the distribution content into a scratch
+# directory outside the repository and runs the full test battery inside the mirror:
+python scripts/dist_battery.py
 ```
 
 Tests have zero external dependencies and run on any platform with Python 3.10+.
@@ -331,6 +361,8 @@ Meta-Project is in active development, and community contributions are very welc
 Please review [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a Pull Request.
 
 All version changes are tracked in [CHANGELOG.md](CHANGELOG.md).
+
+**Versioning policy:** `1.0.0-alpha.*` — breaking changes are allowed at any time (pre-contract phase). `1.0.0-beta.*` — backward compatibility within the beta line is a stated goal; breaking changes land only when the minor series is bumped (`1.0.0-beta.N` → `1.1.0-alpha.1`, never as a patch/pre-release bump inside `1.0.0-beta.*`), each with a migration note. `>=1.0.0` — strict SemVer.
 
 ---
 

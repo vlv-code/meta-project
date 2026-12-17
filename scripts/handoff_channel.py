@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import ipaddress
 import json
 import math
 import os
@@ -54,6 +55,8 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, TextIO, Tuple
 
@@ -68,6 +71,7 @@ try:  # shared helpers (ADR #22): package-style import
     from scripts.verify_identity import (
         evaluate_actor_admission,
         load_registry,
+        resolve_conversation_identity,
         resolve_handoff_relay_policy,
         resolve_interaction_mode,
         validate_identity_registry,
@@ -83,6 +87,7 @@ except ImportError:  # direct script execution: python scripts/handoff_channel.p
     from verify_identity import (
         evaluate_actor_admission,
         load_registry,
+        resolve_conversation_identity,
         resolve_handoff_relay_policy,
         resolve_interaction_mode,
         validate_identity_registry,
@@ -975,23 +980,21 @@ def _role_dirs(repo_root: Path, role_id: str) -> Tuple[Path, Path]:
     return role_root / "inbox", role_root / "delivered"
 
 
-def _atomic_write_packet(inbox_dir: Path, filename: str, packet: Dict[str, Any]) -> Path:
-    inbox_dir.mkdir(parents=True, exist_ok=True)
-    target = inbox_dir / filename
-    serialized = json.dumps(packet, indent=2, ensure_ascii=False) + "\n"
+def _atomic_write_text(target: Path, text: str, *, suffix: str = ".tmp") -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
     tmp_path: Optional[str] = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
             newline="\n",
-            dir=str(inbox_dir),
+            dir=str(target.parent),
             prefix=".tmp-",
-            suffix=".json",
+            suffix=suffix,
             delete=False,
         ) as fh:
             tmp_path = fh.name
-            fh.write(serialized)
+            fh.write(text)
             fh.flush()
             try:
                 os.fsync(fh.fileno())
@@ -1006,6 +1009,11 @@ def _atomic_write_packet(inbox_dir: Path, filename: str, packet: Dict[str, Any])
             except OSError:
                 pass
     return target
+
+
+def _atomic_write_packet(inbox_dir: Path, filename: str, packet: Dict[str, Any]) -> Path:
+    serialized = json.dumps(packet, indent=2, ensure_ascii=False) + "\n"
+    return _atomic_write_text(inbox_dir / filename, serialized, suffix=".json")
 
 
 def _iter_packet_files(directory: Path) -> List[Path]:
@@ -1217,6 +1225,17 @@ def _cmd_read(args: argparse.Namespace) -> int:
     role_id = _require_valid_role(registry, args.role, "--role")
     packet_id = (args.packet or "").strip()
 
+    out_raw = getattr(args, "out", None)
+    path_only = bool(getattr(args, "path_only", False))
+    if out_raw is not None and path_only:
+        raise HandoffRelayRefusal(
+            f"{HANDOFFS_REF}/{role_id}",
+            "--out cannot be combined with --path-only",
+            "at most one of --out or --path-only",
+            "both --out and --path-only were specified",
+            "choose --path-only to print the packet path or --out <path> to write the content",
+        )
+
     inbox_dir, delivered_dir = _role_dirs(repo_root, role_id)
     found = _find_packet(inbox_dir, packet_id) or _find_packet(delivered_dir, packet_id)
     if found is None:
@@ -1227,14 +1246,53 @@ def _cmd_read(args: argparse.Namespace) -> int:
             "packet not found",
             "run 'list --include-delivered' to inspect available packet ids",
         )
-    _, packet = found
+    src_path, packet = found
+    if path_only:
+        print(str(src_path.resolve()))
+        return 0
     if args.json:
         # Wave U: the whole packet — the roster, the attempt and the mode a
         # role reads from the envelope before it acts on the body.
-        print(json.dumps(packet, indent=2, ensure_ascii=False))
+        content = json.dumps(packet, indent=2, ensure_ascii=False) + "\n"
+    else:
+        body = str(packet.get("body") or "")
+        content = body if body.endswith("\n") else body + "\n"
+
+    if out_raw is not None:
+        out_clean = out_raw.strip()
+        if not out_clean:
+            raise HandoffRelayRefusal(
+                f"{HANDOFFS_REF}/{role_id}",
+                "--out requires a non-empty file path",
+                "a target file path inside the workspace or temp directory",
+                "empty --out path",
+                "pass a valid path to --out",
+            )
+        raw_path = Path(out_clean)
+        if raw_path.is_symlink():
+            raise HandoffRelayRefusal(
+                f"{HANDOFFS_REF}/{role_id}",
+                "--out refuses symbolic link targets",
+                "a regular file path inside the workspace or temp directory",
+                str(raw_path),
+                "pass a non-symlink path inside the workspace or temp directory",
+            )
+        out_path = raw_path.resolve()
+        temp_root = Path(tempfile.gettempdir()).resolve()
+        repo_resolved = repo_root.resolve()
+        if not (out_path.is_relative_to(repo_resolved) or out_path.is_relative_to(temp_root)):
+            raise HandoffRelayRefusal(
+                f"{HANDOFFS_REF}/{role_id}",
+                "--out target path escapes the allowed workspace and temp directories",
+                f"a path under '{repo_resolved}' or '{temp_root}'",
+                str(out_path),
+                "write the packet output inside the repository or temp directory",
+            )
+        written = _atomic_write_text(out_path, content, suffix=".txt")
+        print(f"[OK] Packet {packet_id} written to {written}")
         return 0
-    body = str(packet.get("body") or "")
-    sys.stdout.write(body if body.endswith("\n") else body + "\n")
+
+    sys.stdout.write(content)
     return 0
 
 
@@ -1435,19 +1493,115 @@ def _ag_message_refusal(text: str) -> Optional[HandoffRelayRefusal]:
     return None
 
 
-def _cmd_push(args: argparse.Namespace) -> int:
-    """Lane N1: push a stored packet into an Antigravity role conversation
-    through the app's own agentapi CLI. The packet stays pending — the sender
-    marks delivery with ``delivered --via antigravity-agentapi`` as a separate
-    step (the at-least-once order). The CSRF token is never read: the helper
-    inherits the environment to the child and states only the presence of
-    ANTIGRAVITY_LS_ADDRESS."""
+def _require_push_conversation_allowed(
+    repo_root: Path, registry: Dict[str, Any], from_inst: str
+) -> None:
+    """Enforce dispatcher monopoly when push runs inside an Antigravity chat:
+    a recorded non-dispatcher role chat in route mode cannot impersonate the
+    dispatcher via --from-actor, while an unrecorded bootstrap chat stays
+    admitted for initial deployment."""
+    conversation_id = (os.environ.get("ANTIGRAVITY_CONVERSATION_ID") or "").strip()
+    if not conversation_id:
+        return
+    try:
+        conv_role_id, conv_inst_id, _conv_actor_id = resolve_conversation_identity(
+            repo_root, conversation_id
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        if "not recorded in any latest manage report" in msg:
+            return
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "the calling Antigravity conversation identity could not be verified",
+            "an unrecorded bootstrap conversation or a dispatcher conversation",
+            msg,
+            "repair the manage report launch section before calling push",
+        )
+    if conv_inst_id != from_inst:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "push cannot cross installation boundaries",
+            f"a conversation on installation '{from_inst}'",
+            f"conversation '{conversation_id}' belongs to '{conv_inst_id}'",
+            "use the --from-actor bound to this conversation's installation",
+        )
+    mode_info = resolve_interaction_mode(registry, conv_inst_id)
+    if conv_role_id != DISPATCHER_ROLE_ID and mode_info.get("mode") == "route":
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"recorded role chat '{conv_role_id}' cannot invoke push in route mode",
+            f"a conversation recorded for '{DISPATCHER_ROLE_ID}'",
+            f"ANTIGRAVITY_CONVERSATION_ID '{conversation_id}' belongs to '{conv_role_id}'",
+            "hand work over via 'send' instead of pushing from a non-dispatcher role chat",
+        )
+
+
+def _require_ag_dispatcher(
+    args: argparse.Namespace,
+) -> Tuple[Path, Dict[str, Any], str, str]:
+    """Enforce Antigravity hosted provider preconditions and dispatcher monopoly
+    (both --from-actor and ANTIGRAVITY_CONVERSATION_ID impersonation in route)."""
     repo_root = _require_repo_root(args.repo_root)
     registry = _load_and_validate_registry(repo_root)
     _require_relay_enabled(registry)
     actor_id = args.from_actor.strip()
-    _require_admitted_actor(registry, actor_id)
+    _binding, from_role, from_inst = _require_admitted_actor(registry, actor_id)
+    _require_provider_allowed(registry, AG_CARRIER_REF, from_inst)
+    if from_role != DISPATCHER_ROLE_ID:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"command is reserved for '{DISPATCHER_ROLE_ID}'",
+            f"--from-actor bound to '{DISPATCHER_ROLE_ID}'",
+            f"actor '{actor_id}' is bound to '{from_role}'",
+            "only the intake dispatcher manages or addresses Antigravity conversations; "
+            "hand work over via 'send' instead",
+        )
+    _require_push_conversation_allowed(repo_root, registry, from_inst)
+    return repo_root, registry, actor_id, from_inst
+
+
+def _validate_ag_cli_flag(raw: Optional[str], flag_name: str) -> Optional[str]:
+    """Validate optional agentapi CLI flag values (--title / --model) against
+    the cmd.exe metacharacter, control-char, and length refusal."""
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"{flag_name} must not be empty",
+            f"a non-empty value for {flag_name}",
+            f"{flag_name}={raw!r}",
+            f"omit {flag_name} or supply a valid non-empty value",
+        )
+    refusal = _ag_message_refusal(cleaned)
+    if refusal is not None:
+        raise refusal
+    return cleaned
+
+
+def _cmd_push(args: argparse.Namespace) -> int:
+    """Lane N1 + Assignment 10 H1: push a stored packet into an Antigravity role
+    conversation through the app's own agentapi CLI. The packet stays pending —
+    the sender marks delivery with ``delivered --via antigravity-agentapi`` as
+    a separate step (the at-least-once order). The CSRF token is never read:
+    the helper inherits the environment to the child and states only the
+    presence of ANTIGRAVITY_LS_ADDRESS."""
+    repo_root, registry, _actor_id, _from_inst = _require_ag_dispatcher(args)
     role_id = _require_valid_role(registry, args.role, "--role")
+
+    title = _validate_ag_cli_flag(getattr(args, "title", None), "--title")
+    model = _validate_ag_cli_flag(getattr(args, "model", None), "--model")
+    conversation = (args.conversation or "").strip() or None
+    if conversation is not None and model is not None:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "--model is not supported when targeting an existing --conversation",
+            "push without --model on send-message (model is set at conversation creation)",
+            f"--conversation={conversation!r} with --model={model!r}",
+            "omit --model when pushing to an existing conversation, or pass --model to conv-create-idle",
+        )
 
     packet_id = (args.packet or "").strip()
     inbox_dir, delivered_dir = _role_dirs(repo_root, role_id)
@@ -1479,7 +1633,6 @@ def _cmd_push(args: argparse.Namespace) -> int:
             "push the packet the target role owns",
         )
 
-    conversation = (args.conversation or "").strip() or None
     text = _ag_message_text(
         packet, first=conversation is None, full_body=args.full_body
     )
@@ -1507,9 +1660,17 @@ def _cmd_push(args: argparse.Namespace) -> int:
         )
 
     if conversation is not None:
-        argv = [cli, "send-message", conversation, text]
+        argv = [cli, "send-message"]
+        if title is not None:
+            argv.append(f"--title={title}")
+        argv.extend([conversation, text])
     else:
-        argv = [cli, "new-conversation", text]
+        argv = [cli, "new-conversation"]
+        if model is not None:
+            argv.append(f"--model={model}")
+        if title is not None:
+            argv.append(f"--title={title}")
+        argv.append(text)
 
     timeout = args.timeout_seconds
     if timeout is None:
@@ -1583,6 +1744,496 @@ def _cmd_push(args: argparse.Namespace) -> int:
             f"via {AG_CLI_NAME}"
         )
         print(json.dumps(response, ensure_ascii=False))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Subcommands: conv-* — Hardened loopback ConversationService client (Lane H2)
+# ---------------------------------------------------------------------------
+def _scrub_secret(text: str, secret: str) -> str:
+    """Defense-in-depth scrubbing ensuring secret never appears in output."""
+    if not secret:
+        return text
+    return text.replace(secret, "[REDACTED]")
+
+
+def _ag_parse_loopback_address(raw_addr: Optional[str]) -> Tuple[str, int]:
+    """Validate ANTIGRAVITY_LS_ADDRESS strictly as loopback <host>:<port> BEFORE
+    reading ANTIGRAVITY_CSRF_TOKEN. Refuses schemes, userinfo, paths, queries,
+    fragments, invalid ports, and non-loopback hosts fail-closed."""
+    if raw_addr is None or not raw_addr.strip():
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "ANTIGRAVITY_LS_ADDRESS is not set",
+            "a loopback <host>:<port> in ANTIGRAVITY_LS_ADDRESS",
+            "the variable is absent or empty",
+            "run inside an Antigravity agent terminal",
+        )
+    raw = raw_addr.strip()
+    if (
+        any(ch.isspace() for ch in raw)
+        or "://" in raw
+        or "@" in raw
+        or "/" in raw
+        or "?" in raw
+        or "#" in raw
+    ):
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "ANTIGRAVITY_LS_ADDRESS must be a bare <host>:<port> without scheme, credentials, path, or query",
+            "loopback <host>:<port>",
+            raw,
+            "provide a bare loopback host:port in ANTIGRAVITY_LS_ADDRESS",
+        )
+    if raw.startswith("["):
+        end_bracket = raw.find("]:")
+        if end_bracket <= 1:
+            raise HandoffRelayRefusal(
+                AG_CARRIER_REF,
+                "ANTIGRAVITY_LS_ADDRESS has invalid bracketed IPv6 host:port",
+                "[::1]:<port>",
+                raw,
+                "provide a valid loopback [host]:port",
+            )
+        host = raw[1:end_bracket]
+        port_str = raw[end_bracket + 2 :]
+    else:
+        if raw.count(":") != 1:
+            raise HandoffRelayRefusal(
+                AG_CARRIER_REF,
+                "ANTIGRAVITY_LS_ADDRESS must have exactly one host:port separator",
+                "loopback <host>:<port>",
+                raw,
+                "provide a bare loopback host:port in ANTIGRAVITY_LS_ADDRESS",
+            )
+        host, port_str = raw.split(":", 1)
+    if not host or not port_str.isdigit():
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "ANTIGRAVITY_LS_ADDRESS must carry a valid host and numeric port",
+            "loopback <host>:<port> with port 1..65535",
+            raw,
+            "provide a valid loopback host:port",
+        )
+    port = int(port_str)
+    if not (1 <= port <= 65535):
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "ANTIGRAVITY_LS_ADDRESS port is out of range",
+            "port 1..65535",
+            str(port),
+            "provide a valid loopback port",
+        )
+    if host.lower() != "localhost":
+        try:
+            ip_obj = ipaddress.ip_address(host)
+        except ValueError:
+            raise HandoffRelayRefusal(
+                AG_CARRIER_REF,
+                "ANTIGRAVITY_LS_ADDRESS host is not a valid loopback address",
+                "localhost, 127.0.0.1, ::1, or a loopback IP",
+                host,
+                "refuse non-loopback targets before reading ANTIGRAVITY_CSRF_TOKEN",
+            )
+        if not ip_obj.is_loopback:
+            raise HandoffRelayRefusal(
+                AG_CARRIER_REF,
+                "ANTIGRAVITY_LS_ADDRESS host is non-loopback",
+                "a loopback address (localhost, 127.0.0.1, ::1)",
+                host,
+                "ConversationService calls are strictly loopback-only",
+            )
+    return host, port
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Fail-closed HTTP redirect handler preventing header/token exfiltration."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(
+            req.full_url, code, f"HTTP redirect ({code}) refused", headers, fp
+        )
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        raise urllib.error.HTTPError(
+            req.full_url, code, f"HTTP redirect ({code}) refused", headers, fp
+        )
+
+    http_error_301 = http_error_302
+    http_error_303 = http_error_302
+    http_error_307 = http_error_302
+    http_error_308 = http_error_302
+
+
+def _ag_conv_rpc(
+    method: str,
+    payload: Dict[str, Any],
+    *,
+    timeout_seconds: int = AG_DEFAULT_TIMEOUT_SECONDS,
+) -> Dict[str, Any]:
+    """Execute one Connect-JSON POST against loopback ConversationService."""
+    host, port = _ag_parse_loopback_address(os.environ.get("ANTIGRAVITY_LS_ADDRESS"))
+    token = (os.environ.get("ANTIGRAVITY_CSRF_TOKEN") or "").strip()
+    if not token:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "ANTIGRAVITY_CSRF_TOKEN is not set",
+            "non-empty ANTIGRAVITY_CSRF_TOKEN in the Antigravity terminal environment",
+            "the variable is absent or empty",
+            "run inside an Antigravity agent terminal",
+        )
+
+    netloc = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    url = f"http://{netloc}/product.v1.ConversationService/{method}"
+    body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body_bytes,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Connect-Protocol-Version": "1",
+            "x-antigravity-csrf-token": token,
+        },
+    )
+    # Lane C (defect 03): the explicit empty ProxyHandler suppresses the default
+    # environment-derived one — build_opener skips a default handler when its
+    # class is passed again — so an HTTP_PROXY in the environment can never
+    # divert a loopback ConversationService call. The redirect refusal stays.
+    opener = urllib.request.build_opener(
+        _NoRedirectHandler(), urllib.request.ProxyHandler({})
+    )
+    try:
+        with opener.open(req, timeout=timeout_seconds) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            err_body = str(exc.reason or "")
+        detail = _ag_cap(_scrub_secret(err_body or str(exc.reason or ""), token))
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"ConversationService/{method} returned HTTP {exc.code}",
+            "HTTP 200 JSON response",
+            f"HTTP {exc.code}: {detail}",
+            "verify ConversationService reachability and request parameters",
+        )
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        detail = _ag_cap(_scrub_secret(str(exc), token))
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"ConversationService/{method} transport failure",
+            "reachable loopback ConversationService",
+            detail,
+            "verify Antigravity language server is running on ANTIGRAVITY_LS_ADDRESS",
+        )
+
+    clean_raw = _scrub_secret(raw, token)
+    try:
+        parsed = json.loads(clean_raw) if clean_raw.strip() else {}
+    except ValueError:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"ConversationService/{method} returned non-JSON response",
+            "a JSON object",
+            _ag_cap(clean_raw),
+            "inspect the ConversationService endpoint",
+        )
+    if not isinstance(parsed, dict):
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"ConversationService/{method} returned non-object JSON",
+            "a JSON object",
+            type(parsed).__name__,
+            "inspect the ConversationService response shape",
+        )
+    return parsed
+
+
+def _ag_require_answered(method: str, resp: Dict[str, Any]) -> Dict[str, Any]:
+    """Lane C (defect 04): an empty answer is a refusal, never a success.
+
+    An empty body, whitespace or ``{}`` carries no evidence that the
+    ConversationService handled the call; reporting it as success would let a
+    silent endpoint masquerade as an applied change.
+    """
+    if not resp:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"ConversationService/{method} returned an empty answer",
+            "a non-empty JSON object answering the call",
+            "empty response body (no fields at all)",
+            "verify the Antigravity language server handled the call; an empty "
+            "answer is not evidence that anything happened",
+        )
+    return resp
+
+
+def _ag_require_same_conversation(method: str, resp: Dict[str, Any], conv_id: str) -> None:
+    """Lane C (defect 04): an answer about another conversation is a refusal."""
+    resp_id = resp.get("id")
+    if isinstance(resp_id, str) and resp_id.strip() and resp_id != conv_id:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            f"ConversationService/{method} answered about another conversation",
+            f"the requested conversation id {conv_id}",
+            f"id {resp_id!r}",
+            "inspect the ConversationService endpoint and the request payload",
+        )
+
+
+def _ag_annotations_cover(requested: Dict[str, Any], candidate: Any) -> bool:
+    """True when candidate is a mapping carrying every requested value."""
+    if not isinstance(candidate, dict):
+        return False
+    return all(candidate.get(key) == value for key, value in requested.items())
+
+
+def _cmd_conv_create_idle(args: argparse.Namespace) -> int:
+    _require_ag_dispatcher(args)
+    payload: Dict[str, Any] = {}
+    project_id = (
+        args.project_id
+        if args.project_id is not None
+        else os.environ.get("ANTIGRAVITY_PROJECT_ID") or ""
+    ).strip()
+    if project_id:
+        payload["projectId"] = project_id
+    if args.title is not None and args.title.strip():
+        payload["title"] = args.title.strip()
+    if args.model is not None and args.model.strip():
+        payload["model"] = args.model.strip()
+    if args.tags:
+        payload["tags"] = [t for t in args.tags if t.strip()]
+
+    resp = _ag_conv_rpc(
+        "CreateConversation", payload, timeout_seconds=args.timeout_seconds
+    )
+    conv = resp.get("conversation") if isinstance(resp.get("conversation"), dict) else {}
+    conv_id = conv.get("id")
+    if not isinstance(conv_id, str) or not conv_id.strip():
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "CreateConversation returned no conversation.id",
+            "non-empty conversation.id",
+            repr(conv_id),
+            "inspect ConversationService CreateConversation response",
+        )
+    if args.json:
+        print(
+            json.dumps(
+                {"ok": True, "conversation_id": conv_id, "conversation": conv},
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"[OK] Created idle conversation: {conv_id}")
+    return 0
+
+
+def _cmd_conv_status(args: argparse.Namespace) -> int:
+    _require_ag_dispatcher(args)
+    conv_id = (args.conversation or "").strip()
+    if not conv_id:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "--conversation must be non-empty",
+            "a conversation UUID",
+            repr(args.conversation),
+            "pass --conversation <uuid>",
+        )
+    resp = _ag_conv_rpc(
+        "GetConversation",
+        {"conversationId": conv_id},
+        timeout_seconds=args.timeout_seconds,
+    )
+    _ag_require_answered("GetConversation", resp)
+    _ag_require_same_conversation("GetConversation", resp, conv_id)
+    state = resp.get("state") if isinstance(resp.get("state"), dict) else {}
+    annotations = resp.get("annotations") if isinstance(resp.get("annotations"), dict) else {}
+    run_state = state.get("runState") or "unknown"
+    update_time = state.get("updateTime") or ""
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "conversation_id": resp.get("id") or conv_id,
+                    "run_state": run_state,
+                    "update_time": update_time,
+                    "annotations": annotations,
+                    "conversation": resp,
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        title = annotations.get("title") or ""
+        archived = annotations.get("archived")
+        print(
+            f"[OK] Conversation {resp.get('id') or conv_id}: "
+            f"runState={run_state}, archived={archived}, title={title!r}, updateTime={update_time}"
+        )
+    return 0
+
+
+def _cmd_conv_update(args: argparse.Namespace) -> int:
+    _require_ag_dispatcher(args)
+    conv_id = (args.conversation or "").strip()
+    if not conv_id:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "--conversation must be non-empty",
+            "a conversation UUID",
+            repr(args.conversation),
+            "pass --conversation <uuid>",
+        )
+    annotations: Dict[str, Any] = {}
+    if args.title is not None:
+        annotations["title"] = args.title
+    if args.archive:
+        annotations["archived"] = True
+    elif args.unarchive:
+        annotations["archived"] = False
+    if args.pin:
+        annotations["pinned"] = True
+    elif args.unpin:
+        annotations["pinned"] = False
+    if args.tags:
+        annotations["tags"] = [t for t in args.tags if t.strip()]
+    if not annotations:
+        raise HandoffRelayRefusal(
+            AG_CARRIER_REF,
+            "conv-update requires at least one annotation change",
+            "one of --title, --archive, --unarchive, --pin, --unpin, or --tag",
+            "no annotation flags supplied",
+            "specify at least one annotation field to update",
+        )
+    # Lane C (defect 04): success is reported only on the answer's own
+    # confirmation, or on a read-back that shows the requested annotations
+    # applied. Anything else — an empty answer, another conversation, an
+    # unchanged value — is a refusal, and the requested values are never
+    # echoed back as applied.
+    try:
+        resp = _ag_conv_rpc(
+            "UpdateConversation",
+            {"conversationId": conv_id, "annotations": annotations},
+            timeout_seconds=args.timeout_seconds,
+        )
+        _ag_require_answered("UpdateConversation", resp)
+        _ag_require_same_conversation("UpdateConversation", resp, conv_id)
+        confirmed_by = ""
+        confirmed_annotations: Dict[str, Any] = {}
+        if _ag_annotations_cover(annotations, resp.get("annotations")):
+            confirmed_by = "response"
+            confirmed_annotations = resp["annotations"]
+        else:
+            readback = _ag_conv_rpc(
+                "GetConversation",
+                {"conversationId": conv_id},
+                timeout_seconds=args.timeout_seconds,
+            )
+            _ag_require_answered("GetConversation", readback)
+            _ag_require_same_conversation("GetConversation", readback, conv_id)
+            if _ag_annotations_cover(annotations, readback.get("annotations")):
+                confirmed_by = "readback"
+                confirmed_annotations = readback["annotations"]
+        if not confirmed_by:
+            raise HandoffRelayRefusal(
+                AG_CARRIER_REF,
+                "UpdateConversation returned no confirmation of the requested annotations",
+                "the response's own annotations covering every requested value, or "
+                "a read-back showing them applied",
+                "neither the answer nor the read-back carries the requested values",
+                "run conv-status to see the actual state; an unconfirmed update is "
+                "not evidence that anything was applied",
+            )
+    except HandoffRelayRefusal as exc:
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "conversation_id": conv_id,
+                        "confirmed": False,
+                        "detail": exc.reason,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+        raise
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "conversation_id": resp.get("id") or conv_id,
+                    "confirmation": confirmed_by,
+                    "annotations": confirmed_annotations,
+                    "conversation": resp,
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"[OK] Updated conversation {resp.get('id') or conv_id} (confirmed by {confirmed_by})")
+    return 0
+
+
+def _cmd_conv_list(args: argparse.Namespace) -> int:
+    _require_ag_dispatcher(args)
+    payload: Dict[str, Any] = {"includeArchived": bool(args.include_archived)}
+    if not args.all_projects:
+        project_id = (
+            args.project_id
+            if args.project_id is not None
+            else os.environ.get("ANTIGRAVITY_PROJECT_ID") or ""
+        ).strip()
+        if project_id:
+            payload["projectId"] = project_id
+    if args.tags:
+        payload["tags"] = [t for t in args.tags if t.strip()]
+    if args.page_size is not None:
+        if not (1 <= args.page_size <= 100):
+            raise HandoffRelayRefusal(
+                AG_CARRIER_REF,
+                "--page-size must be between 1 and 100",
+                "integer 1..100",
+                str(args.page_size),
+                "pass a valid --page-size in 1..100",
+            )
+        payload["pageSize"] = args.page_size
+
+    resp = _ag_conv_rpc(
+        "ListConversations", payload, timeout_seconds=args.timeout_seconds
+    )
+    _ag_require_answered("ListConversations", resp)
+    convs = resp.get("conversations") if isinstance(resp.get("conversations"), list) else []
+    next_token = resp.get("nextPageToken") or ""
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "conversations": convs,
+                    "next_page_token": next_token,
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"[OK] Listed {len(convs)} conversation(s)")
+        for item in convs:
+            if not isinstance(item, dict):
+                continue
+            ann = item.get("annotations") if isinstance(item.get("annotations"), dict) else {}
+            st = item.get("state") if isinstance(item.get("state"), dict) else {}
+            print(
+                f"  - {item.get('id', '?')} | runState={st.get('runState', '?')} | "
+                f"archived={ann.get('archived', False)} | title={ann.get('title', '')!r}"
+            )
     return 0
 
 
@@ -2433,6 +3084,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_read.add_argument(
         "--json", action="store_true", help="Print the whole packet, not only its body"
     )
+    p_read.add_argument(
+        "--path-only",
+        action="store_true",
+        help="Print the resolved absolute packet file path for direct read_file",
+    )
+    p_read.add_argument(
+        "--out",
+        default=None,
+        help="Write packet output atomically with LF line endings to <path>",
+    )
 
     p_ack = sub.add_parser("ack", help="Move a pending packet from inbox/ to delivered/")
     p_ack.add_argument("--role", required=True, help="Role id")
@@ -2467,6 +3128,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Existing conversation id; omit to start a new conversation",
     )
     p_push.add_argument(
+        "--title",
+        default=None,
+        help="Optional conversation title passed to agentapi via --title=<v>",
+    )
+    p_push.add_argument(
+        "--model",
+        default=None,
+        help="Optional model passed to agentapi new-conversation via --model=<v> (new conversations only)",
+    )
+    p_push.add_argument(
         "--full-body",
         action="store_true",
         help="Include the packet body in the message (opt-in; bounded by the same limit)",
@@ -2479,6 +3150,61 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_push.add_argument("--repo-root", default=None, help="Repository root path")
     p_push.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_conv_create = sub.add_parser(
+        "conv-create-idle",
+        help="Create an empty idle Antigravity conversation via loopback ConversationService",
+    )
+    p_conv_create.add_argument("--from-actor", required=True, help="Qualified dispatcher actor_id")
+    p_conv_create.add_argument("--title", default=None, help="Conversation title")
+    p_conv_create.add_argument("--model", default=None, help="Model alias or model ID")
+    p_conv_create.add_argument("--tag", action="append", dest="tags", default=[], help="Conversation tag (repeatable)")
+    p_conv_create.add_argument("--project-id", default=None, help="Project ID (defaults to ANTIGRAVITY_PROJECT_ID)")
+    p_conv_create.add_argument("--timeout-seconds", type=int, default=AG_DEFAULT_TIMEOUT_SECONDS)
+    p_conv_create.add_argument("--repo-root", default=None, help="Repository root path")
+    p_conv_create.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_conv_status = sub.add_parser(
+        "conv-status",
+        help="Read runState and annotations via loopback ConversationService/GetConversation",
+    )
+    p_conv_status.add_argument("--from-actor", required=True, help="Qualified dispatcher actor_id")
+    p_conv_status.add_argument("--conversation", required=True, help="Conversation UUID")
+    p_conv_status.add_argument("--timeout-seconds", type=int, default=AG_DEFAULT_TIMEOUT_SECONDS)
+    p_conv_status.add_argument("--repo-root", default=None, help="Repository root path")
+    p_conv_status.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_conv_update = sub.add_parser(
+        "conv-update",
+        help="Update conversation annotations via loopback ConversationService/UpdateConversation",
+    )
+    p_conv_update.add_argument("--from-actor", required=True, help="Qualified dispatcher actor_id")
+    p_conv_update.add_argument("--conversation", required=True, help="Conversation UUID")
+    p_conv_update.add_argument("--title", default=None, help="Custom conversation title")
+    arch_grp = p_conv_update.add_mutually_exclusive_group()
+    arch_grp.add_argument("--archive", action="store_true", help="Archive conversation")
+    arch_grp.add_argument("--unarchive", action="store_true", help="Unarchive conversation")
+    pin_grp = p_conv_update.add_mutually_exclusive_group()
+    pin_grp.add_argument("--pin", action="store_true", help="Pin conversation")
+    pin_grp.add_argument("--unpin", action="store_true", help="Unpin conversation")
+    p_conv_update.add_argument("--tag", action="append", dest="tags", default=[], help="Replace tags (repeatable)")
+    p_conv_update.add_argument("--timeout-seconds", type=int, default=AG_DEFAULT_TIMEOUT_SECONDS)
+    p_conv_update.add_argument("--repo-root", default=None, help="Repository root path")
+    p_conv_update.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_conv_list = sub.add_parser(
+        "conv-list",
+        help="List conversations via loopback ConversationService/ListConversations",
+    )
+    p_conv_list.add_argument("--from-actor", required=True, help="Qualified dispatcher actor_id")
+    p_conv_list.add_argument("--project-id", default=None, help="Filter by projectId (defaults to ANTIGRAVITY_PROJECT_ID)")
+    p_conv_list.add_argument("--all-projects", action="store_true", help="Omit projectId filter")
+    p_conv_list.add_argument("--tag", action="append", dest="tags", default=[], help="Filter by tag (repeatable)")
+    p_conv_list.add_argument("--include-archived", action="store_true", help="Include archived conversations")
+    p_conv_list.add_argument("--page-size", type=int, default=None, help="Page size (1..100)")
+    p_conv_list.add_argument("--timeout-seconds", type=int, default=AG_DEFAULT_TIMEOUT_SECONDS)
+    p_conv_list.add_argument("--repo-root", default=None, help="Repository root path")
+    p_conv_list.add_argument("--json", action="store_true", help="Emit JSON output")
 
     p_serve = sub.add_parser(
         "serve", help="Run the stdio JSON-RPC 2.0 Claude Code channel provider"
@@ -2521,6 +3247,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         "ack": _cmd_ack,
         "delivered": _cmd_delivered,
         "push": _cmd_push,
+        "conv-create-idle": _cmd_conv_create_idle,
+        "conv-status": _cmd_conv_status,
+        "conv-update": _cmd_conv_update,
+        "conv-list": _cmd_conv_list,
         "serve": _cmd_serve,
         "doctor": _cmd_doctor,
     }

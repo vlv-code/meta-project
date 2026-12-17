@@ -849,6 +849,16 @@ class TestWaveZ32SessionStart(HooksTestBase):
             },
         }
         (self.agents_dir / "meta-project.json").write_text(json.dumps(meta_json), encoding="utf-8")
+        # Lane D (defect 08): fixture completeness — all five canonical slices
+        # (boundaries.md comes from the base setUp) for the HEALTHY verdict;
+        # the assertions themselves are unchanged.
+        for _slice in (
+            ("architecture.md", "# Architecture\n"),
+            ("weak_spots.md", "# Weak spots\n"),
+            ("observations.md", "# Obs\n| Date | Cat | Comp | Obs | Sol |\n"),
+            ("tasks.md", "# Tasks\n"),
+        ):
+            (self.pk_dir / _slice[0]).write_text(_slice[1], encoding="utf-8")
 
         # Simulate real ZCode desktop environment markers
         env = {
@@ -1459,6 +1469,16 @@ class TestSessionStartScriptModeHostDetection(HooksTestBase):
                 }
             },
         }
+        # Lane D (defect 08): fixture completeness — all five canonical slices
+        # (boundaries.md comes from the base setUp); the script-mode session
+        # start only resolves the installation over a HEALTHY state.
+        for _slice in (
+            ("architecture.md", "# Architecture\n"),
+            ("weak_spots.md", "# Weak spots\n"),
+            ("observations.md", "# Obs\n| Date | Cat | Comp | Obs | Sol |\n"),
+            ("tasks.md", "# Tasks\n"),
+        ):
+            (self.pk_dir / _slice[0]).write_text(_slice[1], encoding="utf-8")
         (self.agents_dir / "meta-project.json").write_text(
             json.dumps(meta_json), encoding="utf-8"
         )
@@ -1514,6 +1534,17 @@ class TestAntigravityHooksDispatch(HooksTestBase):
         (self.root / "AGENTS.md").write_text(
             "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
         )
+        # Lane D (defect 08): a HEALTHY verdict requires all five canonical
+        # knowledge slices; the base setUp carries boundaries.md, so the
+        # fixture adds the other four. Fixture completeness fix — the
+        # assertions themselves are unchanged.
+        for _slice in (
+            ("architecture.md", "# Architecture\n"),
+            ("weak_spots.md", "# Weak spots\n"),
+            ("observations.md", "# Obs\n| Date | Cat | Comp | Obs | Sol |\n"),
+            ("tasks.md", "# Tasks\n"),
+        ):
+            (self.pk_dir / _slice[0]).write_text(_slice[1], encoding="utf-8")
         meta_json = {
             "schema_version": "1.1.0",
             "project_id": "test-ag-project",
@@ -2752,7 +2783,7 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
         self._repo()
         self._packet("agent-alpha", roster=self.peers, mode="chain")
         before = self._tree()
-        secret = "supersecret-value-123"
+        secret = "supersecret-value-123"  # PRIVACY-WAIVE: CREDENTIAL
 
         rc, out, err = self._guard(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha), env={"DIAG_FAKE_SECRET": secret})
         self.assertEqual((rc, self._decision(out), err), (2, "deny", ""))
@@ -3349,7 +3380,7 @@ class TestAntigravityCarrierGuards(HooksTestBase):
     def test_monopoly_detection_survives_the_wrapper_forms(self):
         self._repo_with_chats()
         for cmd in (
-            r"C:\Users\ag\.gemini\antigravity\bin\agentapi.bat new-conversation p",
+            r"C:\Users\ag\.gemini\antigravity\bin\agentapi.bat new-conversation p",  # PRIVACY-WAIVE: LOCAL_USER_PATH
             # the language_server.exe argument-position line: round 3 named it
             # in the residual, round 4 (R16) closed it — see the two-word test
             '"agentapi" new-conversation p',

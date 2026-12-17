@@ -8,6 +8,46 @@
 
 ---
 
+## [1.0.0] - 2026-12-17
+
+### Added / Добавлено
+- **Гибридный перевозчик Antigravity — `agentapi` + loopback `ConversationService` (Assignment 10)**: `push` принял необязательные `--title` и `--model` (заголовок разговора — и для `new-conversation`, и для `send-message`; модель — только для нового разговора, с `--conversation` отклоняется; та же транспортная проверка метасимволов и длины); `read` получил `--path-only` (абсолютный путь к файлу пакета для прямого `read_file`) и `--out <path>` (атомарная LF-запись) — большие пакеты читаются из файла вместо усечённого stdout `run_command`; четыре подкоманды жизненного цикла разговоров — `conv-create-idle` (пустой разговор в `RUN_STATE_IDLE` до любого промпта), `conv-status` (`runState` и аннотации через `GetConversation`), `conv-update` (заголовок, архив/разархив, pin, теги), `conv-list` (фильтры по проекту, тегам, архиву, размер страницы) — вызывают `product.v1.ConversationService` через строгого loopback-only клиента: loopback-хост (`localhost`, `127.0.0.1`, `::1`, `is_loopback`) проверяется до чтения токена, HTTP-редиректы отклоняются fail-closed, `ANTIGRAVITY_CSRF_TOKEN` читается только в памяти — для заголовка запроса, никогда не печатается и не логируется; монополия диспетчера сохранена: `--from-actor` должен быть привязан к диспетчеру, записанный не-диспетчерский чат в режиме `route` отклоняется; RED-first и adversarial-тесты на реальном локальном loopback-сервере (отказ не-loopback, отказ редиректа, отказ без токена или адреса, отказ не-диспетчера и имперсонации, молчание токена-сентинел на успехе и на HTTP 4xx/5xx и сетевых ошибках).
+- **Гибридный запуск и цикл диспетчера в скиллах**: `session-launch.md` — предпочтительный однофазный гибридный запуск Antigravity (`conv-create-idle` создаёт по одному idle-разговору на роль → все UUID сначала записываются в `launch`-секцию manage-отчёта → активационный пакет доставляется `push --conversation --title`, вердикт `ACTIVATED | ...` собирается встроенным `send_message`, отчёт переводится в `activation: "verified"`); двухфазный запуск остаётся фоллбэком, когда `ConversationService` недоступен; `dispatcher-loop.md` — шаги ожидания и чтения на гибридном перевозчике (`conv-status` проверяет `runState` до пинга молчащей роли, большие пакеты читаются через `read --path-only`/`--out`, роль обязана ответить `send_message` сразу на `BLOCKED`/`ACTIVATION_FAILED`); `relaunch-team` и `decommission-meta-project` — архивирование разговоров Antigravity через `conv-update --archive` с подтверждением `conv-list --include-archived` (паритет с `SetSessionArchived` ZCode); тексты заперты обновлёнными контракт-тестами `tests/test_wave_s_contracts.py`.
+- **Привязка `orchestrator-hosted` на ag-main (Antigravity)**: включена нативная оркестрация на второй живой установке (реестр: `native_orchestrator`, привязка диспетчера, режим `route`); записаны bootstrap init-отчёт и верифицированные manage-отчёты запуска (`launch`-секции); полоса F0 изолирует переменные окружения хостового Antigravity (`ANTIGRAVITY_*`) в подпроцессах приёмочных тестов.
+- **`verify_identity.py --json`**: единый машиночитаемый JSON-статус идентичности на stdout.
+- **Data Hygiene & Privacy — модуль и чекер (Assignment 13)**: `scripts/_privacy.py` — модуль без зависимостей: `classify`, `redact` (стабильные алиасы на вызов) и `sanitize_or_refuse` (секрет уровня BLOCK отклоняется безопасным сообщением, значение никогда не повторяется); `Finding` несёт категорию, уровень, строку, колонку и digest8 — и никакого сырого значения; категории и строгие уровни заперты (BLOCK: PRIVATE_KEY, CREDENTIAL; машинные идентификаторы, локальные пути, внутренние IP/DNS и DOMAIN\user — редактируются на записи и BLOCK у чекера; EMAIL и SESSION_ID — REVIEW у чекера, SESSION_ID понижен амандментом волны 1); контекстный allowlist никогда не даёт находок (example.com/org/net, RFC5737, RFC2606, localhost, уже редактированные плейсхолдеры). `scripts/check_privacy.py` — гейт `--staged`/`--audit-tree` (rc 0 чисто / 1 любой BLOCK), блоки вывода с File/Line/Category/Action и digest8, найденное значение никогда не повторяется; чекер не меняет файлы; бинарники пропускаются с INFO-отметкой. `templates/release_manifest.json` объявляет оба компонента.
+- **Инварианты приватности в паспорте (Assignment 13, P4, санкция владельца «да» 2026-12-17)**: North Star «Privacy by Default & Portable Knowledge» (знания переносимы между машинами, операторами и харнессами; личные идентификаторы, креденшалы и машинно-специфичные пути не входят в общие знания) и инвариант «Use Is Not Publish» (право ИСПОЛЬЗОВАТЬ ≠ право ПУБЛИКОВАТЬ) — в §1 корневого `AGENTS.md` и `templates/AGENTS.md`, по строке во всех восьми сохранённых промптах ролей, в `templates/team/system_prompt.md` и в двух ресурсах скиллов с их зеркалами; опциональная CI-полоса для check_privacy в санкцию не входила — workflows остаются Red Zone, отдельное решение.
+- **Маркер `PRIVACY-WAIVE` для тест-фикстур (Assignment 13, P2b)**: пять маркеров в отслеживаемых тестовых файлах, намеренно несущих синтетические секреты и идентификаторы (`test_hooks` ×2, `test_lifecycle_acceptance`, `test_inspect_meta_project`, `test_handoff_channel`), и маркеры на каждой находке шести wave-файлов — 76 waived-находок, 0 немаркированных; маркер понижает находку до INFO только её категории, паттерны не ослабляются; пост-коммитная проекция — 22 BLOCK + 44 REVIEW на дереве приёмки Assignment 13, а зачистка отслеживаемых файлов выполнена по слову владельца 2026-12-17: на релизном дереве `check_privacy` даёт rc 0, BLOCK 0, REVIEW 44.
+
+### Changed / Изменено
+- **`verify_identity.py --check --actor`**: при одновременной передаче флагов выполняется полная верификация реестра И разговора (conversation), а не только проверка актора.
+
+### Fixed / Исправлено
+- **`manage_reports.py`**: входные JSON-файлы (`--scenario-file`, `--data-file`) читаются как UTF-8 с BOM (`utf-8-sig`); ошибки чтения — fail-closed с rc=1 и структурированной диагностикой.
+- **Реле: монополия диспетчера на `push`**: записанный не-диспетчерский чат в режиме `route` больше не может вызвать `push` даже с передачей `--from-actor` диспетчера; незаписанные bootstrap-чаты остаются допущенными.
+- **Двухфазный запуск Antigravity**: протокол запуска разделён на фазу A (прямой `read_file` сохранённого `system_prompt.md`) и фазу B (возвратный канал `send_message`, плейсхолдер `antigravity/default`) — снята блокировка «курица-и-яйцо» и усечение stdout; документированные ограничения перевозчика (нет ListModels/WaitSessions/ReadSession) сохранены.
+- **Протокол блокировки ledger (Assignment 12, дефект 02)**: единая реализация файлового лока для всех писателей общих срезов ledger — `record_obs`, `record_step`, `triage_incident`, `compact_memory` через модуль `_common.py`, приватных копий нет; окно «два писателя с двумя разными лок-файлами одного имени» закрыто; файл лока никогда не удаляется после освобождения; блокирующее acquisition ждёт освобождения и на Windows (retry-цикл, дедлайн 120 с) — конкурентные записи не теряются.
+- **Движок обновления говорит правду (Assignment 12, дефекты 01, 05, 06, 07)**: `restore` резолвит установленную цель (журнал хранит resolved `target`; старый журнал резолвится runtime-отображением; неопределённая цель — явное частичное состояние, лок сохраняется); повреждённый реестр останавливает действие с актором до любой записи и называет нечитаемый реестр; `references/**` скилла ставятся вместе со скиллом под `.agents/skills/` (неотредактированный старый путь переносится, отредактированный — сохраняется и репортится; restore снимает обе раскладки); `--components` отклоняет подмножество с неудовлетворёнными same-family `requires` до любой записи, называя всех отсутствующих транзитивно, а cross-family рёбра делает видимыми — предупреждающая строка и `unmet_runtime_requires` в JSON, rc=0; `SKILL.md` и зеркало несут исправленный контракт.
+- **Реле: loopback-перевозчик отказывает честно (Assignment 12, дефекты 03, 04)**: opener loopback-клиента строится с явным пустым обработчиком прокси — при заданном `HTTP_PROXY` и unset `NO_PROXY` запрос доходит до loopback-сервера (отказ редиректов сохранён); `conv-update`/`conv-status`/`conv-list` отклоняют пустой ответ (`{}`, пустое тело, пробелы) и ответ о чужом conversation id — `ok=false`, ненулевой rc, `HANDOFF_RELAY_REFUSED`, и ни одно запрошенное значение не сообщается как применённое без подтверждения самого ответа или read-back; C3-лок формулировки заперт в `tests/test_wave_u_contracts.py`.
+- **Инспектор не называет потерю «healthy» (Assignment 12, дефекты 08, 11, 12)**: отсутствие любого из пяти канонических срезов — `PARTIAL_CORRUPTED` со списком `missing_components` и рекомендацией восстановить файл из Git прежде всего (`--facts-digest` сохраняет nulls; сценарий, легально не имеющий среза, не понижается); первый запуск внутри дистрибуции несёт `distribution_notice` (здесь ничего не установлено — запустите инспектор в целевом репозитории; легаси-установка без `plugin.json` не меняется); сигнатуру Codex ведут `CODEX_SESSION_ID` и `CODEX_THREAD_ID`, `CODEX_AGENT` — фоллбэк.
+- **Write guard уважает `dir_fd` (Assignment 12, дефект 10)**: событие аудита с `dir_fd` резолвит относительный путь внутри этого каталога — удаление временного файла вне репозитория больше не нарушение (912 ложных ошибок Linux закрыты), запись по `dir_fd` в репозиторий — по-прежнему нарушение, событие без `dir_fd` сохраняет сегодняшнюю семантику, неразрешимый `dir_fd` считается внутренним (ложная тревога, а не слепая зона); тесты POSIX-only.
+- **Каркас не прячет lock-файлы экосистемы (Assignment 12, дефект 09)**: scaffold-игнор сужен с `*.lock` до `.agents/**/*.lock` — `Cargo.lock`, `poetry.lock`, `uv.lock`, `yarn.lock` больше не игнорируются, лок-файлы фреймворка игнорируются; «append-if-absent, never overwrite» сохранён; лок `TestInitSkillGitignoreScaffold` перевёрнут на новый контракт и настоящий `git check-ignore`-тест к нему присоединён.
+- **Гейты санитизации на записи (Assignment 13, P3/P3b)**: все писатели общих срезов прогоняют текст через модуль приватности до любой записи — `record_obs` (поля issue/solution/path), `record_step` (title/goal/next/summary, телеметрия и `--plan`; гейт после валидации пути и до записи), `triage_incident` (record-evidence/probe и поля promote/close-probe; метаданные артефакта хранят basename+sha256+size+mtime вместо абсолютного пути — `<LOCAL_ARTIFACT>`), `manage_reports verify` (экспортируемые поля через classify; BLOCK валит verify) и движок обновления (`approved_plan_file` → переносимая запись `{name, sha256}`; `source.repository` framework-lock — URL-подобные значения дословно, прочие как `<LOCAL_SOURCE>#`+sha256[:12], аудит потребителей проведён первым); секрет в записи отклоняется, машинный идентификатор редактируется с сохранением технической ценности (cause/steps/solution/verification и digest'ы остаются); интеграционные тесты идут на живых писателях.
+- **Долг pyflakes закрыт (Assignment 13, P3b)**: пять существовавших предупреждений — в том числе typing-Union однострочник `triage_incident.py` (ехал с группой писателей) — исправлены: `python -m pyflakes scripts/ tests/` даёт rc 0 по всему дереву; lint-шаг CI whole-tree, а дерево было lint-red на 798ccaf — теперь это предпосылка релиза и часть доказательства коммита-сервиса.
+
+### Internal / Внутреннее
+- Знания и телеметрия Assignment 10: план гибридного перевозчика, живая протозапись `probe.md` (полный цикл `conv-create-idle` ➔ `agentapi send-message` ➔ `conv-update --archive` прошёл на ag-main под словом владельца), обновления срезов `architecture.md` и `weak_spots.md`, закрытие Assignment 9 и строки ledger Assignment 10, телеметрия ролей (включая Step 361).
+- Знания и телеметрия: план Assignment 9, хвост zc-main (Step 348) и строки Steps 349–355, обновления срезов архитектуры/наблюдений/weak_spots и закрытие телеметрии ролей.
+
+### Documentation / Документация
+- **Финальная документация к первому стабильному релизу**: README (EN/RU, зеркальные близнецы) — пути установки для всех семи харнесов (включая ZCode и Antigravity), недостающие скрипты и их реальные флаги, хуки и их честная граница, agent-team-параграф quickstart, глоссарий, гибридный перевозчик в описаниях компонентов; CONTRIBUTING (EN/RU) — дерево репозитория по фактическому состоянию, канонические заголовки скиллов, параллельный раннер; лендинг `docs/index.html` — метатеги, быстрый старт, секции команды и хуков с честной границей, исправленные счётчики и зоны, блок «Новое в 1.0.0» (заперт новым тестом `tests/test_landing_invariants.py`); паспорт `AGENTS.md` и шаблон — актуальная карта репозитория (12 скиллов, 13 публичных скриптов, слой хуков), реестр скиллов и команды `handoff_channel` в §5; справочный слой — `hooks/README.md` (гарды Antigravity: токен-гард, гард монополии agentapi, содержимое SessionStart), `scan-meta-project`, схема `templates/reports/manage_report.json` (RED→GREEN), реестр провайдеров и фронтматтер `relay-handoff`; манифесты дистрибуции (описания маркетплейсов); исторические записи под `docs/` помечены как снапшоты, мёртвые ссылки починены; `docs/release_notes_v1.0.0.md` — история первого стабильного релиза.
+
+### Planned / В планах
+- Интеграция обратной связи сообщества и эмпирические тесты на многоязычных репозиториях.
+- Разработка шаблонов адаптеров для альтернативных агентных сред.
+
+---
+
 ## [1.0.0-beta.8] - 2026-12-16
 
 ### Added / Добавлено
@@ -39,14 +79,6 @@
 - **E4 — North Star TDD-First (Step 251; ADR #28)**: подтверждённый владельцем bullet в секции 1 четырёх копий `AGENTS.md` (корень, шаблон, init-ресурс и его зеркало — зеркала пишет только `scripts/sync_templates.py`): имплементационная работа начинается с падающего теста — контракт RED до кода имплементации, состязательные (adversarial) кейсы в той же фазе, GREEN достигается только когда тест проходит; документная и records работа освобождена там, где нет тестируемого контракта; Adversarial Testing Invariant стоит сразу за новым bullet'ом без изменений; bullet заперт пословно в `tests/test_wave_u_contracts.py` (RED на до-правковых копиях и на экспорте 2729c6a, 10 из 10 мутантов killed в scratch); Decision-RTL из пяти полей записан в строку полосы; ADR #28 с уроком TDD в каноническом английском документе решений следует в полосе C3 этого же релиза.
 ### Fixed / Исправлено
 - **Компакция ledger перемещает блоки целиком (Step 188)**: закрытая строка больше не уходила в архив без своих checkpoint-строк — единица ротации и архивации теперь блок (строка + вложенные строки goal/decided/done/open/next); пороги 10/5 и guard-блоки `[>]`/`[?]` не изменились.
-
----
-
-## [Unreleased]
-
-### Planned / В планах
-- Интеграция обратной связи сообщества и эмпирические тесты на многоязычных репозиториях.
-- Разработка шаблонов адаптеров для альтернативных агентных сред.
 
 ---
 
@@ -179,10 +211,6 @@
   - Строгая валидация доказательств в шлюзе `triage_incident.py promote` (отклонение trailing-гипотез без верифицированного `evidence:`).
   - Явное декларирование зависимости `scripts/triage_incident.py` для навыка `ground-meta-project` в `templates/release_manifest.json` и детерминированный fallback-путь.
   - Синхронизация системных промптов и профилей 7 активных ролей команды (`.agents/team/`) с инвариантами Wave K (Правила 1–13, §4.8).
-
-### Planned / В планах
-- Интеграция обратной связи сообщества и эмпирические тесты на многоязычных репозиториях.
-- Разработка шаблонов адаптеров для альтернативных агентных сред.
 
 ---
 
@@ -446,3 +474,22 @@
   - CI-пайплайн GitHub Actions (`.github/workflows/ci.yml`).
   - Шаблоны сообщений об ошибках, запросах функций и Pull Request.
   - Файлы стандартов открытого исходного кода (`LICENSE`, `CONTRIBUTING.md`, `.gitignore`).
+
+[unreleased]: https://github.com/vlv-code/meta-project/compare/v1.0.0-beta.8...HEAD
+[1.0.0-beta.8]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.8
+[1.0.0-beta.7]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.7
+[1.0.0-beta.6]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.6
+[1.0.0-beta.5]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.5
+[1.0.0-beta.4]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.4
+[1.0.0-beta.3]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.3
+[1.0.0-beta.2]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.2
+[1.0.0-beta.1]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-beta.1
+[1.0.0-alpha.9]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.9
+[1.0.0-alpha.8]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.8
+[1.0.0-alpha.7]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.7
+[1.0.0-alpha.6]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.6
+[1.0.0-alpha.5]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.5
+[1.0.0-alpha.4]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.4
+[1.0.0-alpha.3]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.3
+[1.0.0-alpha.2]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.2
+[1.0.0-alpha.1]: https://github.com/vlv-code/meta-project/releases/tag/v1.0.0-alpha.1

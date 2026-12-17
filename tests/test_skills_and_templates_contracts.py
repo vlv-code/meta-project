@@ -321,7 +321,10 @@ class TestManifestAndInspectorInvariance(unittest.TestCase):
         by_path = {entry.get("path"): entry for entry in components}
 
         self.assertIn("scripts/triage_incident.py", by_path)
-        self.assertEqual(by_path["scripts/triage_incident.py"].get("requires"), ["scripts/_common.py"])
+        self.assertEqual(
+            by_path["scripts/triage_incident.py"].get("requires"),
+            ["scripts/_common.py", "scripts/_privacy.py"],
+        )
 
         self.assertIn("skills/triage-incident/SKILL.md", by_path)
         self.assertEqual(

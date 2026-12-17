@@ -58,6 +58,12 @@
       }
     }
   },
+  "changes": [
+    {
+      "kind": "set_orchestration",
+      "installation": "ag-main"
+    }
+  ],
   "effective_capabilities": {
     "team_readiness": "ready",
     "verification_gate": "enforced",
@@ -71,5 +77,34 @@
       "output_summary": "All roles in sync"
     }
   ],
-  "remaining_manual_actions": []
+  "remaining_manual_actions": [],
+  "launch": {
+    "binding": "orchestrator-hosted",
+    "interaction_mode": "route",
+    "models": {
+      "agent-dev-lead": "antigravity/default",
+      "agent-quality-guardian": "antigravity/default",
+      "agent-github-steward": "antigravity/default"
+    },
+    "roles": {
+      "agent-dev-lead": {
+        "session_id": "1a2b3c4d-5e6f-4a5b-8c9d-0e1f2a3b4c5d",
+        "model": "antigravity/default",
+        "activation": "verified",
+        "attempts": 1
+      },
+      "agent-quality-guardian": {
+        "session_id": "2b3c4d5e-6f7a-4b5c-9d0e-1f2a3b4c5d6e",
+        "model": "antigravity/default",
+        "activation": "verified",
+        "attempts": 1
+      },
+      "agent-github-steward": {
+        "session_id": "3c4d5e6f-7a8b-4c5d-ae1f-2a3b4c5d6e7f",
+        "model": "antigravity/default",
+        "activation": "verified",
+        "attempts": 1
+      }
+    }
+  }
 }

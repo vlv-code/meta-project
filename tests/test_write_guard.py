@@ -38,6 +38,7 @@ if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
 import run_parallel  # noqa: E402  (TESTS_DIR path setup must run first)
+import _write_guard  # noqa: E402  (pure functions only — install() is never called here)
 
 
 def _run_probe(code: str, probe_args: list[str], cwd: Path) -> subprocess.CompletedProcess:
@@ -157,6 +158,62 @@ sibling = sys.argv[2]
 attempt("sibling-write", lambda: open(os.path.join(sibling, "file.txt"), "w").close())
 attempt("sibling-mkdir", lambda: os.mkdir(os.path.join(sibling, "deeper")))
 attempt("repo-control-blocked", lambda: open(os.path.join(repo, "nope.txt"), "w").close())
+print("RESULT " + json.dumps(RESULTS))
+'''
+
+_PROBE_DIR_FD_TEMP_OUTSIDE = _PROBE_HELPERS + r'''
+outside = sys.argv[2]
+entry = os.path.join(outside, "scratch_entry.txt")
+with open(entry, "w", encoding="utf-8") as fh:
+    fh.write("temp")
+fd = os.open(outside, os.O_RDONLY)
+try:
+    attempt("dirdfd-temp-outside", lambda: os.unlink("scratch_entry.txt", dir_fd=fd))
+finally:
+    os.close(fd)
+print("RESULT " + json.dumps(RESULTS))
+'''
+
+_PROBE_DIR_FD_INSIDE = _PROBE_HELPERS + r'''
+# No setup here: the .agents ledger fixture is created by the PARENT test
+# before this process exists — the guard installs first (via _PROBE_HELPERS)
+# and an in-repo mutation from inside a guarded probe is itself the
+# violation class under test (CI run 50008443301 red: the probe's own
+# os.makedirs of .agents raised the guard's RuntimeError uncaught and the
+# probe died before printing RESULT). The probe only performs the recorded
+# dir_fd attempts and read-only opens.
+ledger = os.path.join(sys.argv[1], ".agents", "project_knowledge")
+fd = os.open(ledger, os.O_RDONLY)
+try:
+    attempt("dirdfd-ledger-removal", lambda: os.unlink("tasks.md", dir_fd=fd))
+finally:
+    os.close(fd)
+fd2 = os.open(sys.argv[1], os.O_RDONLY)
+try:
+    attempt("dirdfd-mkdir-into-repo", lambda: os.mkdir("newdir", dir_fd=fd2))
+finally:
+    os.close(fd2)
+print("RESULT " + json.dumps(RESULTS))
+'''
+
+_PROBE_DIR_FD_UNRESOLVABLE = _PROBE_HELPERS + r'''
+# cwd is OUTSIDE the repo on purpose: today the relative name resolves
+# against the cwd (outside) and the event is allowed; with the fix the
+# unresolvable dir_fd makes the event a violation (fail closed).
+attempt("dirdfd-bogus-relative", lambda: os.unlink("whatever.txt", dir_fd=987654))
+print("RESULT " + json.dumps(RESULTS))
+'''
+
+_PROBE_DIR_FD_NO_FD = _PROBE_HELPERS + r'''
+attempt("nodfd-relative-in-repo", lambda: os.unlink("readme.txt"))
+fd = os.open(sys.argv[2], os.O_RDONLY)
+try:
+    target = os.path.join(sys.argv[2], "abs_entry.txt")
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write("x")
+    attempt("abs-path-ignores-dirdfd", lambda: os.unlink(target, dir_fd=fd))
+finally:
+    os.close(fd)
 print("RESULT " + json.dumps(RESULTS))
 '''
 
@@ -310,6 +367,167 @@ class WriteGuardProbeTests(unittest.TestCase):
             msg="install() must register exactly one audit hook per process",
         )
         self.assertEqual(lines.get("OUT"), "open-write blocked")
+
+
+class DirFdPayloadTests(unittest.TestCase):
+    """Lane G (defect 10): the pure dir_fd layer of the guard, exercised
+    in-process — only the pure functions are called, no hook is installed.
+
+    Contract: an audit event that CARRIES a dir_fd resolves its relative
+    candidate against the directory the descriptor points at (CPython audit
+    table: removal family (path, dir_fd); os.mkdir/os.chmod (path, mode,
+    dir_fd); os.rename/os.link (src, dst, src_dir_fd, dst_dir_fd);
+    os.symlink (src, dst, dir_fd)); an absolute path ignores the descriptor
+    as the OS does; a descriptor that cannot be resolved makes the event a
+    violation — a false alarm, never a blind eye; events without a
+    descriptor keep the cwd semantics (pinned by the probes below).
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="wg_payload_")
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name) / "repo"
+        self.repo.mkdir()
+        self.root_norm = _write_guard._normalize(str(self.repo))
+        self.dir_names = frozenset({"__pycache__"})
+        self.suffixes = frozenset({".pyc"})
+
+    def _violation(self, event: str, args: tuple):
+        return _write_guard._evaluate(
+            event, args, self.root_norm, self.dir_names, self.suffixes, str(self.repo)
+        )
+
+    def test_candidate_pairs_carry_the_documented_dir_fd_positions(self) -> None:
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.remove", ("f.txt", 7)),
+            [("f.txt", 7)],
+        )
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.rmdir", ("d", 7)),
+            [("d", 7)],
+        )
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.mkdir", ("d", 0o755, 8)),
+            [("d", 8)],
+        )
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.chmod", ("f", 0o644, 8)),
+            [("f", 8)],
+        )
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.rename", ("a", "b", 9, 10)),
+            [("a", 9), ("b", 10)],
+        )
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.link", ("a", "b", 9, 10)),
+            [("b", 10)],
+        )
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.symlink", ("s", "d", 11)),
+            [("d", 11)],
+        )
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("open", ("f", "w", 2)),
+            [("f", None)],
+        )
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.remove", ("f.txt", None)),
+            [("f.txt", None)],
+        )
+        self.assertEqual(_write_guard._candidates_with_dir_fds("web.visit", ("x",)), [])
+
+    def test_unresolvable_dir_fd_is_treated_as_inside(self) -> None:
+        message = self._violation("os.remove", ("whatever.txt", 987654))
+        self.assertIsNotNone(message, "an unresolvable dir_fd must fail closed")
+        self.assertIn("could not be resolved", message)
+        self.assertTrue(message.startswith("test-suite write guard:"))
+
+    def test_absolute_path_ignores_the_descriptor(self) -> None:
+        outside = str(Path(self._tmp.name) / "outside.txt")
+        self.assertIsNone(self._violation("os.remove", (outside, 987654)))
+
+    def test_dir_fd_none_keeps_plain_cwd_resolution(self) -> None:
+        # No descriptor: the pair carries None and resolution stays cwd-based.
+        # The cwd is pinned to the watched repo so the relative name resolves
+        # inside it regardless of where the battery was launched from.
+        old_cwd = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, old_cwd)
+        self.assertEqual(
+            _write_guard._candidates_with_dir_fds("os.remove", ("f.txt", None)),
+            [("f.txt", None)],
+        )
+        message = self._violation("os.remove", ("relative_probe.txt", None))
+        self.assertIsNotNone(message, "a cwd-relative name inside the repo keeps today's semantics")
+
+
+@unittest.skipUnless(
+    sys.platform.startswith("linux"),
+    "Lane G: dir_fd events are POSIX-only; the CI Linux leg runs these",
+)
+class DirFdProbeTests(unittest.TestCase):
+    """Lane G (defect 10) end-to-end: real dir_fd syscalls in subprocesses.
+
+    RED (today, on Linux): the temp-entry removal outside the repo is
+    resolved against the cwd (inside the repo) and blocked — a false alarm
+    that breaks legitimate tests; the unresolvable descriptor from a cwd
+    outside the repo is allowed — a blind eye. Both flip with the fix.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="wg_dirdfd_")
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+        (self.repo / "readme.txt").write_text("read only content\n", encoding="utf-8")
+        self.outside = self.base / "outside"
+        self.outside.mkdir()
+
+    def test_temp_entry_removal_outside_repo_via_dir_fd_is_not_a_violation(self) -> None:
+        proc = _run_probe(
+            _PROBE_DIR_FD_TEMP_OUTSIDE, [str(self.repo), str(self.outside)], cwd=self.repo
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        results = _probe_results(proc)
+        self.assertEqual(results["dirdfd-temp-outside"], "allowed", msg=results)
+        self.assertFalse((self.outside / "scratch_entry.txt").exists())
+
+    def test_dir_fd_mutations_inside_repo_are_violations(self) -> None:
+        # The ledger fixture is created HERE, in the unguarded parent
+        # process, pinned to the temp directory: the probe installs the
+        # guard before anything else, so the fixture cannot be created
+        # inside it — that mutation is the violation class under test (the
+        # CI red of run 50008443301 was the probe's own guarded os.makedirs
+        # of .agents escaping uncaught).
+        ledger = self.repo / ".agents" / "project_knowledge"
+        ledger.mkdir(parents=True)
+        (ledger / "tasks.md").write_text("- [x] Step 1\n", encoding="utf-8")
+        proc = _run_probe(_PROBE_DIR_FD_INSIDE, [str(self.repo)], cwd=self.repo)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        results = _probe_results(proc)
+        self.assertEqual(results["dirdfd-ledger-removal"], "blocked", msg=results)
+        self.assertEqual(results["dirdfd-mkdir-into-repo"], "blocked", msg=results)
+        self.assertTrue((self.repo / ".agents" / "project_knowledge" / "tasks.md").exists())
+        self.assertFalse((self.repo / "newdir").exists())
+
+    def test_unresolvable_dir_fd_is_a_violation_even_from_outside_cwd(self) -> None:
+        proc = _run_probe(
+            _PROBE_DIR_FD_UNRESOLVABLE, [str(self.repo)], cwd=self.outside
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        results = _probe_results(proc)
+        self.assertEqual(results["dirdfd-bogus-relative"], "blocked", msg=results)
+
+    def test_no_dir_fd_events_keep_cwd_semantics_and_absolute_paths_pass(self) -> None:
+        proc = _run_probe(
+            _PROBE_DIR_FD_NO_FD, [str(self.repo), str(self.outside)], cwd=self.repo
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        results = _probe_results(proc)
+        self.assertEqual(results["nodfd-relative-in-repo"], "blocked", msg=results)
+        self.assertEqual(results["abs-path-ignores-dirdfd"], "allowed", msg=results)
+        self.assertFalse((self.outside / "abs_entry.txt").exists())
 
 
 @unittest.skipIf(GIT_MISSING, "git executable unavailable")

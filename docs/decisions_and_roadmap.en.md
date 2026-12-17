@@ -8,6 +8,7 @@ For the full chronological history, historical proposals, Russian notes, and det
 
 ## 1. Core Architectural Decisions (ADR #14–#23, ADR #25, ADR #26, ADR #27, ADR #28)
 
+> Numbering note: **ADR #24 does not exist** — the number was skipped and never used; the numbering jumps from #23 straight to #25. ADR #25–#28 live in this canonical English document; their Russian narrative context stays in the provenance document.
 ### ADR #14: Unified Stdlib Core and Thin Harness Adapters
 - **Context:** Maintaining separate repositories or writing disparate boundary checks for each agent harness (Claude Code, Cursor, Codex, Gemini CLI) leads to policy drift and security loopholes.
 - **Decision:** All core policy enforcement, boundary gate classification (`classify_path`), repository inspection, and template validation are implemented in a single Zero-Dependency Python 3.10+ standard library core (`scripts/check_boundaries.py`, `scripts/inspect_meta_project.py`). External harnesses interact through thin, non-intrusive adapters (`hooks/` and plugin manifests) that translate harness events to the core.
@@ -112,3 +113,9 @@ For the full chronological history, historical proposals, Russian notes, and det
   1. **Evidence-First Triage:** All unverified diagnoses must be labeled `HYPOTHESIS`. Fixes require a 1-step discriminator probe before touching code, enforced via `scripts/triage_incident.py` and `skills/triage-incident/`.
   2. **Two-Phase Tasks Registry:** Tasks in `tasks.md` distinguish `- [?] PROBE` (with mandatory `evidence:`) from `- [ ] FIX`, preventing speculative hypotheses from laundering into facts.
   3. **Fallback-Masking Audits:** Flow tracing must specifically audit error paths: `exit/stderr ➔ catch ➔ fallback/pre-fill ➔ verification log`.
+
+---
+
+## 3. Roadmap Pointer
+
+This document is a canonical English summary of the ADRs and incident lessons; it deliberately does not carry the full roadmap. The wave roadmap (the landed lanes and the wave plan) lives in the provenance document [`docs/decisions_and_roadmap.md`](decisions_and_roadmap.md), section 11, written in Russian; the historical narrative sections of that document (its sections 1–6 and 8–10) are dated records kept in Russian only. Some plan links inside the provenance document point to `docs/superpowers/**` working documents that exist on the `dev` branch only.

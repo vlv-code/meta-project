@@ -1,7 +1,6 @@
-# Meta-Project v1.0.0-alpha.8 — Wave I: Audit Response III (draft notes, публикация при нарезке релиза)
+# Meta-Project v1.0.0-alpha.8 — Wave I: Audit Response III
 
-> [!WARNING]
-> **Pre-release (канал `preview`)**. Notes подготовлены стюардом заранее (Wave I, Step 88); публикуются при тегировании `v1.0.0-alpha.8` после Guardian приёмки.
+> Snapshot: опубликовано — тег `v1.0.0-alpha.8` (2026-11-19); заметки подготовлены стюардом заранее (Wave I, Step 88) и остаются исторической записью релиза.
 
 ## Контекст
 
@@ -34,4 +33,4 @@
 - CRLF-writer глобальных кешей (`--global-skills --write` на Windows) — вне волн.
 - Branch Protection: single required check **`All Checks Green`** — действие владельца.
 
-Полный список изменений: [`CHANGELOG.md`](CHANGELOG.md)
+Полный список изменений: [`CHANGELOG.md`](../CHANGELOG.md)
