@@ -163,7 +163,10 @@ _PATTERNS: List[Tuple[str, "re.Pattern[str]", Optional[str]]] = [
     # \u \' \" \0) is an escape, not an account — the ~600-hit storm over
     # the test corpus came from write_text("...\n") alone; "_" covers the
     # markdown escape (delegation\_level). \b \f \v stay OUT of the
-    # exclusion: an account like CORP\bob is likelier than those escapes  # PRIVACY-WAIVE: DOMAIN_ACCOUNT
+    # exclusion: a DOMAIN-account-shaped identifier (uppercase domain,
+    # backslash, two-plus-character user part) is likelier than those
+    # escapes — the illustrative literal was made portable per packet
+    # h-f33867db1673 (WS1a); the shape carries the meaning.
     # after a word character (a regex \b sits after punctuation). The user
     # part is two or more characters: the one-letter "user" of a regex
     # escape residue (\s+ \d \b os\.) then never matches. The domain part
@@ -327,6 +330,24 @@ def _alias(kind: str, raw: str, tables: Dict[str, Dict[str, str]]) -> str:
     return table[key]
 
 
+def _alias_digest(kind: str, raw: str, tables: Dict[str, Dict[str, str]]) -> str:
+    """The record-write designation (packet h-f33867db1673, WS2): the shared
+    table maps an entity to a DETERMINISTIC designation — the digest8 of its
+    lowercased form, the checker's own digest pattern. The same object gets
+    one designation everywhere and different objects different designations,
+    within a record write and across separate writes of separate events: a
+    resubmitted record sanitizes to the same row (the ledger's exact-
+    duplicate suppression stays idempotent) and two different incidents
+    never sanitize to coinciding rows (the suppression can never merge
+    them). The table lives for the duration of one group call and dies with
+    it — no original address persists beyond the write."""
+    table = tables[kind]
+    key = raw.lower()
+    if key not in table:
+        table[key] = f"<{kind}_{_digest8(key)}>"
+    return table[key]
+
+
 def classify(text: str, *, categories: Optional[List[str]] = None) -> List[Finding]:
     """Every privacy finding in ``text``, in document order — never a raw value.
 
@@ -396,6 +417,74 @@ def sanitize_or_refuse(text: str, *, context: str) -> str:
     return redact(text)[0]
 
 
+def redact_group(texts: List[str]) -> Tuple[List[str], List[Finding]]:
+    """One shared alias table across all texts of a single record write.
+
+    The portable form of every text, redacted against ONE table that lives
+    for the duration of this call and dies with it (packet h-f33867db1673,
+    WS2): the same object gets one designation in every field of the
+    record — cross-references survive ACROSS fields, the promise redact()
+    makes within one text — and different objects get different
+    designations. The designations are entity-deterministic (digest8 of the
+    entity), so separate writes of separate events keep independent
+    identity: a resubmitted record sanitizes to the same row and two
+    different incidents never sanitize to coinciding rows. ``redact()``
+    keeps its positional vocabulary for single-text callers."""
+    tables: Dict[str, Dict[str, str]] = {
+        "USER": {}, "SERVER": {}, "SESSION": {}, "EMAIL": {},
+    }
+    findings: List[Finding] = []
+    out: List[str] = []
+    for text in texts:
+        matches = _all_matches(text)
+        findings.extend(_finding(text, cand) for cand in matches)
+        pieces: List[str] = []
+        cursor = 0
+        for start, end, _, category, placeholder, raw in matches:
+            if placeholder is None:
+                replacement = _alias_digest(
+                    _ALIAS_BY_CATEGORY[category], raw, tables
+                )
+            else:
+                replacement = placeholder
+                if category == "UNC_PATH":
+                    server = raw[2:].split("\\", 1)[0]
+                    if len(server) >= 3:
+                        _alias_digest("SERVER", server, tables)
+            pieces.append(text[cursor:start])
+            pieces.append(replacement)
+            cursor = end
+        pieces.append(text[cursor:])
+        out.append(_map_appdata("".join(pieces)))
+    return out, findings
+
+
+def sanitize_group_or_refuse(
+    texts: List[str], *, contexts: List[str]
+) -> List[str]:
+    """The WRITER gate for a multi-field record: one shared alias table.
+
+    Refusal keeps the per-field contract: the first field carrying a
+    BLOCK-severity secret raises PrivacyRefusal naming THAT field's context
+    and the category names — never a matched value. Without secrets every
+    field comes back redacted against the SHARED table, so the record's
+    cross-field references keep one designation (packet h-f33867db1673,
+    WS2). ``contexts`` aligns index-for-index with ``texts``."""
+    if len(contexts) != len(texts):
+        raise ValueError("contexts must align index-for-index with texts")
+    for text, context in zip(texts, contexts):
+        secret_categories = sorted({
+            f.category for f in classify(text) if f.category in SECRET_CATEGORIES
+        })
+        if secret_categories:
+            raise PrivacyRefusal(
+                f"[PRIVACY-REFUSAL] {context}: BLOCK-severity secret present "
+                f"({', '.join(secret_categories)}) - the write is refused; "
+                "remove the secret and prepare a safe version; no value is echoed."
+            )
+    return redact_group(texts)[0]
+
+
 __all__ = [
     "CATEGORY_SEVERITY",
     "SECRET_CATEGORIES",
@@ -405,5 +494,7 @@ __all__ = [
     "PrivacyRefusal",
     "classify",
     "redact",
+    "redact_group",
+    "sanitize_group_or_refuse",
     "sanitize_or_refuse",
 ]

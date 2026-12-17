@@ -20,9 +20,9 @@ Leak surface confirmed in the PUBLIC repo (vlv-code/meta-project):
 
 | File | What rides in git |
 |---|---|
-| `.agents/project_knowledge/archive/tasks_archive.md:159-160` | absolute artifact path `C:/Users/adm_zhuravlev/.../capture.log` + sha256 (the triage `artifact=` mechanism) | <!-- PRIVACY-WAIVE: LOCAL_USER_PATH -->
-| `.agents/project_knowledge/archive/observations_202612.md:13,65,77,78` | temp-dir paths (`C:/Users/ADM_ZH~1/AppData/...`), a scratch-project path, session id `sess_55af...` | <!-- PRIVACY-WAIVE: LOCAL_USER_PATH -->
-| `docs/superpowers/research/2026-12-16-stable-release-docs/audit2_landing_metadata.md:3` | `Repo: C:/Users/adm_zhuravlev/...` | <!-- PRIVACY-WAIVE: LOCAL_USER_PATH -->
+| `.agents/project_knowledge/archive/tasks_archive.md:159-160` | absolute artifact path (`<LOCAL_USER_HOME>/.../capture.log`) + sha256 (the triage `artifact=` mechanism; the digest rides in the cited file) |
+| `.agents/project_knowledge/archive/observations_202612.md:13,65,77,78` | temp-dir paths (`<LOCAL_TEMP>/...`), a scratch-project path, a session id (the cited file carries the form) |
+| `docs/superpowers/research/2026-12-16-stable-release-docs/audit2_landing_metadata.md:3` | `Repo: <LOCAL_USER_HOME>/...` |
 | `docs/superpowers/research/2026-12-16-stable-release-docs/audit3_reference_layer.md:3` | same |
 
 Clean: the live slices (observations/tasks/weak_spots/architecture/boundaries)
@@ -83,7 +83,7 @@ Public API (locked):
 Categories and severity (strict default):
 
 - BLOCK (refuse at writers / BLOCK at checker): `PRIVATE_KEY`, `CREDENTIAL`
-  (password=/token=/secret= patterns, PEM headers, .env values, credential URLs). <!-- PRIVACY-WAIVE: CREDENTIAL -->
+  (key=value credential forms, PEM headers, .env values, credential URLs).
 - REDACT at writers / BLOCK at checker for committed content: `LOCAL_USER_PATH`,
   `LOCAL_TEMP_PATH`, `UNC_PATH`, `INTERNAL_IP` (RFC1918),
   `INTERNAL_DNS` (.local/.lan/.internal/.corp), `DOMAIN_ACCOUNT` (DOMAIN\user),

@@ -5,12 +5,14 @@ Consolidated from test_dwave_k.py, test_pwave_p.py, and test_pwave_f.py.
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
 import unittest
+from typing import Optional, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ROOT_DIR = REPO_ROOT
@@ -770,6 +772,140 @@ class TestWaveZ3HooksManifestAndPackaging(unittest.TestCase):
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
         paths = {c["path"] for c in data.get("components", [])}
         self.assertNotIn("hooks.json", paths)
+
+
+def _module_to_component(module: str, by_path: dict) -> Optional[str]:
+    """Map an imported module name to a manifest component path, if any.
+
+    Handles both import forms of the ADR #22 mirror pattern: the
+    package-style ``scripts._privacy`` and the direct-script bare
+    ``_privacy`` (the fallback leg resolves to the same component).
+    Returns None for anything that is not a manifest component (stdlib,
+    third-party, or a package name without a file component).
+    """
+    rel = module.replace(".", "/")
+    for candidate in (f"{rel}.py", rel):
+        if candidate in by_path:
+            return candidate
+    tail = rel.rsplit("/", 1)[-1]
+    prefixed = f"scripts/{tail}.py"
+    return prefixed if prefixed in by_path else None
+
+
+def _import_edges(
+    requirer: str, source: str, by_path: dict
+) -> Set[Tuple[str, str]]:
+    """Every import edge of one component file, at ANY ast depth.
+
+    ``ast.walk`` descends into function bodies: the conversation edge
+    (verify_identity -> _report_intake) lives inside a function-local
+    deferred import, and a module-top-level-only view of the source never
+    sees it — that is the class the packet asked the lock to gain
+    (h-f33867db1673, WS3).
+    """
+    edges: Set[Tuple[str, str]] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:  # relative import: not a manifest edge
+                continue
+            names = [node.module or ""]
+        else:
+            continue
+        for name in names:
+            target = _module_to_component(name, by_path)
+            if target and target != requirer:
+                edges.add((requirer, target))
+    return edges
+
+
+class TestImporterEdgeLock(unittest.TestCase):
+    """The importer-edge lock (packet h-f33867db1673, WS3).
+
+    Every import edge between manifest components — at ANY ast depth,
+    function-local imports included — must be declared by the requiring
+    component in ``requires``, ``lazy_requires`` or ``optional_requires``.
+
+    The three declaration fields carry distinct engine semantics:
+    ``requires`` — a hard companion: ``_filter_bundle`` refuses a subset
+    that leaves it unselected; ``lazy_requires`` — a hard companion
+    reached through a deferred (function-local) import: refused like a
+    hard companion, but EXCLUDED from the requires graph, so the hard
+    graph stays acyclic when the companion itself hard-requires the
+    requirer (the _report_intake <-> verify_identity pair);
+    ``optional_requires`` — a degrading companion: a module-level
+    try/except ImportError that falls back to None by design, with no
+    engine enforcement (the degradation is the intended behavior).
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        cls.components = cls.manifest.get("components") or []
+        cls.by_path = {
+            str(c.get("path", "")): c for c in cls.components
+            if isinstance(c, dict) and str(c.get("path", "")).endswith(".py")
+        }
+        cls.edges: Set[Tuple[str, str]] = set()
+        for path in sorted(cls.by_path):
+            source = (REPO_ROOT / path).read_text(encoding="utf-8")
+            cls.edges |= _import_edges(path, source, cls.by_path)
+
+    def _declared(self, requirer: str) -> Set[str]:
+        entry = self.by_path[requirer]
+        declared: Set[str] = set()
+        for field in ("requires", "lazy_requires", "optional_requires"):
+            declared.update(str(r) for r in (entry.get(field) or []))
+        return declared
+
+    def test_every_import_edge_is_declared(self):
+        undeclared = sorted(
+            f"{r} -> {t}" for r, t in self.edges if t not in self._declared(r)
+        )
+        self.assertEqual(
+            undeclared, [],
+            "import edges absent from the manifest (declare each in "
+            "requires / lazy_requires / optional_requires of the requirer): "
+            + "; ".join(undeclared),
+        )
+
+    def test_the_scan_sees_function_local_imports(self):
+        # The discriminator for the missed class: the resolver's lazy
+        # companion edge lives inside a function body (verify_identity.py
+        # resolve_conversation_identity); the raw scan must see it
+        # whatever the declaration says — a module-top-level-only view
+        # would not, which is how the defect shipped.
+        self.assertIn(
+            ("scripts/verify_identity.py", "scripts/_report_intake.py"),
+            self.edges,
+        )
+
+    def test_the_conversation_edge_is_declared_lazy_not_hard(self):
+        entry = self.by_path["scripts/verify_identity.py"]
+        self.assertEqual(
+            entry.get("lazy_requires"), ["scripts/_report_intake.py"],
+            "the deferred import must be declared as lazy_requires",
+        )
+        self.assertNotIn(
+            "scripts/_report_intake.py", entry.get("requires") or [],
+            "a hard edge here would cycle the requires graph: "
+            "_report_intake already hard-requires verify_identity",
+        )
+
+    def test_the_degrading_edges_are_declared_optional(self):
+        expected = {
+            "scripts/manage_reports.py",
+            "scripts/verify_identity.py",
+            "scripts/check_boundaries.py",
+        }
+        for path in ("scripts/update_meta_project.py", "scripts/_update_merge.py"):
+            self.assertEqual(
+                set(self.by_path[path].get("optional_requires") or []), expected,
+                f"{path} degrades these companions to None by design "
+                "(module-level try/except ImportError) - they must be "
+                "declared optional_requires, never hard requires",
+            )
 
 
 if __name__ == '__main__':

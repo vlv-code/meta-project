@@ -147,6 +147,117 @@ class TestObservationGate(unittest.TestCase):
         self.assertIn("restart the service; retested clean", text)
 
 
+class TestObservationAliasPreservation(unittest.TestCase):
+    """Record-write alias preservation (packet h-f33867db1673, WS2;
+    REVIEW.md section 3 check 13). ONE shared alias table across all
+    fields of a single record write: the same object gets one designation
+    everywhere, different objects get different designations — while
+    separate events keep independent identity: resubmission still dedups
+    (idempotency stays) and two different incidents NEVER merge. The
+    pre-fix defect: record_obs sanitized path/issue/solution in three
+    separate sanitize_or_refuse calls, each with a FRESH positional alias
+    table, so distinct hostnames collapsed onto coinciding designations
+    and the exact-duplicate suppression merged two different incidents
+    whose sanitized rows coincide. The dispatcher's pinned repro: four
+    distinct hostnames across the issue and solution fields ALL redacted
+    to <SERVER_01>.
+
+    The fixture hostnames are synthetic INTERNAL_DNS-shape data: the tests
+    need hostnames the redactor actually aliases, so they carry per-line
+    PRIVACY-WAIVE: INTERNAL_DNS markers under the tests/ waiver predicate
+    (packet h-f33867db1673, WS1b)."""
+
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(prefix="privacy_int_alias_")
+        self.root = Path(self._tmp).resolve()
+        self.obs = self.root / "observations.md"
+        self.obs.write_text("# Observation Base\n\n", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self._tmp, ignore_errors=True)
+
+    def _record(self, issue, solution, path="scripts/demo.py"):
+        return record_obs.record_observation(
+            category="runtime",
+            path=path,
+            issue=issue,
+            solution=solution,
+            obs_file=self.obs,
+            date_str="2026-12-17",
+            actor_id=ACTOR_A,
+        )
+
+    @staticmethod
+    def _rows(text):
+        return [ln for ln in text.splitlines() if ln.startswith("| 2026")]
+
+    @staticmethod
+    def _aliases(text):
+        return set(re.findall(r"<SERVER_[A-Za-z0-9]+>", text))
+
+    def test_four_distinct_hostnames_get_four_distinct_aliases(self):
+        self._record(
+            issue="the link to node-a.corp.internal dropped at step 3",  # PRIVACY-WAIVE: INTERNAL_DNS
+            solution=(
+                "failover node-b.corp.internal, then node-c.corp.internal "  # PRIVACY-WAIVE: INTERNAL_DNS
+                "and node-d.corp.internal"  # PRIVACY-WAIVE: INTERNAL_DNS
+            ),
+        )
+        text = self.obs.read_text(encoding="utf-8")
+        self.assertEqual(
+            len(self._aliases(text)), 4,
+            "four distinct hostnames must keep four distinct designations",
+        )
+        for host in ("node-a.corp.internal", "node-b.corp.internal",  # PRIVACY-WAIVE: INTERNAL_DNS
+                     "node-c.corp.internal", "node-d.corp.internal"):  # PRIVACY-WAIVE: INTERNAL_DNS
+            self.assertNotIn(host, text)
+
+    def test_two_same_wording_incidents_yield_two_rows(self):
+        self._record(
+            issue="link node-a.corp.internal flaps",  # PRIVACY-WAIVE: INTERNAL_DNS
+            solution="reset node-b.corp.internal",  # PRIVACY-WAIVE: INTERNAL_DNS
+        )
+        self._record(
+            issue="link node-c.corp.internal flaps",  # PRIVACY-WAIVE: INTERNAL_DNS
+            solution="reset node-d.corp.internal",  # PRIVACY-WAIVE: INTERNAL_DNS
+        )
+        rows = self._rows(self.obs.read_text(encoding="utf-8"))
+        self.assertEqual(len(rows), 2, "two different incidents must never merge")
+
+    def test_resubmission_of_the_same_record_still_dedups(self):
+        row = self._record(
+            issue="link node-a.corp.internal flaps",  # PRIVACY-WAIVE: INTERNAL_DNS
+            solution="reset node-b.corp.internal",  # PRIVACY-WAIVE: INTERNAL_DNS
+        )
+        again = self._record(
+            issue="link node-a.corp.internal flaps",  # PRIVACY-WAIVE: INTERNAL_DNS
+            solution="reset node-b.corp.internal",  # PRIVACY-WAIVE: INTERNAL_DNS
+        )
+        self.assertEqual(row, again, "resubmission returns the same row")
+        self.assertEqual(len(self._rows(self.obs.read_text(encoding="utf-8"))), 1)
+
+    def test_one_object_keeps_one_designation_across_fields(self):
+        self._record(
+            issue="link node-a.corp.internal flaps",  # PRIVACY-WAIVE: INTERNAL_DNS
+            solution="reset node-a.corp.internal",  # PRIVACY-WAIVE: INTERNAL_DNS
+        )
+        text = self.obs.read_text(encoding="utf-8")
+        self.assertEqual(
+            len(self._aliases(text)), 1,
+            "the same object keeps one designation everywhere in the record",
+        )
+
+    def test_the_row_keeps_its_technical_content(self):
+        self._record(
+            issue="link node-a.corp.internal flaps at step 3",  # PRIVACY-WAIVE: INTERNAL_DNS
+            solution="reset the service; retested clean",
+        )
+        text = self.obs.read_text(encoding="utf-8")
+        self.assertIn("flaps at step 3", text)
+        self.assertIn("retested clean", text)
+        self.assertNotIn("node-a.corp.internal", text)  # PRIVACY-WAIVE: INTERNAL_DNS
+
+
 class TestRecordStepGate(unittest.TestCase):
     """record_step: --title/--goal/--next/--summary + telemetry through the gate."""
 
