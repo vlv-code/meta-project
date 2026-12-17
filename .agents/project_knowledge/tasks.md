@@ -291,6 +291,46 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: review diffs; battery; commits; push; watch runs; tag on new synced main; release.yml; URL; recount; close row; completion report
 
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 21:35] **Assignment 15:** 1.0.1 post-release maintenance: the five re-audit findings (privacy finish, hooks client alignment, alias preservation, manifest dependency, showcase) — acceptance gate: the auditor's review_v1.py 14/14
+  - plan: n/a
+  - mode: route
+  - status: open — 9 of 10 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 21:36] Step 441: A15 triage: all five re-audit findings verified live (alias bug reproduced byte-for-byte, hooks fail-open, verify_identity cycle, plan citations, showcase) - privacy cluster routed to dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 21:37] Step 442: Lane Q (packet h-f33867db1673): Assignment 15 privacy and knowledge-preservation cluster — WS1 waiver discipline (tests predicate, separate waived count, --no-waive, staged fail-closed, plan citations portable), WS2 shared alias table per record write plus sibling audit, WS3 verify_identity dependency declaration and JSON refusal
+  - goal: Implement the three workstreams per the packet acceptance, RED-first TDD, privacy tests 42+20+28 green, battery and gates green, no Red-Zone files
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Recon all three workstreams; then WS1, WS2, WS3 in packet order; pre-verification battery and gates; close and report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 21:41] Step 443: Owner decisions on the re-review: Red Zone 'да' (pre-commit + CI wiring); showcase - not-stable positioning (channel preview stays); push rides 1.0.1; hooks live-starts optional; Habr later
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 21:45] Step 444: Owner words recorded: Lane R fixes routed (repo TDD tests as usual, live client starts on the owner); v1.0.0 flip to --prerelease + 1.0.1 prerelease shipping approved
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 21:46] Step 445: A15 (packet h-7b33c3ca1f3a): flip v1.0.0 to --prerelease per the owner's Step 444 word; inspect the release.yml channel mechanism for the 1.0.1 prerelease publish; report
+  - goal: Execute the owner-approved showcase flip (reversible gh action, tag/assets/notes untouched) and report the exact release.yml lines answering whether the 1.0.1 prerelease publish needs a workflow edit or an input
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: gh release edit + verify isPrerelease=true; release.yml lines; close row; report packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 22:12] Step 446: WS4: pre-commit privacy wiring in the shipped hook block (packet h-2aadffadc958)
+  - goal: Wire check_privacy --staged into the DISPATCHER_TEMPLATE pre-commit block of check_boundaries.py after the boundary gate, fail-closed per WS1e, owner Red-Zone word recorded in Step 443, minimal diff
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests for staged-finding block, read-error block, clean-tree pass; minimal template edit; GREEN; battery + gates; close and report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 22:24] Step 447: Lane R: hooks/client alignment (packet h-123da623e6a3)
+  - goal: Fix 1: parse apply_patch from tool_input.command, extract all paths from every patch form, fail-closed on unparseable file requests. Fix 2: doc-aligned SessionStart response formats for codex (hookSpecificOutput + hookEventName) and gemini. Repo TDD per owner word; live starts on the owner
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Read dispatch.py regions + test_hooks.py locks; fetch both client docs; RED via the auditor discriminator; implement; GREEN; battery + gates; close and report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 23:36] Step 448: A15 lanes fully verified: Q/WS4/R batteries exact (1754/1758/1764 rc 0), my runs privacy 58/58 + WS3 batch + hooks/check_boundaries 266/266, flip isPrerelease=true, RZ scope clean
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 23:36] Step 449: Owner final word: Route 1 + the go — the 1.0.1 sequence approved (push b1b6837+lanes, CI incl the audit-tree leg, sync main, tag v1.0.1, prerelease release); sequence packet sent
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 23:40] Step 450: A15 release leg (packet h-b8bb231c464c, SEQUENCE 1.0.1 GO): commit the verified lanes + my two Red-Zone mechanisms, bump 1.0.1, battery 1764/365, push, tag v1.0.1, prerelease release, completion report
+  - goal: Execute the owner's final sequence: 7 commit groups, staged-tree battery, sanctioned push (GH013 watch on the HOOK_SECRET_MD fixture), both runs green, tag v1.0.1 on the synced main, prerelease release via the PRERELEASE_GATE mechanism, recount, report
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: edit ci.yml + release.yml + sanction; bump; battery; commits; push; watch; variable check; tag; release; recount; close; report
+
 
 
 ---
