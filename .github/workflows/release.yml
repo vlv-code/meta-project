@@ -11,7 +11,9 @@ name: Release
 #      tests/test_ewave_p.py (Wave F T-D6); this workflow extends it to the
 #      tag itself and fails the publish BEFORE anything is uploaded.
 #   2. PRERELEASE - computed from the tag suffix (alpha/beta/rc => true),
-#      never remembered from a manual flag.
+#      never remembered from a manual flag; since Assignment 15 (Step 444)
+#      a bare version can also publish as prerelease through the repository
+#      variable PRERELEASE_GATE, read by the tag-push run itself.
 #   3. ASSETS - source archive via git archive + a distribution zip with
 #      templates/release_manifest.json kept at the archive root so the
 #      update engine (manifest-at-root fallback) can consume it directly.
@@ -145,8 +147,23 @@ jobs:
               echo "channel: prerelease (suffix detected: $VERSION_NUM)"
               ;;
             *)
-              PRERELEASE=""
-              echo "channel: stable"
+              # Repo-variable channel gate (Assignment 15, owner Step 444):
+              # a bare version publishes as PRERELEASE when the repository
+              # variable PRERELEASE_GATE is "true" - the gate is read by the
+              # tag-push run itself (a workflow_dispatch input would not
+              # reach this event), the suffix branch above is untouched, and
+              # no second trigger exists, so a tag publishes exactly once.
+              # The owner sets it in repo Settings -> Secrets and variables
+              # -> Actions -> Variables (or: gh variable set PRERELEASE_GATE
+              # --body true) BEFORE pushing the tag, and clears it after the
+              # release unless the preview positioning is meant to persist.
+              if [ "${{ vars.PRERELEASE_GATE }}" = "true" ]; then
+                PRERELEASE="--prerelease"
+                echo "channel: prerelease (repo variable gate: PRERELEASE_GATE=true)"
+              else
+                PRERELEASE=""
+                echo "channel: stable"
+              fi
               ;;
           esac
           # No --target: the tag already points at its commit; passing
