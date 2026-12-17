@@ -133,6 +133,32 @@ def _strip_journal_targets(app: Path) -> None:
     path.write_text(json.dumps(journal, indent=2) + "\n", encoding="utf-8")
 
 
+def _joined_cli_output(res: subprocess.CompletedProcess) -> str:
+    """Join a CLI result's streams for content assertions, None-safe.
+
+    The stdlib contract (capture_output=True => both streams are ``str``)
+    holds at every construction site in this module; the windows-runner-3.12
+    leg of CI (run 50013924928) nonetheless raised a bare TypeError on
+    ``res.stderr + res.stdout`` (packet h-cb86e27e3051, item 1 — the delta
+    is the runner's patch level or image, not this code: local Windows
+    3.12.10 and 3.14.4 both run these tests green, as do ubuntu 3.10-3.13).
+    The helper surfaces any non-string stream as a meaningful FAILURE
+    naming the stream and its type instead of a TypeError, so a recurrence
+    self-diagnoses; empty strings stay strings and flow into the content
+    assertions, which still fail loudly when the refusal text is genuinely
+    absent — never a silent pass.
+    """
+    for stream in ("stdout", "stderr"):
+        value = getattr(res, stream, None)
+        if not isinstance(value, str):
+            raise AssertionError(
+                f"the CLI result's {stream} is {type(value).__name__}, not str: "
+                "capture_output=True guarantees a string, so the result object "
+                "is not a plain subprocess.CompletedProcess"
+            )
+    return res.stderr + res.stdout
+
+
 class LaneBFixture(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(prefix="lane_b_")
@@ -401,6 +427,54 @@ class TestB3SkillReferences(LaneBFixture):
         )
 
 
+class TestCliOutputJoinContract(unittest.TestCase):
+    """The None-safe join of a CLI result's streams (packet h-cb86e27e3051,
+    item 1): the windows-runner-3.12 leg raised a bare TypeError on
+    ``res.stderr + res.stdout``; the stdlib contract guarantees both streams
+    are ``str`` under ``capture_output=True``, so a non-string stream must
+    surface as a meaningful FAILURE naming the stream and its type — never a
+    TypeError, never a silent pass that could turn a missing-output
+    regression green. Empty strings stay strings and flow into the content
+    assertions, which still fail loudly when the refusal text is absent."""
+
+    @staticmethod
+    def _result(stdout, stderr):
+        return subprocess.CompletedProcess(
+            args=["cli"], returncode=1, stdout=stdout, stderr=stderr
+        )
+
+    def test_normal_streams_join_in_order(self):
+        # The original join order at both call sites: stderr + stdout.
+        self.assertEqual(_joined_cli_output(self._result("out", "err")), "errout")
+
+    def test_empty_stderr_stays_a_string_and_flows_through(self):
+        blob = _joined_cli_output(self._result("scripts/_common.py refused", ""))
+        self.assertEqual(blob, "scripts/_common.py refused")
+        self.assertIn("scripts/_common.py", blob)
+
+    def test_none_stderr_fails_meaningfully_never_typeerror(self):
+        with self.assertRaises(AssertionError) as caught:
+            _joined_cli_output(self._result("out", None))
+        message = str(caught.exception)
+        self.assertIn("stderr", message)
+        self.assertIn("NoneType", message)
+
+    def test_none_stdout_fails_meaningfully_never_typeerror(self):
+        with self.assertRaises(AssertionError) as caught:
+            _joined_cli_output(self._result(None, "err"))
+        message = str(caught.exception)
+        self.assertIn("stdout", message)
+        self.assertIn("NoneType", message)
+
+    def test_a_result_without_the_streams_fails_meaningfully(self):
+        class Bare:  # not a CompletedProcess at all
+            returncode = 1
+
+        with self.assertRaises(AssertionError) as caught:
+            _joined_cli_output(Bare())
+        self.assertIn("NoneType", str(caught.exception))
+
+
 class TestB4ComponentsRequires(LaneBFixture):
     """Defect 07: --components installed a component without its requires."""
 
@@ -485,7 +559,7 @@ class TestB4ComponentsRequires(LaneBFixture):
             capture_output=True, text=True, encoding="utf-8", timeout=120,
         )
         self.assertNotEqual(res.returncode, 0, res.stdout)
-        blob = res.stderr + res.stdout
+        blob = _joined_cli_output(res)
         self.assertIn("scripts/_common.py", blob, "the refusal must name the companion")
         self.assertFalse((app / "scripts" / "insp.py").exists(), "a component was written")
 
@@ -499,7 +573,10 @@ class TestB4ComponentsRequires(LaneBFixture):
             capture_output=True, text=True, encoding="utf-8", timeout=120,
         )
         self.assertNotEqual(res.returncode, 0, res.stdout)
-        self.assertIn("scripts/_common.py", res.stderr + res.stdout)
+        self.assertIn(
+            "scripts/_common.py", _joined_cli_output(res),
+            "the refusal must name the companion",
+        )
 
     def test_the_complete_selection_installs_a_working_cli(self):
         origin = self._origin()

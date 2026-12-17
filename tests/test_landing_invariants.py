@@ -285,6 +285,25 @@ def _live_boundaries_present(repo_root: Path = REPO_ROOT) -> bool:
     return (repo_root / ".agents" / "project_knowledge" / "boundaries.md").is_file()
 
 
+def _dev_tree_discriminator_present(repo_root: Path = REPO_ROOT) -> bool:
+    """True when ``repo_root`` carries the dev-tree discriminator.
+
+    The marker is ``docs/superpowers`` — the working-documents directory
+    that scripts/sync_dist_branch.py excludes from every distribution build
+    (DIST_EXCLUDE_PREFIXES, enforced by _is_dist_allowed), so neither
+    construction of the mirror carries it: the CI sync-dist leg tests a
+    synced main checkout (no docs/superpowers, no .agents), and
+    scripts/dist_battery.py builds its scratch mirror through the same
+    filter. Chosen by evidence (packet h-cb86e27e3051, item 2): NOT the
+    file under test (boundaries.md), so deleting the slice leaves the lock
+    RUNNING and RED — requirement (c); and NOT ``.git``, which the
+    dist_battery mirror commits (commit_mirror) and the sync-dist checkout
+    carries, so .git exists in the mirror's environment and would defeat
+    the lock.
+    """
+    return (repo_root / "docs" / "superpowers").is_dir()
+
+
 class TestLandingZoneGuardCondition(unittest.TestCase):
     """The mirror-guard condition function, tested in both directions.
 
@@ -317,12 +336,48 @@ class TestLandingZoneGuardCondition(unittest.TestCase):
             slice_path.write_text("# boundaries\n", encoding="utf-8")
             self.assertTrue(_live_boundaries_present(root))
 
+    @unittest.skipUnless(
+        _dev_tree_discriminator_present(),
+        "dist mirror: the dev-tree discriminator (docs/superpowers) is absent "
+        "— the lock applies to dev trees only",
+    )
     def test_dev_tree_carries_the_live_boundaries(self):
-        # Anti-emasculation lock (packet h-c3ed889f0f4e, item 1): on the dev
-        # tree the condition must be True — the mirror guard is compatibility,
-        # not emasculation. A False here would mean the real contract test
-        # was silently skipped where it must run.
+        # Anti-emasculation lock (packet h-c3ed889f0f4e, item 1; made
+        # mirror-safe by packet h-cb86e27e3051, item 2): on a dev tree the
+        # condition must be True — the mirror guard is compatibility, not
+        # emasculation. The skip rides the docs/superpowers discriminator,
+        # NOT the file under test, so a dev tree whose boundaries.md
+        # disappears still RUNS this lock and goes RED (requirement (c)).
         self.assertTrue(_live_boundaries_present())
+
+    def test_discriminator_present_yields_true(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "superpowers").mkdir(parents=True)
+            self.assertTrue(_dev_tree_discriminator_present(root))
+
+    def test_discriminator_absent_yields_false(self):
+        # The mirror condition: a tree without the working-documents
+        # directory (scripts/sync_dist_branch.py excludes docs/superpowers/
+        # from every distribution build; the CI sync-dist leg tests a
+        # synced main checkout) skips the lock instead of running it.
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(_dev_tree_discriminator_present(Path(tmp)))
+
+    @unittest.skipUnless(
+        _live_boundaries_present(),
+        "the live slice is absent (mirror or a tree without it): the marker "
+        "health check applies to dev-tree sessions only",
+    )
+    def test_dev_tree_carries_the_discriminator(self):
+        # Marker health (packet h-cb86e27e3051, item 2): on a session whose
+        # tree carries the live slice, the discriminator must ALSO be
+        # present — otherwise the lock above would skip exactly where it
+        # must run. Conditioned on the SLICE, not the marker, so the mirror
+        # (slice absent) skips this too; and independent of the marker, so
+        # a dev tree that loses docs/superpowers fails this test loudly
+        # instead of silently disabling the lock.
+        self.assertTrue(_dev_tree_discriminator_present())
 
 
 @unittest.skipUnless(
