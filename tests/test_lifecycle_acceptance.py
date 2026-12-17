@@ -1072,7 +1072,7 @@ class TestReportAndManageCycle(unittest.TestCase):
         # Initialize git repository in self.root
         subprocess.run(["git", "init"], cwd=str(self.root), capture_output=True, check=True)
         subprocess.run(["git", "config", "user.name", "Tester"], cwd=str(self.root), capture_output=True)
-        subprocess.run(["git", "config", "user.email", "tester@test.local"], cwd=str(self.root), capture_output=True)
+        subprocess.run(["git", "config", "user.email", "tester@test.local"], cwd=str(self.root), capture_output=True)  # PRIVACY-WAIVE: INTERNAL_DNS
         subprocess.run(["git", "add", "."], cwd=str(self.root), capture_output=True, check=True)
         subprocess.run(["git", "commit", "-m", "Initial commit"], cwd=str(self.root), capture_output=True, check=True)
 

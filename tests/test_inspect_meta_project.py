@@ -801,7 +801,7 @@ class TestDetectHostHarness(unittest.TestCase):
         self.assertEqual(detect_host_harness(env=env), "claude-code")
 
     def test_codex_home_alone_is_machine_noise_not_codex(self):
-        env = {"CODEX_HOME": "C:/Users/x/.codex"}
+        env = {"CODEX_HOME": "C:/Users/x/.codex"}  # PRIVACY-WAIVE: LOCAL_USER_PATH
         self.assertIsNone(
             detect_host_harness(env=env),
             "CODEX_HOME is machine-scoped (user installation) and must not "

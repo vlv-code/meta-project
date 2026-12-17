@@ -2783,7 +2783,7 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
         self._repo()
         self._packet("agent-alpha", roster=self.peers, mode="chain")
         before = self._tree()
-        secret = "supersecret-value-123"
+        secret = "supersecret-value-123"  # PRIVACY-WAIVE: CREDENTIAL
 
         rc, out, err = self._guard(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha), env={"DIAG_FAKE_SECRET": secret})
         self.assertEqual((rc, self._decision(out), err), (2, "deny", ""))
@@ -3380,7 +3380,7 @@ class TestAntigravityCarrierGuards(HooksTestBase):
     def test_monopoly_detection_survives_the_wrapper_forms(self):
         self._repo_with_chats()
         for cmd in (
-            r"C:\Users\ag\.gemini\antigravity\bin\agentapi.bat new-conversation p",
+            r"C:\Users\ag\.gemini\antigravity\bin\agentapi.bat new-conversation p",  # PRIVACY-WAIVE: LOCAL_USER_PATH
             # the language_server.exe argument-position line: round 3 named it
             # in the residual, round 4 (R16) closed it — see the two-word test
             '"agentapi" new-conversation p',

@@ -2535,7 +2535,7 @@ class TestAntigravityConversationService(AntigravityFixture):
             "example.com:80",
             "8.8.8.8:8080",
             "http://127.0.0.1:80",
-            "127.0.0.1@evil.com:80",
+            "127.0.0.1@evil.com:80",  # PRIVACY-WAIVE: EMAIL
             "127.0.0.1:80/foo",
             "127.0.0.1:80?x=1",
             "127.0.0.1:99999",
