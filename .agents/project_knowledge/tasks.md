@@ -25,7 +25,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 ---
 
 ## Active Objective
-- **Task:** Stable release 1.0.0 — the documentation, the reference layer and the landing (Assignment 11) and the twelve defects of the external audit (Assignment 12) are in `dev`; the owner chose release branch A on 2026-12-17: **1.0.0 ships after Assignment 13** (Data Hygiene & Privacy, plan: `docs/superpowers/plans/2026-12-17-data-hygiene-privacy.md`); the P4 Red Zone (the use≠publish invariant + the Privacy North Star into AGENTS.md, templates and the role prompts) is sanctioned. The release itself still waits for the owner's release word and the push sanction at execution time — the version bump, the push, CI with the Linux verdict, the sync of `main`, the tag.
+- **Task:** Stable release 1.0.0 — the owner sanctioned the full sequence on 2026-12-17 ("да" on the redact cleanup; "пушь релиз тег v1.0.0", the push sanction covering `6874fd1`). Assignments 11 (the documentation, the reference layer and the landing), 12 (the twelve external-audit defects) and 13 (Data Hygiene & Privacy — commits `585cfcb..4e84239`, the Guardian's ACCEPT WITH FINDINGS, the acceptance recorded in the tree) are all in `dev`. Assignment 14 (Release 1.0.0) is in flight: Lane P6 cleanup — redact the 28 BLOCK hits over the 12 files in place (placeholders, digests kept, the 44 REVIEW untouched, no new markers) → the Steward: the cleanup commit + the version bump (the manifest, the plugin manifests, the README badges, the landing hero, the CHANGELOG `[Unreleased]`→`[1.0.0]` with the date) → the push of `dev` → CI (pyflakes clean tree-wide, the battery 1723/1723, the Linux verdict) → the sync of `main` → the tag `v1.0.0` → the release. After the release: the ledger compaction and the removal of the merged worktree.
 - **Initiator:** User
 - **Start Date:** 2026-12-14
 
@@ -599,10 +599,10 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 01:33] Step 401: Lane M: commit service of Assignment 12 — the auditor's defects closed before 1.0.0
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 01:36] Step 402: Verified by the dispatcher: dev at 245dbf6 - eight conventional commits of Assignment 12 (798ccaf to 245dbf6, 49 paths), git status empty, the tree hash fcc48515 equal before and after, no Red Zone path touched, META_PROJECT_ALLOW_RED_ZONE never used, Decision-RTL in 798ccaf and a5108bd, six CHANGELOG lines under Unreleased
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:06] **Assignment 13:** Data Hygiene & Privacy: the pre-1.0 minimum (auditor proposal applied)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:06] **Assignment 13:** Data Hygiene & Privacy: the pre-1.0 minimum (auditor proposal applied)
   - plan: docs/superpowers/plans/2026-12-17-data-hygiene-privacy.md
   - mode: route
-  - status: open — 16 of 16 tasks closed
+  - status: closed — 17 of 17 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:06] Step 403: Routed wave 1 to the dev lead: packet h-aec9606360e0 (P1 _privacy.py + P2 check_privacy.py, new files only, RED first)
   - goal: Data Hygiene & Privacy pre-1.0 minimum: stop secrets and machine identifiers entering shared knowledge
   - decided: n/a
@@ -664,6 +664,26 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Report packet to the dispatcher: the commit list, the Decision-RTL commit, the proof lines, the gates, anything refused
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:17] Step 419: Lane M verified: 7 commits 585cfcb..4e84239, tree hash 405385e3 equal, gates green, 28+44+81 reproduced
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:21] **Assignment 14:** Release 1.0.0: the owner-sanctioned cleanup (redact in place) and the release sequence (push, CI, sync main, tag)
+  - plan: docs/superpowers/plans/2026-12-17-data-hygiene-privacy.md
+  - mode: route
+  - status: open — 4 of 4 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:21] Step 420: Owner release directive received: redact cleanup approved ('да'), release sequence approved — push dev, CI, sync main, tag v1.0.0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 13:23] Step 421: Lane P6 cleanup (packet h-caf53ee0912f): redact the 28 BLOCK audit findings in place across the 12 files; REVIEW 44 frozen; no new markers
+  - goal: Post-cleanup audit-tree shows BLOCK 0 by redaction alone with REVIEW unchanged at 44
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Redact the ten evidence files by script, judge the six acceptance/weak_spots citation lines individually, then run the verify gate
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:28] Step 422: P6 cleanup verified: audit-tree rc 0 / BLOCK 0 / REVIEW 44; the 15-file diff matches the itemisation; sha256 preserved; zero new markers
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 13:30] Step 423: Assignment 14: the release sequence — P6 cleanup commit, the 1.0.0 bump, the staged-tree battery, the push, the main sync, the tag v1.0.0 and the published release
+  - goal: Run the owner's release word end to end: commit the verified P6 cleanup and the version bump to 1.0.0 by explicit paths, battery green on the staged tree (1723, rc 0, 7 skips), CI green on every leg, main synced, v1.0.0 tagged on the synced main commit, the GitHub release published — on the owner's words of 2026-12-17; the packet carries the push sanction including 6874fd1
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Report packet to the dispatcher: the commit list and tree hashes around each phase, the bump file list, the version-lock results, the battery counts, the CI URL and conclusion, the main-sync mechanics, the tag and the release URL, the final recount, anything refused and every stop condition met
 
 
 

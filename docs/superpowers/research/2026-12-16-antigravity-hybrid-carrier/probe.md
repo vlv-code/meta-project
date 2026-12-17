@@ -12,7 +12,7 @@
    - `ANTIGRAVITY_CONVERSATION_ID`: present (`True`)
    - `ANTIGRAVITY_PROJECT_ID`: present (`True`)
 2. **Non-truncated packet path (`read --path-only`):**
-   - `python scripts/handoff_channel.py read --role agent-dev-lead --packet h-86f795f87db8 --path-only` -> `rc=0`, printed `C:\Users\adm_zhuravlev\Documents\antigravity\meta-project\.agents\handoffs\agent-dev-lead\delivered\20261216T120719Z-h-86f795f87db8.json`.
+   - `python scripts/handoff_channel.py read --role agent-dev-lead --packet h-86f795f87db8 --path-only` -> `rc=0`, printed `<LOCAL_USER_HOME>\Documents\antigravity\meta-project\.agents\handoffs\agent-dev-lead\delivered\20261216T120719Z-h-86f795f87db8.json`.
 3. **Read-only `conv-status` (`ConversationService/GetConversation`):**
    - Target: dispatcher conversation `e15b87d5-25ee-45f7-97a2-0c5f30a25c1a`
    - Result: `rc=0`, `run_state: "RUN_STATE_RUNNING"`, `metadata.projectId: "074490f5-38d7-42d4-969c-6aecc47ff165"`, `annotations.title: "Agent Intake Dispatcher Activation"`.

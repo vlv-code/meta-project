@@ -79,7 +79,7 @@ The dispatcher's findings are facts of this tree, re-verified. Root causes (code
 | M4 | `cmd.exe /c agentapi send-message 123 hi` | deny | deny | OK-DENY |
 | M5 | `bash -c "agentapi new-conversation x"` | deny | deny | OK-DENY |
 | M6 | `powershell -Command "agentapi new-conversation x"` | deny | deny | OK-DENY |
-| M7 | `C:\Users\o\.gemini\antigravity\bin\agentapi.bat new-conversation x` | deny | deny (extension stripped) | OK-DENY |
+| M7 | `<LOCAL_USER_HOME>\.gemini\antigravity\bin\agentapi.bat new-conversation x` | deny | deny (extension stripped) | OK-DENY |
 | M8 | `agentapi NEW-CONVERSATION x` | deny | deny (case-insensitive) | OK-DENY |
 | M9 | `agentapi "new-conversation" x` | deny | deny (quoted segment is one token) | OK-DENY |
 | M10 | `powershell -c "agentapi send-message 123 hi"` | deny | deny | OK-DENY |

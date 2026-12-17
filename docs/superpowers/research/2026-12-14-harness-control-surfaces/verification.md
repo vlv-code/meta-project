@@ -41,7 +41,7 @@ Per harness:
 
 ### 2.1 `zcode.md` — verified against local files and the public docs (my own reads)
 
-Local sources read: `C:\Users\adm_zhuravlev\.zcode\cli\plugins\cache\zcode-plugins-official\zcode-guide\0.3.0\skills\` (six SKILL.md), `C:\Users\adm_zhuravlev\AppData\Local\Programs\ZCode\resources\glm\zcode.cjs` (16,198,741 bytes; occurrence counts by `grep -oF`), `C:\Users\adm_zhuravlev\.zcode\agents\` (flash-worker.md, flash-worker1.md, same-model-worker.md); web: zcode.z.ai docs/hooks, docs/subagents, docs/automations, docs/bot-channel, docs/remote-control, en/changelog; github.com/multica-ai/multica issue 5361; pi.dev/packages/zcode-provider.
+Local sources read: `<LOCAL_USER_HOME>\.zcode\cli\plugins\cache\zcode-plugins-official\zcode-guide\0.3.0\skills\` (six SKILL.md), `<LOCAL_USER_HOME>\%LOCALAPPDATA%\Programs\ZCode\resources\glm\zcode.cjs` (16,198,741 bytes; occurrence counts by `grep -oF`), `<LOCAL_USER_HOME>\.zcode\agents\` (flash-worker.md, flash-worker1.md, same-model-worker.md); web: zcode.z.ai docs/hooks, docs/subagents, docs/automations, docs/bot-channel, docs/remote-control, en/changelog; github.com/multica-ai/multica issue 5361; pi.dev/packages/zcode-provider.
 
 | Claim (report row) | Verdict | What was seen |
 | :--- | :--- | :--- |

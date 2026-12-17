@@ -1,6 +1,6 @@
 # Audit 3 — Reference Layer (skills, templates, hooks, public command surface)
 
-Repo: `C:/Users/adm_zhuravlev/Documents/antigravity/meta-project`, branch `dev`, HEAD `541ba05`. Read-only audit, 2026-12-16.
+Repo: `<LOCAL_USER_HOME>/Documents/antigravity/meta-project`, branch `dev`, HEAD `541ba05`. Read-only audit, 2026-12-16.
 Read-only gates re-run during the audit: `python scripts/sync_templates.py --check` → "0 drift"; `--check --prompts` → "0 drift … 8 file(s)". All 13 public scripts' `--help` captured and cross-checked; every command shown in AGENTS.md / README.md / skills was flag-checked against the real argparse definitions.
 
 ## Summary

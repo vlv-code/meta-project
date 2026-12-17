@@ -72,9 +72,9 @@ Options:
 ```json
 {
   "inspection_version": "1.0.0",
-  "repo_root": "c:/Users/user/projects/meta-project",
+  "repo_root": "<LOCAL_USER_HOME>/projects/meta-project",
   "is_git_worktree": false,
-  "git_toplevel": "c:/Users/user/projects/meta-project",
+  "git_toplevel": "<LOCAL_USER_HOME>/projects/meta-project",
   "state": "HEALTHY_REGISTERED",
   "state_description": "Meta-Project intact and current harness installation is registered and active.",
   "recommended_action": "pass_through",

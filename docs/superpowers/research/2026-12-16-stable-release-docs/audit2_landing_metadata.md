@@ -1,6 +1,6 @@
 # Audit 2 — Landing Page, GitHub Metadata & Distribution Manifests
 
-Repo: `C:/Users/adm_zhuravlev/Documents/antigravity/meta-project`, branch `dev`, HEAD `541ba05` (2026-12-16).
+Repo: `<LOCAL_USER_HOME>/Documents/antigravity/meta-project`, branch `dev`, HEAD `541ba05` (2026-12-16).
 Audit mode: read-only. Live-site equivalence verified: the `docs/index.html` blob on `main` (`gh api .../contents/docs/index.html?ref=main`) has sha `6c35aa5eeea76200b23ef39724ac670df92b881e`, identical to the working tree — everything below applies verbatim to the deployed page at https://vlv-code.github.io/meta-project/.
 Pages config re-verified: `build_type: legacy`, `source: {branch: main, path: /docs}`, https enforced.
 
