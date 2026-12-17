@@ -126,6 +126,13 @@ jobs:
             --sanction-actor "${{ github.actor }}"
       # ─────────────────────────────────────────────────────────────────────
 
+      # Privacy gate wiring (Assignment 15, Step 443 owner Red-Zone word):
+      # the same audit the pre-commit block now enforces locally, run over
+      # the incoming tree; BLOCK fails the leg, REVIEW/INFO report only.
+      - name: Privacy Gate audit-tree (check_privacy over the incoming tree)
+        if: ${{ hashFiles('.agents/project_knowledge/boundaries.md') != '' }}
+        run: python scripts/check_privacy.py --audit-tree
+
       - name: Verify Template Parity
         run: python scripts/sync_templates.py --check
 
