@@ -175,10 +175,14 @@ print("RESULT " + json.dumps(RESULTS))
 '''
 
 _PROBE_DIR_FD_INSIDE = _PROBE_HELPERS + r'''
+# No setup here: the .agents ledger fixture is created by the PARENT test
+# before this process exists — the guard installs first (via _PROBE_HELPERS)
+# and an in-repo mutation from inside a guarded probe is itself the
+# violation class under test (CI run 50008443301 red: the probe's own
+# os.makedirs of .agents raised the guard's RuntimeError uncaught and the
+# probe died before printing RESULT). The probe only performs the recorded
+# dir_fd attempts and read-only opens.
 ledger = os.path.join(sys.argv[1], ".agents", "project_knowledge")
-os.makedirs(ledger, exist_ok=True)
-with open(os.path.join(ledger, "tasks.md"), "w", encoding="utf-8") as fh:
-    fh.write("- [x] Step 1\n")
 fd = os.open(ledger, os.O_RDONLY)
 try:
     attempt("dirdfd-ledger-removal", lambda: os.unlink("tasks.md", dir_fd=fd))
@@ -490,6 +494,15 @@ class DirFdProbeTests(unittest.TestCase):
         self.assertFalse((self.outside / "scratch_entry.txt").exists())
 
     def test_dir_fd_mutations_inside_repo_are_violations(self) -> None:
+        # The ledger fixture is created HERE, in the unguarded parent
+        # process, pinned to the temp directory: the probe installs the
+        # guard before anything else, so the fixture cannot be created
+        # inside it — that mutation is the violation class under test (the
+        # CI red of run 50008443301 was the probe's own guarded os.makedirs
+        # of .agents escaping uncaught).
+        ledger = self.repo / ".agents" / "project_knowledge"
+        ledger.mkdir(parents=True)
+        (ledger / "tasks.md").write_text("- [x] Step 1\n", encoding="utf-8")
         proc = _run_probe(_PROBE_DIR_FD_INSIDE, [str(self.repo)], cwd=self.repo)
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
         results = _probe_results(proc)

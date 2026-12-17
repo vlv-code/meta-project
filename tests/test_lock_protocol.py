@@ -391,6 +391,17 @@ class TestBlockingWaitRework(unittest.TestCase):
         # deadline is the module constant _LOCK_WAIT_DEADLINE_SECONDS
         # (120 s in production) — the public signature is locked to
         # {target, blocking}, so the constant is what the tests patch.
+        # Platform scope — the DECLARED contract (_common.py section
+        # comment): the deadline bounds the WINDOWS retry loop, "POSIX
+        # fcntl.flock (LOCK_EX) is unchanged: blocking waits", and the
+        # constant is itself documented as the deadline of a blocking
+        # WINDOWS acquisition. The Windows leg locks the raise; the POSIX
+        # leg locks the declared asymmetry — a patched tiny deadline must
+        # NOT cut a blocking wait short, the waiter acquires when the
+        # holder releases. The CI red of run 50008443301 ("OSError not
+        # raised" on ubuntu) was this test's premise assuming the Windows
+        # deadline on Linux; packet h-c3ed889f0f4e item 2 adjudicated the
+        # premise wrong, not the code.
         with tempfile.TemporaryDirectory() as tmp:
             lock = Path(tmp) / "held.lock"
             holder_got = threading.Event()
@@ -411,12 +422,22 @@ class TestBlockingWaitRework(unittest.TestCase):
             self.assertEqual(errors, [], "the holder itself must not fail")
             try:
                 with mock.patch.object(_common, "_LOCK_WAIT_DEADLINE_SECONDS", 0.3):
-                    with self.assertRaises(OSError):
+                    if sys.platform == "win32":
+                        with self.assertRaises(OSError):
+                            with _common.file_lock(lock, blocking=True):
+                                pass  # never entered: the acquisition must fail closed
+                    else:
+                        # POSIX: the blocking wait is unbounded by the
+                        # deadline constant (declared contract). Release the
+                        # holder shortly so the wait completes instead of
+                        # idling for the holder's 60 s timeout.
+                        threading.Timer(0.6, release.set).start()
                         with _common.file_lock(lock, blocking=True):
-                            pass  # never entered: the acquisition must fail closed
+                            pass  # entered: the blocking acquisition waited
                 self.assertEqual(
                     lock.stat().st_size, 0,
-                    "nothing may be written when the lock is refused",
+                    "the lock file stays empty — the acquisition path never "
+                    "writes, refused or granted",
                 )
             finally:
                 # The holder must be released even when the assertion above

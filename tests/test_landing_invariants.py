@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ast
 import re
+import tempfile
 import unittest
 from html import unescape
 from html.parser import HTMLParser
@@ -271,6 +272,65 @@ class TestLandingHarnessClaims(unittest.TestCase):
             )
 
 
+def _live_boundaries_present(repo_root: Path = REPO_ROOT) -> bool:
+    """True when the live boundaries slice exists under ``repo_root``.
+
+    The distribution mirror excludes ``.agents/`` by contract, so
+    TestLandingZoneChecker — which parses the LIVE boundaries to compare
+    against the docs island — can only run on a tree that carries them.
+    The condition is a plain function so the guard itself is unit-testable
+    (TestLandingZoneGuardCondition above); its dev-tree assertion is the
+    anti-emasculation lock: where the slice exists the contract test runs.
+    """
+    return (repo_root / ".agents" / "project_knowledge" / "boundaries.md").is_file()
+
+
+class TestLandingZoneGuardCondition(unittest.TestCase):
+    """The mirror-guard condition function, tested in both directions.
+
+    The dist mirror excludes .agents/ by contract, so TestLandingZoneChecker
+    (which parses the LIVE boundaries) can only run where the slice exists.
+    The condition is a plain function precisely so that this guard itself is
+    unit-testable — and the dev-tree assertion below is the anti-emasculation
+    lock: on this tree the guard must be True, so the contract test runs
+    here and stays locked.
+    """
+
+    def test_absent_tree_yields_false(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(_live_boundaries_present(Path(tmp)))
+
+    def test_partial_tree_without_the_slice_yields_false(self):
+        # .agents/project_knowledge/ exists but boundaries.md does not:
+        # still False — the guard keys on the file the checker actually
+        # reads, not on the directory.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".agents" / "project_knowledge").mkdir(parents=True)
+            self.assertFalse(_live_boundaries_present(root))
+
+    def test_present_slice_yields_true(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            slice_path = root / ".agents" / "project_knowledge" / "boundaries.md"
+            slice_path.parent.mkdir(parents=True)
+            slice_path.write_text("# boundaries\n", encoding="utf-8")
+            self.assertTrue(_live_boundaries_present(root))
+
+    def test_dev_tree_carries_the_live_boundaries(self):
+        # Anti-emasculation lock (packet h-c3ed889f0f4e, item 1): on the dev
+        # tree the condition must be True — the mirror guard is compatibility,
+        # not emasculation. A False here would mean the real contract test
+        # was silently skipped where it must run.
+        self.assertTrue(_live_boundaries_present())
+
+
+@unittest.skipUnless(
+    _live_boundaries_present(),
+    "live .agents/project_knowledge/boundaries.md is absent (the dist mirror "
+    "excludes .agents/ by contract): the island-vs-live comparison has no "
+    "live zones to check against — runs on the dev tree",
+)
 class TestLandingZoneChecker(unittest.TestCase):
     """The landing zone checker must illustrate THIS repository's live policy.
 
