@@ -64,6 +64,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         file_lock,
     )
     from scripts.record_obs import _atomic_write_text
+    from scripts._privacy import PrivacyRefusal, sanitize_or_refuse
     from scripts.triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from scripts.verify_identity import (
         evaluate_actor_admission,
@@ -80,6 +81,7 @@ except ImportError:  # direct script execution: python scripts/record_step.py
         file_lock,
     )
     from record_obs import _atomic_write_text
+    from _privacy import PrivacyRefusal, sanitize_or_refuse
     from triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from verify_identity import (
         evaluate_actor_admission,
@@ -870,6 +872,16 @@ def _recount_change_line(change: Dict[str, Any]) -> str:
     return f"Assignment {change['assignment']}: '{written}' -> '{change['status']}'"
 
 
+def _privacy_gate(text: Optional[str], context: str) -> Optional[str]:
+    """The writer privacy gate (Assignment 13 P3): None passes through; free
+    text goes through scripts/_privacy.sanitize_or_refuse — BLOCK-severity
+    secrets refuse the write, identifiers and machine paths redact and the
+    write proceeds."""
+    if text is None:
+        return None
+    return sanitize_or_refuse(text, context=context)
+
+
 def _mode_of(args: argparse.Namespace) -> str:
     """The command mode: open | done | close | assignment-open |
     assignment-close | assignment-mode | assignment-recount."""
@@ -912,6 +924,19 @@ def _run_command(args: argparse.Namespace) -> int:
     done_list = _validate_text(args.done_list, "done-list", TASKS_REF, required=False, forbid_pipes=False)
     open_list = _validate_text(args.open_list, "open-list", TASKS_REF, required=False, forbid_pipes=False)
     next_text = _validate_text(args.next, "next", TASKS_REF, required=False, forbid_pipes=False)
+    # Privacy gate (Assignment 13 P3): the ledger- and telemetry-bound free
+    # text passes the writer gate before any write — BLOCK-severity secrets
+    # refuse, identifiers and machine paths redact. --plan joined the gate in
+    # P3b (adjudication 3): it feeds the Assignment row, and its gate runs at
+    # its validation site below, after the path check.
+    title = _privacy_gate(title, "record_step --title")
+    summary = _privacy_gate(summary, "record_step --summary")
+    result = _privacy_gate(result, "record_step --result")
+    goal = _privacy_gate(goal, "record_step --goal")
+    decided = _privacy_gate(decided, "record_step --decided")
+    done_list = _privacy_gate(done_list, "record_step --done-list")
+    open_list = _privacy_gate(open_list, "record_step --open-list")
+    next_text = _privacy_gate(next_text, "record_step --next")
     if mode == "open":
         if not goal:
             raise RecordStepRefusal(
@@ -1055,6 +1080,11 @@ def _run_command(args: argparse.Namespace) -> int:
             f"--plan {plan}",
             "pass the plan file as it lies in the repository, a URL, or drop the flag",
         )
+    # Privacy gate (P3b adjudication 3): --plan feeds the Assignment row.
+    # The gate runs AFTER the path validation (the existence check must see
+    # the value as typed) and BEFORE any write, so the row records the
+    # redacted value and a BLOCK secret refuses with the safe message.
+    plan = _privacy_gate(plan, "record_step --plan")
 
     profile_rel = binding.get("profile_path")
     if not profile_rel or not str(profile_rel).strip():
@@ -1675,6 +1705,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(envelope, file=sys.stderr)
         for detail in exc.details:
             print(detail, file=sys.stderr)
+        return 2
+    except PrivacyRefusal as exc:
+        # The safe message carries the context label and the category names,
+        # never a matched value; nothing was written (refusal family, rc 2).
+        print(str(exc), file=sys.stderr)
         return 2
     except Exception as exc:
         print(f"[ERROR] Unexpected record_step failure: {exc}", file=sys.stderr)

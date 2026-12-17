@@ -36,12 +36,14 @@ from pathlib import Path
 import re
 import sys
 import tempfile
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 try:  # shared helpers (ADR #22): package-style import
     from scripts._common import _error_envelope, _local_now_hm, file_lock
+    from scripts._privacy import PrivacyRefusal, sanitize_or_refuse
 except ImportError:  # direct script execution: python scripts/triage_incident.py
     from _common import _error_envelope, _local_now_hm, file_lock
+    from _privacy import PrivacyRefusal, sanitize_or_refuse
 
 DEFAULT_TASKS_HEADER = (
     "# Current and Active Project Tasks\n\n"
@@ -332,11 +334,16 @@ def _extract_artifact_meta(artifact_path: Path) -> Dict[str, Any]:
     mtime_utc = datetime.datetime.fromtimestamp(
         stat.st_mtime, tz=datetime.timezone.utc
     ).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # Privacy (Assignment 13 P3): the absolute artifact path never persists
+    # into the ledger — the record carries the artifact NAME (so the row
+    # stays identifiable), the full technical material (size, digest, mtime)
+    # and the <LOCAL_ARTIFACT> placeholder for the location.
     return {
-        "path": str(artifact_path).replace("\\", "/"),
-        "size_bytes": len(raw),
+        "name": artifact_path.name,
         "sha256": hashlib.sha256(raw).hexdigest(),
+        "size_bytes": len(raw),
         "mtime_utc": mtime_utc,
+        "path": "<LOCAL_ARTIFACT>",
     }
 
 
@@ -579,6 +586,11 @@ def cmd_probe(args: argparse.Namespace) -> int:
     symptom = _sanitize_text(args.symptom, "symptom", str(tasks_path))
     hypothesis = _sanitize_text(args.hypothesis, "hypothesis", str(tasks_path))
     discriminator = _sanitize_text(args.discriminator, "discriminator", str(tasks_path))
+    # Privacy gate (Assignment 13 P3): probe text bound for the ledger passes
+    # the writer gate — BLOCK-severity secrets refuse, identifiers redact.
+    symptom = sanitize_or_refuse(symptom, context="triage probe --symptom")
+    hypothesis = sanitize_or_refuse(hypothesis, context="triage probe --hypothesis")
+    discriminator = sanitize_or_refuse(discriminator, context="triage probe --discriminator")
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
     with file_lock(lock_path, blocking=True):
@@ -663,6 +675,11 @@ def cmd_record_evidence(args: argparse.Namespace) -> int:
     actor = _validate_token(args.actor, "actor", str(tasks_path))
     command = _sanitize_text(args.command, "command", str(tasks_path)).replace("`", "'")
     observed = _validate_evidence_observed(args.observed, str(tasks_path)).replace("`", "'")
+    # Privacy gate (Assignment 13 P3): evidence text bound for the ledger
+    # passes the writer gate — BLOCK-severity secrets refuse, identifiers
+    # redact; the artifact meta carries no absolute path (see above).
+    command = sanitize_or_refuse(command, context="triage record-evidence --command")
+    observed = sanitize_or_refuse(observed, context="triage record-evidence --observed")
 
     artifact_clause = ""
     if args.artifact:
@@ -671,8 +688,9 @@ def cmd_record_evidence(args: argparse.Namespace) -> int:
         )
         meta = _extract_artifact_meta(artifact_path)
         artifact_clause = (
-            f" | artifact={meta['path']} "
-            f"(size_bytes={meta['size_bytes']}, sha256={meta['sha256']}, mtime_utc={meta['mtime_utc']})"
+            f" | artifact={meta['name']} "
+            f"(path={meta['path']}, size_bytes={meta['size_bytes']}, "
+            f"sha256={meta['sha256']}, mtime_utc={meta['mtime_utc']})"
         )
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
@@ -713,6 +731,11 @@ def cmd_promote(args: argparse.Namespace) -> int:
     target_role = _validate_token(args.target_role, "target-role", str(tasks_path))
     root_cause = _sanitize_text(args.root_cause, "root-cause", str(tasks_path))
     fix_scope = _sanitize_text(args.fix_scope, "fix-scope", str(tasks_path))
+    # Privacy gate (P3b adjudication 3): promote text bound for the FIX row
+    # passes the writer gate — BLOCK-severity secrets refuse, identifiers
+    # redact and the write proceeds.
+    root_cause = sanitize_or_refuse(root_cause, context="triage promote --root-cause")
+    fix_scope = sanitize_or_refuse(fix_scope, context="triage promote --fix-scope")
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
     with file_lock(lock_path, blocking=True):
@@ -819,7 +842,7 @@ def _closure_anchor(
             args.artifact, repo_root, must_exist=True, missing_code="INVALID_ARTIFACT"
         )
         meta = _extract_artifact_meta(artifact_path)
-        return meta["sha256"], f" | artifact={meta['path']}"
+        return meta["sha256"], f" | artifact={meta['name']} (path={meta['path']})"
     digest = args.sha256
     if not _SHA256_RE.match(digest):
         raise TriageError(
@@ -848,6 +871,10 @@ def cmd_close_probe(args: argparse.Namespace) -> int:
     actor = _validate_token(args.actor, "actor", str(tasks_path))
     conclusion = _validate_meaningful(args.conclusion, "conclusion", str(tasks_path)).replace("`", "'")
     evidence_ref = _validate_meaningful(args.evidence_ref, "evidence-ref", str(tasks_path)).replace("`", "'")
+    # Privacy gate (P3b adjudication 3): closure text bound for the row passes
+    # the writer gate — BLOCK-severity secrets refuse, identifiers redact.
+    conclusion = sanitize_or_refuse(conclusion, context="triage close-probe --conclusion")
+    evidence_ref = sanitize_or_refuse(evidence_ref, context="triage close-probe --evidence-ref")
     digest, artifact_clause = _closure_anchor(args, repo_root, str(tasks_path))
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
@@ -1295,6 +1322,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         sys.stderr.write(envelope + "\n")
         sys.stderr.write(f"[ERROR] {exc.reason}\n")
+        return 1
+    except PrivacyRefusal as exc:
+        # The safe message carries the context label and the category names,
+        # never a matched value; the ledger was never written.
+        sys.stderr.write(f"[ERROR] {exc}\n")
         return 1
     except Exception as exc:
         sys.stderr.write(f"[ERROR] Unexpected triage failure: {exc}\n")

@@ -1351,9 +1351,18 @@ class TestCliPlanFile(WaveE1TestCase):
             if p.name != "latest.json"
         ]
         self.assertTrue(
-            any(r.get("approved_plan_file") == str(fresh_plan_file) for r in reports),
-            "the update report must record the approved plan file path in "
-            "'approved_plan_file', reports: " + json.dumps(reports)[:400],
+            any(
+                r.get("approved_plan_file") == {
+                    "name": fresh_plan_file.name,
+                    "sha256": hashlib.sha256(
+                        fresh_plan_file.read_bytes()
+                    ).hexdigest(),
+                }
+                for r in reports
+            ),
+            "the update report must record the approved plan file as a "
+            "name+sha256 record (the absolute path must not persist), "
+            "reports: " + json.dumps(reports)[:400],
         )
 
     def test_cli_apply_without_plan_file_prints_replanned_notice(self):

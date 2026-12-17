@@ -19,8 +19,10 @@ from typing import List, Optional, Set
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.record_obs import ...)
     from scripts._common import _error_envelope, file_lock
+    from scripts._privacy import PrivacyRefusal, sanitize_or_refuse
 except ImportError:  # direct script execution: python scripts/record_obs.py
     from _common import _error_envelope, file_lock
+    from _privacy import PrivacyRefusal, sanitize_or_refuse
 
 # Unified vocabulary (D8): union of the skill-doc list and the engine list.
 # Explicit domain tags already recorded in live knowledge bases stay accepted.
@@ -175,7 +177,17 @@ def record_observation(
     identical row is returned without duplicating the entry. Distinct
     incidents are never merged.
     Returns the table row (inserted or already present).
+
+    Privacy gate (Assignment 13 P3): path/issue/solution pass through
+    scripts/_privacy.sanitize_or_refuse BEFORE any write — a BLOCK-severity
+    secret raises PrivacyRefusal and the slice stays byte-identical; machine
+    paths and identifiers redact and the write proceeds with the technical
+    content preserved.
     """
+    path = sanitize_or_refuse(path, context="record_obs --path")
+    issue = sanitize_or_refuse(issue, context="record_obs --issue")
+    solution = sanitize_or_refuse(solution, context="record_obs --solution")
+
     target_date = date_str or datetime.date.today().isoformat()
     try:
         datetime.date.fromisoformat(target_date)
@@ -306,6 +318,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         print(envelope, file=sys.stderr)
         print(f"[ERROR] Validation failed: {e}", file=sys.stderr)
+        return 1
+    except PrivacyRefusal as e:
+        # The safe message carries the context label and the category names,
+        # never a matched value; the slice was never written.
+        print(f"[ERROR] {e}", file=sys.stderr)
         return 1
     except Exception as e:
         print(f"[ERROR] Failed to record observation: {e}", file=sys.stderr)

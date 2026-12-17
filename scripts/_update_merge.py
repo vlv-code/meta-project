@@ -609,6 +609,27 @@ def _rematerialize_plan_content(
 # ---------------------------------------------------------------------------
 
 
+def _plan_file_ref(plan_file: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The approved-plan reference of the update report (Assignment 13 P3).
+
+    The report records the plan file as a {"name", "sha256"} entry: the
+    basename keeps it identifiable, the digest binds the report to the exact
+    plan content, and the absolute local path never persists into the report.
+    When the plan file is absent at build time the sha256 is None (fail-safe:
+    the name stays, no path leaks).
+    """
+    if not plan_file:
+        return None
+    path = Path(plan_file)
+    sha: Optional[str] = None
+    if path.is_file():
+        try:
+            sha = _sha256_file(path)
+        except OSError:
+            sha = None
+    return {"name": path.name, "sha256": sha}
+
+
 def _build_update_report(
     repo_root: Path,
     installation_id: str,
@@ -720,7 +741,7 @@ def _build_update_report(
             "origin": str(meta.get("origin") or "unknown"),
         },
         "affected_components": affected,
-        "approved_plan_file": plan_file,
+        "approved_plan_file": _plan_file_ref(plan_file),
         "executed_migrations": [],
         "preserved_adaptations": preserved_adaptations,
         "conflicts": [],

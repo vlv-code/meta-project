@@ -81,6 +81,7 @@ Zero-dependency: Python 3.10+ stdlib + Git CLI only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -791,6 +792,31 @@ def apply_updates(
         )
 
 
+def _provenance_repository(value: str) -> str:
+    """The lock's provenance form (P3b adjudication 1, packet h-df7bf62e51a4).
+
+    A URL-like value (a scheme:// prefix) stays verbatim — it is already
+    portable. Any other value (a machine-local path in local-path mode)
+    becomes "<LOCAL_SOURCE>#" + sha256(value)[:12]: the lock stays portable
+    and the entry stays traceable to the exact value that produced it
+    without identifying a machine. Idempotent by construction — a carried
+    forward value is already in the form and passes through unchanged — and
+    the sentinels ("unknown", empty) pass through.
+    """
+    if not value or value == "unknown" or value.startswith("<LOCAL_SOURCE>#"):
+        return value
+    scheme, sep, _rest = value.partition("://")
+    if (
+        sep
+        and scheme.isascii()
+        and scheme[0].isalpha()
+        and all(c.isalnum() or c in "+-." for c in scheme)
+    ):
+        return value
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+    return f"<LOCAL_SOURCE>#{digest}"
+
+
 def _apply_updates_locked(
     repo_root: Path,
     plan: Dict[str, Any],
@@ -1024,7 +1050,9 @@ def _apply_updates_locked(
     lock["components"] = components
     old_source = (lock_before or {}).get("source") or {}
     lock["source"] = {
-        "repository": str(meta.get("repository") or old_source.get("repository") or "unknown"),
+        "repository": _provenance_repository(
+            str(meta.get("repository") or old_source.get("repository") or "unknown")
+        ),
         "ref": str(meta.get("ref") or old_source.get("ref") or "unknown"),
         "commit_sha": str(meta.get("commit_sha") or "unknown"),
         "origin": str(meta.get("origin") or old_source.get("origin") or "unknown"),

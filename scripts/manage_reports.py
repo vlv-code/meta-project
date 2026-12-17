@@ -86,8 +86,10 @@ except ImportError:  # direct script execution: python scripts/manage_reports.py
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.manage_reports import ...)
     from scripts._common import _error_envelope
+    from scripts._privacy import classify as _privacy_classify
 except ImportError:  # direct script execution: python scripts/manage_reports.py
     from _common import _error_envelope
+    from _privacy import classify as _privacy_classify
 
 
 try:
@@ -445,6 +447,26 @@ def _emit_stale_input_envelope(report_path: Path, reason: str) -> None:
         "restore git operation (or resolve the recorded git failure), then "
         "re-run 'latest' to re-certify freshness",
     ) + "\n")
+
+
+def _privacy_findings_report(findings: List[Any]) -> Dict[str, Any]:
+    """The machine-readable privacy summary of a verified report's text
+    (Assignment 13 P3): counts per severity plus one entry per finding with
+    line, category, severity and digest8 — never the matched value."""
+    return {
+        "block": sum(1 for f in findings if f.severity == "BLOCK"),
+        "review": sum(1 for f in findings if f.severity == "REVIEW"),
+        "info": sum(1 for f in findings if f.severity == "INFO"),
+        "findings": [
+            {
+                "line": f.line,
+                "category": f.category,
+                "severity": f.severity,
+                "digest8": f.digest8,
+            }
+            for f in findings
+        ],
+    }
 
 
 def main() -> int:
@@ -981,8 +1003,22 @@ def main() -> int:
             return 1
         try:
             with open(report_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
+                raw_text = f.read()
+            data = json.loads(raw_text)
             errors = _validate_report_in(data, args.type, Path(args.repo_root))
+            # Privacy stage (Assignment 13 P3): the exported report fields go
+            # through the classifier — a BLOCK-severity finding fails the
+            # verify like a schema error; REVIEW/INFO findings are reported
+            # on the valid path, never fatal. The matched value is never
+            # printed: only the category, the line and the digest8.
+            privacy_findings = _privacy_classify(raw_text)
+            privacy_blocks = [f for f in privacy_findings if f.severity == "BLOCK"]
+            if privacy_blocks:
+                errors = errors + [
+                    f"privacy BLOCK: {f.category} at line {f.line} "
+                    f"(digest8={f.digest8})"
+                    for f in privacy_blocks
+                ]
             if errors:
                 _emit_invalid_report_envelope(report_path, errors)
                 if args.json:
@@ -1010,11 +1046,19 @@ def main() -> int:
                             "report_type": data.get("report_type"),
                             "run_id": data.get("run_id"),
                             "status": data.get("status"),
+                            "privacy": _privacy_findings_report(privacy_findings),
                         }
                     )
                 )
             else:
                 print(f"[OK] Report '{report_path}' is valid.")
+                for finding in privacy_findings:
+                    if finding.severity != "BLOCK":  # a BLOCK never reaches here
+                        print(
+                            f"[PRIVACY-{finding.severity}] {report_path}:"
+                            f"{finding.line}: {finding.category} "
+                            f"(digest8={finding.digest8})"
+                        )
             return 0
         except Exception as e:
             sys.stderr.write(_error_envelope(

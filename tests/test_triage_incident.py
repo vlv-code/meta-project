@@ -450,7 +450,7 @@ class TestCloseProbe(TempWorkspaceTestCase):
             rf"^  - closure \[{re.escape(ACTOR)} @ {self.STAMP}\]: "
             r"conclusion=`Confirmed capability, not a defect: the payload carries the id` \| "
             r"evidence_ref=`observations.md rows of the run and the capture note` \| "
-            rf"artifact=.*capture\.log \| sha256={digest}$",
+            rf"artifact=capture\.log \(path=<LOCAL_ARTIFACT>\) \| sha256={digest}$",
         )
         # the rest of the file is untouched, and the ledger lock SURVIVES the
         # run (Lane A, defect 02: a writer never removes the lock file)
@@ -1334,7 +1334,10 @@ class TestLaneK1ManifestAndSkillContract(unittest.TestCase):
         by_path = {c["path"]: c for c in manifest.get("components") or []}
         self.assertIn("scripts/triage_incident.py", by_path)
         self.assertEqual(by_path["scripts/triage_incident.py"]["kind"], "script")
-        self.assertEqual(by_path["scripts/triage_incident.py"]["requires"], ["scripts/_common.py"])
+        self.assertEqual(
+            by_path["scripts/triage_incident.py"]["requires"],
+            ["scripts/_common.py", "scripts/_privacy.py"],
+        )
 
         self.assertIn("skills/triage-incident/SKILL.md", by_path)
         self.assertEqual(by_path["skills/triage-incident/SKILL.md"]["kind"], "skill")
