@@ -6,12 +6,18 @@ Plan: docs/superpowers/plans/2026-12-17-data-hygiene-privacy.md — section 3
 
 Locked CLI: ``--audit-tree [--json]`` scans the tracked files of the working
 tree (``git ls-files``); ``--staged [--json]`` scans exactly the content
-about to be committed (``git show :<path>``). Exit codes: 0 clean (REVIEW
-findings do not block), 1 any BLOCK, 2 usage or environment error. Output
-blocks ``[PRIVACY_BLOCK]`` / ``[PRIVACY_REVIEW]`` / ``[PRIVACY_INFO]`` with
+about to be committed (``git show :<path>``); ``--no-waive`` ignores every
+PRIVACY-WAIVE marker (a documentation pass fails on any finding). Exit
+codes: 0 clean (REVIEW findings do not block), 1 any BLOCK or any READ
+ERROR, 2 usage or environment error. Output blocks ``[PRIVACY_BLOCK]`` /
+``[PRIVACY_REVIEW]`` / ``[PRIVACY_INFO]`` / ``[PRIVACY_READ_ERROR]`` with
 File / Line / Category / Action (+digest8) — NEVER the matched value: the
 checker must not become a leak vector. Binary files are skipped with an
-INFO note; a tracked file missing from the working tree is noted too.
+INFO note; a tracked file missing from the working tree is noted too; a
+path the index carries but whose content cannot be read is a distinct
+FAILING outcome, never a silent skip (packet h-f33867db1673, WS1e). The
+waived count is reported as its own summary line (count + files), never
+folded into a clean result (WS1c).
 
 The checker never modifies files: read-only git queries and file reads, no
 write anywhere in the process. Primary evidence is never auto-rewritten
@@ -59,7 +65,23 @@ _BINARY_SNIFF_BYTES = 8192
 # INFO with the waiver noted; a wrong-category marker still blocks; a marker
 # without a finding is inert. The marker governs fixture data only — it never
 # weakens a detection pattern (the test-emasculation invariant).
+# Packet h-f33867db1673 (WS1b): the marker counts ONLY inside the
+# fixture-synthetic predicate below; outside it a marker never downgrades —
+# the finding keeps its own severity (a BLOCK keeps rc 1), never INFO.
 _WAIVE_RE = re.compile(r"PRIVACY-WAIVE:\s*([A-Z][A-Z0-9_-]*)")
+
+_FIXTURE_PREFIX = "tests/"
+
+
+def _is_fixture_synthetic(rel: str) -> bool:
+    """True when ``rel`` names a fixture-synthetic file — the waiver
+    predicate (packet h-f33867db1673, WS1b). Adopted with evidence: every
+    marker in the real tree lived under tests/ (the seven test modules),
+    and the docs/plan markers were neutralized to portable form in the same
+    packet, so tests/-only is exactly the fixture inventory — no extension
+    list was needed. Git paths are POSIX; the backslash fold is
+    belt-and-braces for Windows callers."""
+    return rel.replace("\\", "/").startswith(_FIXTURE_PREFIX)
 
 
 def _is_binary(data: bytes) -> bool:
@@ -116,11 +138,24 @@ def _list_files(root: Path, staged: bool) -> Optional[List[str]]:
 def _read_content(
     root: Path, rel: str, staged: bool
 ) -> Tuple[Optional[bytes], Optional[str]]:
-    """(data, skip_reason) — exactly one of the two is set."""
+    """(data, skip_reason) — exactly one of the two is set.
+
+    The skip reasons MISSING and BINARY are legitimate skips. A READ ERROR
+    is a distinct FAILING outcome, never a silent skip (packet
+    h-f33867db1673, WS1e): a staged path the index carries but whose
+    content cannot be read (corrupt or missing object), or a worktree file
+    that exists but cannot be read, comes back as READ-ERROR/UNREADABLE and
+    fails the run with the file named.
+    """
     if staged:
+        listed = _git(root, "ls-files", "--stage", "--", rel)
         data = _git(root, "show", ":" + rel)
         if data is None:
-            return None, "MISSING"
+            if listed is None or listed:
+                # git failed on the path, or the index carries it while the
+                # content cannot be read: fail closed.
+                return None, "READ-ERROR"
+            return None, "MISSING"  # the index does not carry the path
         return data, None
     path = root / rel
     if not path.is_file():
@@ -131,13 +166,22 @@ def _read_content(
         return None, "UNREADABLE"
 
 
-def _scan(root: Path, files: List[str], staged: bool) -> Dict[str, Any]:
+def _scan(
+    root: Path, files: List[str], staged: bool, no_waive: bool = False
+) -> Dict[str, Any]:
     findings: List[Dict[str, Any]] = []
     skipped: List[Dict[str, str]] = []
+    read_errors: List[Dict[str, str]] = []
+    waived_files: List[str] = []
     scanned = 0
     for rel in files:
         data, reason = _read_content(root, rel, staged)
         if data is None:
+            if reason in ("READ-ERROR", "UNREADABLE"):
+                # A read error is a distinct FAILING outcome, never a silent
+                # skip (packet h-f33867db1673, WS1e).
+                read_errors.append({"file": rel})
+                continue
             skipped.append({"file": rel, "reason": reason or "MISSING"})
             continue
         if _is_binary(data):
@@ -147,12 +191,14 @@ def _scan(root: Path, files: List[str], staged: bool) -> Dict[str, Any]:
         text = data.decode("utf-8")
         lines = text.splitlines()
         for f in classify(text):
-            waived_cats = (
-                set(_WAIVE_RE.findall(lines[f.line - 1]))
-                if 0 < f.line <= len(lines)
-                else set()
-            )
-            waived = f.category in waived_cats
+            waived = False
+            if not no_waive:
+                waived_cats = (
+                    set(_WAIVE_RE.findall(lines[f.line - 1]))
+                    if 0 < f.line <= len(lines)
+                    else set()
+                )
+                waived = f.category in waived_cats and _is_fixture_synthetic(rel)
             entry = {
                 "file": rel,
                 "line": f.line,
@@ -166,8 +212,16 @@ def _scan(root: Path, files: List[str], staged: bool) -> Dict[str, Any]:
             }
             if waived:
                 entry["waived"] = True
+                waived_files.append(rel)
             findings.append(entry)
-    return {"findings": findings, "skipped": skipped, "scanned": scanned}
+    return {
+        "findings": findings,
+        "skipped": skipped,
+        "read_errors": read_errors,
+        "waived_count": sum(1 for f in findings if f.get("waived")),
+        "waived_files": sorted(set(waived_files)),
+        "scanned": scanned,
+    }
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -189,6 +243,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument(
         "--json", action="store_true", help="one JSON object on stdout",
+    )
+    parser.add_argument(
+        "--no-waive", action="store_true",
+        help="ignore every PRIVACY-WAIVE marker (a documentation pass: any "
+             "finding fails, whatever the marker says)",
     )
     args = parser.parse_args(argv)
 
@@ -217,12 +276,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         return 2
 
-    report = _scan(root, files, staged)
+    report = _scan(root, files, staged, no_waive=bool(args.no_waive))
     findings = report["findings"]
     blocks = sum(1 for f in findings if f["severity"] == "BLOCK")
     reviews = sum(1 for f in findings if f["severity"] == "REVIEW")
-    verdict = "BLOCK" if blocks else ("REVIEW" if reviews else "CLEAN")
-    rc = 1 if blocks else 0
+    read_errors = report["read_errors"]
+    verdict = (
+        "READ-ERROR" if read_errors
+        else ("BLOCK" if blocks else ("REVIEW" if reviews else "CLEAN"))
+    )
+    rc = 1 if (blocks or read_errors) else 0
 
     if args.json:
         print(json.dumps({
@@ -231,7 +294,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             "files_skipped": len(report["skipped"]),
             "findings": findings,
             "skipped": report["skipped"],
+            "read_errors": read_errors,
             "counts": {"BLOCK": blocks, "REVIEW": reviews},
+            "waived_count": report["waived_count"],
+            "waived_files": report["waived_files"],
             "verdict": verdict,
             "rc": rc,
         }, indent=2, ensure_ascii=False))
@@ -242,6 +308,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(
             f"[PRIVACY_INFO] File: {entry['file']} | Category: {reason} "
             f"| Action: SKIPPED-{reason}"
+        )
+    for entry in read_errors:
+        print(
+            f"[PRIVACY_READ_ERROR] File: {entry['file']} "
+            f"| Category: READ-ERROR | Action: FAIL-CLOSED-READ-ERROR"
         )
     for f in findings:
         if f["severity"] == "BLOCK":
@@ -254,6 +325,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             f"[{tag}] File: {f['file']} | Line: {f['line']} "
             f"| Category: {f['category']} | Action: {f['action']} "
             f"| digest8: {f['digest8']}"
+        )
+    # The waived count is its own summary line (count + files), never folded
+    # into a clean result (packet h-f33867db1673, WS1c) — printed even when
+    # the verdict is CLEAN.
+    waived_count = report["waived_count"]
+    if waived_count:
+        print(
+            f"[PRIVACY_INFO] Waived: {waived_count} finding(s) across "
+            f"{len(report['waived_files'])} fixture file(s): "
+            + ", ".join(report["waived_files"])
         )
     return rc
 

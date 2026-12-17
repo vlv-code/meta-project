@@ -606,6 +606,9 @@ def resolve_conversation_identity(
     ``sourceMetadata`` is provenance the dispatcher may check on demand; this
     resolver reads no live harness and makes no network call.
     """
+    # The companion is declared in the manifest as lazy_requires (packet
+    # h-f33867db1673, WS3): the engine refuses an incomplete selection, and
+    # main() fails closed with a JSON refusal if one reaches the resolver.
     try:  # local import: _report_intake imports this module, so a module-level
         from scripts._report_intake import find_latest_report  # import would cycle
     except ImportError:
@@ -846,6 +849,41 @@ def main(argv: Optional[List[str]] = None) -> int:
                         sys.stdout.write(json.dumps(_build_verify_payload(
                             ok=False,
                             errors=[str(exc)],
+                            actor_id=actor_id,
+                            role_id=role_id,
+                            installation_id=installation_id,
+                            status=status,
+                            conversation_resolved=False,
+                        )) + "\n")
+                    return 1
+                except ImportError as exc:
+                    # WS3 (packet h-f33867db1673): the resolver's lazy
+                    # companion (scripts/_report_intake.py) is absent — an
+                    # incomplete installation. Fail closed with the JSON
+                    # refusal on stdout; a bare ModuleNotFoundError crash
+                    # with empty stdout is the defect this branch retires.
+                    missing = (
+                        "the conversation identity could not be resolved: "
+                        "scripts/_report_intake.py (the resolver's lazy "
+                        "companion) is not installed - " + str(exc)
+                    )
+                    sys.stderr.write(_error_envelope(
+                        "CONVERSATION_RESOLVER_UNAVAILABLE",
+                        str(DEFAULT_REGISTRY_REL).replace("\\", "/"),
+                        "the conversation identity could not be resolved - "
+                        "the report-intake engine is not installed",
+                        "scripts/_report_intake.py present beside "
+                        "verify_identity.py (the lazy_requires companion)",
+                        str(exc),
+                        "install the complete component set via "
+                        "update-meta-project, or run --check outside the "
+                        "conversation",
+                    ) + "\n")
+                    sys.stderr.write(f"[ERROR] {missing}\n")
+                    if args.json:
+                        sys.stdout.write(json.dumps(_build_verify_payload(
+                            ok=False,
+                            errors=[missing],
                             actor_id=actor_id,
                             role_id=role_id,
                             installation_id=installation_id,

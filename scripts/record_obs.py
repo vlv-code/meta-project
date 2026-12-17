@@ -19,10 +19,10 @@ from typing import List, Optional, Set
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.record_obs import ...)
     from scripts._common import _error_envelope, file_lock
-    from scripts._privacy import PrivacyRefusal, sanitize_or_refuse
+    from scripts._privacy import PrivacyRefusal, sanitize_group_or_refuse
 except ImportError:  # direct script execution: python scripts/record_obs.py
     from _common import _error_envelope, file_lock
-    from _privacy import PrivacyRefusal, sanitize_or_refuse
+    from _privacy import PrivacyRefusal, sanitize_group_or_refuse
 
 # Unified vocabulary (D8): union of the skill-doc list and the engine list.
 # Explicit domain tags already recorded in live knowledge bases stay accepted.
@@ -178,15 +178,26 @@ def record_observation(
     incidents are never merged.
     Returns the table row (inserted or already present).
 
-    Privacy gate (Assignment 13 P3): path/issue/solution pass through
-    scripts/_privacy.sanitize_or_refuse BEFORE any write — a BLOCK-severity
-    secret raises PrivacyRefusal and the slice stays byte-identical; machine
-    paths and identifiers redact and the write proceeds with the technical
-    content preserved.
+    Privacy gate (Assignment 13 P3; group form from packet h-f33867db1673,
+    WS2): path/issue/solution pass through
+    scripts/_privacy.sanitize_group_or_refuse BEFORE any write against ONE
+    shared alias table — a BLOCK-severity secret raises PrivacyRefusal and
+    the slice stays byte-identical; machine paths and identifiers redact
+    with the technical content preserved, the same object keeps one
+    designation across the three fields, and distinct objects keep distinct
+    designations.
     """
-    path = sanitize_or_refuse(path, context="record_obs --path")
-    issue = sanitize_or_refuse(issue, context="record_obs --issue")
-    solution = sanitize_or_refuse(solution, context="record_obs --solution")
+    # One shared alias table for the whole record (packet h-f33867db1673,
+    # WS2): the three fields sanitize in ONE group call — the same object
+    # keeps one designation across fields, distinct objects keep distinct
+    # designations, and the ledger's exact-duplicate suppression then merges
+    # only true resubmissions, never two different incidents.
+    path, issue, solution = sanitize_group_or_refuse(
+        [path, issue, solution],
+        contexts=[
+            "record_obs --path", "record_obs --issue", "record_obs --solution",
+        ],
+    )
 
     target_date = date_str or datetime.date.today().isoformat()
     try:

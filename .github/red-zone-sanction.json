@@ -1,15 +1,13 @@
 {
   "schema_version": "1.0.0",
   "kind": "red_zone_sanction",
-  "base_sha": "652548c11c6a96f50b30ab154192c85c99b04869",
+  "base_sha": "50ffee13c71b163f5f2d989ffacf21bf6ebd86eb",
   "authorized_by": "vlv-code",
   "paths": [
-    ".agents/project_knowledge/boundaries.md",
-    ".agents/skills/init-meta-project/resources/boundaries.md",
     ".github/red-zone-sanction.json",
-    ".gitignore",
-    "skills/init-meta-project/resources/boundaries.md",
-    "templates/project_knowledge/boundaries.md"
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "scripts/check_boundaries.py"
   ],
-  "reason": "Wave S D11 (Step 162): map .agents/handoffs/** green in the live, template and resource boundaries copies and ignore the folder - sanctioned by repository owner vlv-code (2026-12-08)."
+  "reason": "Assignment 15 (owner words recorded in Steps 443/444/449, vlv-code 2026-12-17): the pre-commit privacy wiring in check_boundaries.py, the ci.yml privacy audit-tree step and the release.yml prerelease channel gate ride the 1.0.1 sequence; the bound base is exactly the pre-push base 50ffee13c71b163f5f2d989ffacf21bf6ebd86eb."
 }

@@ -40,10 +40,10 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 try:  # shared helpers (ADR #22): package-style import
     from scripts._common import _error_envelope, _local_now_hm, file_lock
-    from scripts._privacy import PrivacyRefusal, sanitize_or_refuse
+    from scripts._privacy import PrivacyRefusal, sanitize_group_or_refuse
 except ImportError:  # direct script execution: python scripts/triage_incident.py
     from _common import _error_envelope, _local_now_hm, file_lock
-    from _privacy import PrivacyRefusal, sanitize_or_refuse
+    from _privacy import PrivacyRefusal, sanitize_group_or_refuse
 
 DEFAULT_TASKS_HEADER = (
     "# Current and Active Project Tasks\n\n"
@@ -588,9 +588,14 @@ def cmd_probe(args: argparse.Namespace) -> int:
     discriminator = _sanitize_text(args.discriminator, "discriminator", str(tasks_path))
     # Privacy gate (Assignment 13 P3): probe text bound for the ledger passes
     # the writer gate — BLOCK-severity secrets refuse, identifiers redact.
-    symptom = sanitize_or_refuse(symptom, context="triage probe --symptom")
-    hypothesis = sanitize_or_refuse(hypothesis, context="triage probe --hypothesis")
-    discriminator = sanitize_or_refuse(discriminator, context="triage probe --discriminator")
+    symptom, hypothesis, discriminator = sanitize_group_or_refuse(
+        [symptom, hypothesis, discriminator],
+        contexts=[
+            "triage probe --symptom",
+            "triage probe --hypothesis",
+            "triage probe --discriminator",
+        ],
+    )
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
     with file_lock(lock_path, blocking=True):
@@ -678,8 +683,13 @@ def cmd_record_evidence(args: argparse.Namespace) -> int:
     # Privacy gate (Assignment 13 P3): evidence text bound for the ledger
     # passes the writer gate — BLOCK-severity secrets refuse, identifiers
     # redact; the artifact meta carries no absolute path (see above).
-    command = sanitize_or_refuse(command, context="triage record-evidence --command")
-    observed = sanitize_or_refuse(observed, context="triage record-evidence --observed")
+    command, observed = sanitize_group_or_refuse(
+        [command, observed],
+        contexts=[
+            "triage record-evidence --command",
+            "triage record-evidence --observed",
+        ],
+    )
 
     artifact_clause = ""
     if args.artifact:
@@ -734,8 +744,10 @@ def cmd_promote(args: argparse.Namespace) -> int:
     # Privacy gate (P3b adjudication 3): promote text bound for the FIX row
     # passes the writer gate — BLOCK-severity secrets refuse, identifiers
     # redact and the write proceeds.
-    root_cause = sanitize_or_refuse(root_cause, context="triage promote --root-cause")
-    fix_scope = sanitize_or_refuse(fix_scope, context="triage promote --fix-scope")
+    root_cause, fix_scope = sanitize_group_or_refuse(
+        [root_cause, fix_scope],
+        contexts=["triage promote --root-cause", "triage promote --fix-scope"],
+    )
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
     with file_lock(lock_path, blocking=True):
@@ -873,8 +885,13 @@ def cmd_close_probe(args: argparse.Namespace) -> int:
     evidence_ref = _validate_meaningful(args.evidence_ref, "evidence-ref", str(tasks_path)).replace("`", "'")
     # Privacy gate (P3b adjudication 3): closure text bound for the row passes
     # the writer gate — BLOCK-severity secrets refuse, identifiers redact.
-    conclusion = sanitize_or_refuse(conclusion, context="triage close-probe --conclusion")
-    evidence_ref = sanitize_or_refuse(evidence_ref, context="triage close-probe --evidence-ref")
+    conclusion, evidence_ref = sanitize_group_or_refuse(
+        [conclusion, evidence_ref],
+        contexts=[
+            "triage close-probe --conclusion",
+            "triage close-probe --evidence-ref",
+        ],
+    )
     digest, artifact_clause = _closure_anchor(args, repo_root, str(tasks_path))
 
     lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")

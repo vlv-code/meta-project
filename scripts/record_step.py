@@ -64,7 +64,7 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         file_lock,
     )
     from scripts.record_obs import _atomic_write_text
-    from scripts._privacy import PrivacyRefusal, sanitize_or_refuse
+    from scripts._privacy import PrivacyRefusal, sanitize_group_or_refuse
     from scripts.triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from scripts.verify_identity import (
         evaluate_actor_admission,
@@ -81,7 +81,7 @@ except ImportError:  # direct script execution: python scripts/record_step.py
         file_lock,
     )
     from record_obs import _atomic_write_text
-    from _privacy import PrivacyRefusal, sanitize_or_refuse
+    from _privacy import PrivacyRefusal, sanitize_group_or_refuse
     from triage_incident import _STEP_STAMP_RE, _TOP_TASK_RE
     from verify_identity import (
         evaluate_actor_admission,
@@ -872,14 +872,22 @@ def _recount_change_line(change: Dict[str, Any]) -> str:
     return f"Assignment {change['assignment']}: '{written}' -> '{change['status']}'"
 
 
-def _privacy_gate(text: Optional[str], context: str) -> Optional[str]:
-    """The writer privacy gate (Assignment 13 P3): None passes through; free
-    text goes through scripts/_privacy.sanitize_or_refuse — BLOCK-severity
-    secrets refuse the write, identifiers and machine paths redact and the
-    write proceeds."""
-    if text is None:
-        return None
-    return sanitize_or_refuse(text, context=context)
+def _privacy_group_gate(
+    fields: List[Tuple[str, Optional[str]]],
+) -> List[Optional[str]]:
+    """The record-wide writer gate (packet h-f33867db1673, WS2): every
+    present field of one record sanitizes against ONE shared alias table —
+    the same object keeps one designation across the record's fields and
+    distinct objects keep distinct designations. None fields pass through;
+    refusal keeps the per-field context contract (the first offending field
+    names its own context)."""
+    names = [name for name, value in fields if value is not None]
+    values = [value for _, value in fields if value is not None]
+    redacted = sanitize_group_or_refuse(
+        values, contexts=[f"record_step --{name}" for name in names]
+    )
+    mapped = dict(zip(names, redacted))
+    return [mapped.get(name, value) for name, value in fields]
 
 
 def _mode_of(args: argparse.Namespace) -> str:
@@ -924,19 +932,25 @@ def _run_command(args: argparse.Namespace) -> int:
     done_list = _validate_text(args.done_list, "done-list", TASKS_REF, required=False, forbid_pipes=False)
     open_list = _validate_text(args.open_list, "open-list", TASKS_REF, required=False, forbid_pipes=False)
     next_text = _validate_text(args.next, "next", TASKS_REF, required=False, forbid_pipes=False)
-    # Privacy gate (Assignment 13 P3): the ledger- and telemetry-bound free
-    # text passes the writer gate before any write — BLOCK-severity secrets
-    # refuse, identifiers and machine paths redact. --plan joined the gate in
-    # P3b (adjudication 3): it feeds the Assignment row, and its gate runs at
-    # its validation site below, after the path check.
-    title = _privacy_gate(title, "record_step --title")
-    summary = _privacy_gate(summary, "record_step --summary")
-    result = _privacy_gate(result, "record_step --result")
-    goal = _privacy_gate(goal, "record_step --goal")
-    decided = _privacy_gate(decided, "record_step --decided")
-    done_list = _privacy_gate(done_list, "record_step --done-list")
-    open_list = _privacy_gate(open_list, "record_step --open-list")
-    next_text = _privacy_gate(next_text, "record_step --next")
+    # Privacy gate (Assignment 13 P3; group form from packet h-f33867db1673,
+    # WS2): the ledger- and telemetry-bound free text passes the writer gate
+    # before any write — BLOCK-severity secrets refuse, identifiers and
+    # machine paths redact against ONE shared alias table for the whole
+    # record. --plan joined the gate in P3b (adjudication 3): it feeds the
+    # Assignment row, and its gate runs at its validation site below, after
+    # the path check.
+    title, summary, result, goal, decided, done_list, open_list, next_text = (
+        _privacy_group_gate([
+            ("title", title),
+            ("summary", summary),
+            ("result", result),
+            ("goal", goal),
+            ("decided", decided),
+            ("done-list", done_list),
+            ("open-list", open_list),
+            ("next", next_text),
+        ])
+    )
     if mode == "open":
         if not goal:
             raise RecordStepRefusal(
@@ -1084,7 +1098,7 @@ def _run_command(args: argparse.Namespace) -> int:
     # The gate runs AFTER the path validation (the existence check must see
     # the value as typed) and BEFORE any write, so the row records the
     # redacted value and a BLOCK secret refuses with the safe message.
-    plan = _privacy_gate(plan, "record_step --plan")
+    plan = _privacy_group_gate([("plan", plan)])[0]
 
     profile_rel = binding.get("profile_path")
     if not profile_rel or not str(profile_rel).strip():

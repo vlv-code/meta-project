@@ -806,7 +806,8 @@ def load_bundle(
 def _filter_bundle(bundle: Dict[str, Any], components: List[str]) -> Dict[str, Any]:
     """Restrict a bundle to an explicit component subset (manifest != lock:
     the caller selects the installed subset; `requires` companions must be
-    selected explicitly).
+    selected explicitly; so must `lazy_requires` companions — a deferred
+    import is still a delivery dependency, packet h-f33867db1673 WS3).
 
     Lane B / B4 (defect 07): a subset that leaves a DELIVERY companion of a
     selected component unselected is refused HERE — before any write, in
@@ -832,7 +833,17 @@ def _filter_bundle(bundle: Dict[str, Any], components: List[str]) -> Dict[str, A
 
     def _walk(path: str) -> None:
         family = path.split("/", 1)[0]
-        for req in (by_path.get(path, {}).get("requires") or []):
+        entry = by_path.get(path, {})
+        # lazy_requires joins the refusal walk (packet h-f33867db1673, WS3):
+        # a deferred companion is a delivery companion for selection — the
+        # requirer installed without it dies at the deferred import. The
+        # lazy edge stays OUT of the requires graph (the hard graph keeps
+        # the _report_intake <-> verify_identity pair one-directional);
+        # `seen` keeps a lazy/hard pair from hanging the walk.
+        companions = list(entry.get("requires") or []) + list(
+            entry.get("lazy_requires") or []
+        )
+        for req in companions:
             req = _posix(req)
             if req in wanted or req in seen:
                 continue

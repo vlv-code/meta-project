@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -263,8 +264,11 @@ class TestWaiverMarker(PrivacyCliFixture):
         return res, json.loads(res.stdout)
 
     def test_marker_downgrades_block_to_info_with_waiver_noted(self):
+        # Fixture path aligned to the waiver predicate (packet h-f33867db1673,
+        # WS1b): markers count only under tests/ — the fixture models a
+        # fixture-synthetic file; every assertion below is unchanged.
         self._write(
-            "docs/note.md",
+            "tests/note.md",
             f'secret = "{FIXTURE_SECRET}"  # PRIVACY-WAIVE: CREDENTIAL\n',
         )
         self._commit()
@@ -306,7 +310,7 @@ class TestWaiverMarker(PrivacyCliFixture):
 
     def test_partial_waiver_on_a_multi_category_line(self):
         self._write(
-            "docs/note.md",
+            "tests/note.md",  # predicate-aligned fixture path (WS1b)
             f"note: password={FIXTURE_SECRET} at C:\\Users\\fixture\\x"
             "  # PRIVACY-WAIVE: CREDENTIAL\n",
         )
@@ -330,7 +334,7 @@ class TestWaiverMarker(PrivacyCliFixture):
 
     def test_marker_downgrades_a_review_finding_too(self):
         self._write(
-            "docs/note.md",
+            "tests/note.md",  # predicate-aligned fixture path (WS1b)
             "contact ivan.petrov@pec-corp.ru  # PRIVACY-WAIVE: EMAIL\n",  # PRIVACY-WAIVE: EMAIL
         )
         self._commit()
@@ -341,6 +345,92 @@ class TestWaiverMarker(PrivacyCliFixture):
         self.assertEqual(len(emails), 1)
         self.assertEqual(emails[0]["severity"], "INFO")
         self.assertTrue(emails[0]["waived"])
+
+
+class TestWaiverPredicateAndModes(PrivacyCliFixture):
+    """Packet h-f33867db1673 (WS1): waiver discipline. The inline marker
+    counts ONLY in fixture-synthetic files (paths under tests/ — validated
+    against the real fixture inventory); a waiver outside the predicate is a
+    hard finding (rc 1, never INFO); the waived count is its own summary
+    line, never folded into a clean result; --no-waive documents a pass
+    without waivers; and a staged READ ERROR is a distinct failing outcome
+    (rc 1, the file named) — MISSING and BINARY stay legitimate skips."""
+
+    def _scan_json(self, *extra: str):
+        res = _run(self.root, "--audit-tree", "--json", *extra)
+        return res, json.loads(res.stdout)
+
+    def test_waiver_outside_the_predicate_is_a_hard_finding(self):
+        self._write(
+            "docs/note.md",
+            f'secret = "{FIXTURE_SECRET}"  # PRIVACY-WAIVE: CREDENTIAL\n',
+        )
+        self._commit()
+        res, data = self._scan_json()
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        credential = [f for f in data["findings"] if f["category"] == "CREDENTIAL"]
+        self.assertEqual(len(credential), 1)
+        self.assertEqual(credential[0]["severity"], "BLOCK")
+        self.assertNotIn("waived", credential[0])
+        self.assertEqual(data["counts"]["BLOCK"], 1)
+
+    def test_waiver_inside_the_predicate_still_downgrades(self):
+        self._write(
+            "tests/note.md",
+            f'secret = "{FIXTURE_SECRET}"  # PRIVACY-WAIVE: CREDENTIAL\n',
+        )
+        self._commit()
+        res, data = self._scan_json()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        credential = [f for f in data["findings"] if f["category"] == "CREDENTIAL"]
+        self.assertEqual(len(credential), 1)
+        self.assertEqual(credential[0]["severity"], "INFO")
+        self.assertTrue(credential[0]["waived"])
+
+    def test_no_waive_flags_a_marked_fixture_finding(self):
+        self._write(
+            "tests/note.md",
+            f'secret = "{FIXTURE_SECRET}"  # PRIVACY-WAIVE: CREDENTIAL\n',
+        )
+        self._commit()
+        res, data = self._scan_json("--no-waive")
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertEqual(data["counts"]["BLOCK"], 1)
+        self.assertEqual(data["waived_count"], 0)
+
+    def test_waived_count_is_its_own_summary_line(self):
+        self._write(
+            "tests/note.md",
+            f'secret = "{FIXTURE_SECRET}"  # PRIVACY-WAIVE: CREDENTIAL\n',
+        )
+        self._commit()
+        _, data = self._scan_json()
+        self.assertEqual(data["waived_count"], 1)
+        self.assertEqual(data["waived_files"], ["tests/note.md"])
+        text = _run(self.root, "--audit-tree")
+        self.assertEqual(text.returncode, 0, text.stdout + text.stderr)
+        self.assertIn("Waived", text.stdout)
+        self.assertIn("tests/note.md", text.stdout)
+        self.assertNotIn(FIXTURE_SECRET, text.stdout + text.stderr)
+
+    def test_staged_read_error_fails_closed(self):
+        self._write("docs/note.md", CLEAN_MD)
+        _git_ok(self.root, "add", "-A")
+        listed = _git_ok(self.root, "ls-files", "--stage", "--", "docs/note.md").stdout
+        if isinstance(listed, bytes):
+            listed = listed.decode("utf-8")
+        oid = listed.split()[1]
+        obj = self.root / ".git" / "objects" / oid[:2] / oid[2:]
+        obj.chmod(stat.S_IWRITE)
+        obj.unlink()
+        res = _run(self.root, "--staged")
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("PRIVACY_READ_ERROR", res.stdout)
+        self.assertIn("docs/note.md", res.stdout)
+        data = json.loads(_run(self.root, "--staged", "--json").stdout)
+        self.assertEqual(data["read_errors"], [{"file": "docs/note.md"}])
+        self.assertEqual(data["verdict"], "READ-ERROR")
+        self.assertEqual(data["rc"], 1)
 
 
 if __name__ == "__main__":

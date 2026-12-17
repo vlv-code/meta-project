@@ -320,6 +320,52 @@ class TestVerifyIdentityCLI(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertIn("missing", res.stderr.lower() + res.stdout.lower())
 
+    def test_conversation_resolution_failure_emits_json_refusal(self):
+        """WS3 (packet h-f33867db1673): an incomplete installation — the
+        conversation resolver's lazy companion scripts/_report_intake.py
+        absent — must fail closed with a valid JSON refusal on stdout,
+        never a bare ModuleNotFoundError crash with empty stdout (the
+        auditor's repro). The temp tree carries exactly the two modules
+        verify_identity imports at module level plus a minimal VALID
+        registry with one antigravity installation, so --check reaches the
+        conversation path and the deferred import dies there."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            scripts_dir = root / "scripts"
+            scripts_dir.mkdir()
+            for name in ("verify_identity.py", "_common.py"):
+                (scripts_dir / name).write_bytes((SCRIPTS_DIR / name).read_bytes())
+            agents_dir = root / ".agents"
+            agents_dir.mkdir()
+            registry = {
+                "schema_version": "1.1.0",
+                "project_id": "test/project",
+                "installations": {
+                    "ag-test": {"harness_id": "antigravity", "status": "active"},
+                },
+                "roles": {},
+            }
+            (agents_dir / "meta-project.json").write_text(
+                json.dumps(registry, indent=2), encoding="utf-8"
+            )
+            env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+            env["ANTIGRAVITY_CONVERSATION_ID"] = "conv-ws3-repro"
+            res = subprocess.run(
+                [sys.executable, str(scripts_dir / "verify_identity.py"),
+                 "--check", "--repo-root", str(root), "--json"],
+                capture_output=True, text=True, env=env, timeout=120,
+            )
+            self.assertEqual(res.returncode, 1, f"stderr: {res.stderr}")
+            self.assertTrue(
+                res.stdout.strip(),
+                "stdout must carry the JSON refusal, never be empty "
+                f"(stderr: {res.stderr})",
+            )
+            payload = json.loads(res.stdout)
+            self.assertFalse(payload["ok"])
+            self.assertFalse(payload["conversation_resolved"])
+            self.assertTrue(payload["errors"])
+
     def test_actor_host_harness_mismatch_warning_emitted(self):
         """CLI emits warning on stderr when detected host harness does not match actor_id harness."""
         with tempfile.TemporaryDirectory() as tmpdir:

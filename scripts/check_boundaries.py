@@ -539,7 +539,7 @@ DISPATCHER_TEMPLATE = """#!/usr/bin/env sh
 # Meta-Project Boundary Gate Pre-Commit Hook (dispatcher)
 # Runs any preserved legacy hook as a SEPARATE process (its exit 0 must not
 # terminate this dispatcher; its non-zero exit preserves the denial), then
-# enforces: check_boundaries.py --staged
+# enforces: check_boundaries.py --staged, then check_privacy.py --staged
 LEGACY_HOOK="$(dirname -- "$0")/pre-commit.legacy-meta"
 if [ -f "$LEGACY_HOOK" ]; then
   if [ -x "$LEGACY_HOOK" ]; then
@@ -556,12 +556,24 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 # Scoped override pass-through: META_PROJECT_ALLOW_RED_ZONE=1 (set by the
 # operator for a sanctioned commit) admits Red Zone staged files via the
 # gate's staged mode; the gate itself fails closed on any other value.
+boundary_rc=0
 if [ -f "$ROOT/scripts/check_boundaries.py" ]; then
   META_PROJECT_ALLOW_RED_ZONE="${META_PROJECT_ALLOW_RED_ZONE:-}" python "$ROOT/scripts/check_boundaries.py" --staged
-  exit $?
+  boundary_rc=$?
 elif [ -f "$ROOT/.agents/scripts/check_boundaries.py" ]; then
   # Legacy pre-relocation deployment of the boundary gate.
   META_PROJECT_ALLOW_RED_ZONE="${META_PROJECT_ALLOW_RED_ZONE:-}" python "$ROOT/.agents/scripts/check_boundaries.py" --staged
+  boundary_rc=$?
+fi
+if [ "$boundary_rc" -ne 0 ]; then
+  exit "$boundary_rc"
+fi
+# Staged privacy audit after the boundary gate (packet h-2aadffadc958, WS4):
+# a BLOCK finding or a READ ERROR refuses the commit (WS1e fail-closed
+# semantics — a read error is a failing outcome, never a skip); the absence
+# of the privacy script keeps the boundary-only behavior.
+if [ -f "$ROOT/scripts/check_privacy.py" ]; then
+  python "$ROOT/scripts/check_privacy.py" --staged
   exit $?
 fi
 exit 0

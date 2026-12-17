@@ -669,6 +669,54 @@ class TestB4ComponentsRequires(LaneBFixture):
         self.assertEqual(help_run.returncode, 0, help_run.stderr)
 
 
+class TestLazyRequiresSelection(unittest.TestCase):
+    """WS3 (packet h-f33867db1673): ``lazy_requires`` is a delivery companion
+    for selection purposes.
+
+    The engine refuses BEFORE any write a subset that selects a component
+    whose lazy companion is unselected — the refusal that replaces the
+    auditor's incomplete-installation ModuleNotFoundError. The lazy edge is
+    excluded from the requires graph (the manifest's hard graph stays
+    acyclic when the companion hard-requires the requirer back), but the
+    selection walk sees it, and the walk's ``seen`` set keeps a lazy/hard
+    pair from hanging.
+    """
+
+    def test_the_real_manifest_pair_refuses_an_incomplete_selection(self):
+        manifest = json.loads(
+            (REPO_ROOT / "templates" / "release_manifest.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        bundle = {"manifest": manifest, "files": {}, "base": {}}
+        with self.assertRaises(UpdateEngineError) as ctx:
+            _filter_bundle(
+                bundle, ["scripts/verify_identity.py", "scripts/_common.py"]
+            )
+        self.assertIn("scripts/_report_intake.py", str(ctx.exception))
+        # The complete conversation closure selects cleanly.
+        _filter_bundle(bundle, [
+            "scripts/verify_identity.py", "scripts/_common.py",
+            "scripts/_report_intake.py", "scripts/_report_models.py",
+        ])
+
+    def test_a_lazy_edge_refuses_like_a_hard_one_and_the_walk_terminates(self):
+        manifest = _manifest([
+            {"path": "scripts/a.py", "kind": "script", "requires": [],
+             "lazy_requires": ["scripts/b.py"]},
+            {"path": "scripts/b.py", "kind": "script",
+             "requires": ["scripts/a.py"], "lazy_requires": []},
+        ])
+        bundle = {"manifest": manifest, "files": {}, "base": {}}
+        with self.assertRaises(UpdateEngineError) as ctx:
+            _filter_bundle(bundle, ["scripts/a.py"])
+        self.assertIn("scripts/b.py", str(ctx.exception))
+        # Both selected: the lazy edge forward and the hard edge back are
+        # satisfied; the walk terminates through `seen` and the selection
+        # installs cleanly.
+        _filter_bundle(bundle, ["scripts/a.py", "scripts/b.py"])
+
+
 class TestB4VisibilityRework(LaneBFixture):
     """Rework round 1, item 2 (packet h-e8ab85950f96): an unmet cross-family
     requires is VISIBLE.

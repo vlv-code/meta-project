@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "framework_version": "1.0.0",
+  "framework_version": "1.0.1",
   "channel": "preview",
   "supported_registry_schemas": [
     "1.0",
@@ -24,6 +24,9 @@
       "kind": "script",
       "requires": [
         "scripts/_common.py"
+      ],
+      "lazy_requires": [
+        "scripts/_report_intake.py"
       ]
     },
     {
@@ -98,6 +101,11 @@
       "requires": [
         "scripts/_update_bundle.py",
         "scripts/_common.py"
+      ],
+      "optional_requires": [
+        "scripts/manage_reports.py",
+        "scripts/verify_identity.py",
+        "scripts/check_boundaries.py"
       ]
     },
     {
@@ -107,6 +115,11 @@
         "scripts/_update_merge.py",
         "scripts/_update_bundle.py",
         "scripts/_common.py"
+      ],
+      "optional_requires": [
+        "scripts/manage_reports.py",
+        "scripts/verify_identity.py",
+        "scripts/check_boundaries.py"
       ]
     },
     {
