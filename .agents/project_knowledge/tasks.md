@@ -669,7 +669,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:21] **Assignment 14:** Release 1.0.0: the owner-sanctioned cleanup (redact in place) and the release sequence (push, CI, sync main, tag)
   - plan: docs/superpowers/plans/2026-12-17-data-hygiene-privacy.md
   - mode: route
-  - status: open — 4 of 4 tasks closed
+  - status: open — 9 of 10 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:21] Step 420: Owner release directive received: redact cleanup approved ('да'), release sequence approved — push dev, CI, sync main, tag v1.0.0
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 13:23] Step 421: Lane P6 cleanup (packet h-caf53ee0912f): redact the 28 BLOCK audit findings in place across the 12 files; REVIEW 44 frozen; no new markers
   - goal: Post-cleanup audit-tree shows BLOCK 0 by redaction alone with REVIEW unchanged at 44
@@ -684,6 +684,27 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Report packet to the dispatcher: the commit list and tree hashes around each phase, the bump file list, the version-lock results, the battery counts, the CI URL and conclusion, the main-sync mechanics, the tag and the release URL, the final recount, anything refused and every stop condition met
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 15:15] Step 424: Owner chose option A and clicked the allowlist (GH013 false positive) — the Steward resumes phase 3: packet h-67064f3a80dd
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 15:16] Step 425: A14 resume (packet h-67064f3a80dd): phase 3 push after the owner GH013 allowlist, then phase 4 - CI green, main sync, tag v1.0.0, release
+  - goal: Push the verified 32-commit release sequence (tree d0afa7a5), watch CI to a green conclusion, sync main per repo mechanics, tag v1.0.0 on the synced commit, publish the release via release.yml, report the full proof list
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: git push origin dev; CI green; main sync verified; tag pushed; release published; ledger close; report packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 15:23] Step 426: STOP #2 triaged and verified: push landed (origin/dev 7b2bf43), both CI runs failure; option A routed — fix lane P8 sent: packet h-c3ed889f0f4e
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 15:24] Step 427: Lane P8 (packet h-c3ed889f0f4e): the three CI reds — mirror-safe guard for TestLandingZoneChecker, Linux lock-deadline semantics, Linux dir_fd probe expectation; battery plus gates
+  - goal: All three modules green on this tree with the contracts meaningful on both platforms; full battery and gate numbers for the Steward follow-up push
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Recon: read the landing-invariants setUp, the fcntl branch of file_lock and the write-guard dir_fd layer
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 15:40] Step 428: P8 verified: three CI reds fixed (dev-lead report h-c3ed889f0f4e), battery 1727/358 rc 0, audit-tree BLOCK 0, pyflakes rc 0, diffs clean - follow-up push routed
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 15:42] Step 429: A14 resume #2 (packet h-bece49818adf, owner option-A routing): commit the P8 test fixes + knowledge movement, battery, follow-up push, CI+sync green, tag v1.0.0, release
+  - goal: Land the three test fixes as a follow-up push so the trusted base moves past the config.yml mapping, watch both runs green, sync main, tag v1.0.0 and publish the release
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: stage explicit paths; battery on staged tree (expect 1727/358 rc 0, 7 skips); two commits; push; watch CI + sync-dist; tag; release; close; report
 
 
 
