@@ -669,7 +669,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:21] **Assignment 14:** Release 1.0.0: the owner-sanctioned cleanup (redact in place) and the release sequence (push, CI, sync main, tag)
   - plan: docs/superpowers/plans/2026-12-17-data-hygiene-privacy.md
   - mode: route
-  - status: open — 13 of 14 tasks closed
+  - status: open — 20 of 21 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:21] Step 420: Owner release directive received: redact cleanup approved ('да'), release sequence approved — push dev, CI, sync main, tag v1.0.0
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 13:23] Step 421: Lane P6 cleanup (packet h-caf53ee0912f): redact the 28 BLOCK audit findings in place across the 12 files; REVIEW 44 frozen; no new markers
   - goal: Post-cleanup audit-tree shows BLOCK 0 by redaction alone with REVIEW unchanged at 44
@@ -713,12 +713,34 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Recon test_update_engine_defects res construction and dist_battery mirror construction; then TDD fixes, pre-verification, full battery, gates, ledger close and report packet
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 16:23] Step 432: P9 verified: both STOP #3 reds fixed cleanly - 48/48 modules (3.14) + 27/27 defects (py 3.12), audit-tree BLOCK 0, pyflakes 0, diffs hunk-reviewed, mirror (c) proven - FINAL push routed
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 16:24] Step 433: A14 resume #3 FINAL (packet h-e6a7e9353d78): commit P9 fixes + knowledge movement, battery 1735/359, final follow-up push, both runs green, tag v1.0.0, release
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 16:24] Step 433: A14 resume #3 FINAL (packet h-e6a7e9353d78): commit P9 fixes + knowledge movement, battery 1735/359, final follow-up push, both runs green, tag v1.0.0, release
   - goal: Land the P9 test fixes, push, watch both runs to green (windows-3.12 = confirming probe), sync main, tag v1.0.0 and publish the release with the full proof list
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: review diffs; battery on staged tree; two commits; push; watch CI + sync-dist; tag; release; close; recount; report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 16:40] Step 434: STOP #4 triaged: final push landed (26c315b), sync-dist SUCCESS (main 55373d2, parity 1.0.0, no GH013), ubuntu 4/4 green; windows-3.12 red with the P9 diagnostic - rerun routed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 16:41] Step 435: A14 resume #4 (packet h-9f4ff6aa1683, rerun sanctioned): rerun the failed windows leg of CI 50021342083; on green the section-6 remainder - tag v1.0.0 on main 55373d2, release, completion report
+  - goal: Confirm or refute the windows-3.12.16 image-artifact hypothesis by rerunning the failed jobs; on a green conclusion execute the tag and release under the owner's standing release word
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: gh run rerun --failed; watch to conclusion; branch on green (tag/release/report) or red (STOP verbatim)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 16:48] Step 436: STOP #5 triaged: rerun attempt 2 RED - identical self-diagnostic, anomaly persistent on the windows-3.12.16 image series; main 55373d2 tag-ready; escalated to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 16:51] Step 437: STOP #5 root-caused by dispatcher triage: cp1252 child stderr + dead _readerthread = stderr None; runner ran 3.12.10 (not .16); forced local repro byte-for-byte; P10 fix lane routed - test-side, no Red Zone
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 16:53] Step 438: Lane P10 (packet h-bd64a53c1944): the runner-anomaly fix — errors=replace on the two refusal call sites, six-site capture audit, cp1252 regression test, helper-docstring correction to the dead-reader-thread mechanism
+  - goal: Fix the windows-leg reds on the dispatcher-verified mechanism: child cp1252 locale encoding kills the strict utf-8 reader thread leaving the stream None; test-side only, TDD RED first
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Locate the refusal text, capture the RED under forced cp1252, write the regression test RED, implement constant plus call sites plus audit plus docstring correction, pre-verify, battery, gates, close and report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 17:08] Step 439: P10 verified: mechanism fix confirmed - 29/29 both interpreters, diff clean (no weakening), em dash at _update_bundle.py:851, eight-site audit accepted, gates rc 0 - FINAL push routed
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 17:09] Step 440: A14 resume #5 FINAL (packet h-d005df445203): commit the P10 mechanism fix + knowledge movement, battery 1737/360, final push, both runs green, tag v1.0.0 on the re-synced main, release, completion report
+  - goal: Land the verified dead-readerthread fix, push, watch both runs to green (windows-3.12 must go GREEN), re-sync main, tag v1.0.0 and publish the release - this completes Assignment 14
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: review diffs; battery; commits; push; watch runs; tag on new synced main; release.yml; URL; recount; close row; completion report
 
 
 
