@@ -17,6 +17,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1057,6 +1058,129 @@ class TestHookEndToEndEnvOverride(TempRootTestCase):
             0,
             f"hook must refuse the staged Red Zone file by default "
             f"(stdout={res.stdout!r})",
+        )
+
+
+# ---------------------------------------------------------------------------
+# TestHookPrivacyWiring (packet h-2aadffadc958, WS4)
+# ---------------------------------------------------------------------------
+# WS4 fixture: the staged content the hook's privacy leg must act on. The
+# secret literal carries the waiver marker under the tests/ predicate (it is
+# fixture-synthetic data, exactly what the marker is for). The boundary gate
+# admits docs/** (MINIMAL_BOUNDARIES Green) and its staged mode reads names
+# only, so the privacy check is the discriminator in every test below.
+HOOK_SECRET_MD = "config note: password=hunter2xyz for the demo host\n"  # PRIVACY-WAIVE: CREDENTIAL
+HOOK_CLEAN_MD = "# Clean note\n\nNo identifiers ride here. Step 1: verify rc=0.\n"
+
+
+class TestHookPrivacyWiring(TempRootTestCase):
+    """The shipped dispatcher enforces the staged privacy audit AFTER the
+    boundary gate: a BLOCK finding or a READ ERROR refuses the commit (WS1e
+    fail-closed semantics — a read error is a failing outcome, never a
+    skip), a clean tree passes, and the block keeps its rc contract and its
+    zero-dependency shape.
+
+    RED: pre-fix the template carries no privacy invocation at all."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = _init_repo(self.sub("repo"))
+        # Deploy the working gates: the boundary gate plus its companion, and
+        # the privacy checker plus its companion (the hook invokes both, and
+        # the privacy leg resolves its helper from its own directory).
+        scripts_dir = self.repo / "scripts"
+        scripts_dir.mkdir(exist_ok=True)
+        shutil.copyfile(CHECK_BOUNDARIES_SCRIPT, scripts_dir / "check_boundaries.py")
+        shutil.copyfile(
+            REPO_ROOT / "scripts" / "_common.py", scripts_dir / "_common.py"
+        )
+        shutil.copyfile(
+            SCRIPTS_DIR / "check_privacy.py", scripts_dir / "check_privacy.py"
+        )
+        shutil.copyfile(
+            SCRIPTS_DIR / "_privacy.py", scripts_dir / "_privacy.py"
+        )
+        ok, msg = install_git_hook(self.repo)
+        assert ok, msg
+
+    def _run_hook(self):
+        env = dict(os.environ)
+        env.pop(ENV_VAR, None)
+        return subprocess.run(
+            [POSIX_SHELL, str(self.repo / ".git" / "hooks" / "pre-commit")],
+            cwd=str(self.repo),
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def _stage_docs_note(self, content: str) -> None:
+        docs = self.repo / "docs"
+        docs.mkdir(exist_ok=True)
+        (docs / "note.md").write_text(content, encoding="utf-8")
+        _git(self.repo, "add", "docs/note.md")
+
+    @unittest.skipIf(POSIX_SHELL is None, "no POSIX shell available")
+    def test_a_staged_privacy_finding_blocks_the_commit(self):
+        self._stage_docs_note(HOOK_SECRET_MD)
+
+        res = self._run_hook()
+
+        self.assertNotEqual(
+            res.returncode, 0,
+            f"the hook must refuse the staged privacy BLOCK "
+            f"(stdout={res.stdout!r}, stderr={res.stderr!r})",
+        )
+        self.assertIn(
+            "[PRIVACY_BLOCK]", res.stdout,
+            f"the refusal must name the privacy finding "
+            f"(stdout={res.stdout!r})",
+        )
+
+    @unittest.skipIf(POSIX_SHELL is None, "no POSIX shell available")
+    def test_a_privacy_read_error_blocks_the_commit(self):
+        # WS1e semantics ride the hook leg: a staged path the index carries
+        # but whose content cannot be read is a FAILING outcome. The
+        # boundary gate reads staged NAMES only, so it passes and the
+        # privacy leg is the one that must fail closed.
+        self._stage_docs_note(HOOK_CLEAN_MD)
+        out = _git(self.repo, "ls-files", "--stage", "--", "docs/note.md")
+        oid = out.stdout.split()[1]  # this file's _git helper is text mode
+        obj = self.repo / ".git" / "objects" / oid[:2] / oid[2:]
+        os.chmod(obj, stat.S_IWRITE)
+        obj.unlink()
+
+        res = self._run_hook()
+
+        self.assertNotEqual(
+            res.returncode, 0,
+            f"the hook must refuse the staged privacy READ ERROR "
+            f"(stdout={res.stdout!r}, stderr={res.stderr!r})",
+        )
+        self.assertIn(
+            "[PRIVACY_READ_ERROR]", res.stdout,
+            f"the refusal must name the read error "
+            f"(stdout={res.stdout!r})",
+        )
+
+    @unittest.skipIf(POSIX_SHELL is None, "no POSIX shell available")
+    def test_a_clean_staged_tree_passes(self):
+        self._stage_docs_note(HOOK_CLEAN_MD)
+
+        res = self._run_hook()
+
+        self.assertEqual(
+            res.returncode, 0,
+            f"the hook must pass a clean staged tree "
+            f"(stdout={res.stdout!r}, stderr={res.stderr!r})",
+        )
+
+    def test_the_template_carries_the_privacy_invocation(self):
+        # The shape lock: the shipped block invokes the staged privacy
+        # audit, not only the boundary gate.
+        self.assertIn(
+            'check_privacy.py" --staged', DISPATCHER_TEMPLATE,
+            "the shipped pre-commit block must wire check_privacy --staged",
         )
 
 
