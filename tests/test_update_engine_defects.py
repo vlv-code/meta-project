@@ -34,6 +34,7 @@ Zero-dependency: Python 3.10+ stdlib only.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -133,28 +134,53 @@ def _strip_journal_targets(app: Path) -> None:
     path.write_text(json.dumps(journal, indent=2) + "\n", encoding="utf-8")
 
 
+# The CLI-capture decoding contract (packet h-bd64a53c1944): the child's
+# piped streams are LOCALE-encoded on the runner image (en-US Windows ->
+# cp1252) — the refusal's em dash U+2014 leaves the child as the single
+# byte 0x97, and a strict utf-8 decode kills the reader thread, leaving
+# the stream None in CompletedProcess with the exception unpropagated.
+# errors="replace" keeps the stream ALWAYS a str; the content assertions
+# stay byte-exact because every asserted path and marker is ASCII. The
+# audited sibling sites decode children that emit ASCII-only output (the
+# ASCII fixture children, the ASCII-hyphen warning format of
+# _write_unmet_runtime_warnings, and JSON-escaped stdout) and keep their
+# explicit kwargs.
+_CLI_CAPTURE_KWARGS = {
+    "capture_output": True,
+    "text": True,
+    "encoding": "utf-8",
+    "errors": "replace",
+}
+
+
 def _joined_cli_output(res: subprocess.CompletedProcess) -> str:
     """Join a CLI result's streams for content assertions, None-safe.
 
-    The stdlib contract (capture_output=True => both streams are ``str``)
-    holds at every construction site in this module; the windows-runner-3.12
-    leg of CI (run 50013924928) nonetheless raised a bare TypeError on
-    ``res.stderr + res.stdout`` (packet h-cb86e27e3051, item 1 — the delta
-    is the runner's patch level or image, not this code: local Windows
-    3.12.10 and 3.14.4 both run these tests green, as do ubuntu 3.10-3.13).
-    The helper surfaces any non-string stream as a meaningful FAILURE
-    naming the stream and its type instead of a TypeError, so a recurrence
-    self-diagnoses; empty strings stay strings and flow into the content
-    assertions, which still fail loudly when the refusal text is genuinely
-    absent — never a silent pass.
+    The verified None mechanism (packet h-bd64a53c1944, superseding the
+    "runner patch level" reading of packet h-cb86e27e3051 item 1): a
+    decode error in the CHILD's piped output killed the reader thread.
+    The en-US runner locale-encodes the child's piped stderr (cp1252),
+    the refusal's em dash U+2014 arrives as the single byte 0x97, the
+    parent's strict utf-8 decode dies in _readerthread, and the stream
+    stays None in CompletedProcess with the exception unpropagated (the
+    runner ran the same 3.12.10 as the green local environment — the
+    version was never the delta). The module's capture contract (the
+    _CLI_CAPTURE_KWARGS constant above) now tolerates the child's locale
+    encoding; the helper stays the safety net: if a None ever appears
+    again it fires meaningfully instead of a bare TypeError. Empty
+    strings stay strings and flow into the content assertions, which
+    still fail loudly when the refusal text is genuinely absent — never
+    a silent pass.
     """
     for stream in ("stdout", "stderr"):
         value = getattr(res, stream, None)
         if not isinstance(value, str):
             raise AssertionError(
                 f"the CLI result's {stream} is {type(value).__name__}, not str: "
-                "capture_output=True guarantees a string, so the result object "
-                "is not a plain subprocess.CompletedProcess"
+                "a decode error in the child's piped output killed the reader "
+                "thread and left the stream unset — the capture must tolerate "
+                "the child's locale encoding (errors='replace', see "
+                "_CLI_CAPTURE_KWARGS)"
             )
     return res.stderr + res.stdout
 
@@ -475,6 +501,51 @@ class TestCliOutputJoinContract(unittest.TestCase):
         self.assertIn("NoneType", str(caught.exception))
 
 
+class TestRunnerLocaleReproRegression(unittest.TestCase):
+    """The runner's locale condition, pinned (packet h-bd64a53c1944).
+
+    The en-US Windows runner LOCALE-encodes the child's PIPED stderr
+    (cp1252): the refusal's em dash U+2014 leaves the child as the single
+    byte 0x97, the parent's strict utf-8 decode kills the reader thread,
+    and the stream stays None in CompletedProcess with the exception
+    unpropagated — the exact windows-leg failure (run 50021342083),
+    reproduced byte-for-byte locally pre-fix (0x97 at positions 450/192
+    in the two refusal tests, each with an Exception in thread line). The
+    module's capture contract (_CLI_CAPTURE_KWARGS) carries errors=
+    "replace" so the stream is ALWAYS a str on every platform; these
+    tests force the runner condition with a cp1252 child and pin the
+    fixed pattern — the content assertions stay byte-exact because every
+    asserted path and marker is ASCII.
+    """
+
+    @staticmethod
+    def _cp1252_child():
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "cp1252"
+        code = (
+            "import sys\n"
+            "sys.stderr.write('refusal ' + chr(8212) + ' scripts/_common.py companion\\n')\n"
+        )
+        return [sys.executable, "-B", "-c", code], env
+
+    def test_the_capture_contract_carries_errors_replace(self):
+        self.assertEqual(_CLI_CAPTURE_KWARGS.get("errors"), "replace")
+        self.assertEqual(_CLI_CAPTURE_KWARGS.get("encoding"), "utf-8")
+        self.assertTrue(_CLI_CAPTURE_KWARGS.get("capture_output"))
+        self.assertTrue(_CLI_CAPTURE_KWARGS.get("text"))
+
+    def test_the_fixed_capture_survives_the_runner_condition(self):
+        args, env = self._cp1252_child()
+        res = subprocess.run(args, env=env, timeout=60, **_CLI_CAPTURE_KWARGS)
+        self.assertIsInstance(res.stderr, str, "the stream must always arrive")
+        self.assertIn("\ufffd", res.stderr, "the em dash must land as U+FFFD")
+        self.assertNotIn("\u2014", res.stderr)
+        self.assertIn(
+            "scripts/_common.py", _joined_cli_output(res),
+            "the ASCII companion path survives byte-exact",
+        )
+
+
 class TestB4ComponentsRequires(LaneBFixture):
     """Defect 07: --components installed a component without its requires."""
 
@@ -556,7 +627,7 @@ class TestB4ComponentsRequires(LaneBFixture):
              "apply", "--source", str(origin), "--ref", "main",
              "--repo-root", str(app), "--components", "scripts/insp.py",
              "--installation", "local", "--actor", ACTOR_ID],
-            capture_output=True, text=True, encoding="utf-8", timeout=120,
+            **_CLI_CAPTURE_KWARGS, timeout=120,
         )
         self.assertNotEqual(res.returncode, 0, res.stdout)
         blob = _joined_cli_output(res)
@@ -570,7 +641,7 @@ class TestB4ComponentsRequires(LaneBFixture):
             [sys.executable, "-B", str(REPO_ROOT / "scripts" / "update_meta_project.py"),
              "plan", "--source", str(origin), "--ref", "main",
              "--repo-root", str(app), "--components", "scripts/insp.py"],
-            capture_output=True, text=True, encoding="utf-8", timeout=120,
+            **_CLI_CAPTURE_KWARGS, timeout=120,
         )
         self.assertNotEqual(res.returncode, 0, res.stdout)
         self.assertIn(
