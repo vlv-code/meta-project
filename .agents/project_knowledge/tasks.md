@@ -25,7 +25,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 ---
 
 ## Active Objective
-- **Task:** Stable release 1.0.0 — Assignment 11 brings the documentation, the reference layer and the landing to the truth of the code (plan: `docs/superpowers/plans/2026-12-16-stable-release-docs.md`); Assignment 12 closes the defects of the external audit before the release (plan: `docs/superpowers/plans/2026-12-16-auditor-defects-before-1.0.0.md`). The previous objective — post-wave cleanup and release through `1.0.0-beta.8` (plan: `docs/superpowers/plans/2026-12-14-post-wave-hygiene-and-release.md`) — is done.
+- **Task:** Stable release 1.0.0 — the documentation, the reference layer and the landing (Assignment 11) and the twelve defects of the external audit (Assignment 12) are in `dev`; the owner chose release branch A on 2026-12-17: **1.0.0 ships after Assignment 13** (Data Hygiene & Privacy, plan: `docs/superpowers/plans/2026-12-17-data-hygiene-privacy.md`); the P4 Red Zone (the use≠publish invariant + the Privacy North Star into AGENTS.md, templates and the role prompts) is sanctioned. The release itself still waits for the owner's release word and the push sanction at execution time — the version bump, the push, CI with the Linux verdict, the sync of `main`, the tag.
 - **Initiator:** User
 - **Start Date:** 2026-12-14
 
@@ -487,10 +487,10 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-16 22:40] Step 377: Lane H: commit service and merge of the documentation branch docs/stable-release-1.0.0
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:53] Step 379: Verified by the dispatcher: dev at 5141700 - seven conventional commits of the documentation branch merged fast-forward (22203a8 to d470a05) and one ledger commit; git diff ee17a9e d470a05 is acceptance.md and nothing else
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:29] **Assignment 12:** The auditor's defects closed before the stable release 1.0.0: lock protocol, update engine, carrier, inspector, write guard, scaffold, documents
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:29] **Assignment 12:** The auditor's defects closed before the stable release 1.0.0: lock protocol, update engine, carrier, inspector, write guard, scaffold, documents
   - plan: docs/superpowers/plans/2026-12-16-auditor-defects-before-1.0.0.md
   - mode: route
-  - status: open — 26 of 26 tasks closed
+  - status: closed — 27 of 27 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:29] Step 372: Intake: the auditor's report triaged on dev 3f21ad7 - nine of the nine claimed defects confirmed by two independent verifications, two more items found in the full report; the owner decided: all before the release
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-16 22:36] Step 374: Routing: wave 1 packet h-d091406097be delivered to the dev lead (session start_now): lanes A, B, C code, D, G in the main tree, RED first, no commit, behind the fence of the documentation-branch paths
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-16 22:37] Step 376: Wave 1 lane A: one lock protocol, no lock file removed after release
@@ -597,6 +597,73 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Report packet to the dispatcher: the commit list, the RTL commits, the proof lines, the gates, anything refused
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 01:33] Step 401: Lane M: commit service of Assignment 12 — the auditor's defects closed before 1.0.0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 01:36] Step 402: Verified by the dispatcher: dev at 245dbf6 - eight conventional commits of Assignment 12 (798ccaf to 245dbf6, 49 paths), git status empty, the tree hash fcc48515 equal before and after, no Red Zone path touched, META_PROJECT_ALLOW_RED_ZONE never used, Decision-RTL in 798ccaf and a5108bd, six CHANGELOG lines under Unreleased
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:06] **Assignment 13:** Data Hygiene & Privacy: the pre-1.0 minimum (auditor proposal applied)
+  - plan: docs/superpowers/plans/2026-12-17-data-hygiene-privacy.md
+  - mode: route
+  - status: open — 16 of 16 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:06] Step 403: Routed wave 1 to the dev lead: packet h-aec9606360e0 (P1 _privacy.py + P2 check_privacy.py, new files only, RED first)
+  - goal: Data Hygiene & Privacy pre-1.0 minimum: stop secrets and machine identifiers entering shared knowledge
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify wave 1 (tests + battery + --audit-tree baseline), then route wave 2 (P3 sanitization on write)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:12] Step 404: Routed wave 1 to the dev lead: packet h-aec9606360e0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 10:15] Step 405: Step: Assignment 13 wave 1 lanes P1+P2 — scripts/_privacy.py and scripts/check_privacy.py, RED tests first, no integration
+  - goal: Two new stdlib modules with the plan section 4 APIs locked: classify/redact/sanitize_or_refuse with no-raw-value findings and stable aliases; the check_privacy CLI with --audit-tree/--staged, rc 0/1, PRIVACY blocks that never echo a value
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Write both RED test files, confirm RED, implement, GREEN, then battery and the audit-tree baseline run
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:36] Step 406: Owner decisions received: release branch A, P4 sanctioned, the four-file list re-answered
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:50] Step 407: Wave 1 verified and accepted; amendment sent: manifest components, SESSION_ID demoted to REVIEW, RFC2606 allowlist
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 10:51] Step 408: Step: Wave 1 amendment - manifest declaration of the two privacy scripts, SESSION_ID demoted to REVIEW, EMAIL allowlist gains the RFC 2606 reserved TLDs
+  - goal: Dispatcher decision h-7fe9f41e1ab0: option (a) for the inventory lock; two plan amendments RED-first; verification mode = targeted modules + gates, no full battery
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Manifest edit, the two RED/GREEN amendment rounds, the three verification modules, gates, amendment-done packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 10:57] Step 409: Amendment h-dcd7ea6a7dd3 verified (93/93 OK, 26 BLOCK + 45 REVIEW reproduced, manifest the only existing-file change); wave 2 routed: packet h-49de78a7a3db
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 10:58] Step 410: Step: Wave 2 lanes P3+P2b+P4 - sanitization-on-write integration, the PRIVACY-WAIVE marker, the owner-sanctioned passport invariant and prompts; the full battery is the gate
+  - goal: One privacy implementation in every writer; the waiver marker downgrades exactly the five listed fixture hits; the passport twins carry the two new bullets with 0 drift; final audit-tree 22 BLOCK + 44 REVIEW expected as the P5 baseline
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: P3 RED integration tests then the five consumer gates, P2b marker RED then the five comments, P4 twins and prompts, then the announced battery and the report packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 12:17] Step 411: Wave-2 report verified (155/155 OK, 22 BLOCK + 44 REVIEW reproduced, tree exact); P3b adjudication lane routed: packet h-df7bf62e51a4
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-17 12:17] Step 412: P3b adjudication lane (packet h-df7bf62e51a4): lock provenance transform, fixture markers on the untracked files, gate extension to promote/close-probe/plan, pyflakes debt
+  - goal: Fix the five wave-2 flags per the dispatcher adjudication, TDD RED first, module-level verification only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: A1: grep the source.repository consumers before the transform (STOP if a consumer needs the raw path)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 12:51] Step 413: P3b verified (pyflakes rc=0 tree-wide, 22 BLOCK + 44 REVIEW, integration 28/28, provenance helper wired at :795/:1053); P5 routed to the Guardian: packet h-594f3d3bb558
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-17 12:53] Step 414: P5: acceptance of Assignment 13 (Data Hygiene & Privacy) - battery gate, RED/GREEN review of every contract change since 245dbf6, plan probes plus the adjudications, verdict with F-findings and weak_spots proposals
+  - goal: formal acceptance of the privacy waves before the release commit: the full battery on the final tree, the emasculation-invariant review, the plan's probes on a scratch copy, the verdict per lane
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: announce the battery, run it alone with the numstat check, then the RED/GREEN review, the nine probes, pyflakes, the verdict and the report packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:07] Step 415: P5 verdict received: ACCEPT WITH FINDINGS — battery 1723/1723 rc 0, probes 34/34, baseline 22+44 reproduced; F1-F3 non-blocking
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-17 13:07] Step 416: Routed the acceptance-file preservation to the Guardian (P5 follow-up): packet h-8e1730ad0d26
+  - goal: A durable in-tree record of the P5 verdict (the Assignment 12 precedent); the packets themselves live in the gitignored handoffs store
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the Guardian's confirmation: the weak_spots slice is already written (RESOLVED Assignment 13 + four OPEN entries), open the Steward chat and route Lane M commits
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-17 13:08] Step 417: P5 follow-up (packet h-8e1730ad0d26): preserve the ACCEPT WITH FINDINGS verdict as docs/superpowers/research/2026-12-17-data-hygiene-privacy/acceptance.md, then a one-line confirmation packet
+  - goal: the durable release trail carries the verdict in the tree, per the Assignment 12 precedent
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: transcribe verdict packet h-d649790bf4c6 into the acceptance file, verify LF and size, close this row, send the confirmation
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-17 13:11] Step 418: Lane M: commit service of Assignment 13 (Data Hygiene & Privacy)
+  - goal: Conventional commits of the final Assignment-13 tree by explicit paths (groups a-g), the Decision-RTL of the P4 passport change from the wave-2 report section 3, the CHANGELOG [Unreleased] lines and the release-notes section; proof that the committed content is the started tree; gates including pyflakes and check_privacy; no battery, no push
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Report packet to the dispatcher: the commit list, the Decision-RTL commit, the proof lines, the gates, anything refused
 
 
 
