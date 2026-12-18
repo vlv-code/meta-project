@@ -374,11 +374,17 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: tail commit; push + watch; battery + bump; push + watch; tag; release; verify; close; report
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:49] Step 463: v1.0.2 PUBLISHED as prerelease and independently verified: tag v1.0.2 = 64686e1 = main head (lightweight), isPrerelease=true, 2 assets, both pushes green, GH013 silent, nothing refused
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:34] **Assignment 18:** Landing v4 swap: install the owner-provided preview (docs/index.html + landing invariants), align the hero version token to the manifest, TDD RED-first
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:34] **Assignment 18:** Landing v4 swap: install the owner-provided preview (docs/index.html + landing invariants), align the hero version token to the manifest, TDD RED-first
+  - plan: n/a
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:41] Step 464: Landing v4 installed from the owner preview: review, TDD swap, version-token alignment, all gates green
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:47] **Assignment 19:** README sync with the v4 landing: the user-facing framing, the resume-work entry points, the update-path sentence and the A16 truth-parity fixes
   - plan: n/a
   - mode: route
   - status: open — 1 of 1 tasks closed
-- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:41] Step 464: Landing v4 installed from the owner preview: review, TDD swap, version-token alignment, all gates green
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:47] Step 465: README.md + README.ru.md synced with the v4 landing in six mirrored edits; line parity 390==390; docs invariants 28/28
 
 
 
