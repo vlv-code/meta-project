@@ -1218,6 +1218,28 @@ def _cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _watch_summary_entry(pkt: Dict[str, Any]) -> Dict[str, Any]:
+    """A24 (packet h-61282833e503): the compact metadata-only notification
+    entry for automated watch consumers. Exactly the agreed set - packet_id,
+    kind, from.role, authority, subject, in_reply_to, created_at, body_chars
+    and attempt when present - and NEVER body, facts or roster. The envelope
+    around it, the default --json payload, the text mode and every timing
+    rule stay untouched."""
+    entry: Dict[str, Any] = {
+        "packet_id": pkt.get("packet_id"),
+        "kind": pkt.get("kind"),
+        "from": {"role": (pkt.get("from") or {}).get("role")},
+        "authority": pkt.get("authority"),
+        "subject": pkt.get("subject"),
+        "in_reply_to": pkt.get("in_reply_to"),
+        "created_at": pkt.get("created_at"),
+        "body_chars": len(str(pkt.get("body") or "")),
+    }
+    if "attempt" in pkt:
+        entry["attempt"] = pkt["attempt"]
+    return entry
+
+
 def _cmd_watch(args: argparse.Namespace) -> int:
     """The receiving-side wake (packet h-9e4356c41ae9, Lane W): poll one
     role's inbox and exit on the first new packet (or --expect N).
@@ -1300,9 +1322,14 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         time.sleep(min(interval, remaining))
 
     if args.json:
+        entries = new
+        if getattr(args, "summary_only", False):
+            # A24: the metadata-only reduction - the envelope keys and
+            # values are the locked ones, only new[] shrinks.
+            entries = [_watch_summary_entry(pkt) for pkt in new]
         print(json.dumps({
             "role": role_id,
-            "new": new,
+            "new": entries,
             "pending_total": pending_total,
             "timed_out": timed_out,
             "expect": expect,
@@ -3230,6 +3257,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_watch.add_argument("--repo-root", default=None, help="Repository root path")
     p_watch.add_argument("--json", action="store_true", help="Emit JSON output")
+    p_watch.add_argument(
+        "--summary-only",
+        action="store_true",
+        help="With --json: each new[] entry carries only the agreed metadata "
+             "set (packet_id, kind, from.role, authority, subject, "
+             "in_reply_to, created_at, body_chars, attempt when present) - "
+             "never body/facts/roster",
+    )
 
     p_read = sub.add_parser("read", help="Print the body of a handoff packet")
     p_read.add_argument("--role", required=True, help="Role id")

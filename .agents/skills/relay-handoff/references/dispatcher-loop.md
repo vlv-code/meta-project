@@ -241,11 +241,17 @@ counterpart of the SessionStart banner hint (packet h-9e4356c41ae9).
 - The dispatcher launches it as a BACKGROUND task at EVERY routing batch:
   `python scripts/handoff_channel.py watch --role agent-intake-dispatcher
   --interval-seconds 20 --json`. It exits on the first new packet (or
-  `--expect N`). The two output modes are not interchangeable and a reader
-  picks one before parsing: with `--json`, stdout carries one JSON object
-  (role, new[], pending_total, timed_out, expect, known_ids_filtered) and
-  nothing else; without it, one compact line per packet (packet id | kind |
-  subject | body chars) plus the `[WATCH]` summary line.
+  `--expect N`). The three output formats are not interchangeable and a
+  reader picks one before parsing: with `--json`, stdout carries one JSON
+  object (role, new[], pending_total, timed_out, expect,
+  known_ids_filtered) and nothing else, each new[] entry the full packet;
+  with `--json --summary-only` (A24, packet h-61282833e503) the envelope is
+  the same but each new[] entry carries only the agreed metadata set
+  (packet_id, kind, from.role, authority, subject, in_reply_to,
+  created_at, body_chars, attempt when present) - never body, facts or
+  roster; without `--json`, one compact line per packet (packet id | kind |
+  subject | body chars) plus the `[WATCH]` summary line, byte-identically
+  with or without `--summary-only`.
 - Restart the watch after EVERY ack batch — the false-trigger rule: **ack
   first, then restart**. A restart before the ack reports the same packet
   as new and the loop wakes on a ghost. `--known-ids <csv>` carries the ids

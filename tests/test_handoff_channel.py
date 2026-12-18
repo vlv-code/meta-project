@@ -3295,6 +3295,197 @@ class TestWatchSubcommand(HandoffFixtureTest):
         self.assertEqual(res2.returncode, 0, f"stderr={res2.stderr}")
         self.assertIn("one of two", res2.stdout)
 
+    # -- A24: --summary-only, the compact metadata notification mode
+    # (packet h-61282833e503): each new[] entry carries ONLY the agreed
+    # metadata set - packet_id, kind, from.role, authority, subject,
+    # in_reply_to, created_at, body_chars, attempt when present - and
+    # NEVER body, facts or roster. The default --json envelope, the text
+    # mode, the exit codes and the A22 timing contract stay untouched.
+
+    def _write_rich_inbox_packet(self, packet_id, *, subject="Rich packet",
+                                 body="SECRET-BODY-TOKEN", facts=None,
+                                 roster=None, attempt=None):
+        """An A24 fixture: a full packet carrying the extras the summary
+        entry must drop (facts, roster, attempt) and the body it must
+        never leak."""
+        pkt = {
+            "schema_version": "1.0.0",
+            "kind": "handoff",
+            "packet_id": packet_id,
+            "in_reply_to": None,
+            "from": {"role": "agent-alpha", "actor_id": ACTOR_ALPHA,
+                     "installation": "cc-main"},
+            "to": {"role": "agent-beta"},
+            "skill": None,
+            "authority": "notify_only",
+            "plan_ref": None,
+            "subject": subject,
+            "body": body,
+            "facts": {} if facts is None else facts,
+            "created_at": "2026-12-18T14:00:00Z",
+        }
+        if roster is not None:
+            pkt["roster"] = roster
+        if attempt is not None:
+            pkt["attempt"] = attempt
+        inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        path = inbox / f"20261218T140000Z-{packet_id}.json"
+        path.write_text(json.dumps(pkt), encoding="utf-8")
+        return path
+
+    def test_watch_summary_only_json_emits_exactly_the_agreed_metadata_set(self):
+        body = "SECRET-BODY-TOKEN"
+        self._write_rich_inbox_packet(
+            "h-ccccccccccc1", body=body,
+            facts={"secret_fact": "SECRET-FACT-TOKEN"},
+            roster=[{"role": "agent-beta", "session_id": "sess_secret_token"}],
+            attempt=2,
+        )
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--json", "--summary-only",
+             "--interval-seconds", "1", "--timeout-minutes", "0"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        # the envelope is the locked one - only the new[] entries shrink
+        self.assertEqual(
+            set(payload),
+            {"role", "new", "pending_total", "timed_out", "expect", "known_ids_filtered"},
+        )
+        self.assertEqual(len(payload["new"]), 1)
+        entry = payload["new"][0]
+        self.assertEqual(
+            set(entry),
+            {"packet_id", "kind", "from", "authority", "subject",
+             "in_reply_to", "created_at", "body_chars", "attempt"},
+        )
+        self.assertEqual(entry["packet_id"], "h-ccccccccccc1")
+        self.assertEqual(entry["kind"], "handoff")
+        self.assertEqual(entry["authority"], "notify_only")
+        self.assertEqual(entry["subject"], "Rich packet")
+        self.assertIsNone(entry["in_reply_to"])
+        self.assertEqual(entry["created_at"], "2026-12-18T14:00:00Z")
+        self.assertEqual(entry["body_chars"], len(body))
+        self.assertEqual(entry["attempt"], 2)
+        self.assertEqual(entry["from"], {"role": "agent-alpha"})
+        # no leakage: the body, the facts, the roster and the dropped
+        # packet keys never reach stdout
+        for token in (body, "SECRET-FACT-TOKEN", "sess_secret_token",
+                      "facts", "roster", "actor_id", "installation",
+                      "schema_version", "secret_fact"):
+            self.assertNotIn(token, res.stdout, f"leaked {token!r}")
+
+    def test_watch_summary_only_attempt_appears_only_when_the_packet_has_one(self):
+        self._write_rich_inbox_packet("h-ccccccccccc2", attempt=3)
+        self._write_rich_inbox_packet("h-ccccccccccc3")
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--json", "--summary-only",
+             "--interval-seconds", "1", "--timeout-minutes", "0"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        entries = {e["packet_id"]: e for e in payload["new"]}
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries["h-ccccccccccc2"]["attempt"], 3)
+        self.assertNotIn("attempt", entries["h-ccccccccccc3"])
+        self.assertEqual(
+            set(entries["h-ccccccccccc3"]),
+            {"packet_id", "kind", "from", "authority", "subject",
+             "in_reply_to", "created_at", "body_chars"},
+        )
+
+    def test_watch_default_json_mode_still_carries_the_full_packet(self):
+        # The default --json stays byte-compatible: the full packet, body
+        # and all, still rides new[] when --summary-only is absent.
+        body = "Full body token"
+        pid = self._send("Full packet", body)
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--json",
+             "--interval-seconds", "1", "--timeout-minutes", "0"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        self.assertEqual(len(payload["new"]), 1)
+        entry = payload["new"][0]
+        self.assertEqual(entry["packet_id"], pid)
+        self.assertEqual(entry["body"], body)
+        self.assertIn("facts", entry)
+        self.assertIn("schema_version", entry)
+
+    def test_watch_summary_only_does_not_touch_the_text_mode(self):
+        # Text mode is already the compact notification: the compact line
+        # still prints and the partial-issuance summary carries over
+        # byte-identically with or without the flag.
+        body = "Text mode body"
+        pid = self._send("Text wake", body)
+        args = ["watch", "--role", "agent-beta", "--expect", "2",
+                "--interval-seconds", "1", "--timeout-minutes", "0"]
+        plain = _run_cli(args, cwd=self.root, timeout=60)
+        flagged = _run_cli(args + ["--summary-only"], cwd=self.root, timeout=60)
+        self.assertEqual(plain.returncode, 0, f"stderr={plain.stderr}")
+        self.assertEqual(flagged.returncode, 0, f"stderr={flagged.stderr}")
+        self.assertIn(f"{pid} | handoff | Text wake | {len(body)}", plain.stdout)
+        self.assertIn("received 1 of 2", plain.stdout)
+        self.assertIn("[WATCH]", plain.stdout)
+        self.assertEqual(flagged.stdout, plain.stdout,
+                         "the text mode must be byte-identical under --summary-only")
+
+    def test_watch_summary_only_json_partial_issuance_keeps_the_locked_envelope(self):
+        # Partial issuance under --summary-only: the compact entries still
+        # come and the partial state stays derivable from the locked
+        # envelope (timed_out + new + expect), never as "no new packet(s)".
+        self._write_rich_inbox_packet("h-ccccccccccc4")
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--json", "--summary-only",
+             "--expect", "2", "--interval-seconds", "1", "--timeout-minutes", "0"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        self.assertEqual(
+            set(payload),
+            {"role", "new", "pending_total", "timed_out", "expect", "known_ids_filtered"},
+        )
+        self.assertTrue(payload["timed_out"])
+        self.assertEqual(payload["expect"], 2)
+        self.assertEqual(payload["pending_total"], 1)
+        self.assertEqual(len(payload["new"]), 1)
+        entry = payload["new"][0]
+        self.assertEqual(entry["packet_id"], "h-ccccccccccc4")
+        self.assertEqual(
+            set(entry),
+            {"packet_id", "kind", "from", "authority", "subject",
+             "in_reply_to", "created_at", "body_chars"},
+        )
+        self.assertNotIn("SECRET-BODY-TOKEN", res.stdout)
+
+    def test_watch_summary_only_json_known_ids_filter_applies(self):
+        # The known-ids filtering is untouched by the flag: the known id
+        # stays suppressed and the count rides the envelope.
+        self._write_rich_inbox_packet("h-ccccccccccc5")
+        self._write_rich_inbox_packet("h-ccccccccccc6")
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--json", "--summary-only",
+             "--known-ids", "h-ccccccccccc5",
+             "--interval-seconds", "1", "--timeout-minutes", "0"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["known_ids_filtered"], 1)
+        self.assertEqual(len(payload["new"]), 1)
+        entry = payload["new"][0]
+        self.assertEqual(entry["packet_id"], "h-ccccccccccc6")
+        self.assertEqual(
+            set(entry),
+            {"packet_id", "kind", "from", "authority", "subject",
+             "in_reply_to", "created_at", "body_chars"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
