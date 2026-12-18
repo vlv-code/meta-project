@@ -425,6 +425,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: recon _cmd_watch, the TestWatchSubcommand fixtures and the dispatcher-loop watch section; then RED
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 22:05] Step 474: A22 adjudication: watch timing contract GREEN confirmed - dispatcher re-ran TestWatchSubcommand (15/15, rc 0), verified both diff hunks confined to _cmd_watch and the mirror byte-identical; the stall incident disclosed and recorded as an observation
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 22:05] **Assignment 23:** addressed reading — inspect_meta_project.py gains --active-tasks / --assignment N modes reusing the record_step parsers; the output surfaces goal, plan ref, mode, split assignment/step statuses, the open checkpoint, dependencies, blockers, unverified hypotheses and source-line refs; ledger drift is surfaced, never repaired; --facts-digest contract unchanged
+  - plan: n/a
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-18 22:06] Step 475: A23 Lanes (packet h-2edb46e706fc): inspector --active-tasks / --assignment N addressed reading on the record_step parsers; drift surfaced never repaired; facts-digest invariant; TDD RED-first
+  - goal: Two read-only inspect modes reusing find_assignment_rows/assignment_unit_end/assignment_mode/assignment_status/assignment_open_work without duplicating parsing; per-assignment digest (goal, plan ref, mode, split statuses, last open checkpoint, dependencies, blockers, hypotheses, line span); drift REPORTED never repaired; multiple open assignments presented never silently picked; legacy step-ledger fallback; --facts-digest keys untouched
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: recon the record_step parsers, the inspect CLI/report structure, the facts-digest locks and the importer requires-graph lock; then RED
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 22:37] Step 476: A23 adjudication: addressed reading GREEN confirmed - the dispatcher ran both modes live on the real ledger (A23 digest with the Active-Objective drift surfaced, --assignment 0 refused rc 2, unknown N a note, --facts-digest keys unchanged), re-ran TestLedgerDigestModes 12/12, approved the manifest optional_requires declaration and the two lock repairs; architecture.md synced
+
 
 
 ---
