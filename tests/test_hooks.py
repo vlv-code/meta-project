@@ -1060,6 +1060,32 @@ class TestWaveZ32SessionStart(HooksTestBase):
         self.assertIn("Post-Compaction Grounding", ctx)
         self.assertIn("FACTS vs HYPOTHESES", ctx)
 
+    def test_session_start_relay_banner_carries_the_watch_hint(self):
+        # Lane W (packet h-9e4356c41ae9): the pending-count banner gains the
+        # actionable receiver-side wake hint - the session-start counterpart
+        # of the dispatcher-loop watch discipline.
+        meta_json = {
+            "schema_version": "1.1.0",
+            "project_id": "test-project",
+            "installations": {"zc-main": {"harness_id": "zcode", "status": "active"}},
+            "scenario": {"profile": "active_development", "handoff_relay": "enabled"},
+        }
+        (self.agents_dir / "meta-project.json").write_text(json.dumps(meta_json), encoding="utf-8")
+        inbox = self.agents_dir / "handoffs" / "agent-intake-dispatcher" / "inbox"
+        inbox.mkdir(parents=True)
+        (inbox / "20261218T100000Z-h-aa1234567890.json").write_text(
+            json.dumps({"packet_id": "h-aa1234567890", "kind": "handoff"}), encoding="utf-8"
+        )
+
+        rc, out, err = self._run_dispatch(["--harness", "claude-code", "--event", "session-start"], {})
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Handoff relay: 1 packet(s) pending", ctx)
+        self.assertIn(
+            "wake the receiver: python scripts/handoff_channel.py watch --role <receiver> --json",
+            ctx,
+        )
+
 
 class TestWaveZ32BashGuard(HooksTestBase):
     """Wave Z3.2: PreToolUse narrow anti-bypass Bash guard."""

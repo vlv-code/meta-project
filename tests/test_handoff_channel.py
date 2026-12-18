@@ -11,6 +11,7 @@ Zero-dependency: Python 3.10+ stdlib only.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -364,6 +365,7 @@ class TestRelayGate(HandoffFixtureTest):
             ["read", "--role", "agent-beta", "--packet", "h-0123456789ab"],
             ["ack", "--role", "agent-beta", "--packet", "h-0123456789ab"],
             ["serve", "--role", "agent-beta", "--from-actor", ACTOR_BETA],
+            ["watch", "--role", "agent-beta"],
         ]
         for cmd in commands:
             res = _run_cli(cmd, cwd=self.root)
@@ -392,6 +394,7 @@ class TestRelayGate(HandoffFixtureTest):
             ["read", "--role", "agent-beta", "--packet", "h-0123456789ab"],
             ["ack", "--role", "agent-beta", "--packet", "h-0123456789ab"],
             ["serve", "--role", "agent-beta", "--from-actor", ACTOR_BETA],
+            ["watch", "--role", "agent-beta"],
         ]
         for cmd in commands:
             res = _run_cli(cmd, cwd=self.root)
@@ -2920,6 +2923,173 @@ class TestAntigravityCarrierFailsClosed(AntigravityFixture):
             self.assertEqual(out["conversations"], [])
         finally:
             srv.close()
+
+
+# ---------------------------------------------------------------------------
+# N. watch — the receiving-side wake primitive (packet h-9e4356c41ae9, Lane W)
+# ---------------------------------------------------------------------------
+class TestWatchSubcommand(HandoffFixtureTest):
+    """watch polls one role's inbox and exits on the first new packet (or
+    --expect N): the receiving-side wake the delivery matrix lacked.
+    READ-ONLY: the tree digest is identical around a run."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        _build_repo(self.root, handoff_relay="enabled")
+
+    def _send(self, subject: str, body: str = "Body text") -> str:
+        res = _run_cli(
+            [
+                "send",
+                "--from-actor", ACTOR_ALPHA,
+                "--to-role", "agent-beta",
+                "--subject", subject,
+                "--body", body,
+            ],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        match = re.search(r"h-[0-9a-f]+", res.stdout)
+        self.assertIsNotNone(match, f"no packet id in {res.stdout!r}")
+        return match.group(0)
+
+    def _tree_digest(self) -> str:
+        digest = hashlib.sha256()
+        for path in sorted(self.root.rglob("*")):
+            if path.is_file():
+                digest.update(str(path.relative_to(self.root)).encode("utf-8"))
+                digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    def test_watch_exits_on_first_new_packet_with_the_compact_line(self):
+        body = "Please run the test battery."
+        pid = self._send("Run the battery", body)
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--interval-seconds", "1",
+             "--timeout-minutes", "1"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        compact = f"{pid} | handoff | Run the battery | {len(body)}"
+        self.assertIn(compact, res.stdout, f"stdout={res.stdout!r}")
+        self.assertIn("[WATCH]", res.stdout)
+
+    def test_watch_wakes_on_a_packet_sent_mid_poll(self):
+        proc = subprocess.Popen(
+            [sys.executable, "-X", "utf8", str(SCRIPT_PATH),
+             "watch", "--role", "agent-beta",
+             "--interval-seconds", "1", "--timeout-minutes", "3"],
+            cwd=str(self.root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        try:
+            time.sleep(2.0)  # the first polls must find the inbox empty
+            pid = self._send("Late packet", "arrived mid-poll")
+            out, err = proc.communicate(timeout=60)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        self.assertEqual(proc.returncode, 0, f"stderr={err}")
+        self.assertIn(pid, out)
+        self.assertIn("Late packet", out)
+
+    def test_watch_known_ids_filter_suppresses_already_read_packets(self):
+        pid_a = self._send("Already read", "first")
+        # The known id alone must not trigger: watch runs to the timeout.
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--known-ids", pid_a,
+             "--interval-seconds", "1", "--timeout-minutes", "0.05"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertNotIn(pid_a, res.stdout)
+        self.assertIn("[WATCH]", res.stdout)
+        # A second packet arrives and triggers; the known one stays filtered.
+        pid_b = self._send("New packet", "second")
+        res2 = _run_cli(
+            ["watch", "--role", "agent-beta", "--known-ids", pid_a,
+             "--interval-seconds", "1", "--timeout-minutes", "1"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res2.returncode, 0, f"stderr={res2.stderr}")
+        self.assertIn(pid_b, res2.stdout)
+        self.assertNotIn(pid_a, res2.stdout)
+
+    def test_watch_expect_two_waits_for_both(self):
+        pid_a = self._send("First", "a")
+        pid_b = self._send("Second", "b")
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--expect", "2",
+             "--interval-seconds", "1", "--timeout-minutes", "1"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn(pid_a, res.stdout)
+        self.assertIn(pid_b, res.stdout)
+
+    def test_watch_timeout_path_reports_and_exits_clean(self):
+        res = _run_cli(
+            ["watch", "--role", "agent-beta",
+             "--interval-seconds", "1", "--timeout-minutes", "0.05"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn("[WATCH]", res.stdout)
+        self.assertIn("timed out", res.stdout)
+        res_json = _run_cli(
+            ["watch", "--role", "agent-beta", "--json",
+             "--interval-seconds", "1", "--timeout-minutes", "0.05"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res_json.returncode, 0, f"stderr={res_json.stderr}")
+        payload = json.loads(res_json.stdout)
+        self.assertTrue(payload["timed_out"])
+        self.assertEqual(payload["new"], [])
+        self.assertEqual(payload["pending_total"], 0)
+
+    def test_watch_json_shape_on_new_packets(self):
+        pid = self._send("JSON wake", "body")
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--json",
+             "--interval-seconds", "1", "--timeout-minutes", "1"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        self.assertFalse(payload["timed_out"])
+        self.assertEqual(len(payload["new"]), 1)
+        self.assertEqual(payload["new"][0]["packet_id"], pid)
+        self.assertEqual(payload["pending_total"], 1)
+
+    def test_watch_is_read_only(self):
+        self._send("Read-only probe", "x")
+        before = self._tree_digest()
+        _run_cli(
+            ["watch", "--role", "agent-beta", "--known-ids", "h-000000000000",
+             "--interval-seconds", "1", "--timeout-minutes", "0.05"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(
+            self._tree_digest(), before, "watch must not touch the tree"
+        )
+
+    def test_watch_refuses_without_relay_and_on_unknown_role(self):
+        # Relay gate: the same refusal envelope as every other command.
+        _build_repo(self.root, handoff_relay=_ABSENT)
+        res = _run_cli(["watch", "--role", "agent-beta"], cwd=self.root, timeout=30)
+        self.assertEqual(res.returncode, 2, f"stdout={res.stdout!r}")
+        self.assertTrue(res.stderr.startswith("[HANDOFF_RELAY_REFUSED]"))
+        self.assertEqual(res.stdout, "")
+        self._assert_no_handoffs()
+        # Unknown role.
+        _build_repo(self.root, handoff_relay="enabled")
+        res2 = _run_cli(["watch", "--role", "agent-nobody"], cwd=self.root, timeout=30)
+        self.assertEqual(res2.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res2.stderr)
+        self._assert_no_handoffs()
 
 
 if __name__ == "__main__":

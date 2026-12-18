@@ -455,7 +455,11 @@ def _handle_session_start(
                     )
                     context_parts.append(
                         f"Handoff relay: {total} packet(s) pending — {breakdown}; "
-                        "read with: python scripts/handoff_channel.py list --role <your role>"
+                        "read with: python scripts/handoff_channel.py list --role <your role>; "
+                        # Lane W (packet h-9e4356c41ae9): the actionable
+                        # receiver-side wake — the session-start counterpart
+                        # of the dispatcher-loop watch discipline.
+                        "wake the receiver: python scripts/handoff_channel.py watch --role <receiver> --json"
                     )
         except Exception:
             pass
