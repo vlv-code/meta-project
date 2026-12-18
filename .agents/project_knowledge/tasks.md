@@ -437,6 +437,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: recon the record_step parsers, the inspect CLI/report structure, the facts-digest locks and the importer requires-graph lock; then RED
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 22:37] Step 476: A23 adjudication: addressed reading GREEN confirmed - the dispatcher ran both modes live on the real ledger (A23 digest with the Active-Objective drift surfaced, --assignment 0 refused rc 2, unknown N a note, --facts-digest keys unchanged), re-ran TestLedgerDigestModes 12/12, approved the manifest optional_requires declaration and the two lock repairs; architecture.md synced
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 22:38] **Assignment 24:** compact watch notification — a metadata-only --json mode (--summary-only: body_chars instead of body; agreed field set incl. in_reply_to and attempt), default JSON and text modes byte-compatible, SessionStart hint untouched until the mode is verified, guide + mirror truthful
+  - plan: n/a
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-18 22:38] Step 477: A24: watch --summary-only compact metadata notification mode
+  - goal: ship --summary-only behind --json with the agreed 9-key metadata set, defaults byte-compatible, docs + mirror truthful
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests in TestWatchSubcommand, then GREEN, docs, gates, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 22:55] Step 478: A24 adjudication: compact notification GREEN confirmed - the dispatcher reviewed the +37-line diff (helper + json-branch reduction + argparse flag, timing untouched), re-ran TestWatchSubcommand 21/21, ran the flag live on the empty inbox (locked envelope, rc 0), mirrors byte-identical, hooks/dispatch.py untouched; architecture.md synced
+
 
 
 ---
