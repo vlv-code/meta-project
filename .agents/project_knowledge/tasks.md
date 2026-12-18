@@ -334,10 +334,10 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 01:00] Step 452: Release leg verified independently: v1.0.1 tag = f327e9f = main head, isPrerelease=true + 2 assets, PRERELEASE_GATE kept, parity + channel echoes, recount rc 0
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 01:06] Step 453: Post-release cleanup landed: AGENTS.md §8 refreshed (main carries the whitelisted .agents/plugins only — battery rc 0, drift 0), weak_spots A15 entry, header rewritten
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 17:34] **Assignment 16:** Interactive relay delivery: the watch primitive (receiving-side wake) + the route doorbell exception (role-to-dispatcher notification) — the silent packet-delivery gap
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 17:34] **Assignment 16:** Interactive relay delivery: the watch primitive (receiving-side wake) + the route doorbell exception (role-to-dispatcher notification) — the silent packet-delivery gap
   - plan: n/a
   - mode: route
-  - status: open — 5 of 6 tasks closed
+  - status: closed — 7 of 7 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 17:36] Step 454: Owner approval 'всё делаем' (2026-12-18) + diagnosis recorded (weak_spots OPEN entry) + A16 routed: Lane W then Lane D
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-18 17:37] Step 455: Lane W: the watch primitive (packet h-9e4356c41ae9)
   - goal: watch subcommand of handoff_channel.py (inbox poll, known-ids filter, read-only, no new file), SessionStart banner hint, dispatcher-loop.md receiving-side watch discipline
@@ -353,12 +353,19 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: verify the guard dispatcher-chat resolution before building on it; RED doorbell tests through the subprocess idiom; implement; re-sync prompts; GREEN; battery + gates; close and report with activation note
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 17:55] Step 457: Lane W GREEN acked: watch primitive live (battery 1773/1773, inventory lock unmoved, drift 0), both dev-lead packets acked, Lane D proceeds per the packet order
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:12] Step 458: Lane D GREEN acked: route doorbell landed (guard :1233-1262, Rule 5 :33, 8 prompts re-synced, Tier 2 55/55, battery 1778/1778); weak_spots entry refreshed to RESOLVED-pending-commit; movement routed to the Steward
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-18 18:13] Step 459: A16 movement (packet h-41fe0e1b17db): carry Lane W (watch primitive) + Lane D (route doorbell) + knowledge rows in conventional commits, gates per commit, one staged-tree battery (expect 1778/367 rc 0 7 skips); NO push, NO tag, NO release
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-18 18:13] Step 459: A16 movement (packet h-41fe0e1b17db): carry Lane W (watch primitive) + Lane D (route doorbell) + knowledge rows in conventional commits, gates per commit, one staged-tree battery (expect 1778/367 rc 0 7 skips); NO push, NO tag, NO release
   - goal: Commit the verified A16 movement in the suggested split with the pre-commit gates and the staged-tree battery as the confirmation; the owner's words gate any push/tag/release
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: review diffs; gates (privacy, sync_templates, pyflakes); hunk-split staging; battery; 3 commits; close row; report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:23] Step 460: Assignment 16 CLOSED: movement committed and verified — f54d2ed (Lane W), 3e6f29d (Lane D), baad860 (knowledge); unpushed by design
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:24] **Assignment 17:** v1.0.2 release: the A16 tail, the dev push, and the prerelease that carries the watch primitive and the route doorbell
+  - plan: n/a
+  - mode: route
+  - status: open — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:24] Step 461: Owner words recorded (Пушь + 1.0.2 сейчас, 2026-12-18) and the release leg routed: packet h-d9c6af8ea9c9 to the Steward
 
 
 
