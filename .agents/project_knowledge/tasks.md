@@ -449,6 +449,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: RED tests in TestWatchSubcommand, then GREEN, docs, gates, report
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 22:55] Step 478: A24 adjudication: compact notification GREEN confirmed - the dispatcher reviewed the +37-line diff (helper + json-branch reduction + argparse flag, timing untouched), re-ran TestWatchSubcommand 21/21, ran the flag live on the empty inbox (locked envelope, rc 0), mirrors byte-identical, hooks/dispatch.py untouched; architecture.md synced
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 22:55] **Assignment 25:** matrix pilot preparation — R-blocks for dispatcher-loop.md (schema per roadmap §12.3 item 4), a read-only stdlib assembler, the assembled-vs-locks diff harness, and the A/B/C experiment protocol draft for owner review; no live chats, no prompt or guide edits this round
+  - plan: n/a
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-18 22:56] Step 479: A25: matrix pilot prep - DL blocks for dispatcher-loop.md, read-only assembler, locks-diff harness, A/B/C protocol draft
+  - goal: additive-only: block store + matrix_assemble.py + test harness pinning every locked rule phrase; protocol draft in report
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: recon locks + dispatcher-loop rule sections, RED, GREEN, gates, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 23:19] Step 480: A25 adjudication: pilot preparation GREEN - the stop-and-report resolved by the dispatcher adjudication (DIST_ONLY_SCRIPTS as the pilot-period state, the scope-guard miss owned), inventory locks re-run 8/8 and the harness 20/20 independently, battery 1834/1834 rc 0 accepted; architecture.md records the pilot component
+
 
 
 ---
