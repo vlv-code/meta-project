@@ -1,0 +1,499 @@
+"""A25 (packet h-325fca616bd6): the matrix pilot — the read-only assembler
+contract and the assembled-vs-locks diff harness.
+
+The harness is the diff: it extracts, at runtime, every rule phrase the
+existing contract locks pin for dispatcher-loop.md (the wave-U sync locks and
+the wave-S rule-presence assertions, via the lock modules themselves), and
+asserts that the assembled matrix output for the corresponding selection
+carries every one of them. Inclusion only — the locks are never edited. A
+locked rule with no natural block goes in the EXEMPT table below (the
+executable residue of the report); an exemption no lock pins anymore turns
+red, so the table cannot go stale silently.
+
+The assembler unit tests run on synthetic temp stores: selection by
+role/situation/phase, requires resolution with cycle and unknown-id
+detection, provenance, the read-only guarantee (the tree is byte-identical
+around a run) and the refusal envelopes.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_PATH = REPO_ROOT / "scripts" / "matrix_assemble.py"
+STORE_REL = "skills/relay-handoff/references/matrix/dispatcher-loop.blocks.json"
+STORE_PATH = REPO_ROOT / STORE_REL
+WU_LOCK = REPO_ROOT / "tests" / "test_wave_u_contracts.py"
+WS_LOCK = REPO_ROOT / "tests" / "test_wave_s_relay.py"
+
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+
+def _flat(text: str) -> str:
+    """The lock idiom: a phrase may wrap in the file, not in the lock."""
+    return " ".join(text.split())
+
+
+def _run(*extra: str, repo_root=None, timeout: int = 60):
+    cmd = [sys.executable, "-B", str(SCRIPT_PATH)]
+    if repo_root is not None:
+        cmd += ["--repo-root", str(repo_root)]
+    cmd += list(extra)
+    return subprocess.run(
+        cmd, capture_output=True, text=True, encoding="utf-8",
+        cwd=str(repo_root) if repo_root is not None else str(REPO_ROOT),
+        timeout=timeout,
+    )
+
+
+# ---------------------------------------------------------------------------
+# The lock extraction: what the existing contract locks pin for
+# dispatcher-loop.md. Read from the lock modules themselves, so a lock that
+# grows a phrase grows the harness obligation with it.
+# ---------------------------------------------------------------------------
+
+def _extract_wave_u_phrases() -> list:
+    """Every phrase the TestDispatcherLoopWaveU locks pin (label-filtered:
+    dispatcher-loop.md and the recovery ladder, never chain-protocol.md)."""
+    tree = ast.parse(WU_LOCK.read_text(encoding="utf-8"))
+    out = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.ClassDef) and node.name == "TestDispatcherLoopWaveU"):
+            continue
+        for call in ast.walk(node):
+            if not isinstance(call, ast.Call):
+                continue
+            name = getattr(call.func, "id", getattr(call.func, "attr", ""))
+            if name != "_assert_phrases" or len(call.args) < 4:
+                continue
+            label = call.args[3]
+            if not (isinstance(label, ast.Constant) and isinstance(label.value, str)):
+                continue
+            if "dispatcher-loop" not in label.value and "recovery ladder" not in label.value:
+                continue
+            phrases = call.args[2]
+            if isinstance(phrases, (ast.List, ast.Tuple)):
+                out.extend(
+                    e.value for e in phrases.elts
+                    if isinstance(e, ast.Constant) and isinstance(e.value, str)
+                )
+    return out
+
+
+def _extract_wave_s_phrases() -> list:
+    """Every phrase the TestDispatcherLoopReference locks pin (wave S)."""
+    tree = ast.parse(WS_LOCK.read_text(encoding="utf-8"))
+    out = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.ClassDef) and node.name == "TestDispatcherLoopReference"):
+            continue
+        for call in ast.walk(node):
+            if not isinstance(call, ast.Call):
+                continue
+            if getattr(call.func, "attr", "") != "_assert_phrases":
+                continue
+            for arg in call.args:
+                if isinstance(arg, (ast.List, ast.Tuple)):
+                    out.extend(
+                        e.value for e in arg.elts
+                        if isinstance(e, ast.Constant) and isinstance(e.value, str)
+                    )
+    return out
+
+
+def _extract_superseded_exclusions() -> list:
+    """The old wording the one-role-limitation lock forbids (assertNotIn
+    family): extracted from the lock's own tuple so it cannot go stale."""
+    tree = ast.parse(WU_LOCK.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "test_the_one_role_limitation_is_gone":
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.For) and isinstance(sub.iter, (ast.List, ast.Tuple)):
+                    return [
+                        e.value for e in sub.iter.elts
+                        if isinstance(e, ast.Constant) and isinstance(e.value, str)
+                    ]
+    return []
+
+
+def _wave_u_module():
+    import tests.test_wave_u_contracts as wu
+    return wu
+
+
+class _StoreBuilder:
+    """A synthetic block store for the assembler unit tests."""
+
+    @staticmethod
+    def block(block_id: str, text: str = "rule text", phase: str = "rules",
+              roles=None, situations=None, requires=None, sources=None,
+              owner: str = "framework", revision: int = 1) -> dict:
+        return {
+            "id": block_id,
+            "revision": revision,
+            "phase": phase,
+            "applies_to": {
+                "roles": list(roles or []),
+                "situations": list(situations or []),
+            },
+            "requires": list(requires or []),
+            "text": text,
+            "sources": sources if sources is not None else [
+                {"path": "skills/relay-handoff/references/dispatcher-loop.md",
+                 "lines": "1-2"}
+            ],
+            "owner": owner,
+        }
+
+    @staticmethod
+    def write(root: Path, blocks: list, **top) -> Path:
+        store = {
+            "schema_version": "1.0.0",
+            "store": top.get("store", "synthetic"),
+            "blocks": blocks,
+        }
+        path = root / "blocks.json"
+        path.write_text(json.dumps(store, ensure_ascii=False), encoding="utf-8")
+        return path
+
+
+class MatrixAssemblerTest(unittest.TestCase):
+    """The assembler contract: selection, requires resolution, provenance,
+    refusals and the read-only guarantee. Zero dependencies, prints only."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def _run_store(self, *extra: str):
+        return _run("--store", str(self.root / "blocks.json"), *extra,
+                    repo_root=self.root)
+
+    def test_selects_every_block_by_default_in_id_order(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-02", text="second"),
+            _StoreBuilder.block("DL-01", text="first"),
+        ])
+        res = self._run_store("--json")
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["selected"], ["DL-01", "DL-02"])
+        self.assertIn("first", payload["text"])
+        # the assembled order is the id order, not the store order
+        self.assertLess(payload["text"].index("first"), payload["text"].index("second"))
+
+    def test_role_and_situation_filters_and_the_universal_default(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", text="universal rule"),          # applies to all
+            _StoreBuilder.block("DL-02", text="dispatcher rule",
+                                roles=["agent-intake-dispatcher"],
+                                situations=["route"]),
+            _StoreBuilder.block("DL-03", text="chain rule",
+                                roles=["agent-quality-guardian"],
+                                situations=["chain"]),
+        ])
+        payload = json.loads(self._run_store("--json").stdout)
+        self.assertEqual(payload["selected"], ["DL-01", "DL-02", "DL-03"])
+        res = self._run_store("--json", "--role", "agent-intake-dispatcher")
+        self.assertEqual(json.loads(res.stdout)["selected"], ["DL-01", "DL-02"])
+        res = self._run_store("--json", "--role", "agent-dev-lead")
+        self.assertEqual(json.loads(res.stdout)["selected"], ["DL-01"])
+        res = self._run_store("--json", "--situation", "chain")
+        self.assertEqual(json.loads(res.stdout)["selected"], ["DL-01", "DL-03"])
+
+    def test_phase_filter(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", phase="watch", text="watch rule"),
+            _StoreBuilder.block("DL-02", phase="rules", text="rules rule"),
+        ])
+        payload = json.loads(self._run_store("--json", "--phase", "watch").stdout)
+        self.assertEqual(payload["selected"], ["DL-01"])
+
+    def test_requires_pulls_in_blocks_the_filters_exclude(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", text="requirer", roles=["agent-intake-dispatcher"]),
+            _StoreBuilder.block("DL-02", text="required", roles=["agent-quality-guardian"],
+                                requires=[]),
+            _StoreBuilder.block("DL-03", text="other"),
+        ])
+        # DL-02 does not require DL-01 here; rewire: DL-01 requires DL-02,
+        # and DL-03 belongs to a role the filter excludes
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", text="requirer", roles=["agent-intake-dispatcher"],
+                                requires=["DL-02"]),
+            _StoreBuilder.block("DL-02", text="required", roles=["agent-quality-guardian"]),
+            _StoreBuilder.block("DL-03", text="other", roles=["agent-dev-lead"]),
+        ])
+        res = self._run_store("--json", "--role", "agent-intake-dispatcher")
+        payload = json.loads(res.stdout)
+        # DL-02 matches no filter yet rides in through the requires edge
+        self.assertEqual(payload["selected"], ["DL-01", "DL-02"])
+        self.assertIn("required", payload["text"])
+
+    def test_requires_resolves_transitively(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", requires=["DL-02"]),
+            _StoreBuilder.block("DL-02", requires=["DL-03"]),
+            _StoreBuilder.block("DL-03", text="deep"),
+        ])
+        payload = json.loads(self._run_store("--json").stdout)
+        self.assertEqual(payload["selected"], ["DL-01", "DL-02", "DL-03"])
+
+    def test_unknown_requires_id_is_refused_fail_closed(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", requires=["DL-99"]),
+        ])
+        res = self._run_store()
+        self.assertEqual(res.returncode, 2, f"stdout={res.stdout!r}")
+        self.assertIn("[MATRIX_REFUSED]", res.stderr)
+        self.assertIn("DL-99", res.stderr)
+        self.assertEqual(res.stdout, "")
+
+    def test_requires_cycle_is_refused_and_names_the_cycle(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", requires=["DL-02"]),
+            _StoreBuilder.block("DL-02", requires=["DL-01"]),
+        ])
+        res = self._run_store()
+        self.assertEqual(res.returncode, 2, f"stdout={res.stdout!r}")
+        self.assertIn("[MATRIX_REFUSED]", res.stderr)
+        self.assertIn("cycle", res.stderr.lower())
+        self.assertEqual(res.stdout, "")
+
+    def test_missing_and_malformed_stores_are_refused(self):
+        res = self._run_store()
+        self.assertEqual(res.returncode, 1, f"stdout={res.stdout!r}")
+        self.assertIn("[MATRIX_UNREADABLE]", res.stderr)
+        self.assertEqual(res.stdout, "")
+        # malformed JSON
+        (self.root / "blocks.json").write_text("{not json", encoding="utf-8")
+        res = self._run_store()
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("[MATRIX_UNREADABLE]", res.stderr)
+        # a block missing a required field
+        (self.root / "blocks.json").write_text(json.dumps({
+            "schema_version": "1.0.0", "store": "synthetic",
+            "blocks": [{"id": "DL-01", "phase": "rules", "sources": [], "owner": "framework"}],
+        }), encoding="utf-8")
+        res = self._run_store()
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("[MATRIX_UNREADABLE]", res.stderr)
+        # duplicate ids
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01"), _StoreBuilder.block("DL-01"),
+        ])
+        res = self._run_store()
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("[MATRIX_UNREADABLE]", res.stderr)
+
+    def test_provenance_lists_every_selected_block_with_its_sources(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", sources=[
+                {"path": "skills/relay-handoff/references/dispatcher-loop.md", "lines": "3-22"},
+                ".agents/project_knowledge/observations.md",
+            ]),
+            _StoreBuilder.block("DL-02"),
+        ])
+        payload = json.loads(self._run_store("--json").stdout)
+        prov = {e["id"]: e for e in payload["provenance"]}
+        self.assertEqual(set(prov), {"DL-01", "DL-02"})
+        first = prov["DL-01"]["sources"]
+        self.assertEqual(first[0], {"path": "skills/relay-handoff/references/dispatcher-loop.md",
+                                    "lines": "3-22"})
+        self.assertEqual(first[1], {"path": ".agents/project_knowledge/observations.md",
+                                    "lines": None})
+        self.assertEqual(payload["selected"], ["DL-01", "DL-02"])
+
+    def test_text_mode_renders_the_blocks_and_the_provenance_footer(self):
+        _StoreBuilder.write(self.root, [
+            _StoreBuilder.block("DL-01", text="the rule text", phase="watch"),
+        ])
+        res = self._run_store()
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn("[DL-01]", res.stdout)
+        self.assertIn("the rule text", res.stdout)
+        self.assertIn("PROVENANCE", res.stdout)
+        self.assertIn("dispatcher-loop.md", res.stdout)
+
+    def test_the_assembler_is_read_only_and_writes_nothing(self):
+        _StoreBuilder.write(self.root, [_StoreBuilder.block("DL-01")])
+
+        def digest() -> str:
+            h = hashlib.sha256()
+            for path in sorted(self.root.rglob("*")):
+                if path.is_file():
+                    h.update(str(path.relative_to(self.root)).encode("utf-8"))
+                    h.update(path.read_bytes())
+            return h.hexdigest()
+
+        before = digest()
+        res = self._run_store()
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertEqual(digest(), before, "the assembler must not touch the tree")
+        # and the CLI offers no write path at all
+        help_res = _run("--help", repo_root=self.root)
+        self.assertEqual(help_res.returncode, 0)
+        self.assertNotIn("--out", help_res.stdout)
+        self.assertNotIn("--write", help_res.stdout)
+
+    def test_json_payload_shape_is_locked(self):
+        _StoreBuilder.write(self.root, [_StoreBuilder.block("DL-01")])
+        payload = json.loads(self._run_store("--json").stdout)
+        self.assertEqual(
+            set(payload),
+            {"store", "selected", "text", "provenance"},
+        )
+        self.assertEqual(payload["store"], "synthetic")
+
+
+class LocksDiffHarness(unittest.TestCase):
+    """The assembled-vs-locks diff: every rule phrase the existing contract
+    locks pin for dispatcher-loop.md must appear in the assembled output for
+    the corresponding selection. Inclusion only - the locks are never edited.
+
+    A locked rule with no natural block goes in EXEMPT with its reason (the
+    executable residue of the A25 report); an exemption no lock pins anymore
+    turns red, so the table cannot go stale silently."""
+
+    #: phrase -> reason. Expected EMPTY for the pilot: every locked phrase
+    #: has a natural block. The table exists so the next locked rule that
+    #: resists blockhood becomes a reportable, visible decision - never a
+    #: silently weakened lock and never a forced block.
+    EXEMPT = {}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.wu = _wave_u_module()
+        cls.locked = sorted(
+            set(_extract_wave_u_phrases()) | set(_extract_wave_s_phrases())
+        )
+        cls.exclusions = sorted(
+            set(_extract_superseded_exclusions()) | set(cls.wu.RULE_15_SUPERSEDED)
+        )
+        res = _run("--json")
+        if res.returncode != 0:  # pragma: no cover - diagnostics for RED
+            raise AssertionError(
+                f"the assembler refuses the real store: {res.stderr!r}"
+            )
+        cls.payload = json.loads(res.stdout)
+        cls.assembled = cls.payload["text"]
+        cls.flat = _flat(cls.assembled)
+
+    def _assemble(self, *extra: str) -> str:
+        res = _run("--json", *extra)
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        return _flat(json.loads(res.stdout)["text"])
+
+    def test_the_lock_extraction_sees_the_real_locks(self):
+        # The harness discriminates: if the extraction ever finds nothing
+        # (renamed class, moved call), the inclusion test below would pass
+        # vacuously - this lock fails first.
+        self.assertGreater(len(self.locked), 40,
+                           f"only {len(self.locked)} phrases extracted - "
+                           "the lock extraction went blind")
+        for probe in ("3 fix rounds", "handoff_channel.py doctor", "Egress cross-check"):
+            self.assertIn(probe, self.locked)
+        self.assertGreater(len(self.exclusions), 3)
+
+    def test_every_locked_phrase_appears_in_the_assembled_output(self):
+        missing = [
+            phrase for phrase in self.locked
+            if phrase not in self.flat and phrase not in self.EXEMPT
+        ]
+        stale = [phrase for phrase in self.EXEMPT if phrase not in self.locked]
+        self.assertEqual(
+            stale, [],
+            "EXEMPT carries phrases no lock pins anymore - drop them",
+        )
+        self.assertEqual(
+            missing, [],
+            "locked rule phrases the assembled matrix output does not carry "
+            "(force a block or move the phrase to EXEMPT with a reason)",
+        )
+
+    def test_the_rule_15_agreement_lock_holds_on_the_assembled_output(self):
+        # The lock's own checker, run against the matrix output: the
+        # assembled text carries every sentence of template rule 15 and none
+        # of the superseded wording.
+        self.wu._assert_rule_15_agreement(
+            self, self.assembled, "assembled dispatcher-loop matrix (A25)"
+        )
+
+    def test_the_ordering_locks_hold_on_the_assembled_output(self):
+        flat = self.flat
+        self.assertLess(flat.index("--assignment-open"),
+                        flat.index("confirmed by the user"))
+        change = flat.index("--assignment-mode <N> --mode <route|chain> --summary")
+        self.assertLess(change, flat.index(self.wu.IN_FLIGHT))
+        self.assertLess(flat.index(self.wu.IN_FLIGHT),
+                        flat.index("reaches every role of the chain"))
+        self.assertEqual(flat.count(self.wu.IN_FLIGHT), 1, "said once")
+        # the recovery ladder keeps its rung order inside the assembled output
+        ladder = self._assemble("--phase", "recovery")
+        self.assertLess(ladder.index("up to 3"), ladder.index("`ground-meta-project`"))
+        self.assertLess(ladder.index("`ground-meta-project`"), ladder.index("variant C"))
+
+    def test_the_superseded_wording_stays_out_of_the_assembled_output(self):
+        for old in self.exclusions:
+            self.assertNotIn(old, self.flat,
+                             f"the assembly resurrects superseded wording {old!r}")
+
+    def test_the_situation_selections_carry_their_own_rules(self):
+        # route: the routing rule qualifies the monopoly and the relay duty
+        route = self._assemble("--situation", "route")
+        self.assertIn("never sent role to role", route)
+        # chain: the roster-peer routing and the chain pointer ride along
+        chain = self._assemble("--situation", "chain")
+        self.assertIn("roster peers", chain)
+        self.assertIn("`chain-protocol.md`", chain)
+        # the watch phase carries the ack-first discipline and the format set
+        watch = self._assemble("--phase", "watch")
+        self.assertIn("ack", watch)
+        self.assertIn("body_chars", watch)
+
+    def test_template_rules_classification_is_complete_and_disjoint(self):
+        # The eight-stored-prompts family pins every template rule; for the
+        # dispatcher-loop pilot the rules split into those with a natural
+        # block and those reported without one. The classification covers
+        # all 16 template rules exactly once - a rule moving between the
+        # lists turns this lock, so the split cannot rot silently.
+        covered = {5, 15}
+        report_only = {1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16}
+        self.assertEqual(covered | report_only, set(range(1, 17)))
+        self.assertEqual(covered & report_only, set())
+        # rule 15 rides the agreement lock (above); rule 5 rides its
+        # substance phrases in the assembled output
+        for phrase in (
+            "the report doorbell (Rule 5's one exception",
+            "never `CreateSession`, `ForkSession`, `InterruptSession` or `Cron*`",
+            "a role conversation never runs `agentapi new-conversation` or `agentapi send-message`",
+        ):
+            self.assertIn(phrase, self.flat, f"rule 5 substance missing: {phrase!r}")
+        # The report-only rules (with the Step D telemetry path and the
+        # eight-prompt drift mechanism) are carried in the A25 report
+        # packet - not forced into blocks (the packet's do-not-force rule).
+
+    def test_the_harness_surface_blocks_cite_the_observational_sources(self):
+        # Roadmap 12.2: observations.md and weak_spots.md are first-class
+        # sources of the R-blocks - the harness-surface fact class was found
+        # only by probes and lives nowhere in the instruction docs.
+        sources = {
+            s["path"] if isinstance(s, dict) else s
+            for e in self.payload["provenance"] for s in e["sources"]
+        }
+        self.assertIn(".agents/project_knowledge/observations.md", sources)
+        self.assertIn(".agents/project_knowledge/weak_spots.md", sources)
+
+
+if __name__ == "__main__":
+    unittest.main()
