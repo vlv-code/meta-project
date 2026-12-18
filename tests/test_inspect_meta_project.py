@@ -2308,5 +2308,315 @@ class TestInteractionModeReporting(unittest.TestCase):
         self.assertEqual(order, sorted(order))
 
 
+class TestLedgerDigestModes(unittest.TestCase):
+    """A23 (packet h-2edb46e706fc): the addressed ledger reading -
+    `--active-tasks` and `--assignment N` are read-only digest modes built
+    on the record_step parsers. Drift is REPORTED, never repaired; the
+    --facts-digest contract is invariant; multiple open assignments are
+    presented, never silently picked."""
+
+    ACTOR_DISPATCHER = "acme/app::zcode::t9::agent-intake-dispatcher"
+    ACTOR_DEV = "acme/app::zcode::t9::agent-dev-lead"
+    ACTOR_GUARDIAN = "acme/app::zcode::t9::agent-quality-guardian"
+
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(prefix="a23-ledger-")
+        self.root = Path(self._tmp)
+        self.pk = self.root / ".agents" / "project_knowledge"
+        self.pk.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self._tmp, ignore_errors=True)
+
+    # -- fixtures ------------------------------------------------------------
+
+    def _write_ledger(self, text):
+        (self.pk / "tasks.md").write_text(text, encoding="utf-8")
+
+    def _read_ledger(self):
+        return (self.pk / "tasks.md").read_text(encoding="utf-8")
+
+    def _tree_digest(self):
+        digest = hashlib.sha256()
+        for path in sorted(self.root.rglob("*")):
+            if path.is_file():
+                digest.update(str(path.relative_to(self.root)).encode("utf-8"))
+                digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    def _two_open_ledger(self):
+        """A ledger in the live shape: one closed Assignment with its step,
+        two open ones, a stale status line and a stale Active Objective, a
+        probe, a cross-reference and one open blocker."""
+        d = self.ACTOR_DISPATCHER
+        return "\n".join([
+            "# Current and Active Project Tasks",
+            "",
+            "## Active Objective",
+            "- **Task:** Assignment 21 COMPLETE - the old tail.",
+            "- **Initiator:** User",
+            "- **Start Date:** 2026-12-14",
+            "",
+            "---",
+            "",
+            "## Execution Plan and Checklist",
+            "",
+            f"- [x] [{d} @ 2026-12-17 09:00] **Assignment 21:** the closed one",
+            "  - plan: n/a",
+            "  - mode: route",
+            "  - status: closed — 1 of 1 tasks closed",
+            f"- [x] [{d} @ 2026-12-17 09:30] Step 470: the closed step of 21",
+            "",
+            f"- [>] [{d} @ 2026-12-18 09:00] **Assignment 22:** the first open one",
+            "  - plan: docs/superpowers/plans/a22.md",
+            "  - mode: route",
+            "  - status: open — 0 of 1 tasks closed",
+            f"- [>] [{self.ACTOR_DEV} @ 2026-12-18 09:30] Step 480: a task under 22",
+            "  - goal: the goal of 480",
+            "  - decided: n/a",
+            "  - done: n/a",
+            "  - open: n/a",
+            "  - next: continue 480",
+            "",
+            f"- [>] [{d} @ 2026-12-18 10:00] **Assignment 23:** the second open one",
+            "  - plan: n/a",
+            "  - mode: route",
+            "  - status: open — 1 of 1 tasks closed",
+            f"- [?] [{self.ACTOR_DEV} @ 2026-12-18 10:30] PROBE: hypothesis one + a discriminator",
+            f"- [>] [{self.ACTOR_GUARDIAN} @ 2026-12-18 11:00] Step 481: a task under 23 mentioning Assignment 22",
+            "  - goal: the goal of 481",
+            "  - decided: n/a",
+            "  - done: n/a",
+            "  - open: the guard review",
+            "  - next: finish 481",
+            "",
+            "---",
+            "",
+            "## Delegated Subtasks and Blockers",
+            f"- `[{self.ACTOR_DEV} -> {self.ACTOR_GUARDIAN} @ 2026-12-18 10:00]`: an open blocker line",
+            "- `[a -> b @ 2026-12-17 10:00]`: a completed delegation [COMPLETED].",
+            "",
+        ]) + "\n"
+
+    def _run(self, *extra):
+        cmd = [sys.executable, "-B", str(SCRIPT_PATH), "--repo-root", str(self.root), *extra]
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+    def _digest_json(self, *extra):
+        res = self._run(*extra)
+        self.assertEqual(res.returncode, 0, f"rc={res.returncode} stderr={res.stderr}")
+        return json.loads(res.stdout), res
+
+    # -- the two modes --------------------------------------------------------
+
+    def test_active_tasks_presents_every_open_assignment_and_never_picks_one(self):
+        self._write_ledger(self._two_open_ledger())
+        payload, _ = self._digest_json("--active-tasks", "--json")
+        self.assertEqual(payload["mode"], "active-tasks")
+        self.assertFalse(payload["legacy"])
+        self.assertIsNone(payload["requested"])
+        self.assertEqual(payload["open_assignments"], [22, 23])
+        self.assertEqual([a["number"] for a in payload["assignments"]], [22, 23])
+        res = self._run("--active-tasks")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("Assignment 22", res.stdout)
+        self.assertIn("Assignment 23", res.stdout)
+
+    def test_assignment_digest_surfaces_every_required_field(self):
+        self._write_ledger(self._two_open_ledger())
+        plans = self.root / "docs" / "superpowers" / "plans"
+        plans.mkdir(parents=True)
+        (plans / "a22.md").write_text(
+            "# Plan A22\n\n## Acceptance criteria\n\n- the battery is green\n", encoding="utf-8"
+        )
+        payload, _ = self._digest_json("--assignment", "23", "--json")
+        self.assertEqual(payload["mode"], "assignment")
+        self.assertEqual(payload["requested"], 23)
+        self.assertEqual(len(payload["assignments"]), 1)
+        a = payload["assignments"][0]
+        self.assertEqual(a["number"], 23)
+        self.assertEqual(a["title"], "the second open one")
+        self.assertEqual(a["actor"], self.ACTOR_DISPATCHER)
+        self.assertEqual(a["row_status"], ">")
+        self.assertEqual(a["plan"], "n/a")
+        self.assertIsNotNone(a["acceptance_gap"], "plan n/a marks the acceptance gap")
+        self.assertIn("n/a", a["acceptance_gap"])
+        self.assertEqual(a["mode"], "route")
+        self.assertEqual(a["recorded_status"], "open — 1 of 1 tasks closed")
+        self.assertEqual(a["computed_status"], "open — 0 of 2 tasks closed")
+        self.assertIsNotNone(a["status_drift"])
+        self.assertEqual(
+            a["steps"],
+            {"total": 2, "closed": 0, "in_flight": 1, "probes": 1, "pending": 0, "malformed": 0},
+        )
+        self.assertTrue(a["open_rows"], "the open rows of the unit are listed")
+        cp = a["last_open_checkpoint"]
+        self.assertIsNotNone(cp)
+        self.assertEqual(cp["actor"], self.ACTOR_GUARDIAN)
+        self.assertEqual(cp["goal"], "the goal of 481")
+        self.assertEqual(cp["open"], "the guard review")
+        self.assertEqual(cp["next"], "finish 481")
+        self.assertEqual(a["dependencies"], [22])
+        self.assertTrue(
+            any("PROBE" in h and "hypothesis" in h for h in a["hypotheses"]),
+            a["hypotheses"],  # the classifier names a probe by header[:80]
+        )
+        lines = self._read_ledger().splitlines()
+        row = next(i for i, line in enumerate(lines) if "**Assignment 23:**" in line)
+        self.assertEqual(a["span"]["start"], row + 1)
+        self.assertEqual(lines[a["span"]["end"] - 1].strip(), "- next: finish 481")
+        # the clean neighbour: recorded == computed, no drift
+        payload2, _ = self._digest_json("--assignment", "22", "--json")
+        b = payload2["assignments"][0]
+        self.assertIsNone(b["status_drift"])
+        self.assertIsNone(b["acceptance_gap"], "the plan carries the acceptance marker")
+        self.assertEqual(b["dependencies"], [])
+        self.assertEqual(b["steps"]["total"], 1)
+
+    def test_drift_is_reported_and_never_repaired(self):
+        self._write_ledger(self._two_open_ledger())
+        before = self._read_ledger()
+        payload, _ = self._digest_json("--active-tasks", "--json")
+        drift = payload["drift"]
+        self.assertTrue(any(d.startswith("status: Assignment 23") for d in drift), drift)
+        self.assertTrue(any("active-objective" in d and "21" in d for d in drift), drift)
+        self.assertEqual(len(drift), 2, drift)
+        self.assertEqual(self._read_ledger(), before, "a read never repairs the ledger")
+
+    def test_acceptance_gap_marks_and_returns_the_plan_reference(self):
+        self._write_ledger(self._two_open_ledger())
+        plans = self.root / "docs" / "superpowers" / "plans"
+        plans.mkdir(parents=True)
+        (plans / "a22.md").write_text("# Plan A22\n\nNo criteria here.\n", encoding="utf-8")
+        payload, _ = self._digest_json("--assignment", "22", "--json")
+        gap = payload["assignments"][0]["acceptance_gap"]
+        self.assertIn("a22.md", gap, "the gap returns the plan reference")
+        (plans / "a22.md").write_text(
+            "# Plan A22\n\n## Acceptance criteria\n- green\n", encoding="utf-8"
+        )
+        payload2, _ = self._digest_json("--assignment", "22", "--json")
+        self.assertIsNone(payload2["assignments"][0]["acceptance_gap"])
+        (plans / "a22.md").unlink()
+        payload3, _ = self._digest_json("--assignment", "22", "--json")
+        self.assertIn("does not resolve", payload3["assignments"][0]["acceptance_gap"])
+
+    def test_legacy_step_ledger_fallback_when_no_assignments_exist(self):
+        self._write_ledger("\n".join([
+            "# Current and Active Project Tasks",
+            "",
+            "## Execution Plan and Checklist",
+            "",
+            f"- [>] [{self.ACTOR_DEV} @ 2026-12-18 09:00] Step 401: an in-flight step",
+            "  - goal: legacy goal",
+            "  - next: legacy next",
+            "",
+            f"- [?] [{self.ACTOR_DEV} @ 2026-12-18 09:30] PROBE: legacy hypothesis + discriminator",
+            "",
+            f"- [x] [{self.ACTOR_DEV} @ 2026-12-17 09:00] Step 400: a closed step",
+            "",
+        ]) + "\n")
+        payload, _ = self._digest_json("--active-tasks", "--json")
+        self.assertTrue(payload["legacy"])
+        self.assertEqual(payload["assignments"], [])
+        steps = payload["open_steps"]
+        self.assertEqual([s["status"] for s in steps], [">", "?"])
+        self.assertIn("Step 401", steps[0]["title"])
+        self.assertEqual(steps[0]["line"], 5)
+        res = self._run("--active-tasks")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("legacy", res.stdout.lower())
+        payload2, _ = self._digest_json("--assignment", "1", "--json")
+        self.assertTrue(payload2["legacy"])
+        self.assertEqual(payload2["assignments"], [])
+        self.assertTrue(any("no Assignment" in n for n in payload2["notes"]), payload2["notes"])
+
+    def test_unknown_and_closed_assignment_numbers_are_reported_not_fatal(self):
+        self._write_ledger(self._two_open_ledger())
+        payload, _ = self._digest_json("--assignment", "99", "--json")
+        self.assertEqual(payload["assignments"], [])
+        self.assertTrue(any("99" in n for n in payload["notes"]), payload["notes"])
+        payload2, _ = self._digest_json("--assignment", "21", "--json")
+        a = payload2["assignments"][0]
+        self.assertEqual(a["number"], 21)
+        self.assertEqual(a["row_status"], "x")
+        self.assertTrue(any("closed" in n for n in a["notes"]), a["notes"])
+
+    def test_malformed_rows_are_reported_not_fatal(self):
+        self._write_ledger("\n".join([
+            "# Current and Active Project Tasks",
+            "",
+            "## Execution Plan and Checklist",
+            "",
+            f"- [>] [{self.ACTOR_DISPATCHER} @ 2026-12-18 09:00] **Assignment 30:** a gap-filled unit",
+            f"- [>] [actor-without-stamp-format Step 491: a row without a valid stamp",
+            "",
+        ]) + "\n")
+        res = self._run("--assignment", "30", "--json")
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertNotIn("Traceback", res.stderr)
+        payload = json.loads(res.stdout)
+        a = payload["assignments"][0]
+        self.assertEqual(a["steps"]["malformed"], 1)
+        self.assertIsNone(a["recorded_status"])
+        self.assertTrue(any("status" in d for d in payload["drift"]), payload["drift"])
+        self.assertTrue(any("stamp" in n for n in a["notes"]), a["notes"])
+
+    def test_missing_ledger_refuses_cleanly(self):
+        res = self._run("--active-tasks")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertNotIn("Traceback", res.stderr)
+        self.assertIn("tasks.md", res.stderr)
+
+    def test_facts_digest_contract_is_invariant(self):
+        self._write_ledger(self._two_open_ledger())
+        res = self._run("--facts-digest")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(
+            sorted(data),
+            ["capabilities", "facts_digest_version", "harness", "installation", "slices", "state"],
+        )
+        res2 = self._run("--facts-digest", "--active-tasks")
+        self.assertEqual(res2.returncode, 2)
+        self.assertIn("cannot combine", res2.stderr)
+
+    def test_digest_modes_are_read_only(self):
+        self._write_ledger(self._two_open_ledger())
+        before = self._tree_digest()
+        for extra in (
+            ["--active-tasks"],
+            ["--assignment", "23"],
+            ["--active-tasks", "--json"],
+            ["--assignment", "22", "--json"],
+        ):
+            res = self._run(*extra)
+            self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self._tree_digest(), before, "a digest run writes nothing")
+
+    def test_flag_combinations_and_bad_numbers_are_refused(self):
+        self._write_ledger(self._two_open_ledger())
+        for args in (
+            ["--active-tasks", "--assignment", "22"],
+            ["--active-tasks", "--facts-digest"],
+            ["--assignment", "22", "--facts-digest"],
+        ):
+            res = self._run(*args)
+            self.assertEqual(res.returncode, 2, f"{args}: stderr={res.stderr}")
+            self.assertIn("cannot combine", res.stderr)
+        for args in (["--assignment", "0"], ["--assignment=-3"]):
+            res = self._run(*args)
+            self.assertEqual(res.returncode, 2, f"{args}: stderr={res.stderr}")
+            self.assertIn("positive", res.stderr)
+
+    def test_text_mode_renders_the_digest(self):
+        self._write_ledger(self._two_open_ledger())
+        res = self._run("--active-tasks")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = res.stdout
+        self.assertIn("Assignment 22", out)
+        self.assertIn("Assignment 23", out)
+        self.assertIn("[DRIFT]", out)
+        self.assertIn("an open blocker line", out)
+        self.assertIn("lines ", out)
+
+
 if __name__ == "__main__":
     unittest.main()

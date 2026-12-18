@@ -41,6 +41,10 @@
         "scripts/_inspect_classifier.py",
         "scripts/verify_identity.py",
         "scripts/_common.py"
+      ],
+      "optional_requires": [
+        "scripts/record_step.py",
+        "scripts/triage_incident.py"
       ]
     },
     {
