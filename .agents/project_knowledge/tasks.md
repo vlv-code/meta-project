@@ -401,6 +401,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: open row done; probe 1 (SendToSession to the dispatcher recorded chat)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 20:29] Step 470: A20 adjudication: round-3 re-probe GREEN - enforcement live (doorbell ADMITTED by the config guard, peer send + WaitSessions BLOCKED fail-closed); the PreToolUse-inert weak spot closed; G1 registered OPEN; G2 + the matcher-quirk observations recorded; diagnostic session archived
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 20:57] **Assignment 21:** G1 deny-reason visibility — the Tier 2 guard refusal text is invisible to a blocked model (ZCode surfaces only stderr on exit 2); echo the permissionDecisionReason to stderr before exit 2, tests locking the deny shape ride the same round, live round-4 verification
+  - plan: n/a
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-18 20:58] Step 471: A21 Lanes 1+2 (packet h-53c2bd29016c): G1 deny-reason visibility - TDD stderr echo on the deny path of hooks/dispatch.py, shape-locking tests moved never weakened, gates, then live round-4 probe
+  - goal: permissionDecisionReason echoed to stderr before exit 2 on deny (zcode + claude-code); stdout JSON and the exit-2 contract kept; allow path untouched; scope = the deny-emit path only; live probe of the probe-2 shape expects BLOCKED with the guard refusal visible
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: recon the emit path, every deny call site and the tests locking the deny shape; then RED
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 21:39] Step 472: A21 adjudication: G1 GREEN confirmed - the dispatcher re-ran the full Tier 2 family (58/58, rc 0), the targeted DenyVisibility/RouteDoorbell pair (8/8) and reviewed the +14-line diff hunk by hunk; the round-4 live block corroborated in the log (zero records, the G2 shape)
+
 
 
 ---
