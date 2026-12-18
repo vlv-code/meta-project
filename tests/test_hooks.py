@@ -3232,7 +3232,7 @@ class TestWaveUTier2GuardOverride(_Tier2GuardCase):
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
     """The plugin manifest routes the session tools to the dispatcher."""
 
-    MATCHER = "Session|Cron|DeferredToolCall"
+    MATCHER = ".*Session.*|.*Cron.*|DeferredToolCall"
 
     def test_the_plugin_manifest_routes_session_tools_to_the_guard(self):
         data = json.loads((REPO_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
@@ -3263,10 +3263,14 @@ class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
             "DeferredToolCall",
         ):
             with self.subTest(name=name):
-                self.assertTrue(pattern.search(name))
+                # The host (ZCode) tests the matcher anchored: fullmatch, not
+                # search. The old substring lock passed under search while the
+                # guard stayed unreachable in production (2026-12-18 evidence:
+                # four days of zcode logs, zero Session-matcher records).
+                self.assertTrue(pattern.fullmatch(name))
         for name in ("Read", "Edit", "Write", "MultiEdit", "Bash", "ListModels", "ToolSearch", "ListProjects", "TaskStop", "TodoRead"):
             with self.subTest(name=name):
-                self.assertFalse(pattern.search(name))
+                self.assertFalse(pattern.fullmatch(name))
 
 
 class TestAntigravitySessionStartIdentity(HooksTestBase):
