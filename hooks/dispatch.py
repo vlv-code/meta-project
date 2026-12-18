@@ -340,6 +340,18 @@ def _emit_response(
     sys.stdout.flush()
 
 
+def _echo_deny_reason(harness: str, reason: str) -> None:
+    """A21 G1 (packet h-53c2bd29016c): the Tier 2 deny text must reach a
+    blocked model. ZCode and Claude Code surface only the stderr of an exit-2
+    hook run and never see the stdout JSON carrying the reason, so the
+    permissionDecisionReason is echoed to stderr BEFORE the exit 2, beside
+    the unchanged JSON. The allow path, every other harness and every other
+    guard keep the old shape: stderr stays empty there."""
+    if harness.strip().lower() in ("claude-code", "zcode") and reason:
+        sys.stderr.write(reason + "\n")
+        sys.stderr.flush()
+
+
 def _handle_session_start(
     repo_root: Optional[Path],
     harness: str,
@@ -2284,6 +2296,7 @@ def _handle_pre_tool_use(
         reason = _session_guard_reason(repo_root, payload, session_call[0], session_call[1])
         if reason is not None:
             _emit_response(harness, "pre-tool-use", decision="deny", reason=reason)
+            _echo_deny_reason(harness, reason)  # A21 G1: the refusal must be visible
             sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     # ADR #15 (Read Permissions vs Write Restrictions):
@@ -2412,6 +2425,7 @@ def _handle_pre_tool_use(
     reason = _ledger_guard_reason(repo_root, payload)
     if reason is not None:
         _emit_response(harness, "pre-tool-use", decision="deny", reason=reason)
+        _echo_deny_reason(harness, reason)  # A21 G1: the refusal must be visible
         sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     # Load and parse boundaries.md

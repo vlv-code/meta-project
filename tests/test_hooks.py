@@ -2371,17 +2371,42 @@ class _Tier2GuardCase(HooksTestBase):
                 return {"block": "deny"}.get(node, node)
         return "allow"
 
+    # The two guards of Wave U Tier 2 - the only deny paths whose reason
+    # rides stderr since A21 G1. A denial of any other guard (the Bash
+    # anti-bypass, the boundary gate, the token and carrier guards) keeps
+    # the empty-stderr shape: the scope guard of packet h-53c2bd29016c
+    # touches the deny emit path of the Tier 2 pair only.
+    _TIER2_DENY_PREFIXES = ("Meta-Project session-tool guard: ", "Meta-Project ledger guard: ")
+
     def _verdict(self, payload, **kwargs):
         rc, out, err = self._guard(payload, **kwargs)
-        self.assertEqual(err, "", out)
-        return self._decision(out)
+        decision = self._decision(out)
+        # A21 G1 moved this lock, never weakened it: a TIER 2 deny on the two
+        # harnesses that read only the stderr of an exit-2 run carries the
+        # permissionDecisionReason there verbatim; every other response -
+        # allow, a denial of another guard, any other harness - keeps the
+        # empty-stderr lock.
+        reason = None
+        if decision == "deny" and kwargs.get("harness", "claude-code").strip().lower() in ("claude-code", "zcode"):
+            reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        if reason is not None and reason.startswith(self._TIER2_DENY_PREFIXES):
+            self.assertEqual(err.strip(), reason, out)
+        else:
+            self.assertEqual(err, "", out)
+        return decision
 
     def _reason(self, payload, **kwargs):
-        """The deny reason of a claude-code answer."""
+        """The deny reason of a claude-code answer - and since A21 G1 the same
+        text verbatim on stderr for the two harnesses that read only it on an
+        exit-2 run; rc and the stdout JSON keep their locked shape."""
         rc, out, err = self._guard(payload, **kwargs)
-        self.assertEqual(err, "", out)
         self.assertEqual(rc, 2, out)
-        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        if kwargs.get("harness", "claude-code").strip().lower() in ("claude-code", "zcode"):
+            self.assertEqual(err.strip(), reason, out)
+        else:
+            self.assertEqual(err, "", out)
+        return reason
 
     def _set_orchestration(self, block):
         """Change the orchestration block of the fixture installation in place."""
@@ -2960,12 +2985,16 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
         secret = "supersecret-value-123"  # PRIVACY-WAIVE: CREDENTIAL
 
         rc, out, err = self._guard(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha), env={"DIAG_FAKE_SECRET": secret})
-        self.assertEqual((rc, self._decision(out), err), (2, "deny", ""))
+        self.assertEqual((rc, self._decision(out)), (2, "deny"))
+        # A21 G1 moved this lock: the reason rides stderr verbatim beside the
+        # unchanged stdout JSON; the privacy locks below cover that text too.
+        self.assertEqual(err.strip(), json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"])
         rc, out_env, err_env = self._guard(
             self._call("SendToSession", {"sessionId": _TIER2_OWNER}),  # identity from the environment
             env={"ZCODE_SESSION_ID": self.alpha, "DIAG_FAKE_SECRET": secret},
         )
-        self.assertEqual((rc, self._decision(out_env), err_env), (2, "deny", ""))
+        self.assertEqual((rc, self._decision(out_env)), (2, "deny"))
+        self.assertEqual(err_env.strip(), json.loads(out_env)["hookSpecificOutput"]["permissionDecisionReason"])
 
         self.assertEqual(self._tree(), before)
         for stream in (out, err, out_env, err_env):
@@ -2986,9 +3015,16 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
         ):
             with self.subTest(harness=harness):
                 got_rc, out, err = self._guard(payload, harness=harness)
-                self.assertEqual(err, "", out)
                 self.assertEqual(got_rc, rc, out)
                 self.assertEqual(self._decision(out), "deny", out)
+                # A21 G1 split this lock by harness: the two that read only the
+                # stderr of an exit-2 run carry the reason there verbatim; the
+                # other five keep the empty-stderr shape.
+                if harness in ("claude-code", "zcode"):
+                    reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+                    self.assertEqual(err.strip(), reason, out)
+                else:
+                    self.assertEqual(err, "", out)
         rc, out, err = self._guard(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER), harness="zcode")
         self.assertEqual((rc, self._decision(out)), (0, "allow"))
 
@@ -4736,6 +4772,61 @@ class TestWaveURouteDoorbell(_Tier2GuardCase):
         self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.dispatcher_chat)), "allow")
         # an unrecorded chat is ungoverned (the existing subject lock's shape)
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, _TIER2_OWNER)), "allow")
+
+
+class TestWaveUTier2GuardDenyVisibility(_Tier2GuardCase):
+    """A21 G1 (packet h-53c2bd29016c): a blocked model must SEE the Tier 2
+    refusal. ZCode and Claude Code surface only the stderr of an exit-2 hook
+    run, so the deny path echoes the permissionDecisionReason there beside
+    the unchanged stdout JSON. The allow path, every other harness and every
+    other guard keep the old shape - stderr stays empty."""
+
+    LEDGER = ".agents/project_knowledge/tasks.md"
+
+    def _route_fixture(self):
+        """A route installation, a route packet and the governed role chat."""
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+
+    def test_the_session_guard_deny_echoes_its_reason_to_stderr(self):
+        self._route_fixture()
+        payload = self._call("SendToSession", {"sessionId": self.beta}, self.alpha)
+        for harness in ("zcode", "claude-code"):
+            with self.subTest(harness=harness):
+                rc, out, err = self._guard(payload, harness=harness)
+                self.assertEqual(rc, 2, out)
+                data = json.loads(out)
+                self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "PreToolUse")
+                self.assertEqual(data["hookSpecificOutput"]["permissionDecision"], "deny")
+                reason = data["hookSpecificOutput"]["permissionDecisionReason"]
+                self.assertTrue(reason.startswith("Meta-Project session-tool guard: "), reason)
+                self.assertEqual(err.strip(), reason)  # the refusal, verbatim, on stderr
+
+    def test_the_ledger_guard_deny_echoes_its_reason_to_stderr(self):
+        self._route_fixture()
+        payload = self._call("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha)
+        for harness in ("zcode", "claude-code"):
+            with self.subTest(harness=harness):
+                rc, out, err = self._guard(payload, harness=harness)
+                self.assertEqual(rc, 2, out)
+                reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+                self.assertTrue(reason.startswith("Meta-Project ledger guard: "), reason)
+                self.assertEqual(err.strip(), reason)
+
+    def test_the_allow_path_and_every_other_harness_keep_the_empty_stderr(self):
+        self._route_fixture()
+        # the doorbell allow on zcode: stdout JSON allow, stderr stays empty
+        rc, out, err = self._guard(
+            self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha), harness="zcode"
+        )
+        self.assertEqual((rc, self._decision(out), err), (0, "allow", ""))
+        # a session-guard deny on a harness outside the fix keeps the old shape
+        deny = self._call("SendToSession", {"sessionId": self.beta}, self.alpha)
+        for harness in ("codex", "cursor", "copilot", "gemini", "antigravity"):
+            with self.subTest(harness=harness):
+                rc, out, err = self._guard(deny, harness=harness)
+                self.assertEqual(self._decision(out), "deny")
+                self.assertEqual(err, "", out)
 
 
 if __name__ == "__main__":
