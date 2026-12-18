@@ -386,13 +386,20 @@ Before starting work, every agent MUST review the active task list and, if neces
   - status: closed — 1 of 1 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:47] Step 465: README.md + README.ru.md synced with the v4 landing in six mirrored edits; line parity 390==390; docs invariants 28/28
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 20:04] **Assignment 20:** ZCode PreToolUse wiring gap: the tool-level guards are inert in role chats — discriminate H1/H2 against the harness logs and restore enforcement
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 20:04] **Assignment 20:** ZCode PreToolUse wiring gap: the tool-level guards are inert in role chats — discriminate H1/H2 against the harness logs and restore enforcement
   - plan: n/a
   - mode: route
-  - status: open — 3 of 3 tasks closed
+  - status: closed — 5 of 5 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 20:04] Step 466: Probe event recorded: the doorbell CODE is proven in-repo but the ENFORCEMENT WIRING is inert on ZCode (SessionStart live, PreToolUse dead); dispatcher correction owned
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 20:12] Step 467: Matcher fix landed: the anchored-safe session-tool matcher committed (hooks.json + README + the upgraded Tier 2 manifest lock + the new fullmatch lock test)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 20:21] Step 468: Relaunch executed on the owner confirmation: 4/4 role chats ACTIVATED verified, launch recorded in manage-20261218T132137Z-76f70400
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-18 20:22] Step 469: A20 re-probe: the route doorbell guard under a relaunched role chat (manage-20261218T132137Z-76f70400) - three session-tool probes, hook log scan, report packet
+  - goal: Execute the dispatcher's three probes in order (doorbell send ADMITTED, roster-peer send DENIED with guard text, WaitSessions DENIED), scan the ZCode hook log read-only, report verdicts in one packet; any probe opposite to expectation is the finding - stop and report
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open row done; probe 1 (SendToSession to the dispatcher recorded chat)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 20:29] Step 470: A20 adjudication: round-3 re-probe GREEN - enforcement live (doorbell ADMITTED by the config guard, peer send + WaitSessions BLOCKED fail-closed); the PreToolUse-inert weak spot closed; G1 registered OPEN; G2 + the matcher-quirk observations recorded; diagnostic session archived
 
 
 
