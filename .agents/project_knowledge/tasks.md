@@ -361,11 +361,24 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: review diffs; gates (privacy, sync_templates, pyflakes); hunk-split staging; battery; 3 commits; close row; report
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:23] Step 460: Assignment 16 CLOSED: movement committed and verified — f54d2ed (Lane W), 3e6f29d (Lane D), baad860 (knowledge); unpushed by design
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:24] **Assignment 17:** v1.0.2 release: the A16 tail, the dev push, and the prerelease that carries the watch primitive and the route doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:24] **Assignment 17:** v1.0.2 release: the A16 tail, the dev push, and the prerelease that carries the watch primitive and the route doorbell
+  - plan: n/a
+  - mode: route
+  - status: closed — 3 of 3 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:24] Step 461: Owner words recorded (Пушь + 1.0.2 сейчас, 2026-12-18) and the release leg routed: packet h-d9c6af8ea9c9 to the Steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-18 18:25] Step 462: A17 v1.0.2 release leg (packet h-d9c6af8ea9c9, owner words 'Пушь' + '1.0.2 сейчас'): push the A16 movement + tail, verify CI/sync, bump 1.0.2, tag v1.0.2 lightweight on the synced main, prerelease release via the standing PRERELEASE_GATE=true
+  - goal: Execute the three-phase release leg end-to-end under the owner's words; KEEP unchanged; no workflow edits; no second trigger
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: tail commit; push + watch; battery + bump; push + watch; tag; release; verify; close; report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:49] Step 463: v1.0.2 PUBLISHED as prerelease and independently verified: tag v1.0.2 = 64686e1 = main head (lightweight), isPrerelease=true, 2 assets, both pushes green, GH013 silent, nothing refused
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:34] **Assignment 18:** Landing v4 swap: install the owner-provided preview (docs/index.html + landing invariants), align the hero version token to the manifest, TDD RED-first
   - plan: n/a
   - mode: route
   - status: open — 1 of 1 tasks closed
-- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 18:24] Step 461: Owner words recorded (Пушь + 1.0.2 сейчас, 2026-12-18) and the release leg routed: packet h-d9c6af8ea9c9 to the Steward
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-18 19:41] Step 464: Landing v4 installed from the owner preview: review, TDD swap, version-token alignment, all gates green
 
 
 
