@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "manage",
+  "project_id": "vlv-code/meta-project",
+  "installation_id": "zc-main",
+  "harness_id": "zcode",
+  "actor_id": "vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher",
+  "run_id": "manage-20261218T132137Z-76f70400",
+  "init_run_id": "init-20261218T132128Z-472c794c",
+  "created_at": "2026-12-18T13:21:37Z",
+  "status": "completed",
+  "git_state": {
+    "commit_sha": "0abcfbd86a5fd197e3363377606190b51b5981f9",
+    "branch": "dev",
+    "is_clean": false,
+    "modified_files": [
+      ".agents/project_knowledge/tasks.md",
+      ".agents/project_knowledge/weak_spots.md",
+      ".agents/reports/zc-main/init/latest.json",
+      ".agents/team/agent-intake-dispatcher-zc/profile.md",
+      ".agents/reports/zc-main/init/init-20261218T132128Z-472c794c.json"
+    ],
+    "git_state_error": null
+  },
+  "input_fingerprints": {
+    ".agents/meta-project.json": "219e768f96dd8153db349bfc099b65b5f8006fdcc5475e180663a62f2e6d94d4",
+    ".agents/project_knowledge/boundaries.md": "bdbb64b1a68fb2bee86cd9b88859011b2d22a9d00be719b215adc3780e992c9d",
+    "AGENTS.md": "c3009b92bb89b9cb20c90f0076302a98db4d854faf84c557d1218a231d30eadc"
+  },
+  "scenario": {},
+  "roles": {
+    "preserved": [
+      "agent-intake-dispatcher",
+      "agent-dev-lead",
+      "agent-quality-guardian",
+      "agent-github-steward"
+    ],
+    "created": [],
+    "adapted": [],
+    "archived": []
+  },
+  "bindings": {
+    "agent-intake-dispatcher": {
+      "zc-main": {
+        "status": "active"
+      }
+    },
+    "agent-dev-lead": {
+      "zc-main": {
+        "status": "active"
+      }
+    },
+    "agent-quality-guardian": {
+      "zc-main": {
+        "status": "active"
+      }
+    },
+    "agent-github-steward": {
+      "zc-main": {
+        "status": "active"
+      }
+    }
+  },
+  "changes": [],
+  "effective_capabilities": {
+    "team_readiness": "ready"
+  },
+  "checks": [],
+  "remaining_manual_actions": [],
+  "launch": {
+    "binding": "orchestrator-hosted",
+    "interaction_mode": "route",
+    "models": {
+      "agent-intake-dispatcher": "new-provider/qwen3.8_BF16",
+      "agent-dev-lead": "new-provider/qwen3.8_BF16",
+      "agent-quality-guardian": "new-provider/qwen3.8_BF16",
+      "agent-github-steward": "new-provider/qwen3.8_BF16"
+    },
+    "roles": {
+      "agent-intake-dispatcher": {
+        "session_id": "sess_f6c8f37e-c7f3-4cb4-95fb-cafee20d7681",
+        "model": "new-provider/qwen3.8_BF16",
+        "activation": "verified",
+        "attempts": 1,
+        "detail": "ACTIVATED | vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=CreateSession,SendToSession,InterruptSession,ForkSession,OpenSession,ReadSession,WaitSessions,SendMessage,CronCreate,CronUpdate,CronDelete,CronList"
+      },
+      "agent-dev-lead": {
+        "session_id": "sess_2d119757-387d-4b0e-9362-0521edd2f83c",
+        "model": "new-provider/qwen3.8_BF16",
+        "activation": "verified",
+        "attempts": 1,
+        "detail": "ACTIVATED | vlv-code/meta-project::zcode::zc-main::agent-dev-lead | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=SendToSession,OpenSession"
+      },
+      "agent-quality-guardian": {
+        "session_id": "sess_93169ca0-21ab-4152-9f2a-782fb17359ff",
+        "model": "new-provider/qwen3.8_BF16",
+        "activation": "verified",
+        "attempts": 1,
+        "detail": "ACTIVATED | vlv-code/meta-project::zcode::zc-main::agent-quality-guardian | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=SendToSession,OpenSession (route doorbell to intake dispatcher only)"
+      },
+      "agent-github-steward": {
+        "session_id": "sess_966c5f0c-f528-4b62-9a50-b4bf7bbd5eac",
+        "model": "new-provider/qwen3.8_BF16",
+        "activation": "verified",
+        "attempts": 1,
+        "detail": "ACTIVATED | vlv-code/meta-project::zcode::zc-main::agent-github-steward | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=SendToSession,OpenSession (report-doorbell only)"
+      }
+    }
+  }
+}

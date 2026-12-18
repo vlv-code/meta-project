@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "init",
+  "project_id": "vlv-code/meta-project",
+  "installation_id": "zc-main",
+  "harness_id": "zcode",
+  "actor_id": "vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher",
+  "run_id": "init-20261218T132128Z-472c794c",
+  "created_at": "2026-12-18T13:21:28Z",
+  "status": "completed",
+  "git_state": {
+    "commit_sha": "0abcfbd86a5fd197e3363377606190b51b5981f9",
+    "branch": "dev",
+    "is_clean": false,
+    "modified_files": [
+      ".agents/project_knowledge/tasks.md",
+      ".agents/project_knowledge/weak_spots.md",
+      ".agents/team/agent-intake-dispatcher-zc/profile.md"
+    ],
+    "git_state_error": null
+  },
+  "input_fingerprints": {
+    ".agents/meta-project.json": "219e768f96dd8153db349bfc099b65b5f8006fdcc5475e180663a62f2e6d94d4",
+    ".agents/project_knowledge/boundaries.md": "bdbb64b1a68fb2bee86cd9b88859011b2d22a9d00be719b215adc3780e992c9d",
+    "AGENTS.md": "c3009b92bb89b9cb20c90f0076302a98db4d854faf84c557d1218a231d30eadc"
+  },
+  "references": {
+    "registry": ".agents/meta-project.json",
+    "passport": "AGENTS.md",
+    "boundaries": ".agents/project_knowledge/boundaries.md"
+  },
+  "scenario": {
+    "profile": "active_development",
+    "deployment_mode": "shared_repo",
+    "collaboration_model": "triad",
+    "verification_policy": "strict_independent",
+    "delegation_level": "controlled",
+    "subagents": "enabled",
+    "handoff_relay": "enabled",
+    "constraints": [
+      "zero_dependency_core",
+      "fail_closed_boundaries"
+    ],
+    "unresolved_questions": []
+  },
+  "environment": {
+    "capabilities": {},
+    "constraints": []
+  },
+  "components": {
+    "created": [],
+    "modified": [],
+    "preserved": []
+  },
+  "checks": [],
+  "recommendations_for_manage": {
+    "suggested_roles": [],
+    "target_topology": "",
+    "rationale": ""
+  },
+  "blockers_and_unresolved": [],
+  "next_step_readiness": {
+    "ready_for_manage": true,
+    "details": "Initialization complete"
+  }
+}
