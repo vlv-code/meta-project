@@ -2604,14 +2604,24 @@ class TestWaveUTier2GuardTargets(_Tier2GuardCase):
         reason = self._reason(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha))
         self.assertIn("not a roster peer", reason)
 
-    def test_escalation_to_the_dispatcher_chat_is_admitted_in_chain_mode_only(self):
+    def test_dispatcher_chat_admission_in_chain_and_the_route_doorbell(self):
+        # Chain: the escalation leg — the chain branch admits the dispatcher
+        # chat beside the roster peers.
         self._repo()
         self._packet("agent-alpha", roster=self.peers, mode="chain")
         for tool in ("SendToSession", "OpenSession"):
             self.assertEqual(self._verdict(self._call(tool, {"sessionId": self.dispatcher_chat}, self.alpha)), "allow")
 
+        # Route: this lock asserted the pre-Lane-D denial of the dispatcher
+        # chat. The report doorbell (packet h-9e4356c41ae9, Lane D) is the
+        # owner-approved exception: under route the two target tools toward
+        # the dispatcher's recorded chat are the ONE admission; the lock
+        # keeps its meaning on every other route call.
         self._repo(block=self.relay.ROUTE, launch="route")
-        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha)), "deny")
+        for tool in ("SendToSession", "OpenSession"):
+            self.assertEqual(self._verdict(self._call(tool, {"sessionId": self.dispatcher_chat}, self.alpha)), "allow")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
 
     def test_wait_and_read_ride_a_chain_without_a_target_check_and_stay_denied_in_route(self):
         self._repo(block=self.relay.ROUTE, launch="route")
@@ -4640,6 +4650,88 @@ class TestAntigravityCarrierGuards(HooksTestBase):
         for cmd in controls:
             with self.subTest(cmd=cmd):
                 self._allow(cmd, self.ROLE_CONV)
+
+
+# ---------------------------------------------------------------------------
+# The route doorbell (packet h-9e4356c41ae9, Lane D): under route a launched
+# role chat may SendToSession/OpenSession toward the intake dispatcher's
+# recorded chat ONLY — the report doorbell. The dispatcher-chat resolution is
+# the chain branch's own: launch.roles[dispatcher_role].session_id of the
+# caller's launch record, read by _session_guard_decision.
+# ---------------------------------------------------------------------------
+class TestWaveURouteDoorbell(_Tier2GuardCase):
+    """RED pre-Lane-D: the route branch denied every session tool of a
+    recorded role chat, so the doorbell calls below were denied."""
+
+    def test_route_doorbell_admits_the_two_target_tools_toward_the_dispatcher_only(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        for tool in ("SendToSession", "OpenSession"):
+            self.assertEqual(
+                self._verdict(self._call(tool, {"sessionId": self.dispatcher_chat}, self.alpha)),
+                "allow",
+                f"{tool} toward the dispatcher chat is the doorbell",
+            )
+        # every other target stays denied under route
+        for target in (self.beta, _TIER2_OWNER, _TIER2_GAMMA):
+            self.assertEqual(
+                self._verdict(self._call("SendToSession", {"sessionId": target}, self.alpha)),
+                "deny",
+            )
+        # mixed targets: the sole-target rule fails closed
+        self.assertEqual(
+            self._verdict(
+                self._call(
+                    "SendToSession",
+                    {"sessionId": self.dispatcher_chat, "cc_session_id": self.beta},
+                    self.alpha,
+                )
+            ),
+            "deny",
+        )
+
+    def test_route_doorbell_admits_no_other_session_tool(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        for tool in (
+            "WaitSessions", "ReadSession", "CreateSession", "ForkSession",
+            "InterruptSession", "CronCreate", "DeleteSession", "ListSessions",
+        ):
+            with self.subTest(tool=tool):
+                self.assertEqual(
+                    self._verdict(self._call(tool, {"sessionId": self.dispatcher_chat}, self.alpha)),
+                    "deny",
+                )
+        # no target at all: fail closed as before
+        self.assertEqual(self._verdict(self._call("SendToSession", {"prompt": "x"}, self.alpha)), "deny")
+
+    def test_route_doorbell_fails_closed_without_a_recorded_dispatcher_chat(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        path = self.root / ".agents" / "reports" / self.relay.INSTALLATION / "manage" / "manage-1.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        del report["launch"]["roles"][self.relay.DISPATCHER_ROLE]
+        path.write_text(json.dumps(report), encoding="utf-8")
+        # The caller is still a recorded role chat; the dispatcher chat is not
+        # recorded, so no doorbell exists and the route denial stands.
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha)),
+            "deny",
+        )
+
+    def test_chain_mode_behavior_is_unchanged_by_the_doorbell(self):
+        self._repo()
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha)), "allow")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha)), "deny")
+
+    def test_the_dispatcher_s_own_chat_and_unrecorded_chats_keep_their_verdicts(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        # the dispatcher's own chat is no role chat under the guard
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.dispatcher_chat)), "allow")
+        # an unrecorded chat is ungoverned (the existing subject lock's shape)
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, _TIER2_OWNER)), "allow")
 
 
 if __name__ == "__main__":
