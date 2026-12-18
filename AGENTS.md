@@ -159,4 +159,4 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 *To inspect, configure, or adapt your environment, run `python scripts/inspect_meta_project.py` or invoke the `init-meta-project` skill.*
 <!-- META-PROJECT:ENTRY:END -->
 ```
-*The framework's own `README.md` links the policy by the absolute `dev`-branch URL instead of the relative link above, because the distribution branch (`main`) carries no `.agents/` directory; downstream repositories keep the relative link.*
+*The framework's own `README.md` links the policy by the absolute `dev`-branch URL instead of the relative link above, because the distribution branch (`main`) carries no `.agents/` directory except the whitelisted `.agents/plugins` (ADR #23); downstream repositories keep the relative link.*
