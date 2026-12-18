@@ -3091,6 +3091,210 @@ class TestWatchSubcommand(HandoffFixtureTest):
         self.assertIn("[HANDOFF_RELAY_REFUSED]", res2.stderr)
         self._assert_no_handoffs()
 
+    # -- A22: controlled clock + sleep simulation for the watch timing fixes --
+    # (packet h-8248176279d2: the bounded sleep, the deadline check before
+    # the re-poll, the partial-issuance summary and the zero-budget pin; the
+    # one real-process test stays a real process.)
+
+    class _FakeClock:
+        """A monotonic clock the test drives: sleep() advances it and may run
+        a callback - how a late packet or a concurrent ack is simulated at an
+        exact point of the run."""
+
+        def __init__(self) -> None:
+            self.now = 0.0
+            self.sleeps: List[float] = []
+            self.on_sleep = None
+
+        def monotonic(self) -> float:
+            return self.now
+
+        def sleep(self, seconds: float) -> None:
+            self.sleeps.append(seconds)
+            self.now += seconds
+            if self.on_sleep is not None:
+                self.on_sleep(self.now)
+
+    def _watch_in_process(self, clock, *, expect=1, interval_seconds=20.0,
+                          timeout_minutes=0.01, known_ids=None, as_json=False):
+        """Run _cmd_watch in-process on a controlled clock; (rc, stdout)."""
+        import argparse
+        import contextlib
+        from unittest import mock
+
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        import scripts.handoff_channel as hc
+
+        args = argparse.Namespace(
+            repo_root=str(self.root),
+            role="agent-beta",
+            known_ids=known_ids,
+            expect=expect,
+            interval_seconds=interval_seconds,
+            timeout_minutes=timeout_minutes,
+            json=as_json,
+        )
+        buf = io.StringIO()
+        with mock.patch.object(hc, "time", clock):
+            with contextlib.redirect_stdout(buf):
+                rc = hc._cmd_watch(args)
+        return rc, buf.getvalue()
+
+    def _write_inbox_packet(self, packet_id="h-aaaaaaaaaaaa", subject="Late packet"):
+        """A packet file in the watched inbox; the tolerant reader of _poll
+        needs packet_id and nothing else from the JSON dict."""
+        inbox = self.root / ".agents" / "handoffs" / "agent-beta" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        path = inbox / f"20261218T140000Z-{packet_id}.json"
+        path.write_text(json.dumps({
+            "schema_version": "1.0.0",
+            "kind": "handoff",
+            "packet_id": packet_id,
+            "in_reply_to": None,
+            "from": {"role": "agent-alpha", "actor_id": ACTOR_ALPHA, "installation": "cc-main"},
+            "to": {"role": "agent-beta"},
+            "skill": None,
+            "authority": "notify_only",
+            "plan_ref": None,
+            "subject": subject,
+            "body": "arrived mid-run",
+            "facts": {},
+            "created_at": "2026-12-18T14:00:00Z",
+        }), encoding="utf-8")
+        return path
+
+    def test_watch_sleep_never_overshoots_the_remaining_budget(self):
+        # A22 defect 1: empty queue, 0.6 s budget (0.01 min), 2 s interval.
+        # The old code slept the whole interval and returned at ~2.09 s.
+        clock = self._FakeClock()
+        rc, out = self._watch_in_process(clock, interval_seconds=2.0, timeout_minutes=0.01)
+        self.assertEqual(rc, 0)
+        self.assertTrue(clock.sleeps, "a bounded run polls, then sleeps within the budget")
+        self.assertLessEqual(sum(clock.sleeps), 0.6 + 1e-6)
+        self.assertLessEqual(clock.now, 0.6 + 1e-6)
+        self.assertIn("[WATCH]", out)
+        self.assertIn("timed out", out)
+
+    def test_watch_checks_the_deadline_before_re_poll_and_leaves_a_late_packet(self):
+        # A22 defect 2: the packet arrives during the bounded sleep, after
+        # the budget is spent. The deadline is checked BEFORE the re-poll:
+        # the run times out with nothing collected and the late packet stays
+        # in the inbox for the next invocation.
+        clock = self._FakeClock()
+        written = {}
+
+        def arrive(_now):
+            if "pid" not in written:
+                written["pid"] = self._write_inbox_packet()
+
+        clock.on_sleep = arrive
+        rc, out = self._watch_in_process(
+            clock, expect=1, interval_seconds=20.0, timeout_minutes=0.01,
+        )
+        self.assertEqual(rc, 0)
+        self.assertIn("no new packet(s)", out, "the late packet must not be collected")
+        self.assertNotIn("h-aaaaaaaaaaaa", out)
+        self.assertEqual(len(clock.sleeps), 1)
+        self.assertLessEqual(clock.now, 0.6 + 1e-6)
+        self.assertIn("pid", written)
+        self.assertTrue(written["pid"].exists(), "the late packet stays for the next invocation")
+
+    def test_watch_partial_issuance_is_reported_not_as_no_new_packets(self):
+        # A22 defect 3: --expect 2, one packet present, zero budget. The run
+        # prints the packet AND "received 1 of 2", never "no new packet(s)".
+        pid = self._send("Partial issuance", "one of two")
+        clock = self._FakeClock()
+        before = self._tree_digest()
+        rc, out = self._watch_in_process(
+            clock, expect=2, interval_seconds=1.0, timeout_minutes=0.0,
+        )
+        self.assertEqual(rc, 0)
+        self.assertIn(pid, out)
+        self.assertIn("received 1 of 2", out)
+        self.assertIn("timed out", out)
+        self.assertNotIn("no new packet(s)", out)
+        self.assertEqual(clock.sleeps, [], "zero budget = one immediate poll, no sleep")
+        self.assertEqual(self._tree_digest(), before, "watch stays read-only")
+
+    def test_watch_zero_budget_is_one_immediate_poll(self):
+        # The pinned semantics: --timeout-minutes 0 polls what is already
+        # there once and never sleeps.
+        clock = self._FakeClock()
+        rc, out = self._watch_in_process(
+            clock, expect=1, interval_seconds=5.0, timeout_minutes=0.0,
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(clock.sleeps, [])
+        self.assertIn("no new packet(s)", out)
+        self.assertIn("[WATCH]", out)
+
+    def test_watch_partial_issuance_json_keeps_the_locked_shape(self):
+        # Backward compatibility: the JSON mode carries the same keys and the
+        # partial state stays derivable from them (timed_out + new + expect).
+        pid = self._send("Partial json", "one of two")
+        clock = self._FakeClock()
+        rc, out = self._watch_in_process(
+            clock, expect=2, interval_seconds=1.0, timeout_minutes=0.0, as_json=True,
+        )
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertEqual(
+            set(payload),
+            {"role", "new", "pending_total", "timed_out", "expect", "known_ids_filtered"},
+        )
+        self.assertTrue(payload["timed_out"])
+        self.assertEqual(len(payload["new"]), 1)
+        self.assertEqual(payload["new"][0]["packet_id"], pid)
+        self.assertEqual(payload["expect"], 2)
+        self.assertEqual(payload["pending_total"], 1)
+
+    def test_watch_tolerates_a_concurrent_ack_mid_run(self):
+        # Another process acks while the watch sleeps (the packet is written
+        # and moved away inside one simulated sleep): the run completes
+        # cleanly at the budget, never trips on the vanished file, and the
+        # acked packet is intact in delivered/.
+        clock = self._FakeClock()
+        state = {}
+
+        def ack(_now):
+            if state.get("done"):
+                return
+            state["done"] = True
+            src = self._write_inbox_packet("h-bbbbbbbbbb")
+            delivered = self.root / ".agents" / "handoffs" / "agent-beta" / "delivered"
+            delivered.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(delivered / src.name))
+
+        clock.on_sleep = ack
+        rc, out = self._watch_in_process(
+            clock, expect=1, interval_seconds=1.0, timeout_minutes=0.05,
+        )
+        self.assertEqual(rc, 0)
+        self.assertIn("timed out", out)
+        self.assertNotIn("h-bbbbbbbbbb", out)
+        acked = (self.root / ".agents" / "handoffs" / "agent-beta" / "delivered"
+                 / "20261218T140000Z-h-bbbbbbbbbb.json")
+        self.assertTrue(acked.exists(), "the acked packet is intact in delivered/")
+
+    def test_watch_partial_issuance_real_process(self):
+        # The one real-process test: the same partial issuance through the
+        # CLI, and the packet stays readable afterwards.
+        pid = self._send("Real process partial", "one of two")
+        res = _run_cli(
+            ["watch", "--role", "agent-beta", "--expect", "2",
+             "--interval-seconds", "1", "--timeout-minutes", "0"],
+            cwd=self.root, timeout=60,
+        )
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        self.assertIn(pid, res.stdout)
+        self.assertIn("received 1 of 2", res.stdout)
+        self.assertIn("timed out", res.stdout)
+        self.assertNotIn("no new packet(s)", res.stdout)
+        res2 = _run_cli(["read", "--role", "agent-beta", "--packet", pid], cwd=self.root, timeout=30)
+        self.assertEqual(res2.returncode, 0, f"stderr={res2.stderr}")
+        self.assertIn("one of two", res2.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

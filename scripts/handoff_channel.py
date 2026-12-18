@@ -1229,7 +1229,15 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     watcher's documented shape; --known-ids carries the ack-hygiene restart
     rule (the ids already read, so a restart never false-triggers on them).
     Without --timeout-minutes the watch runs until a packet arrives or the
-    caller kills it — the discipline lives in dispatcher-loop.md."""
+    caller kills it — the discipline lives in dispatcher-loop.md.
+
+    A22 timing contract (packet h-8248176279d2): the sleep never overshoots
+    the remaining budget; the deadline is checked BEFORE every re-poll, so a
+    packet that arrived after the budget was spent stays for the next
+    invocation; a zero budget is one immediate poll of what is already
+    there; and a partial --expect issuance is reported as such, never as
+    "no new packet(s)". Exit codes, the JSON keys and the text shapes are
+    unchanged."""
     repo_root = _require_repo_root(args.repo_root)
     registry = _load_and_validate_registry(repo_root)
     _require_relay_enabled(registry)
@@ -1265,43 +1273,70 @@ def _cmd_watch(args: argparse.Namespace) -> int:
             new.append(pkt)
         return new, pending_total
 
+    first_poll = True
+    timed_out = False
+    new: List[Dict[str, Any]] = []
+    pending_total = 0
     while True:
+        # A22 defect 2: the deadline is checked BEFORE the re-poll - a packet
+        # that arrived after the budget was spent is late and stays for the
+        # next invocation. The first poll always runs: a zero budget is one
+        # immediate poll of what is already there.
+        if not first_poll and deadline is not None and time.monotonic() >= deadline:
+            timed_out = True
+            break
         new, pending_total = _poll()
-        timed_out = False
-        if len(new) < expect:
-            if deadline is not None and time.monotonic() >= deadline:
-                timed_out = True
-            else:
-                time.sleep(interval)
-                continue
-        if args.json:
-            print(json.dumps({
-                "role": role_id,
-                "new": new,
-                "pending_total": pending_total,
-                "timed_out": timed_out,
-                "expect": expect,
-                "known_ids_filtered": len(known),
-            }, ensure_ascii=False))
-            return 0
-        for pkt in new:
-            pid = str(pkt.get("packet_id") or "-")
-            kind = str(pkt.get("kind") or "-")
-            subject = str(pkt.get("subject") or "")
-            body_chars = len(str(pkt.get("body") or ""))
-            print(f"{pid} | {kind} | {subject} | {body_chars}")
-        if timed_out:
+        first_poll = False
+        if len(new) >= expect:
+            break
+        if deadline is None:
+            time.sleep(interval)
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            break
+        # A22 defect 1: the sleep never overshoots the remaining budget.
+        time.sleep(min(interval, remaining))
+
+    if args.json:
+        print(json.dumps({
+            "role": role_id,
+            "new": new,
+            "pending_total": pending_total,
+            "timed_out": timed_out,
+            "expect": expect,
+            "known_ids_filtered": len(known),
+        }, ensure_ascii=False))
+        return 0
+    for pkt in new:
+        pid = str(pkt.get("packet_id") or "-")
+        kind = str(pkt.get("kind") or "-")
+        subject = str(pkt.get("subject") or "")
+        body_chars = len(str(pkt.get("body") or ""))
+        print(f"{pid} | {kind} | {subject} | {body_chars}")
+    if timed_out:
+        if new:
+            # A22 defect 3: a partial issuance is reported as such, never as
+            # "no new packet(s)"; the packets stay in the inbox (read-only).
+            print(
+                f"[WATCH] timed out after {timeout_minutes} minute(s): received "
+                f"{len(new)} of {expect} expected packet(s) for {role_id} "
+                f"(inbox pending: {pending_total}); the packet(s) stay in the "
+                f"inbox - ack first, then restart watch (dispatcher-loop.md)"
+            )
+        else:
             print(
                 f"[WATCH] timed out after {timeout_minutes} minute(s): no new "
                 f"packet(s) for {role_id} (inbox pending: {pending_total})"
             )
-        else:
-            print(
-                f"[WATCH] {len(new)} new packet(s) for {role_id}; inbox "
-                f"pending: {pending_total}; ack first, then restart watch "
-                f"(dispatcher-loop.md)"
-            )
-        return 0
+    else:
+        print(
+            f"[WATCH] {len(new)} new packet(s) for {role_id}; inbox "
+            f"pending: {pending_total}; ack first, then restart watch "
+            f"(dispatcher-loop.md)"
+        )
+    return 0
 
 
 def _cmd_read(args: argparse.Namespace) -> int:
