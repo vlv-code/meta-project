@@ -18,6 +18,8 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 
 Context organization framework and separation of concerns between permanent rules (`AGENTS.md`), focused meta-knowledge slices (`project_knowledge/`), and procedural skills (`skills/`) in Google Antigravity and compatible agent environments.
 
+**Project memory for AI agents.** The repository keeps the rules, decisions, tasks and test results, so any agent — in a new chat, on a new machine or across a team — picks up where the previous one left off. The live page (https://vlv-code.github.io/meta-project/) walks a first-time user through three steps: install the plugin, configure the repository, extend the team.
+
 > [!WARNING]
 > **Active Development & Work in Progress (Alpha)**
 > Meta-Project is currently under rapid iterative development and empirical testing. Specifications, boundary rules, CLI utilities, and skill formats may evolve based on real-world findings.
@@ -45,7 +47,7 @@ Context organization framework and separation of concerns between permanent rule
 
 ## Installation
 
-Install Meta-Project as a plugin or package across Claude Code, ZCode, Google Antigravity, Cursor, Codex, Gemini CLI, or Agent Plugins:
+Install Meta-Project as a plugin or package across Claude Code, ZCode, Google Antigravity, Cursor, Codex, Gemini CLI, or Agent Plugins: Two update paths exist: the plugin update refreshes the harness-side code (hooks, skills, stored prompts), while the project update (`update-meta-project`) refreshes the repository-side data while preserving local settings.
 
 ### Claude Code (plugin marketplace)
 
@@ -220,7 +222,7 @@ Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zon
   - `skills/record-observation/` — Skill for categorized logging of observations into `observations.md` with duplicate suppression and compaction triggers.
   - `skills/sync-architecture/` — Skill for structural manifest analysis and component map synchronization.
   - `skills/triage-incident/` — Evidence-first epistemic triage skill for split-runtime silent failures: enforces empirical artifact checks, unmasked stderr capture, PROBE -> record-evidence -> promote gating, diagnostic Circuit Breaker, and Error-Path / Fallback-Masking audits (see docs/decisions_and_roadmap.md §10).
-  - `skills/relay-handoff/` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly via a channel provider (Claude Code), via native session tools on a ZCode `orchestrator-hosted` installation, or via the app's own `agentapi` CLI on an Antigravity `orchestrator-hosted` installation (the `push` helper), otherwise at the next session start via the session-start hook banner.
+  - `skills/relay-handoff/` — OPTIONAL (scenario `handoff_relay: enabled`): delivers a structured Handoff Packet into another role's session — instantly via a channel provider (Claude Code), via native session tools on a ZCode `orchestrator-hosted` installation, or via the app's own `agentapi` CLI on an Antigravity `orchestrator-hosted` installation (the `push` helper), otherwise at the next session start via the session-start hook banner. Under `route` a launched role chat rings the report doorbell — `SendToSession` toward the dispatcher's recorded chat, notification only — and the dispatcher's receiving-side `watch` is the belt.
   - `skills/relaunch-team/` — OPTIONAL (installation binding `orchestrator-hosted`, scenario `handoff_relay: enabled`): recreates the role chats that manage launched on this installation — archives them, relaunches every role from its stored system prompt on the recorded model defaults, and writes a manage report with an empty changes list.
 - **`scripts/`**:
   - `scripts/inspect_meta_project.py` — Zero-dependency deterministic inspection engine evaluating the 8 canonical repository states, capability matrix, and worktree awareness (supports `--json`, `--read-only`, and `--harness`/`--installation` runtime context).
@@ -236,11 +238,11 @@ Hook enforcement defaults to interactive `ask` for Red Zone writes; set `Red-Zon
   - `scripts/triage_incident.py` — Zero-dependency epistemic triage CLI implementing deterministic subcommands: `probe`, `record-evidence`, `promote` (fail-closed gate preventing premature fix tasks), `close-probe` (closes a verified probe in place), `check-tasks`, and `artifact` comparison.
   - `scripts/record_step.py` — Fail-closed ledger CLI writing validated task-step rows and dispatcher Assignments into `tasks.md` (`--open/--done/--close`, `--assignment-open/--assignment-close/--assignment-mode/--assignment-recount`); every write lands one telemetry row in the acting role's profile and requires a qualified `--actor-id`.
   - `scripts/dist_battery.py` — Distribution acceptance battery: mirrors the distribution content of the working tree into a scratch directory outside the repository and runs the full test battery inside the mirror.
-  - `scripts/handoff_channel.py` — Handoff packet inbox and relay channel tooling (internal, supporting `relay-handoff`): `send`/`list`/`read`/`ack`/`delivered` (`read --path-only` / `--out` for large packets), the Claude Code stdio channel provider (`serve`), the Antigravity carrier (`push` through the app's own `agentapi` CLI, optional `--title`/`--model`) with the conversation lifecycle commands `conv-create-idle`/`conv-status`/`conv-update`/`conv-list` for the intake dispatcher on an `orchestrator-hosted` Antigravity installation (loopback-only client), and the self-test `doctor`.
+  - `scripts/handoff_channel.py` — Handoff packet inbox and relay channel tooling (internal, supporting `relay-handoff`): `send`/`list`/`read`/`ack`/`delivered` (`read --path-only` / `--out` for large packets), the receiving-side `watch` (polls one inbox and exits on the first new packet — the dispatcher's background wake), the Claude Code stdio channel provider (`serve`), the Antigravity carrier (`push` through the app's own `agentapi` CLI, optional `--title`/`--model`) with the conversation lifecycle commands `conv-create-idle`/`conv-status`/`conv-update`/`conv-list` for the intake dispatcher on an `orchestrator-hosted` Antigravity installation (loopback-only client), and the self-test `doctor`.
   - `scripts/sync_dist_branch.py` — Distribution mirror utility (internal, backing `.github/workflows/sync-dist.yml`): mirrors the distribution content of a source branch (default `origin/dev`) into the distribution branch of the current working tree (default `main`); dry-run by default.
 - **`hooks/`**:
   - `hooks/install.py` — Zero-dependency multi-harness hook installer (`install`/`verify`/`uninstall` for Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex, and local Git `pre-commit`).
-  - `hooks/dispatch.py` — Zero-dependency event dispatcher mapping `pre-tool-use` (boundary gate, `Bash`/`run_command` anti-bypass guard, the CSRF-token print guard and the agentapi monopoly guard — fail-closed, matched by command position, honest boundary in `skills/relay-handoff/references/dispatcher-loop.md` — and, on `orchestrator-hosted` installations with launch records, the mode-aware session-tool red line and the ledger-write guard of the interaction topology), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation`, and `session-start` (<4000-character context injection) with strict stdout purity.
+  - `hooks/dispatch.py` — Zero-dependency event dispatcher mapping `pre-tool-use` (boundary gate, `Bash`/`run_command` anti-bypass guard, the CSRF-token print guard and the agentapi monopoly guard — fail-closed, matched by command position, honest boundary in `skills/relay-handoff/references/dispatcher-loop.md` — and, on `orchestrator-hosted` installations with launch records, the mode-aware session-tool red line (with the route-mode report doorbell exception toward the dispatcher's recorded chat) and the ledger-write guard of the interaction topology), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation`, and `session-start` (<4000-character context injection) with strict stdout purity.
   - `hooks/hooks.json` — Native plugin hooks manifest for Claude Code / ZCode registering `SessionStart`, `PreToolUse` (`--red-policy ask`), `PostToolUseFailure`, and `PreCompact`.
   - `hooks.json` — Native Antigravity plugin-root hooks manifest (`meta-project-guard`: `SessionStart`, `PreToolUse` with `--red-policy ask`, `PostToolUse`, `PreInvocation`).
 
@@ -316,6 +318,12 @@ To indicate that a project is designed or maintained with an agentic environment
 ```markdown
 [![Agent Environment: Meta-Project](https://img.shields.io/badge/Agent%20Environment-Meta--Project-5865F2)](https://github.com/vlv-code/meta-project)
 ```
+
+### 7. Resuming Work in a New Chat
+
+The chat is disposable; the repository keeps the memory. Open a new chat in the target repository and give the agent one of two entry points:
+- **Manually:** if a team is configured, first send the role's stored system prompt, then ask `Recover the context via ground-meta-project. Where did we stop, what have we verified and what is next?` (RU: `Восстанови контекст через ground-meta-project. Где мы остановились, что уже проверили и что нужно сделать дальше?`); without a team, ask the recovery question straight away.
+- **Ask the dispatcher:** on an `orchestrator-hosted` installation with automatic mode enabled, the intake dispatcher relays the role prompt and the recovery request into the recorded role chat itself.
 
 ---
 

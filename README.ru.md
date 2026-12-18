@@ -18,6 +18,8 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 
 Система организации контекста и разделения ответственности между постоянными правилами (`AGENTS.md`), целевыми срезами мета-знаний (`project_knowledge/`) и процедурными навыками (`skills/`) в Google Antigravity и совместимых агентных средах.
 
+**Память проекта для ИИ-агентов.** Репозиторий хранит правила, решения, задачи и результаты проверок, поэтому любой агент — в новом чате, на новой машине или внутри команды — продолжает с того места, где остановился предыдущий. Живая страница (https://vlv-code.github.io/meta-project/) проводит новичка через три шага: установить плагин, настроить репозиторий, расширить команду.
+
 > [!WARNING]
 > **Активная разработка и экспериментальный статус (Alpha)**
 > Фреймворк находится в стадии активной разработки и эмпирического тестирования. Спецификации, правила границ, CLI-утилиты и форматы навыков могут быстро меняться на основе практического опыта.
@@ -45,7 +47,7 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 
 ## Установка
 
-Установите Meta-Project как плагин или пакет для Claude Code, ZCode, Google Antigravity, Cursor, Codex, Gemini CLI или Agent Plugins:
+Установите Meta-Project как плагин или пакет для Claude Code, ZCode, Google Antigravity, Cursor, Codex, Gemini CLI или Agent Plugins: Две линии обновления: обновление плагина освежает харнесс-код (хуки, навыки, сохранённые промпты), а обновление проекта (`update-meta-project`) освежает репозиторные данные, сохраняя локальные настройки.
 
 ### Claude Code (маркетплейс плагинов)
 
@@ -220,7 +222,7 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
   - `skills/record-observation/` — навык категоризированной записи наблюдений в `observations.md` с контролем дубликатов и триггерами компакции памяти.
   - `skills/sync-architecture/` — навык структурного анализа манифестов и актуализации карты компонентов.
   - `skills/triage-incident/` — навык доказательного эпистемического триажа инцидентов и тихих отказов в сплит-рантайме: машинный контроль артефактов, захват немаскированного stderr, гейт PROBE -> record-evidence -> promote, диагностический Circuit Breaker и аудит Error-Path / Fallback-Masking (см. docs/decisions_and_roadmap.md §10).
-  - `skills/relay-handoff/` — ОПЦИОНАЛЬНО (сценарий `handoff_relay: enabled`): доставляет структурированный Handoff Packet в сессию другой роли — мгновенно через channel-провайдер (Claude Code), через нативные инструменты сессий на установке ZCode с привязкой `orchestrator-hosted`, или через собственный CLI приложения `agentapi` на установке Antigravity с привязкой `orchestrator-hosted` (помощник `push`), иначе при следующем старте сессии через баннер session-start хука.
+  - `skills/relay-handoff/` — ОПЦИОНАЛЬНО (сценарий `handoff_relay: enabled`): доставляет структурированный Handoff Packet в сессию другой роли — мгновенно через channel-провайдер (Claude Code), через нативные инструменты сессий на установке ZCode с привязкой `orchestrator-hosted`, или через собственный CLI приложения `agentapi` на установке Antigravity с привязкой `orchestrator-hosted` (помощник `push`), иначе при следующем старте сессии через баннер session-start хука. Под `route` запущенный чат роли звонит в дверной звонок отчёта — `SendToSession` в записанный чат диспетчера, только уведомление — а приёмный `watch` диспетчера — пояс.
   - `skills/relaunch-team/` — ОПЦИОНАЛЬНО (привязка установки `orchestrator-hosted`, сценарий `handoff_relay: enabled`): пересоздаёт чаты ролей, запущенные manage на этой установке, — архивирует их, перезапускает каждую роль от её сохранённого системного промпта на записанных моделях по умолчанию и пишет manage-отчёт с пустым списком изменений.
 - **`scripts/`**:
   - `scripts/inspect_meta_project.py` — детерминированный движок обследования на Python stdlib, выполняющий классификацию репозитория по 8 каноническим состояниям, проверку матрицы готовности и учёт git worktree (поддерживает `--json`, `--read-only` и контекст выполнения `--harness`/`--installation`).
@@ -236,11 +238,11 @@ Red: .env*, migrations/**, src/auth/** — только с явным разре
   - `scripts/triage_incident.py` — автономная CLI-утилита эпистемического триажа на Python stdlib с детерминированными подкомандами: `probe`, `record-evidence`, `promote` (fail-closed гейт против преждевременных задач на исправление), `close-probe` (закрывает проверенный probe на месте), `check-tasks` и сравнение `artifact`.
   - `scripts/record_step.py` — fail-closed CLI реестра шагов: валидированные строки шагов и Assignments диспетчера в `tasks.md` (`--open/--done/--close`, `--assignment-open/--assignment-close/--assignment-mode/--assignment-recount`); каждая запись добавляет строку телеметрии в профиль действующей роли и требует квалифицированный `--actor-id`.
   - `scripts/dist_battery.py` — приёмочная батарея дистрибутива: собирает зеркало дистрибутивного содержимого рабочего дерева в каталоге вне репозитория и запускает полную тестовую батарею внутри зеркала.
-  - `scripts/handoff_channel.py` — inbox Handoff-пакетов и транспорт реле (внутренний, обслуживает `relay-handoff`): `send`/`list`/`read`/`ack`/`delivered` (`read --path-only` / `--out` для больших пакетов), stdio-провайдер канала Claude Code (`serve`), перевозчик Antigravity (`push` через собственный CLI приложения `agentapi`, необязательные `--title`/`--model`) с подкомандами жизненного цикла разговоров `conv-create-idle`/`conv-status`/`conv-update`/`conv-list` для intake-диспетчера на установке Antigravity с привязкой `orchestrator-hosted` (loopback-only клиент) и самопроверка `doctor`.
+  - `scripts/handoff_channel.py` — inbox Handoff-пакетов и транспорт реле (внутренний, обслуживает `relay-handoff`): `send`/`list`/`read`/`ack`/`delivered` (`read --path-only` / `--out` для больших пакетов), приёмный `watch` (поллит один inbox и выходит на первом новом пакете — фоновый будильник диспетчера), stdio-провайдер канала Claude Code (`serve`), перевозчик Antigravity (`push` через собственный CLI приложения `agentapi`, необязательные `--title`/`--model`) с подкомандами жизненного цикла разговоров `conv-create-idle`/`conv-status`/`conv-update`/`conv-list` для intake-диспетчера на установке Antigravity с привязкой `orchestrator-hosted` (loopback-only клиент) и самопроверка `doctor`.
   - `scripts/sync_dist_branch.py` — утилита зеркалирования дистрибутива (внутренняя, стоит за `.github/workflows/sync-dist.yml`): переносит дистрибутивное содержимое ветки-источника (по умолчанию `origin/dev`) в дистрибутивную ветку текущего рабочего дерева (по умолчанию `main`); по умолчанию dry-run.
 - **`hooks/`**:
   - `hooks/install.py` — автономный установщик хуков харнессов (`install`/`verify`/`uninstall` для Antigravity, Claude Code, ZCode, Cursor, Gemini CLI, Copilot, Codex и локального Git `pre-commit`).
-  - `hooks/dispatch.py` — диспетчер событий без зависимостей для `pre-tool-use` (проверка зон, anti-bypass гард `Bash`/`run_command`, гард печати CSRF-токена и гард монополии agentapi — fail-closed, сопоставление по позиции команды, честная граница в `skills/relay-handoff/references/dispatcher-loop.md` — и — на установках `orchestrator-hosted` с записями запуска — красная линия сессионных инструментов по режиму взаимодействия и гард записи ledger), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation` и `session-start` (контекст <4000 символов) с чистым stdout.
+  - `hooks/dispatch.py` — диспетчер событий без зависимостей для `pre-tool-use` (проверка зон, anti-bypass гард `Bash`/`run_command`, гард печати CSRF-токена и гард монополии agentapi — fail-closed, сопоставление по позиции команды, честная граница в `skills/relay-handoff/references/dispatcher-loop.md` — и — на установках `orchestrator-hosted` с записями запуска — красная линия сессионных инструментов по режиму взаимодействия (с исключением дверного звонка отчёта под `route` в записанный чат диспетчера) и гард записи ledger), `post-tool-use`, `post-tool-use-failure`, `pre-compact`, `pre-invocation` и `session-start` (контекст <4000 символов) с чистым stdout.
   - `hooks/hooks.json` — нативный манифест хуков плагина для Claude Code / ZCode (`SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUseFailure`, `PreCompact`).
   - `hooks.json` — нативный корневой манифест плагина для Antigravity (`meta-project-guard`: `SessionStart`, `PreToolUse` с `--red-policy ask`, `PostToolUse`, `PreInvocation`).
 
@@ -316,6 +318,12 @@ Meta-Project поддерживает два сценария использов
 ```markdown
 [![Agent Environment: Meta-Project](https://img.shields.io/badge/Agent%20Environment-Meta--Project-5865F2)](https://github.com/vlv-code/meta-project)
 ```
+
+### 7. Возобновление работы в новом чате
+
+Чат одноразовый; память хранит репозиторий. Откройте новый чат в целевом репозитории и дайте агенту одну из двух точек входа:
+- **Вручную:** если настроена команда, сначала отправьте сохранённый системный промпт роли, затем спросите `Восстанови контекст через ground-meta-project. Где мы остановились, что уже проверили и что нужно сделать дальше?` (EN: `Recover the context via ground-meta-project. Where did we stop, what have we verified and what is next?`); без ролей задавайте вопрос восстановления сразу.
+- **Попросить диспетчера:** на установке `orchestrator-hosted` с включённым автоматическим режимом intake-диспетчер сам передаёт промпт роли и запрос на восстановление в записанный чат роли.
 
 ---
 

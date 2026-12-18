@@ -188,26 +188,87 @@ class TestLandingHeroNumbers(unittest.TestCase):
             f"skills filter tabs must read All ({self.skill_count}) / Все ({self.skill_count})",
         )
 
-    def test_install_note_dependency_count_matches_skills(self):
-        """12 skills, sync-architecture standalone: the other n-1 depend on
-        scripts/ and templates/."""
+    def test_linked_installation_guides_describe_full_package(self):
+        """The dependency split belongs to the two linked guides."""
         expected = self.skill_count - 1
-        en_claims = re.findall(r"other\s+(\d+)\s+depend", self.html)
-        self.assertTrue(en_claims, "install note dependency count not found")
-        for claim in en_claims:
-            self.assertEqual(
-                claim,
-                str(expected),
-                f"install note must say the other {expected} depend on scripts/templates",
-            )
-        ru_claims = re.findall(r"остальным\s+(\d+)\s+нужны", self.html)
-        self.assertTrue(ru_claims, "RU install note dependency count not found")
-        for claim in ru_claims:
-            self.assertEqual(
-                claim,
-                str(expected),
-                f"RU install note must say остальным {expected} нужны scripts/templates",
-            )
+        for guide, wording, eleven in (
+            ("README.md", r"other (eleven|\d+) require", "eleven"),
+            ("README.ru.md", r"остальные (одиннадцать|\d+) требуют", "одиннадцать"),
+        ):
+            with self.subTest(guide=guide):
+                self.assertIn(f"/blob/main/{guide}", self.html)
+                content = (REPO_ROOT / guide).read_text(encoding="utf-8")
+                claims = re.findall(wording, content)
+                self.assertTrue(claims)
+                for count in claims:
+                    self.assertEqual(11 if count == eleven else int(count), expected)
+                note = next(line for line in content.splitlines() if re.search(wording, line))
+                for part in ("`sync-architecture`", "`scripts/`", "`templates/`"):
+                    self.assertIn(part, note)
+
+    def test_quickstart_prompts_install_whole_plugin_then_init_then_manage(self):
+        start = self.html.index('id="quickstart"')
+        end = self.html.index("</section>", start)
+        quickstart = self.html[start:end]
+        self.assertIn('id="manage"', quickstart)
+        self.assertNotIn("data-step=", self.html)
+        ids = ("install-prompt", "init-prompt", "manage-prompt")
+        self.assertEqual(re.findall(r'data-copy="([^"]+)"', quickstart), list(ids))
+        self.assertNotRegex(quickstart, r"git clone|npx skills add|hooks/install\.py|/SKILL\.md")
+        for key, required in zip(ids, ("https://github.com/vlv-code/meta-project",
+                                       "init-meta-project", "manage-meta-project")):
+            match = re.search(rf'<p id="{key}" data-ru="([^"]+)">([^<]+)</p>', quickstart)
+            self.assertIsNotNone(match, key)
+            ru, en = match.groups()
+            for prompt in (ru, en):
+                self.assertIn(required, prompt)
+            if key == "install-prompt":
+                self.assertIn("плагин", ru)
+                self.assertIn("целиком", ru)
+                self.assertIn("full plugin", en)
+            if key == "manage-prompt":
+                self.assertIn("промпт", ru)
+                self.assertIn("prompt", en)
+
+    def test_resuming_work_identifies_the_role_before_grounding(self):
+        start = self.html.index('id="capabilities"')
+        memory = self.html[start:self.html.index("</section>", start)]
+        manual, _, dispatcher = memory.partition('id="resume-dispatcher"')
+        guidance = manual.split('data-copy="resume-prompt"')[0]
+        for term in ("manage-meta-project", "промпт роли", "role prompt"):
+            self.assertIn(term, guidance)
+        for client in ("Antigravity", "ZCode"):
+            self.assertIn(client, dispatcher)
+        for section, prompt_id in ((manual, "resume-prompt"), (dispatcher, "dispatcher-prompt")):
+            self.assertIn(f'data-copy="{prompt_id}"', section)
+            match = re.search(rf'<p id="{prompt_id}" data-ru="([^"]+)">([^<]+)</p>', section)
+            self.assertIsNotNone(match)
+            ru, en = match.groups()
+            for prompt in (ru, en):
+                self.assertIn("ground-meta-project", prompt)
+                self.assertNotIn("relaunch-team", prompt)  # Do not replace every role chat.
+            if section == manual:
+                self.assertRegex(ru, r"рол\w*.*уточни.*ground-meta-project")
+                self.assertRegex(en, r"role.*ask.*ground-meta-project")
+            else:
+                self.assertIn("[название роли]", ru)
+                self.assertIn("[role name]", en)
+                self.assertRegex(ru, r"промпт.*ground-meta-project")
+                self.assertRegex(en, r"prompt.*ground-meta-project")
+
+    def test_maintenance_distinguishes_plugin_update_from_project_update(self):
+        for prompt_id, keyword in (
+            ("tune-prompt", "tune-meta-project"),
+            ("plugin-update-prompt", "https://github.com/vlv-code/meta-project"),
+            ("update-prompt", "update-meta-project"),
+        ):
+            self.assertIn(f'data-copy="{prompt_id}"', self.html)
+            match = re.search(rf'<p id="{prompt_id}" data-ru="([^"]+)">([^<]+)</p>', self.html)
+            self.assertIsNotNone(match)
+            for prompt in match.groups():
+                self.assertIn(keyword, prompt)
+        self.assertLess(self.html.index('id="plugin-update-prompt"'), self.html.index('id="update-prompt"'))
+        self.assertIn("agent-meta-guardian", self.html)
 
 
 class TestLandingHarnessClaims(unittest.TestCase):
@@ -249,27 +310,43 @@ class TestLandingHarnessClaims(unittest.TestCase):
                 f"accepts {len(self.harnesses)}: {self.harnesses}",
             )
 
-    def test_hooks_installer_snippet_lists_every_harness(self):
-        """The Hooks Installer tab snippet must name all harness ids,
-        and its command form must carry the required `install` subcommand."""
-        snippets = re.findall(r'hooks:\s*"((?:[^"\\]|\\.)*)"', self.html)
-        installer_snippets = [s for s in snippets if "install.py" in s]
-        self.assertTrue(
-            installer_snippets,
-            "INSTALL_SNIPPETS hooks entry (the installer command) not found",
-        )
-        snippet = installer_snippets[0].replace("\\n", "\n")
-        self.assertIn(
-            "install --harness",
-            snippet,
-            "hooks snippet must use the CLI form with the install subcommand",
-        )
+    def test_only_field_verified_clients_feature_in_chat_automation(self):
+        for eyebrow in _dq_i18n_values(self.html, "eyebrow"):
+            self.assertNotRegex(eyebrow, r"harnesses|харнес")
+        self.assertNotRegex(self.html, r"Supported environments|Поддерживаемые среды|75\s*%")
+        start = self.html.index('id="compatibility"')
+        more = self.html.index('id="other-environments"', start)
+        end = self.html.index('id="quickstart"', more)
+        verified = self.html[start:more]
+        others = self.html[more:end]
+        ids = r'data-env="([a-z-]+)"'
+        self.assertCountEqual(re.findall(ids, verified), ["antigravity", "zcode"])
+        self.assertCountEqual(re.findall(ids, others), ["claude-code", "gemini", "copilot", "codex", "cursor"])
+        for group, clients in (("untested", ["claude-code", "gemini", "copilot"]),
+                               ("unconfirmed", ["codex", "cursor"])):
+            row = re.search(rf'<div data-status="{group}">(.*?)</div>', others, re.DOTALL)
+            self.assertIsNotNone(row)
+            self.assertCountEqual(re.findall(ids, row.group(1)), clients)
+        self.assertTrue(_EN_HARNESS_CLAIM_RE.search(others))
+        self.assertTrue(_RU_HARNESS_CLAIM_RE.search(others))
+
+    def test_chat_launch_distinguishes_automation_from_manual_fallback(self):
+        launch = self.html.split('<div class="launch">', 1)[1].split("</div>", 1)[0]
+        for client in ("Antigravity", "ZCode"):
+            self.assertGreaterEqual(launch.count(client), 2)
+        for word in ("Вручную", "Manually", "диспетчер", "dispatcher"):
+            self.assertIn(word, launch)
+
+    def test_configured_harnesses_and_linked_hook_instructions(self):
+        """All harnesses appear on the landing and in the manual setup reference."""
+        self.assertIn("/blob/main/hooks/README.md", self.html)
+        guide = (REPO_ROOT / "hooks" / "README.md").read_text(encoding="utf-8")
+        self.assertRegex(guide, r"python hooks/install\.py install --harness claude-code\b")
+        matrix_ids = set(re.findall(r"^\| `([a-z-]+)` \|", guide, re.MULTILINE))
+        configured = re.findall(r'data-env="([a-z-]+)"', self.html)
+        self.assertCountEqual(configured, self.harnesses)
         for harness in self.harnesses:
-            self.assertIn(
-                harness,
-                snippet,
-                f"hooks snippet must name harness '{harness}'",
-            )
+            self.assertIn(harness, matrix_ids)
 
 
 def _live_boundaries_present(repo_root: Path = REPO_ROOT) -> bool:

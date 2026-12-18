@@ -1,1461 +1,799 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" id="top">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Meta-Project — A meta-layer above your repo for AI coding agents</title>
-  <meta name="description" content="Transparent project memory in Git, dynamically tailored agent roles, and machine-enforced architectural boundaries — portable across harnesses.">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meta-Project — Project memory for AI coding agents</title>
+  <meta name="description" content="A plugin that keeps decisions, tasks and project rules in Git. Pick up work in a new chat, switch tools or coordinate a team of AI agents.">
   <meta name="theme-color" content="#0b0e14">
-
   <link rel="canonical" href="https://vlv-code.github.io/meta-project/">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="meta-project">
-  <meta property="og:title" content="Meta-Project — A meta-layer above your repo for AI coding agents">
-  <meta property="og:description" content="Transparent project memory in Git, dynamically tailored agent roles, and machine-enforced architectural boundaries — portable across harnesses.">
   <meta property="og:url" content="https://vlv-code.github.io/meta-project/">
+  <meta property="og:title" content="Meta-Project — Project memory for AI coding agents">
+  <meta property="og:description" content="Ask your agent to install the plugin, set up project memory and launch a team that fits your workflow.">
+  <meta property="og:site_name" content="Meta-Project">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ru_RU">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Meta-Project — A meta-layer above your repo for AI coding agents">
-  <meta name="twitter:description" content="Transparent project memory in Git, dynamically tailored agent roles, and machine-enforced architectural boundaries — portable across harnesses.">
-
-  <!-- Standalone inline SVG favicon (meta-layer above repository) -->
-  <link rel="icon" type="image/svg+xml" href="logo.svg">
-
   <style>
-    /* =========================================================================
-       Design Tokens — Matte Minimalist Palette (No Grids, No Glows, No Blur)
-       ========================================================================= */
     :root {
-      --bg: #0b0e14;
+      color-scheme: dark;
+      --base: #0b0e14;
+      --tint: #0e121b;
       --surface: #111621;
-      --surface-hover: #161c2a;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.16);
-
-      --text-primary: #f1f5f9;
-      --text-secondary: #94a3b8;
-      --text-muted: #64748b;
-
-      /* Functional colors strictly reserved for boundary zones */
-      --zone-green: #22c55e;
-      --zone-yellow: #f59e0b;
-      --zone-red: #ef4444;
-      --zone-deny: #94a3b8;
-
-      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-
-      --max-w: 960px;
-      --nav-h: 60px;
-      --radius: 6px;
-      --transition: 150ms ease;
+      --raised: #161c2a;
+      --border: rgba(255,255,255,.105);
+      --line: rgba(255,255,255,.17);
+      --dim: #94a3b8;
+      --body: #b0bed0;
+      --white: #f1f5f9;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --top: 68px;
     }
 
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    html {
-      scroll-behavior: smooth;
-      scroll-padding-top: calc(var(--nav-h) + 28px);
-      background: var(--bg);
-      color: var(--text-primary);
-      font-family: var(--font-sans);
-      font-size: 16px;
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-    }
-
+    * { box-sizing: border-box }
+    html { scroll-padding-top: calc(var(--top) + 18px); background: var(--base); color: var(--white) }
     body {
+      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Liberation Sans", Arial, sans-serif;
       margin: 0;
-      background: var(--bg);
-      color: var(--text-primary);
-      overflow-x: hidden;
-    }
-
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
-
-    button, input {
-      font-family: inherit;
-      color: inherit;
-    }
-
-    code, pre, .mono {
-      font-family: var(--font-mono);
-    }
-
-    /* Crisp keyboard focus states */
-    a:focus-visible,
-    button:focus-visible,
-    input:focus-visible {
-      outline: 2px solid rgba(241, 245, 249, 0.45);
-      outline-offset: 2px;
-      border-radius: 4px;
-    }
-
-    .container {
-      width: 100%;
-      max-width: var(--max-w);
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-
-    .inline-code {
-      font-family: var(--font-mono);
-      font-size: 0.84em;
-      color: var(--text-primary);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      padding: 1px 5px;
-      border-radius: 4px;
-    }
-
-    /* =========================================================================
-       1. Minimal Sticky Header (Solid Matte, 1px Hairline)
-       ========================================================================= */
-    .navbar {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      height: var(--nav-h);
-      background: var(--bg);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .nav-inner {
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--font-mono);
-      font-size: 0.92rem;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      color: var(--text-primary);
-      white-space: nowrap;
-    }
-
-    .brand-dot-sep {
-      color: var(--text-muted);
-      margin: 0 1px;
-    }
-
-    .nav-right {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-    }
-
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-    }
-
-    .nav-links a {
-      font-size: 0.875rem;
-      color: var(--text-secondary);
-      transition: color var(--transition);
-    }
-
-    .nav-links a:hover {
-      color: var(--text-primary);
-    }
-
-    .nav-controls {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .lang-toggle {
-      display: inline-flex;
-      align-items: center;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 2px;
-    }
-
-    .lang-btn {
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      font-weight: 600;
-      padding: 4px 8px;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: color var(--transition), background var(--transition);
-    }
-
-    .lang-btn:hover {
-      color: var(--text-primary);
-    }
-
-    .lang-btn.active {
-      background: var(--bg);
-      color: var(--text-primary);
-      box-shadow: inset 0 0 0 1px var(--border);
-    }
-
-    .nav-gh {
-      font-size: 0.85rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-      padding: 5px 10px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      transition: color var(--transition), border-color var(--transition), background var(--transition);
-      white-space: nowrap;
-    }
-
-    .nav-gh:hover {
-      color: var(--text-primary);
-      border-color: var(--border-strong);
-      background: var(--surface);
-    }
-
-    .mobile-toggle {
-      display: none;
-      align-items: center;
-      justify-content: center;
-      width: 34px;
-      height: 34px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      color: var(--text-primary);
-      cursor: pointer;
-    }
-
-    .mobile-nav {
-      display: none;
-      background: var(--bg);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 24px 16px;
-    }
-
-    .mobile-nav.open {
-      display: block;
-    }
-
-    .mobile-nav-list {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .mobile-nav-list a {
-      padding: 9px 4px;
-      font-size: 0.92rem;
-      color: var(--text-secondary);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .mobile-nav-list a:last-child {
-      border-bottom: none;
-    }
-
-    .mobile-nav-list a:hover {
-      color: var(--text-primary);
-    }
-
-    /* =========================================================================
-       2. Hero Section & 3-Layer Horizontal Strip
-       ========================================================================= */
-    .hero {
-      padding: 88px 0 64px;
-    }
-
-    .hero-eyebrow {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      letter-spacing: 0.01em;
-      margin: 0 0 20px;
-    }
-
-    .hero h1 {
-      margin: 0 0 20px;
-      font-size: clamp(2.1rem, 4.4vw, 3.15rem);
-      font-weight: 600;
-      line-height: 1.14;
-      letter-spacing: -0.032em;
-      color: var(--text-primary);
-      max-width: 760px;
-    }
-
-    .hero-lead {
-      margin: 0 0 32px;
-      font-size: 1.08rem;
-      line-height: 1.65;
-      color: var(--text-secondary);
-      max-width: 660px;
-    }
-
-    .hero-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 64px;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 9px 18px;
-      font-size: 0.9rem;
-      font-weight: 500;
-      border-radius: var(--radius);
-      border: 1px solid transparent;
-      cursor: pointer;
-      transition: background var(--transition), border-color var(--transition), color var(--transition);
-    }
-
-    .btn-primary {
-      background: var(--text-primary);
-      color: var(--bg);
-    }
-
-    .btn-primary:hover {
-      background: #e2e8f0;
-    }
-
-    .btn-secondary {
-      background: var(--surface);
-      color: var(--text-primary);
-      border-color: var(--border);
-    }
-
-    .btn-secondary:hover {
-      background: var(--surface-hover);
-      border-color: var(--border-strong);
-    }
-
-    .text-link {
-      font-size: 0.88rem;
-      color: var(--text-muted);
-      padding: 9px 8px;
-      transition: color var(--transition);
-    }
-
-    .text-link:hover {
-      color: var(--text-primary);
-    }
-
-    /* New in 1.0.0 (hero block under .hero-actions) */
-    .whats-new {
-      border-top: 1px solid var(--border);
-      padding: 22px 0 0;
-      margin: -32px 0 56px;
-    }
-
-    .whats-new-label {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      letter-spacing: 0.01em;
-      margin: 0 0 14px;
-    }
-
-    .whats-new-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px 40px;
-      font-size: 0.92rem;
-      line-height: 1.55;
-      color: var(--text-secondary);
-    }
-
-    .whats-new-list li {
-      position: relative;
-      padding-left: 20px;
-    }
-
-    .whats-new-list li::before {
-      content: "\2014";
-      position: absolute;
-      left: 0;
-      color: var(--text-muted);
-    }
-
-    .whats-new-more {
-      margin: 16px 0 0;
-      font-size: 0.88rem;
-    }
-
-    .whats-new-more .text-link {
-      padding: 0;
-    }
-
-    /* 3-Layer Horizontal Strip */
-    .layers-strip {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .layer-col {
-      padding: 22px 24px 22px 0;
-    }
-
-    .layer-col + .layer-col {
-      padding-left: 24px;
-      border-left: 1px solid var(--border);
-    }
-
-    .layer-path {
-      display: block;
-      font-family: var(--font-mono);
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: var(--text-primary);
-      margin-bottom: 6px;
-    }
-
-    .layer-desc {
-      margin: 0;
-      font-size: 0.86rem;
-      line-height: 1.55;
-      color: var(--text-secondary);
-    }
-
-    /* =========================================================================
-       Shared Section Layout
-       ========================================================================= */
-    .section {
-      padding: 68px 0;
-      border-top: 1px solid var(--border);
-    }
-
-    .section-header {
-      margin-bottom: 36px;
-      max-width: 640px;
-    }
-
-    .section-label {
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--text-muted);
-      margin: 0 0 10px;
-    }
-
-    .section-title {
-      margin: 0 0 10px;
-      font-size: clamp(1.4rem, 2.5vw, 1.8rem);
-      font-weight: 600;
-      letter-spacing: -0.025em;
-      line-height: 1.25;
-      color: var(--text-primary);
-    }
-
-    .section-desc {
-      margin: 0;
-      font-size: 0.94rem;
-      color: var(--text-secondary);
-      line-height: 1.6;
-    }
-
-    .zones-disclaimer {
-      margin: 10px 0 0;
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-      line-height: 1.55;
-    }
-
-    /* =========================================================================
-       3. Core Capabilities (Hairline-Divided 2x3 Typographic Grid)
-       ========================================================================= */
-    .cap-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      border-top: 1px solid var(--border);
-    }
-
-    .cap-item {
-      padding: 26px 28px 26px 0;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .cap-item:nth-child(even) {
-      padding-left: 28px;
-      padding-right: 0;
-      border-left: 1px solid var(--border);
-    }
-
-    .cap-title {
-      margin: 0 0 8px;
-      font-size: 0.98rem;
-      font-weight: 600;
-      letter-spacing: -0.012em;
-      color: var(--text-primary);
-    }
-
-    .cap-desc {
-      margin: 0;
-      font-size: 0.88rem;
-      line-height: 1.62;
-      color: var(--text-secondary);
-    }
-
-    /* =========================================================================
-       4. Install Section (Underline Tabs + Single Code Box)
-       ========================================================================= */
-    .install-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px 20px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 20px;
-    }
-
-    .install-tab {
-      position: relative;
-      border: none;
-      background: transparent;
-      padding: 10px 2px 12px;
-      font-size: 0.88rem;
-      font-weight: 500;
-      color: var(--text-muted);
-      cursor: pointer;
-      transition: color var(--transition);
-      white-space: nowrap;
-    }
-
-    .install-tab:hover {
-      color: var(--text-secondary);
-    }
-
-    .install-tab.active {
-      color: var(--text-primary);
-    }
-
-    .install-tab.active::after {
-      content: "";
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: -1px;
-      height: 1px;
-      background: var(--text-primary);
-    }
-
-    .code-panel {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 18px 20px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-    }
-
-    .code-panel pre {
-      margin: 0;
-      font-family: var(--font-mono);
-      font-size: 0.87rem;
-      line-height: 1.7;
-      color: var(--text-primary);
-      overflow-x: auto;
-      flex: 1;
-    }
-
-    .copy-btn {
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text-secondary);
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      font-weight: 500;
-      padding: 6px 12px;
-      border-radius: var(--radius);
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: color var(--transition), border-color var(--transition), background var(--transition);
-    }
-
-    .copy-btn:hover {
-      color: var(--text-primary);
-      border-color: var(--border-strong);
-    }
-
-    .copy-btn.copied {
-      color: var(--zone-green);
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-
-    .install-note {
-      margin: 14px 0 0;
-      padding: 12px 14px;
-      font-size: 0.84rem;
-      line-height: 1.55;
-      color: var(--text-muted);
-      border-left: 2px solid var(--border-strong);
-      transition: color var(--transition), border-color var(--transition), background var(--transition);
-    }
-
-    .install-note.emphasized {
-      color: var(--text-secondary);
-      border-left-color: var(--zone-yellow);
-      background: var(--surface);
-      border-radius: 0 var(--radius) var(--radius) 0;
-    }
-
-    /* =========================================================================
-       5. Zones & Minimal Path Checker
-       ========================================================================= */
-    .zones-row {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 28px;
-    }
-
-    .zone-col {
-      padding: 20px 18px 20px 0;
-    }
-
-    .zone-col + .zone-col {
-      padding-left: 18px;
-      border-left: 1px solid var(--border);
-    }
-
-    .zone-head {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      color: var(--text-primary);
-      margin-bottom: 8px;
-    }
-
-    .zone-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .dot-green  { background: var(--zone-green); }
-    .dot-yellow { background: var(--zone-yellow); }
-    .dot-red    { background: var(--zone-red); }
-    .dot-deny   { background: var(--zone-deny); }
-
-    .zone-rule {
-      margin: 0;
-      font-size: 0.84rem;
-      line-height: 1.55;
-      color: var(--text-secondary);
-    }
-
-    /* Quiet Interactive Path Checker */
-    .path-checker {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px 18px;
-    }
-
-    .checker-input-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 9px 12px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      margin-bottom: 12px;
-      transition: border-color var(--transition);
-    }
-
-    .checker-input-row:focus-within {
-      border-color: var(--border-strong);
-    }
-
-    .checker-prefix {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      white-space: nowrap;
-      user-select: none;
-    }
-
-    .checker-input {
-      width: 100%;
-      border: none;
-      background: transparent;
-      outline: none;
-      font-family: var(--font-mono);
-      font-size: 0.86rem;
-      color: var(--text-primary);
-    }
-
-    .checker-chips {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-
-    .path-chip {
-      border: 1px solid var(--border);
-      background: transparent;
-      color: var(--text-secondary);
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      padding: 4px 9px;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: color var(--transition), border-color var(--transition), background var(--transition);
-    }
-
-    .path-chip:hover {
-      color: var(--text-primary);
-      border-color: var(--border-strong);
-      background: var(--bg);
-    }
-
-    .path-chip.active {
-      color: var(--text-primary);
-      border-color: var(--border-strong);
-      background: var(--bg);
-    }
-
-    .verdict-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-      font-family: var(--font-mono);
-      font-size: 0.79rem;
-    }
-
-    .verdict-left {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .verdict-zone {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 600;
-      letter-spacing: 0.03em;
-    }
-
-    .verdict-zone.green  { color: var(--zone-green); }
-    .verdict-zone.yellow { color: var(--zone-yellow); }
-    .verdict-zone.red    { color: var(--zone-red); }
-    .verdict-zone.deny   { color: var(--zone-deny); }
-
-    .verdict-sep {
-      color: var(--text-muted);
-    }
-
-    .verdict-action {
-      font-family: var(--font-sans);
-      font-size: 0.84rem;
-      color: var(--text-secondary);
-    }
-
-    .verdict-decision {
-      color: var(--text-primary);
-      background: var(--bg);
-      border: 1px solid var(--border);
-      padding: 3px 9px;
-      border-radius: 4px;
-      white-space: nowrap;
-    }
-
-    /* =========================================================================
-       6. Hook Matrix (Horizontal-Rule Table)
-       ========================================================================= */
-    .table-wrap {
-      width: 100%;
-      overflow-x: auto;
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .hook-table {
-      width: 100%;
-      border-collapse: collapse;
-      text-align: left;
-      min-width: 660px;
-    }
-
-    .hook-table th {
-      padding: 12px 16px 12px 0;
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-muted);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .hook-table td {
-      padding: 14px 16px 14px 0;
-      font-size: 0.86rem;
-      color: var(--text-secondary);
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }
-
-    .hook-table tbody tr:last-child td {
-      border-bottom: none;
-    }
-
-    .hook-table th:last-child,
-    .hook-table td:last-child {
-      padding-right: 0;
-    }
-
-    .cell-harness {
-      font-family: var(--font-mono);
-      font-weight: 600;
-      color: var(--text-primary);
-      white-space: nowrap;
-    }
-
-    .cell-mono {
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      color: var(--text-secondary);
-      white-space: nowrap;
-    }
-
-    .cell-events {
-      font-family: var(--font-mono);
-      font-size: 0.79rem;
-      color: var(--text-secondary);
-      line-height: 1.55;
-    }
-
-    .cell-gate {
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      color: var(--text-primary);
-      white-space: nowrap;
-    }
-
-    /* =========================================================================
-       7. Skills (Clean Filter Tabs + 2-Column Typographic List)
-       ========================================================================= */
-    .skills-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 28px;
-    }
-
-    .skills-bar .section-header {
-      margin-bottom: 0;
-    }
-
-    .filter-tabs {
-      display: inline-flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 3px;
-    }
-
-    .filter-tab {
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      font-size: 0.8rem;
-      font-weight: 500;
-      padding: 5px 11px;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: color var(--transition), background var(--transition);
-    }
-
-    .filter-tab:hover {
-      color: var(--text-primary);
-    }
-
-    .filter-tab.active {
-      background: var(--bg);
-      color: var(--text-primary);
-      box-shadow: inset 0 0 0 1px var(--border);
-    }
-
-    .skills-list {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 36px;
-      border-top: 1px solid var(--border);
-    }
-
-    .skill-row {
-      padding: 16px 0;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .skill-row.hidden {
-      display: none;
-    }
-
-    .skill-row-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 4px;
-    }
-
-    .skill-name {
-      font-family: var(--font-mono);
-      font-size: 0.86rem;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-
-    .skill-tag {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      color: var(--text-muted);
-      white-space: nowrap;
-    }
-
-    .skill-desc {
-      margin: 0;
-      font-size: 0.85rem;
-      line-height: 1.5;
-      color: var(--text-secondary);
-    }
-
-    /* =========================================================================
-       8. Docs & Minimal Footer
-       ========================================================================= */
-    .docs-list {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 36px;
-      border-top: 1px solid var(--border);
-    }
-
-    .doc-row {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 0;
-      border-bottom: 1px solid var(--border);
-      transition: color var(--transition);
-    }
-
-    .doc-title {
-      font-size: 0.9rem;
-      font-weight: 500;
-      color: var(--text-primary);
-      transition: color var(--transition);
-    }
-
-    .doc-meta {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      white-space: nowrap;
-      transition: color var(--transition);
-    }
-
-    .doc-row:hover .doc-meta {
-      color: var(--text-primary);
-    }
-
-    .footer {
-      border-top: 1px solid var(--border);
-      padding: 36px 0 48px;
-    }
-
-    .footer-inner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 16px;
-    }
-
-    .footer-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      color: var(--text-muted);
-    }
-
-    .footer-links {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-
-    .footer-links a:hover {
-      color: var(--text-primary);
-    }
-
-    /* =========================================================================
-       Responsive Adjustments
-       ========================================================================= */
-    @media (max-width: 820px) {
-      .nav-links {
-        display: none;
-      }
-
-      .mobile-toggle {
-        display: inline-flex;
-      }
-
-      .hero {
-        padding: 56px 0 48px;
-      }
-
-      .section {
-        padding: 52px 0;
-      }
-
-      .layers-strip {
-        grid-template-columns: 1fr;
-      }
-
-      .whats-new-list {
-        grid-template-columns: 1fr;
-      }
-
-      .layer-col {
-        padding: 18px 0;
-      }
-
-      .layer-col + .layer-col {
-        padding-left: 0;
-        border-left: none;
-        border-top: 1px solid var(--border);
-      }
-
-      .cap-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .cap-item,
-      .cap-item:nth-child(even) {
-        padding: 20px 0;
-        border-left: none;
-      }
-
-      .zones-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-
-      .zone-col {
-        padding: 16px 16px 16px 0;
-      }
-
-      .zone-col:nth-child(3),
-      .zone-col:nth-child(4) {
-        border-top: 1px solid var(--border);
-      }
-
-      .zone-col:nth-child(3) {
-        padding-left: 0;
-        border-left: none;
-      }
-
-      .skills-list,
-      .docs-list {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    @media (max-width: 540px) {
-      .container {
-        padding: 0 18px;
-      }
-
-      .zones-row {
-        grid-template-columns: 1fr;
-      }
-
-      .zone-col,
-      .zone-col + .zone-col {
-        padding: 16px 0;
-        border-left: none;
-      }
-
-      .zone-col + .zone-col {
-        border-top: 1px solid var(--border);
-      }
-
-      .code-panel {
-        flex-direction: column;
-      }
-
-      .copy-btn {
-        align-self: flex-end;
-      }
-
-      .nav-gh {
-        display: none;
-      }
+      -webkit-font-smoothing: antialiased;
+    }
+    h1,h2,h3,p,pre { margin: 0 }
+    a { color: inherit; text-decoration: none }
+    button,input { font: inherit; color: inherit }
+    button,a { cursor: pointer; -webkit-tap-highlight-color: transparent }
+    button { border: 0; background: none; padding: 0 }
+    [hidden] { display: none !important }
+    a,button,input { transition: color .18s, background-color .18s, border-color .18s, box-shadow .18s }
+    :focus-visible { outline: 2px solid var(--white); outline-offset: 4px }
+    ::selection { background: var(--white); color: var(--base) }
+    .wrap { width: min(1192px, 88%); margin-inline: auto }
+    .symbols { position: absolute; overflow: hidden }
+    .icon {
+      width: 1.17em; height: 1.17em; stroke: currentColor; fill: none; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; vertical-align: middle;
+    }
+    .skip { position: absolute; top: -100px; color: var(--base); background: var(--white); padding: 10px 24px; z-index: 20 }
+    .skip:focus { top: 8px }
+    header { position: sticky; top: 0; z-index: 10; background: var(--base); border-bottom: 1px solid var(--border) }
+    .bar,.brand,.bar-actions,nav,.github,.languages,.btn,.actions,.link,.copy,.step-title,.caption,.filters,.chips,footer .wrap {
+      display: flex; align-items: center;
+    }
+    .bar { min-height: var(--top); gap: 30px; justify-content: space-between }
+    .brand { gap: 10px; white-space: nowrap; font: 600 17px/1.3 var(--mono); letter-spacing: -.025em }
+    .brand .icon { width: 26px; height: 26px }
+    .brand-dot-sep { color: var(--dim); padding-inline: 1px }
+    nav { gap: clamp(20px,2.4vw,36px); font-size: 15px; font-weight: 500; color: #bfcbda }
+    nav a:hover,footer a:hover,.clients a:hover,.copy:hover,.languages button:hover,.chips button:hover,.filters button:hover { color: var(--white) }
+    .bar-actions { gap: 23px }
+    .languages { gap: 3px; font-size: 12px; color: var(--dim); font-weight: 600 }
+    .languages button { padding: 5px 7px; border-radius: 5px }
+    .languages [aria-pressed=true] { background: var(--raised); color: var(--white) }
+    .github,.btn { gap: 9px; font-size: 15px; font-weight: 600; border: 1px solid var(--line); border-radius: 6px }
+    .github { padding: 7px 13px; font-size: 14px }
+    .github .icon:first-child { width: 18px; height: 18px }
+    .github .icon:last-child { color: var(--dim); width: 14px; height: 14px }
+    #menu { display: none }
+
+    .hero { overflow: hidden }
+    .hero-inner { display: grid; grid-template-columns: 52% 48%; align-items: center; padding-block: clamp(40px,4.7vw,72px) }
+    .intro { padding: 16px 0 20px; position: relative; z-index: 1 }
+    .hero-eyebrow,.kicker { font-family: var(--mono); font-weight: 500 }
+    .hero-eyebrow { color: var(--dim); font-size: 13px; letter-spacing: .01em }
+    h1 { font-size: clamp(48px,5.48vw,76px); letter-spacing: -.044em; line-height: 1.065; margin: 25px 0 22px; font-weight: 700 }
+    h1 span { white-space: nowrap }
+    :lang(ru) h1 { font-size: clamp(46px,5.16vw,71px) }
+    .secondary { color: #94a3b8 }
+    .link { color: var(--white) }
+    .lead { max-width: 510px; font-size: clamp(17px,1.42vw,20px); line-height: 1.58; color: var(--body); text-wrap: pretty; letter-spacing: -.12px }
+    .actions { margin-top: 31px; gap: 13px; flex-wrap: wrap }
+    .btn { padding: 13px 22px; gap: 12px; font-size: 16px; background: var(--surface); line-height: 1.4; min-height: 51px; justify-content: center }
+    .btn:hover,.github:hover { background: var(--raised); border-color: #66788c }
+    .btn.primary { color: var(--base); background: var(--white); border-color: var(--white); font-weight: 700 }
+    .btn.primary:hover { background: #d6deea; border-color: #d6deea }
+    .primary .icon { stroke-width: 2.2 }
+    .spec { margin-top: 18px; font: 13px/1.6 var(--mono); color: var(--dim); white-space: pre-wrap }
+    .art { pointer-events: none }
+    .stack { width: 108%; display: block; margin-left: -6% }
+    .layer-label { font: 500 15px var(--mono); letter-spacing: -.3px }
+    .layer-label text { fill: currentColor }
+    .partners,.band { border-block: 1px solid var(--border); background: var(--tint) }
+    .partners .wrap { position: relative; padding-block: 27px }
+    .tested { display: flex; align-items: center; gap: clamp(24px, 4vw, 58px); padding-right: 214px; min-height: 60px }
+    .clients { display: flex; gap: 18px 30px; flex-wrap: wrap }
+    .tested .clients { flex: none; align-items: center }
+    .tested p { font-size: 15px; color: var(--body); line-height: 1.5; margin-top: 5px; max-width: 570px }
+    #compat-title { font-size: 18px; letter-spacing: -.02em; line-height: 1.3; margin: 0 }
+    #other-environments { border: 0; padding: 0 }
+    #other-environments summary {
+      position: absolute; right: 0; top: 34px; min-height: 45px; font-size: 15px; gap: 10px;
+      padding: 9px 14px; border: 1px solid var(--line); border-radius: 6px;
+    }
+    #other-environments summary:hover { background: var(--raised) }
+    #other-environments p { max-width: 850px; margin-block: 18px 0 }
+    #other-environments p:first-of-type { margin-block: 32px 20px }
+    [data-status] {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: center; padding: 18px 0;
+      border-top: 1px solid var(--border); color: var(--body); font-size: 15px;
+    }
+    [data-status]:last-of-type { border-bottom: 1px solid var(--border) }
+    [data-status] .clients { gap: 12px 22px }
+    [data-status] .clients a { font-size: 15px }
+    .compat-note { color: var(--body); font-size: 14px; margin-top: 12px; padding-left: 14px; border-left: 2px solid #64748b }
+    .clients a { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: clamp(15px,1.31vw,18px); color: #c4cfdb; letter-spacing: -.36px; white-space: nowrap }
+    .clients .icon { width: 1.42em; height: 1.42em }
+
+    /* Shared layouts */
+    .block { padding-block: clamp(64px,6.6vw,102px) }
+    .kicker { font-size: 13px; text-transform: uppercase; color: var(--dim); letter-spacing: .115em; display: flex; align-items: center; gap: 10px }
+    .kicker::before { content:""; height: 2px; width: 24px; background: #64748b }
+    h2 { font-size: clamp(34px,3.55vw,50px); letter-spacing: -.046em; line-height: 1.13; margin-top: 13px; text-wrap: balance }
+    h3 { font-size: 23px; letter-spacing: -.03em; line-height: 1.25 }
+    .desc { max-width: 760px; margin-top: 18px; font-size: 18px; color: var(--body); text-wrap: pretty }
+    .boundary-grid { margin-block: 42px 44px; display: grid; grid-template-columns: 53% 42%; align-items: center; justify-content: space-between }
+    .panel { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; overflow: hidden; min-width: 0 }
+    .caption { justify-content: space-between; min-height: 46px; gap: 12px; padding: 6px 18px; font-size: 14px; font-weight: 500; background: var(--surface); color: var(--body); border-bottom: 1px solid var(--border) }
+    .copy { gap: 7px; color: var(--dim); padding: 5px 0; font-size: 13px; flex-shrink: 0 }
+    .link { display: inline-flex; font: 600 15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; gap: 7px }
+    .link:hover { color: var(--body) }
+    .link .icon,footer .icon { width: .95em; height: .95em }
+    .setup,.launch { display: grid; grid-template-columns: minmax(0, 37fr) minmax(0, 57fr); gap: 6%; align-items: start; border-top: 1px solid var(--border); padding-block: 34px }
+    .desc + .setup,h2 + .setup { margin-top: 38px }
+    .step-title { gap: 13px; align-items: baseline }
+    .step-title span { font: 500 15px/1 var(--mono); color: var(--dim) }
+    .setup-detail { min-width: 0 }
+    label { display: block; font-size: 14px; font-weight: 500; color: var(--body); margin: 0 0 7px }
+    input { background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; border-radius: 6px; max-width: 100%; height: 50px }
+    input:hover { border-color: var(--dim) }
+    .snippet { border-radius: 8px; background: var(--base) }
+    .snippet p { font: 15px/1.65 var(--mono); overflow-wrap: anywhere; padding: 17px 18px; color: #d8e0ec }
+    .snippet + .snippet { margin-top: 16px }
+    .help,details p,.release,.launch p { color: var(--body); font-size: 16px; margin: 13px 0 0; max-width: 790px }
+    .launch p { margin: 0 }
+    .launch strong { color: var(--white) }
+    .launch p + p { margin-top: 12px }
+    details .link { margin-top: 15px }
+    .files { margin: 20px 0 0; padding: 0; list-style: none }
+    .files li { display: flex; gap: 5px 25px; flex-wrap: wrap; padding: 6px 0; color: var(--body) }
+    .files code { flex: 0 0 176px; font: 15px/1.65 var(--mono); color: #d6deea }
+    details { border-top: 1px solid var(--border); padding-block: 20px }
+    details:last-child { border-bottom: 1px solid var(--border) }
+    summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 18px; font-size: 17px; font-weight: 600 }
+    summary::-webkit-details-marker { display:none }
+    summary .icon { color: var(--dim) }
+    details[open] summary .icon { transform: rotate(180deg) }
+    .release { padding-left: 22px }
+    .release li { margin-bottom: 9px }
+
+    .roles { display: grid; grid-template-columns: repeat(3,1fr); gap: 5%; margin-top: 40px }
+    article .icon { width: 30px; height: 30px; color: var(--white); margin-bottom: 20px; stroke-width: 1.5 }
+    #team-start { margin: 4px 26px 4px 0 }
+    .roles p,.delegation p { color: var(--body); margin: 12px 0 }
+    .delegation { padding: 28px 32px; border-left: 2px solid #475569; background: var(--surface); margin-top: 31px }
+    .checker { padding: 30px; background: var(--base) }
+    .checker input { font: 16px var(--mono); width: 100% }
+    .filters,.chips { flex-wrap: wrap; gap: 8px }
+    .chips { margin-top: 14px }
+    .chips button { font: 13px/1.5 var(--mono); border: 1px solid var(--border); padding: 5px 9px; color: var(--body); border-radius: 6px; overflow-wrap: anywhere }
+    .chips [aria-pressed=true] { border-color: #61758b; color: var(--white) }
+    .result { min-height: 74px; padding-top: 20px; margin-top: 22px; border-top: 1px solid var(--border) }
+    .result strong,.legend b { text-transform: uppercase; font: 600 14px var(--mono); letter-spacing: .04em }
+    .green { color: #22c55e }
+    .yellow { color: #f59e0b }
+    .red { color: #f16565 }
+    .deny { color: var(--dim) }
+    .result span { display: block; color: var(--body); margin-top: 6px; font-size: 15px }
+    .legend p { display: grid; grid-template-columns: 135px 1fr; align-items: baseline; padding-block: 18px; color: var(--body) }
+    .legend p+p { border-top: 1px solid var(--border) }
+    .filters { margin: 31px 0 24px }
+    .filters button { font-size: 15px; padding: 7px 16px; border-radius: 28px; border: 1px solid var(--border); color: var(--body) }
+    .filters [aria-pressed=true] { color: var(--white); background: var(--raised); border-color: #64748b }
+    .skill-list { border-bottom: 1px solid var(--border) }
+    .skill-row { display: grid; grid-template-columns: minmax(262px,30%) 1fr auto; align-items: center; gap: 15px; padding: 17px 9px; border-top: 1px solid var(--border); color: var(--body) }
+    code { font: 15px/1.6 var(--mono); color: #d6deea; overflow-wrap: anywhere }
+    .skill-row:hover,.links a:hover { background: var(--surface); color: var(--white) }
+    .skill-row:hover code { color: var(--white) }
+    .links { display: grid; grid-template-columns: repeat(3,1fr); column-gap: 4%; row-gap: 6px; margin: 32px 0 36px }
+    .links a { padding: 14px 0; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 500 }
+    .links .icon,.skill-row .icon { color: var(--dim); width: 17px }
+    footer .wrap { gap: 25px; padding-block: 34px; flex-wrap: wrap; font-size: 14px; color: var(--dim) }
+    footer .brand { color: var(--white); font-size: 16px }
+    footer .brand + a { margin-right: auto }
+    footer .brand .icon { width: 26px; height: 26px }
+
+    @media (max-width: 1130px) {
+      .wrap { width: 91% }
+      .bar { gap: 14px }
+      nav { gap: 17px; font-size: 14px }
+      .bar-actions { gap: 12px }
+      .clients { gap: 16px }
+      .tested { padding-right: 194px }
+      .clients a { gap: 7px }
+      .stack { width: 107%; margin-left: -5% }
+      .lead { max-width: 95% }
+      .spec { font-size: 12px }
+      .btn { padding-inline: 16px; gap: 9px; font-size: 15px }
+    }
+    @media (max-width: 960px) {
+      :root { --top: 66px }
+      #menu { display: grid; place-items: center; width: 37px; height: 40px; font-size: 20px }
+      nav { display: none; position: absolute; top: 100%; left: 0; width: 100%; background: var(--tint); border-bottom: 1px solid var(--border); padding: 12px 5% 21px }
+      nav.open { display: grid; gap: 0 }
+      nav a { padding: 12px 0; font-size: 17px }
+      .tested { flex-direction: column; gap: 13px; padding-right: 0; text-align: center }
+      .clients { justify-content: center; gap: 18px 32px }
+      #other-environments summary { position: static; width: fit-content; margin: 18px auto 0 }
+      [data-status] { grid-template-columns: 1fr; text-align: center; gap: 10px }
+      #other-environments p { text-align: center }
+      .clients a { font-size: 16px }
+      .hero-inner { grid-template-columns: 54% 46% }
+      .lead { font-size: 17px }
+      .btn { padding-inline: 14px; min-height: 46px; font-size: 14px }
+      .actions { gap: 9px }
+      .stack { width: 114%; margin-left: -9% }
+      .checker { padding: 21px }
+      .legend p { grid-template-columns: 116px 1fr; font-size: 15px }
+      .setup,.launch { grid-template-columns: 36% 1fr; column-gap: 4% }
+      .roles { gap: 3% }
+      .skill-row { font-size: 15px }
+      .links { grid-template-columns: repeat(2,1fr) }
+    }
+    @media (max-width: 800px) {
+      .hero-inner { display: block; text-align: center; padding: 42px 0 13px }
+      .intro { padding: 0 }
+      h1,:lang(ru) h1 { font-size: clamp(35px, 9.5vw, 62px); margin: 20px 0 }
+      .lead { max-width: 530px; margin-inline: auto; font-size: 17px }
+      .actions { justify-content: center; margin-top: 22px }
+      .art { max-width: 464px; margin: 2px auto 0 }
+      .stack { width: 100%; margin: 0 }
+      .layer-label { font-size: 17px }
+      .boundary-grid,.setup,.launch { grid-template-columns: minmax(0,1fr); gap: 16px }
+      .setup,.launch { padding-block: 25px }
+      .desc + .setup,h2 + .setup { margin-top: 24px }
+      .block { padding-block: 52px }
+      .help { margin-top: 9px }
+      .roles { grid-template-columns: 1fr; gap: 21px; margin-top: 28px }
+      article { display: grid; grid-template-columns: 31px 1fr; gap: 5px 16px }
+      .roles p { grid-column: 2; margin: 0 }
+      article .icon { width: 26px; height: 26px; margin: 0 }
+      .delegation { padding: 23px }
+      footer .wrap { gap: 13px 22px }
+      .skill-row { grid-template-columns: 1fr auto; gap: 5px; padding: 15px 0 }
+      .skill-row span { grid-row: 2 }
+      .skill-row .icon { grid-column: 2; grid-row: 1 }
+      .filters { gap: 6px }
+      .filters button { font-size: 14px; padding-inline: 12px }
+      .desc { font-size: 16px }
+    }
+    @media (max-width: 560px) {
+      .bar { gap: 8px }
+      .brand { font-size: 15px; gap: 7px }
+      .brand .icon { width: 25px; height: 25px }
+      .bar-actions { gap: 8px }
+      .github { padding: 7px; border: 0 }
+      .github .icon:first-child { width: 21px; height: 21px }
+      .github span,.github .icon:last-child { display: none }
+      .languages button { padding: 5px 6px }
+      .hero-eyebrow { font-size: 12px }
+      .spec { font-size: 11px; white-space: normal }
+      .btn { padding: 12px; gap: 7px }
+      .partners .wrap { padding: 23px 0 }
+      #compat-title { font-size: 17px }
+      .tested p, #other-environments p { font-size: 14px }
+      .clients { gap: 17px 22px }
+      .tested .clients a { font-size: 16px }
+      .clients .icon { width: 20px; height: 20px }
+      .links { grid-template-columns: 1fr; gap: 0 }
+      h2 { font-size: 32px }
+      .kicker { font-size: 12px }
+      h3 { font-size: 21px }
+      .snippet p,.checker { padding: 17px; font-size: 14px }
+      .caption { padding-inline: 14px; gap: 6px }
+      .caption,.copy { font-size: 12px }
+      .filters button { padding: 6px 10px }
+      footer .brand { width: 100% }
+      footer .brand + a { margin: 0 }
+    }
+    @media (max-width: 380px) {
+      .bar-actions { gap: 2px }
+      .btn { font-size: 13px; padding-inline: 7px; gap: 5px }
+      .brand { font-size: 14px }
+      .languages { gap: 0; font-size: 11px }
+      .hero-eyebrow { font-size: 11px }
+      h1,:lang(ru) h1 { font-size: 9.35vw }
+      .spec { font-size: 10px }
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      html { scroll-behavior: smooth }
+      .hero-inner { animation: enter .48s ease-out }
+      @keyframes enter { from { opacity: .4; transform: translateY(7px) } }
     }
   </style>
 </head>
 <body>
-
-  <!-- =========================================================================
-       1. Minimal Sticky Header
-       ========================================================================= -->
-  <header class="navbar">
-    <div class="container nav-inner">
-      <a href="#" class="brand" aria-label="Meta-Project Home">
-        <svg width="24" height="24" viewBox="112 112 288 288" fill="none" aria-hidden="true">
-          <path d="M256 240L384 312L256 384L128 312Z" fill="#1E293B" stroke="#475569" stroke-width="14" stroke-linejoin="round"/>
-          <path d="M256 128L384 200L256 272L128 200Z" fill="#F8FAFC"/>
-        </svg>
-        <span>meta<span class="brand-dot-sep">&middot;</span>project</span>
-      </a>
-
-      <div class="nav-right">
-        <nav class="nav-links" aria-label="Primary Navigation">
-          <a href="#install" data-i18n="nav.install">Install</a>
-          <a href="#zones" data-i18n="nav.zones">Zones</a>
-          <a href="#hooks" data-i18n="nav.hooks">Hooks</a>
-          <a href="#skills" data-i18n="nav.skills">Skills</a>
-          <a href="#docs" data-i18n="nav.docs">Docs</a>
-        </nav>
-
-        <div class="nav-controls">
-          <div class="lang-toggle" role="group" aria-label="Language switcher">
-            <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-            <button type="button" class="lang-btn" data-lang="ru" aria-pressed="false">RU</button>
-          </div>
-
-          <a class="nav-gh" href="https://github.com/vlv-code/meta-project" target="_blank" rel="noopener noreferrer">GitHub &nearr;</a>
-
-          <button type="button" class="mobile-toggle" id="mobileToggle" aria-label="Toggle Menu" aria-expanded="false">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-              <line x1="4" y1="7" x2="20" y2="7"/>
-              <line x1="4" y1="12" x2="20" y2="12"/>
-              <line x1="4" y1="17" x2="20" y2="17"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Mobile Navigation Drawer -->
-    <div class="mobile-nav" id="mobileNav">
-      <nav class="mobile-nav-list" aria-label="Mobile Navigation">
-        <a href="#install" data-i18n="nav.install">Install</a>
-        <a href="#zones" data-i18n="nav.zones">Zones</a>
-        <a href="#hooks" data-i18n="nav.hooks">Hooks</a>
-        <a href="#skills" data-i18n="nav.skills">Skills</a>
-        <a href="#docs" data-i18n="nav.docs">Docs</a>
-        <a href="https://github.com/vlv-code/meta-project" target="_blank" rel="noopener noreferrer">GitHub &nearr;</a>
+  <svg class="symbols" aria-hidden="true" width="0" height="0">
+    <defs>
+      <!-- Simple Icons (CC0), Antigravity and Z.ai from Lobe Icons. -->
+      <symbol id="i-claude" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+      <symbol id="i-githubcopilot" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/></symbol>
+      <symbol id="i-cursor" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></symbol>
+      <symbol id="i-googlegemini" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></symbol>
+      <symbol id="i-github" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+      <symbol id="i-openai" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol>
+      <symbol id="i-antigravity" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"/></symbol>
+      <symbol id="i-zai" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12.105 2L9.927 4.953H.653L2.83 2h9.276zM23.254 19.048L21.078 22h-9.242l2.174-2.952h9.244zM24 2L9.264 22H0L14.736 2H24z"/></symbol>
+      <symbol id="i-logo" viewBox="112 112 288 288" fill="none" stroke="none">
+        <path d="M256 240L384 312L256 384L128 312Z" fill="#1E293B" stroke="#475569" stroke-width="14" stroke-linejoin="round"/>
+        <path d="M256 128L384 200L256 272L128 200Z" fill="#F8FAFC"/>
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/></symbol>
+      <symbol id="i-solo" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/></symbol>
+      <symbol id="i-duo" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3a4 4 0 0 1 0 8m2 3a5 5 0 0 1 4 5v2"/></symbol>
+      <symbol id="i-team" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 7v4M5 16v-5h14v5"/></symbol>
+    </defs>
+  </svg>
+  <a href="#main" class="skip" data-ru="К содержанию">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><svg class="icon" aria-hidden="true"><use href="#i-logo"/></svg><span>meta<span class="brand-dot-sep">&middot;</span>project</span></a>
+      <nav id="nav" aria-label="Main" data-label="Навигация">
+        <a href="#quickstart" data-ru="Быстрый старт">Quick start</a>
+        <a href="#team" data-ru="Команда">Teams</a>
+        <a href="#zones" data-ru="Границы">Boundaries</a>
+        <a href="#maintenance" data-ru="Обновление">Updates</a>
+        <a href="#skills" data-ru="Скиллы">Skills</a>
+        <a href="#docs" data-ru="Документация">Docs</a>
       </nav>
+      <div class="bar-actions">
+        <div class="languages" role="group" aria-label="Language" data-label="Язык">
+          <button data-lang="en" aria-pressed="true" lang="en">EN</button>
+          <button data-lang="ru" aria-pressed="false" lang="ru">RU</button>
+        </div>
+        <a class="github" href="https://github.com/vlv-code/meta-project" aria-label="GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+        <button id="menu" aria-label="Menu" data-label="Меню" aria-controls="nav" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      </div>
     </div>
   </header>
 
-  <main>
-    <!-- =======================================================================
-         2. Hero Section
-         ======================================================================= -->
+  <main id="main">
     <section class="hero">
-      <div class="container">
-        <p class="hero-eyebrow" data-i18n="hero.eyebrow">v1.0.2 &middot; 12 skills &middot; 7 harnesses &middot; stdlib Python</p>
-        <h1 data-i18n="hero.title">A meta-layer above your repo for AI coding agents.</h1>
-        <p class="hero-lead" data-i18n="hero.lead">
-          Transparent project memory in Git, dynamically tailored agent roles, and machine-enforced architectural boundaries — portable across harnesses.
-        </p>
-
-        <div class="hero-actions">
-          <a href="#install" class="btn btn-primary" data-i18n="hero.ctaInstall">Install</a>
-          <a href="https://github.com/vlv-code/meta-project" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">GitHub &nearr;</a>
-          <a href="https://github.com/vlv-code/meta-project/releases" target="_blank" rel="noopener noreferrer" class="text-link" data-i18n="hero.ctaReleases">Releases &nearr;</a>
+      <div class="wrap hero-inner">
+        <div class="intro">
+          <p class="hero-eyebrow" data-key="eyebrow">v1.0.2 · 12 skills</p>
+          <h1><span data-ru="Память проекта">Project memory</span><br><span class="secondary" data-ru="для ИИ-агентов">for AI agents</span></h1>
+          <p class="lead" data-ru="Meta-Project — плагин для работы с кодом. Агенты сохраняют задачи, решения и правила в Git. Можно сменить чат или среду и продолжить с того же места.">Meta-Project is a plugin for coding agents. It keeps tasks, decisions and project rules in Git so you can switch tools or start a new chat without losing your place.</p>
+          <div class="actions">
+            <a class="btn primary" href="#quickstart"><span data-ru="Начать работу">Get started</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn" href="#capabilities"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-ru="Как работает">How it works</span></a>
+          </div>
+          <p class="spec" data-ru="Python 3.10+  ·  Без внешних зависимостей  ·  MIT">Python 3.10+  ·  Zero dependencies  ·  MIT</p>
         </div>
+        <div class="art">
+<!-- Exploded view of the three parts of a working repository. -->
+      <svg class="stack" viewBox="0 0 598 464" fill="none" aria-hidden="true">
+        <defs>
+          <pattern id="grid" width="38" height="19" patternUnits="userSpaceOnUse">
+            <path d="M0 9.5 19 0l19 9.5L19 19Z" stroke="currentColor" stroke-width=".6"/>
+          </pattern>
+          <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="1" fill="#62758e"/>
+          </pattern>
+          <radialGradient id="fade">
+            <stop offset=".25" stop-color="white"/>
+            <stop offset="1" stop-color="white" stop-opacity="0"/>
+          </radialGradient>
+          <mask id="vignette"><ellipse cx="273" cy="233" rx="300" ry="231" fill="url(#fade)"/></mask>
+          <linearGradient id="glass" x1="0" x2="0.76" y1="0" y2="1">
+            <stop stop-color="currentColor" stop-opacity=".08"/>
+            <stop offset=".6" stop-color="currentColor" stop-opacity=".22"/>
+            <stop offset="1" stop-color="currentColor" stop-opacity=".06"/>
+          </linearGradient>
+          <linearGradient id="rim">
+            <stop stop-color="currentColor" stop-opacity=".24"/>
+            <stop offset=".47" stop-color="currentColor" stop-opacity=".4"/>
+            <stop offset=".51" stop-color="currentColor" stop-opacity=".75"/>
+            <stop offset="1" stop-color="currentColor" stop-opacity=".12"/>
+          </linearGradient>
+          <path id="face" d="M-174 -7 -15 -86 Q0 -93 15 -86 L174 -7 Q188 0 174 7 L15 86 Q0 93 -15 86 L-174 7 Q-188 0 -174 -7Z"/>
+          <g id="disc" stroke-linejoin="round">
+            <path d="M-181 0v12q0 4 7 7l159 79q15 7 30 0l159-79q7-3 7-7V0" fill="#111621" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M-181 0v12q0 4 7 7l159 79q15 7 30 0l159-79q7-3 7-7V0" fill="url(#rim)" opacity=".6"/>
+            <use href="#face" fill="#111621" fill-opacity=".92"/>
+            <use href="#face" fill="url(#glass)" opacity=".34"/>
+            <use href="#face" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="1.8"/>
+            <use href="#face" fill="url(#grid)" opacity=".25"/>
+            <use href="#face" transform="scale(.915)" stroke="currentColor" opacity=".55" stroke-width="1"/>
+            <path d="M-151 25 -15 92Q0 99 15 92L151 25" stroke="currentColor" opacity=".45"/>
+            <path d="m-151 25 15 7.5m4 2 4 2m4 2 4 2m216 12 48-24" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M-57 65 -15 86Q0 93 15 86L55 66" stroke="#fff" stroke-opacity=".62" stroke-width="1.5"/>
+          </g>
+          <g id="joint">
+            <ellipse rx="7.5" ry="4" fill="currentColor" opacity=".2"/>
+            <ellipse rx="4" ry="2.4" fill="currentColor"/>
+            <ellipse rx="1.7" ry="1.2" fill="white"/>
+          </g>
+          <g id="pins" stroke="currentColor" stroke-width="1.25" stroke-dasharray="3 5">
+            <path d="M-157 0v-91M157 0v-91M-84 37v-91M84 37v-91M0 77v-91"/>
+            <g stroke="none">
+              <use href="#joint" x="-157"/><use href="#joint" x="157"/>
+              <use href="#joint" x="-84" y="37"/><use href="#joint" x="84" y="37"/>
+              <use href="#joint" y="77"/>
+            </g>
+          </g>
+          <g id="routing" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
+            <path d="m-118 5 54 27h39l26 13m-131-31 63 31h29l42 21 51-25h20l50-25m-92 32 28-14 3-9 49-24"/>
+            <g stroke="none">
+              <use href="#joint" x="-118" y="5"/><use href="#joint" x="-25" y="32"/>
+              <use href="#joint" x="4" y="66"/><use href="#joint" x="75" y="41"/>
+              <use href="#joint" x="113" y="1"/>
+            </g>
+          </g>
+          <path id="plus" d="M-4 0h8M0-4v8" stroke="#64748b"/>
+        </defs>
+        <rect width="598" height="464" fill="url(#dots)" opacity=".45" mask="url(#vignette)"/>
+        <g opacity=".6">
+          <use href="#plus" x="40" y="79"/><use href="#plus" x="506" y="389"/>
+          <use href="#plus" x="52" y="362"/><use href="#plus" x="380" y="34"/>
+        </g>
+        <g transform="translate(253 138)">
+          <g stroke="#64748b" stroke-width=".9" opacity=".46" stroke-dasharray="3 6">
+            <path d="m-239 155 467 234M-238 207l477-238M-201 -10l409 204M-206 105l327-164M-109 326l362-181"/>
+            <use href="#face" transform="translate(0 200) scale(1.18)"/>
+          </g>
+          <g color="#64748b" transform="translate(0 184)">
+            <use href="#face" transform="translate(0 40) scale(1.05)" fill="currentColor" opacity=".045"/>
+            <use href="#disc"/><use href="#routing" opacity=".8"/><use href="#pins"/>
+          </g>
+          <g color="#94a3b8" transform="translate(0 92)">
+            <use href="#disc"/><use href="#routing" transform="scale(-1 1)" opacity=".85"/><use href="#pins"/>
+          </g>
+          <g color="#f1f5f9">
+            <use href="#disc"/>
+            <path d="m-143 0 58-29h29l25-13h34m148 47-49 24H73L44 43H17m-141-29 17 9h42l18 9" stroke="currentColor" opacity=".8"/>
+            <use href="#joint" x="-143"/><use href="#joint" x="-56" y="-29"/>
+            <use href="#joint" x="44" y="43"/><use href="#joint" x="-47" y="32"/>
+            <use href="#face" transform="scale(.46)" stroke="currentColor" stroke-width="1.8" fill="#1e293b" fill-opacity=".88"/>
+            <g stroke="#f8fafc" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 -3)">
+              <path d="M-36 0 -2 17 25 4Q31 1 32-6M-2 17l-2-26"/>
+              <g fill="#1e293b"><ellipse cx="-39" rx="9" ry="5.5"/><ellipse cx="-4" cy="-14" rx="9" ry="5.5"/><ellipse cx="32" cy="-10" rx="9" ry="5.5"/><ellipse cx="-2" cy="18" rx="9" ry="5.5"/></g>
+            </g>
+          </g>
+        </g>
+        <g class="layer-label">
+          <g color="#f1f5f9"><path d="M376 103h44l30-30h20" stroke="currentColor"/><circle cx="376" cy="103" r="3" fill="currentColor"/><text x="481" y="78">AGENTS.md</text></g>
+          <g color="#cbd5e1"><path d="M403 232h67" stroke="currentColor"/><circle cx="403" cy="232" r="3" fill="currentColor"/><text x="481" y="237">.agents/</text></g>
+          <g color="#94a3b8"><path d="M373 351h53l26 26h18" stroke="currentColor"/><circle cx="373" cy="351" r="3" fill="currentColor"/><text x="481" y="382">Git</text></g>
+        </g>
+      </svg>
+        </div>
+      </div>
+    </section>
+    <section class="partners" id="compatibility" aria-labelledby="compat-title">
+      <div class="wrap">
+        <div class="tested">
+          <div class="clients">
+            <a data-env="antigravity" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-antigravity"/></svg>Antigravity</a>
+            <a data-env="zcode" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-zai"/></svg>ZCode</a>
+          </div>
+          <div>
+            <h2 id="compat-title" data-ru="Автоматизация чатов проверена автором">Chat automation tested by the author</h2>
+            <p data-ru="Вы ставите задачу диспетчеру. Он координирует разработку, проверку и доработки.">Give the dispatcher a task. It coordinates the team through implementation, review and revisions.</p>
+          </div>
+        </div>
+        <details id="other-environments">
+          <summary><span data-ru="Другие среды">Other environments</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="В репозитории есть настройки хуков для 7 харнесов. Полный цикл работы команды через диспетчера проверен только в Antigravity и ZCode.">The repository includes hook configurations for 7 harnesses. The author has verified the full dispatcher workflow only in Antigravity and ZCode.</p>
+          <div data-status="untested">
+            <span class="clients">
+              <a data-env="claude-code" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-claude"/></svg>Claude Code</a>
+              <a data-env="copilot" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-githubcopilot"/></svg>GitHub Copilot</a>
+              <a data-env="gemini" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-googlegemini"/></svg>Gemini CLI</a>
+            </span>
+            <span data-ru="Автор пока не тестировал эти среды.">The author hasn’t tested these environments yet.</span>
+          </div>
+          <div data-status="unconfirmed">
+            <span class="clients">
+              <a data-env="codex" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-openai"/></svg>Codex</a>
+              <a data-env="cursor" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-cursor"/></svg>Cursor</a>
+            </span>
+            <span data-ru="Пока нет подтверждения, какие функции доступны.">Feature coverage is still unconfirmed.</span>
+          </div>
+          <p data-ru="Если ваша среда поддерживает плагины и хуки, попросите агента проверить доступные скиллы, адаптировать настройку под проект и сообщить, какие шаги придётся выполнять вручную.">If your environment supports plugins and hooks, ask the agent to check the available skills, adapt the setup to your project and identify any manual steps.</p>
+        </details>
+      </div>
+    </section>
 
-        <!-- New in 1.0.0 -->
-        <div class="whats-new">
-          <p class="whats-new-label" data-i18n="hero.newLabel">New in 1.0.0</p>
-          <ul class="whats-new-list">
-            <li data-i18n-html="hero.new1">Handoff relay across harnesses — the Claude Code channel, native ZCode session tools, and the Antigravity carrier (the app's own <code class="inline-code">agentapi</code> CLI plus the conversation lifecycle commands).</li>
-            <li data-i18n-html="hero.new2">An optional agent team — intake dispatcher, dev lead, quality guardian, GitHub steward — with the <code class="inline-code">route</code> / <code class="inline-code">chain</code> interaction topologies.</li>
-            <li data-i18n-html="hero.new3">Guards with an honest boundary: zone gates, the Bash anti-bypass, the CSRF-token and agentapi-monopoly guards, the session-tool red line.</li>
-            <li data-i18n-html="hero.new4">SHA-pinned atomic framework updates with a rollback journal and an offline cache.</li>
-            <li data-i18n-html="hero.new5">12 skills, 7 harnesses, zero external dependencies — the whole framework on the Python standard library.</li>
-            <li data-i18n-html="hero.new6">The first stable release: from here on, strict SemVer.</li>
-            <li data-i18n-html="hero.new7">Answer to the external audit: every defect its report found is closed before the stable release — the ledger lock protocol, the honest <code class="inline-code">restore</code>, the fail-closed carrier, the truthful inspector.</li>
+    <section class="wrap block" id="quickstart">
+      <p class="kicker" data-ru="Быстрый старт">Quick start</p>
+      <h2 data-ru="От плагина до команды за три шага">From plugin to team in three steps</h2>
+      <p class="desc" data-ru="Всё можно сделать в чате. Вы согласуете настройки, агент установит плагин и подготовит репозиторий к работе.">You can do this in chat. You choose the settings and your agent installs the plugin and sets up the repository.</p>
+      <div class="setup" id="install">
+        <div>
+          <div class="step-title"><span>01</span><h3 data-ru="Установите плагин">Install the plugin</h3></div>
+          <p class="help" data-ru="Отправьте запрос агенту в своей среде или CLI. Плагин устанавливается целиком. Если он уже установлен, переходите ко второму шагу.">Ask your agent in your preferred app or CLI to install the full plugin. Already installed it? Skip to step two.</p>
+        </div>
+        <div class="setup-detail">
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="В чате агента">In your agent chat</span><button class="copy" data-copy="install-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="install-prompt" data-ru="Установи плагин Meta-Project целиком для текущей среды. Следуй инструкции из https://github.com/vlv-code/meta-project и проверь, что доступны init-meta-project и manage-meta-project.">Install Meta-Project as a full plugin in my current environment. Follow the instructions at https://github.com/vlv-code/meta-project and check that init-meta-project and manage-meta-project are available.</p>
+          </div>
+          <p class="compat-note" id="compat-note" hidden data-ru="Для этой среды автоматическая передача задач между чатами не подтверждена. Попросите агента проверить возможности клиента и при необходимости подготовить промпты для запуска вручную.">Automatic handoffs between chats are unconfirmed here. Ask your agent to check the client’s capabilities and prepare manual prompts if needed.</p>
+        </div>
+      </div>
+      <div class="setup" id="first-task">
+        <div>
+          <div class="step-title"><span>02</span><h3 data-ru="Настройте репозиторий">Set up the repository</h3></div>
+          <p class="help" data-ru="Откройте новый или существующий проект. Если вы уже в нём, продолжайте в том же чате. Агент изучит код, задаст вопросы и настроит память проекта.">Open a new or existing project. If you’re already there, stay in the same chat. Your agent inspects the code, asks a few questions and sets up project memory.</p>
+        </div>
+        <div class="setup-detail">
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="В чате проекта">In the project chat</span><button class="copy" data-copy="init-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="init-prompt" data-ru="Запусти init-meta-project. Изучи репозиторий. Согласуй со мной структуру проекта и правила правок. Настрой Meta-Project и проверь, что всё готово.">Run init-meta-project. Inspect this repository and agree on the project structure and editing rules with me. Set up Meta-Project and verify the result.</p>
+          </div>
+        </div>
+      </div>
+      <div class="setup" id="manage">
+        <div>
+          <div class="step-title"><span>03</span><h3 data-ru="Разверните команду">Set up your team</h3></div>
+          <p class="help" data-ru="После успешной инициализации обратитесь к тому же агенту. Вместе выберите роли, распределите обязанности и решите, какие действия требуют вашего согласия.">After setup succeeds, ask the same agent to help you choose roles, assign responsibilities and decide what needs your approval.</p>
+        </div>
+        <div class="setup-detail">
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="Тому же агенту">To the same agent</span><button class="copy" data-copy="manage-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="manage-prompt" data-ru="Запусти manage-meta-project. Предложи состав команды под мои задачи и согласуй его со мной. Настрой роли. Проверь, можно ли автоматически запустить чаты и передавать задачи между ними. Если да, запусти команду. Иначе дай стартовый промпт для каждой роли.">Run manage-meta-project. Propose a team for my tasks and confirm the roles with me. Set up the roles and check whether you can open chats and pass tasks between them automatically. If so, launch the team. Otherwise, give me a starting prompt for each role.</p>
+          </div>
+        </div>
+      </div>
+      <div class="launch">
+        <h3 data-ru="Как запустить агентов">Starting the agents</h3>
+        <div>
+          <p><strong data-ru="Автоматически.">Automatically.</strong> <span data-ru="В Antigravity и ZCode проверен запуск чатов через manage-meta-project. После настройки отправьте задачу в чат диспетчера.">The author has tested launching chats with manage-meta-project in Antigravity and ZCode. After setup, send the task to the dispatcher’s chat.</span></p>
+          <p><strong data-ru="Вручную.">Manually.</strong> <span data-ru="Если автоматический запуск недоступен, откройте в проекте отдельный чат для каждой роли и вставьте её стартовый промпт. Передавайте задачу и результаты проверки между чатами вручную.">If automatic launch is unavailable, open a project chat for each role and paste its starting prompt. Pass tasks and review results between chats yourself.</span></p>
+        </div>
+      </div>
+      <details id="connect">
+        <summary><span data-ru="Как подключить вторую среду?">How do I connect another environment?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+        <p data-ru="Установите плагин во второй среде и откройте тот же репозиторий. Попросите агента через manage-meta-project подключить существующие роли к этой среде, сохранив их профили и настройки первой среды.">Install the plugin in the second environment and open the same repository. Ask the agent to use manage-meta-project to connect the existing roles while preserving their profiles and your first environment’s settings.</p>
+      </details>
+      <details id="adapt">
+        <summary><span data-ru="Если установка пошла не по плану">If setup doesn’t go as planned</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+        <p data-ru="Опишите агенту, на каком шаге возникла проблема. Попросите проверить, что уже работает, и адаптировать оставшиеся шаги под вашу среду, структуру репозитория и действующие инструкции.">Tell your agent where setup stalled. Ask it to check what already works and adapt the remaining steps to your environment, repository layout and existing instructions.</p>
+        <a class="link" href="https://github.com/vlv-code/meta-project/blob/main/README.md#installation" data-href="https://github.com/vlv-code/meta-project/blob/main/README.ru.md#установка"><span data-ru="Инструкции для разных сред">Installation reference</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+      </details>
+    </section>
+
+    <div class="band">
+      <section class="wrap block" id="capabilities">
+        <p class="kicker" data-ru="Память проекта">Project memory</p>
+        <h2 data-ru="Что остаётся после чата">What stays after the chat ends</h2>
+        <p class="desc" data-ru="В репозитории остаются правила работы, принятые решения, задачи и результаты проверок. По этим записям агент восстанавливает контекст в новом чате.">Project rules, decisions, tasks and test results stay in the repository. The agent uses these records to pick up where you left off in a new chat.</p>
+        <div class="setup" id="resume-manual">
+          <div>
+            <h3 data-ru="Открыть чат вручную">Open a chat yourself</h3>
+            <p class="help" data-ru="Если вы настроили команду через manage-meta-project, укажите в новом чате роль агента. Лучше первым сообщением отправить стартовый промпт роли, а затем запрос на восстановление контекста. Если ролей нет, начните сразу с запроса.">If you set up a team with manage-meta-project, specify the agent’s role in the new chat. Ideally, send the role prompt first, then ask the agent to recover context. If you work without roles, go straight to the request.</p>
+          </div>
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="В новый чат агента">In the new agent chat</span><button class="copy" data-copy="resume-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="resume-prompt" data-ru="Если в проекте есть роли, а твоя роль не указана, сначала уточни её у меня. Восстанови контекст через ground-meta-project. Где мы остановились, что уже проверили и что нужно сделать дальше?">If this project uses roles and yours is unclear, ask me to confirm your role before proceeding. Use ground-meta-project to recover context. Where did we leave off, what have we verified and what should we do next?</p>
+          </div>
+        </div>
+        <div class="setup" id="resume-dispatcher">
+          <div>
+            <h3 data-ru="Попросить диспетчера">Ask the dispatcher</h3>
+            <p class="help" data-ru="Если в Antigravity или ZCode включён автоматический режим, подставьте в запрос название роли. Диспетчер пересоздаст чат для этой роли и сам отправит агенту сохранённый промпт.">If chat automation is enabled in Antigravity or ZCode, fill in the role name in the request. It will recreate that role’s chat and send the saved role prompt to the agent.</p>
+          </div>
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="В чат диспетчера">In the dispatcher’s chat</span><button class="copy" data-copy="dispatcher-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="dispatcher-prompt" data-ru="Пересоздай чат только для роли [название роли]. Отправь агенту сохранённый промпт роли и попроси восстановить контекст через ground-meta-project. Сообщи, когда агент будет готов.">Recreate the chat for [role name] only. Send the agent its saved role prompt and ask it to restore context with ground-meta-project. Let me know when the agent is ready.</p>
+          </div>
+        </div>
+        <details>
+          <summary><span data-ru="Где агент хранит память проекта?">Where does the agent keep project memory?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="AGENTS.md в корне репозитория служит паспортом проекта. Из .agents/project_knowledge/ агент читает только нужные для задачи файлы. Их можно открыть в редакторе и проверить через git diff.">AGENTS.md at the repository root is the entry point. The agent reads the files it needs from .agents/project_knowledge/. You can open them in your editor and review changes with git diff.</p>
+          <ul class="files">
+            <li><code>tasks.md</code><span data-ru="Что уже сделано, кто ведёт задачу и какой шаг следующий.">Work in progress, owners and next steps.</span></li>
+            <li><code>architecture.md</code><span data-ru="Где искать нужный компонент и от чего он зависит.">Where to find a component and what it depends on.</span></li>
+            <li><code>boundaries.md</code><span data-ru="Какие изменения агент может сделать сам и где нужно согласование.">Which paths the agent can edit and which require approval.</span></li>
+            <li><code>observations.md</code><span data-ru="Какие решения уже проверили и как повторить проверку.">Verified solutions and how to reproduce the checks.</span></li>
+            <li><code>weak_spots.md</code><span data-ru="Известные ограничения, риски и технический долг.">Known limitations, risks and technical debt.</span></li>
           </ul>
-          <p class="whats-new-more"><a class="text-link" href="https://github.com/vlv-code/meta-project/blob/main/docs/release_notes_v1.0.0.md" target="_blank" rel="noopener noreferrer" data-i18n="hero.newMore">Release notes &nearr;</a></p>
-        </div>
+        </details>
+        <details>
+          <summary><span data-ru="Что попадёт в Git?">What goes into Git?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="В общем режиме команда хранит паспорт и выбранные файлы знаний в Git. Проверяйте изменения перед коммитом. Личные данные, секреты и локальные файлы передачи задач должны оставаться вне истории.">In shared mode the team versions the project passport and selected knowledge files in Git. Review the diff before committing. Keep private data, credentials and local handoff files out of history.</p>
+          <p data-ru="Экспериментальный Invisible Overlay добавляет AGENTS.md и .agents/ в .git/info/exclude. Уже отслеживаемые файлы останутся в Git. Изменения .gitignore и каталога scripts/ будут видны.">Experimental Invisible Overlay adds AGENTS.md and .agents/ to .git/info/exclude. Already tracked files remain tracked. Changes to .gitignore and scripts/ stay visible.</p>
+        </details>
+      </section>
+    </div>
 
-        <!-- 3-Column Horizontal Architecture Strip -->
-        <div class="layers-strip">
-          <div class="layer-col">
-            <span class="layer-path">project_knowledge/</span>
-            <p class="layer-desc" data-i18n="hero.layer1">Architecture, boundaries, tasks, and observations versioned in Git.</p>
-          </div>
-          <div class="layer-col">
-            <span class="layer-path">team/</span>
-            <p class="layer-desc" data-i18n="hero.layer2">Vendor-neutral roles tailored to the repo, shared across harnesses.</p>
-          </div>
-          <div class="layer-col">
-            <span class="layer-path">hooks/dispatch.py</span>
-            <p class="layer-desc" data-i18n="hero.layer3">Thin Python gate enforcing zone rules before edits land.</p>
-          </div>
-        </div>
+    <section class="wrap block" id="team">
+      <p class="kicker" data-ru="Роли и автоматизация">Roles and automation</p>
+      <h2 data-ru="Сколько работы делегировать">Choose how much to delegate</h2>
+      <p class="desc" data-ru="Можно работать с одним агентом или собрать команду под свой проект. Роли, обязанности и порядок передачи задач вы выбираете вместе с агентом. Их можно менять по ходу работы.">Work with one agent or build a team around your project. You and your agent decide who does what and how tasks move between roles. You can revise those choices as the project evolves.</p>
+      <div class="roles">
+        <article><svg class="icon" aria-hidden="true"><use href="#i-solo"/></svg><h3 data-ru="Один агент">Solo</h3>
+          <p data-ru="Вы ставите задачи напрямую. Агент сверяется с паспортом, ведёт журнал и фиксирует проверенные решения.">Give tasks directly to one agent. It checks project rules, tracks progress and records verified solutions.</p></article>
+        <article><svg class="icon" aria-hidden="true"><use href="#i-duo"/></svg><h3 data-ru="Два агента">Duo</h3>
+          <p data-ru="Разработчик вносит изменения. Второй агент сверяет результат с задачей, проверяет границы и запускает тесты.">One agent implements the change. A second checks the result against the request, reviews boundaries and runs tests.</p></article>
+        <article><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg><h3 data-ru="Команда">Team</h3>
+          <p data-ru="Диспетчер распределяет работу между разработчиком, проверяющим и ответственным за релиз. У каждой роли свой чат и набор полномочий.">A dispatcher routes work to a developer, a reviewer and a release steward. Each role has its own chat and responsibilities.</p></article>
+      </div>
+      <div class="delegation">
+        <h3 data-ru="Как работает диспетчер">How the dispatcher works</h3>
+        <p data-ru="В Antigravity и ZCode вы можете поставить задачу один раз. Диспетчер передаёт её разработчику, отправляет результат на проверку и возвращает замечания на доработку. Цикл продолжается, пока команда не выполнит критерии приёмки или не понадобится ваше решение.">In Antigravity and ZCode, you can give the dispatcher a task once. It sends the work to a developer, routes the result to a reviewer and returns any issues to the developer. The cycle continues until the team meets the acceptance criteria or needs your input.</p>
+        <p data-ru="В полуавтоматическом режиме вы утверждаете план на группу задач. В автономном диспетчер распределяет работу сам. Правила согласования правок действуют в обоих режимах.">In controlled mode, you approve a plan for each batch of tasks. In autonomous mode, the dispatcher assigns work on its own. Both modes respect the project’s approval rules.</p>
+        <a class="link" id="team-start" href="#manage"><span data-ru="Настроить команду">Set up your team</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="link" href="https://github.com/vlv-code/meta-project/tree/main/skills/relay-handoff"><span data-ru="Как устроен relay-handoff">Explore relay-handoff</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
       </div>
     </section>
 
-    <!-- =======================================================================
-         3. Core Capabilities (Hairline-Divided 2x3 Typographic Grid)
-         ======================================================================= -->
-    <section class="section" id="capabilities">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-label" data-i18n="caps.label">Architecture</p>
-          <h2 class="section-title" data-i18n="caps.title">Core Capabilities</h2>
-        </div>
-
-        <div class="cap-grid">
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="caps.c1Title">Git-native Memory</h3>
-            <p class="cap-desc" data-i18n-html="caps.c1Desc">
-              Transparent Markdown knowledge base (<code class="inline-code">architecture.md</code>, <code class="inline-code">boundaries.md</code>, <code class="inline-code">observations.md</code>, <code class="inline-code">tasks.md</code>, <code class="inline-code">weak_spots.md</code>) with deterministic compaction.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="caps.c2Title">Dynamic Role Synthesis</h3>
-            <p class="cap-desc" data-i18n-html="caps.c2Desc">
-              <code class="inline-code">manage-meta-project</code> analyzes the repo and composes hybrid agent roles (<code class="inline-code">profile.md</code>, <code class="inline-code">system_prompt.md</code>, <code class="inline-code">notes.md</code>) instead of forcing fixed templates.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="caps.c3Title">Machine-Enforced Boundaries</h3>
-            <p class="cap-desc" data-i18n-html="caps.c3Desc">
-              Green, Yellow, and Red zones with Default Deny — validated locally via hooks and in CI via <code class="inline-code">check_boundaries.py</code>.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="caps.c4Title">Thin Cross-Harness Hooks</h3>
-            <p class="cap-desc" data-i18n-html="caps.c4Desc">
-              Zero-dependency dispatcher (<code class="inline-code">hooks/dispatch.py</code>) and installer (<code class="inline-code">hooks/install.py</code>) across 7 harnesses; silent no-op outside Meta-Project repos.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="caps.c5Title">Deterministic Updates &amp; Inspection</h3>
-            <p class="cap-desc" data-i18n-html="caps.c5Desc">
-              Zero-write repo classifier (<code class="inline-code">inspect_meta_project.py</code>), SHA-pinned atomic updates (<code class="inline-code">update_meta_project.py</code>), and clean decommissioning.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="caps.c6Title">Evidence-First Triage</h3>
-            <p class="cap-desc" data-i18n-html="caps.c6Desc">
-              <code class="inline-code">triage-incident</code> separates hypotheses from verified facts until backed by concrete artifacts.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =======================================================================
-         4. Install Section (#install)
-         ======================================================================= -->
-    <section class="section" id="install">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-label" data-i18n="install.label">Distribution</p>
-          <h2 class="section-title" data-i18n="install.title">Install</h2>
-          <p class="section-desc" data-i18n="install.desc">
-            Native manifests and hook installers for Claude Code, Cursor, Codex, GitHub Copilot, Gemini CLI, Antigravity, and ZCode in one repository.
-          </p>
-        </div>
-
-        <div class="install-tabs" role="tablist" aria-label="Installation Channels">
-          <button type="button" class="install-tab active" data-install="claude" role="tab" aria-selected="true">Claude Code</button>
-          <button type="button" class="install-tab" data-install="agent-plugins" role="tab" aria-selected="false">Cursor / Codex / Copilot</button>
-          <button type="button" class="install-tab" data-install="gemini" role="tab" aria-selected="false">Gemini CLI</button>
-          <button type="button" class="install-tab" data-install="antigravity" role="tab" aria-selected="false">Antigravity</button>
-          <button type="button" class="install-tab" data-install="zcode" role="tab" aria-selected="false">ZCode</button>
-          <button type="button" class="install-tab" data-install="hooks" role="tab" aria-selected="false" data-i18n="install.tabHooks">Hooks Installer</button>
-          <button type="button" class="install-tab" data-install="skills" role="tab" aria-selected="false">skills.sh</button>
-        </div>
-
-        <div class="code-panel">
-          <pre id="installCode">/plugin marketplace add vlv-code/meta-project
-/plugin install meta-project</pre>
-          <button type="button" class="copy-btn" id="copyBtn" data-i18n="install.copy">Copy</button>
-        </div>
-
-        <p class="install-note" id="installNote" data-i18n-html="install.note">
-          Per-skill installers copy only skill folders. <code class="inline-code">sync-architecture</code> is standalone; the other 11 depend on <code class="inline-code">scripts/</code> and <code class="inline-code">templates/</code> — install the full plugin when possible.
-        </p>
-      </div>
-    </section>
-
-    <!-- =======================================================================
-         5. Quickstart (#quickstart)
-         ======================================================================= -->
-    <section class="section" id="quickstart">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-label" data-i18n="quickstart.label">Start</p>
-          <h2 class="section-title" data-i18n="quickstart.title">Quickstart</h2>
-          <p class="section-desc" data-i18n="quickstart.desc">
-            Three steps from install to a governed repository.
-          </p>
-        </div>
-
-        <div class="cap-grid">
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="quickstart.c1Title">1. Install</h3>
-            <p class="cap-desc" data-i18n="quickstart.c1Desc">
-              Pick a tab above — the plugin ships native manifests for seven harnesses.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="quickstart.c2Title">2. Initialize a repository</h3>
-            <p class="cap-desc" data-i18n-html="quickstart.c2Desc">
-              In any target repository, tell the agent: <code class="inline-code">Prepare the repository for agent workflows using the init-meta-project skill</code>. It generates <code class="inline-code">AGENTS.md</code> and <code class="inline-code">.agents/project_knowledge/</code> without touching your code.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="quickstart.c3Title">3. Optional: assemble a team</h3>
-            <p class="cap-desc" data-i18n-html="quickstart.c3Desc">
-              <code class="inline-code">Assemble agent team using manage-meta-project skill</code> composes repo-specific roles; <code class="inline-code">Decommission team</code> archives them safely when they are no longer needed.
-            </p>
-          </div>
-        </div>
-
-        <p class="install-note" data-i18n-html="quickstart.note">
-          Solo mode works too — one agent under machine-enforced boundaries, no team required. After a session change or context compaction, <code class="inline-code">ground-meta-project</code> restores goal, state, identity, and authority.
-        </p>
-      </div>
-    </section>
-
-    <!-- =======================================================================
-         6. Zones & Minimal Path Checker (#zones)
-         ======================================================================= -->
-    <section class="section" id="zones">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-label" data-i18n="zones.label">Boundaries</p>
-          <h2 class="section-title" data-i18n="zones.title">Zone Policy &amp; Path Check</h2>
-          <p class="section-desc" data-i18n="zones.desc">
-            Every repository path maps to an explicit zone in boundaries.md. Anything unmapped stops execution.
-          </p>
-          <p class="zones-disclaimer" data-i18n="zones.disclaimer">
-            An illustration of this repository's own policy (.agents/project_knowledge/boundaries.md); another repository's zones are defined by its own boundaries.md.
-          </p>
-        </div>
-
-        <div class="zones-row">
-          <div class="zone-col">
-            <div class="zone-head"><span class="zone-dot dot-green"></span>GREEN</div>
-            <p class="zone-rule" data-i18n="zones.green">Docs and other *.md, new test files, handoff packets — autonomous edits allowed.</p>
-          </div>
-          <div class="zone-col">
-            <div class="zone-head"><span class="zone-dot dot-yellow"></span>YELLOW</div>
-            <p class="zone-rule" data-i18n="zones.yellow">The AGENTS.md passport, skills, templates, core logic — edits require verification.</p>
-          </div>
-          <div class="zone-col">
-            <div class="zone-head"><span class="zone-dot dot-red"></span>RED</div>
-            <p class="zone-rule" data-i18n="zones.red">The boundary gate, policy files, CI workflows, LICENSE and .gitignore — explicit confirmation required.</p>
-          </div>
-          <div class="zone-col">
-            <div class="zone-head"><span class="zone-dot dot-deny"></span>DEFAULT DENY</div>
-            <p class="zone-rule" data-i18n="zones.deny">Unmapped paths halt execution — no silent improvisation.</p>
-          </div>
-        </div>
-
-        <!-- Compact Interactive Path Checker -->
-        <div class="path-checker">
-          <div class="checker-input-row">
-            <span class="checker-prefix">check_boundaries.py &gt;</span>
-            <input
-              type="text"
-              id="pathInput"
-              class="checker-input"
-              value="tests/test_hooks.py"
-              autocomplete="off"
-              spellcheck="false"
-              aria-label="Test repository path against boundary zones"
-            >
-          </div>
-
-          <div class="checker-chips" aria-label="Sample paths"></div>
-
-          <div class="verdict-bar" aria-live="polite">
-            <div class="verdict-left">
-              <span class="verdict-zone yellow" id="verdictZone">
-                <span class="zone-dot dot-yellow" id="verdictDot"></span>
-                <span id="verdictZoneLabel">YELLOW</span>
-              </span>
-              <span class="verdict-sep">&middot;</span>
-              <span class="verdict-action" id="verdictAction">Edits allowed; verification required</span>
+    <div class="band">
+      <section id="zones" class="wrap block">
+        <p class="kicker" data-ru="Границы и приватность">Boundaries and privacy</p>
+        <h2 data-ru="Что агент может изменить">What an agent can edit</h2>
+        <p class="desc" data-ru="Правила задаёт ваш boundaries.md. Проверьте путь на примере репозитория Meta-Project. Эта демонстрация работает в браузере и не читает ваши файлы.">Your boundaries.md defines the rules. Try a path against Meta-Project’s own repository policy. This demo runs in the browser and never reads your files.</p>
+        <div class="boundary-grid">
+          <div class="panel checker">
+            <label for="pathInput" data-ru="Путь от корня репозитория">Repository-relative path</label>
+            <input id="pathInput" type="text" autocapitalize="off" value="AGENTS.md" maxlength="400" autocomplete="off" spellcheck="false">
+            <div class="chips" id="presets"></div>
+            <div class="result" aria-live="polite">
+              <strong id="zone-result"></strong><span id="explanation"></span>
             </div>
-            <span class="verdict-decision" id="verdictDecision">allow_with_verify</span>
+          </div>
+          <div class="legend">
+            <p><b class="green">Green</b><span data-ru="Можно менять самостоятельно">Autonomous edits allowed</span></p>
+            <p><b class="yellow">Yellow</b><span data-ru="Нужна проверка результата">Verification required</span></p>
+            <p><b class="red">Red</b><span data-ru="Требуется разрешение по правилам проекта">Project approval policy applies</span></p>
+            <p><b class="deny">Default deny</b><span data-ru="Для пути нет правила. Изменения остановятся до уточнения границ.">No rule matches. Resolve the policy before editing.</span></p>
           </div>
         </div>
+        <details id="hooks">
+          <summary><span data-ru="Как подключить хуки для своей среды?">How do I enable hooks for my environment?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="Попросите агента проверить, какие события поддерживает ваша среда и какие хуки уже подключены. Согласуйте с ним проверки перед правками или коммитом. При необходимости подтвердите разрешения в клиенте.">Ask your agent which events your environment supports and which hooks are active. Agree on the checks you want before edits or commits. Approve permissions in the client if needed.</p>
+          <a class="link" href="https://github.com/vlv-code/meta-project/blob/main/hooks/README.md"><span data-ru="Совместимость и ограничения">Compatibility and limitations</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </details>
+        <details>
+          <summary><span data-ru="Как проверить данные перед коммитом?">How do I review data before committing?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="Попросите агента проверить подготовленные изменения на секреты и личные данные. Вместе просмотрите предупреждения и сам diff. Такая проверка охватывает подготовленные файлы. Историю Git проверяют отдельно.">Ask your agent to check staged changes for secrets and personal information. Review the warnings and the diff together. This check covers the staged files. Git history requires a separate review.</p>
+        </details>
+      </section>
+    </div>
 
-        <!-- Worked examples: zone patterns and (path, zone) pairs parsed from the
-             live .agents/project_knowledge/boundaries.md. The checker above
-             evaluates exactly these patterns; a test in
-             tests/test_landing_invariants.py locks every pair to the real
-             scripts/check_boundaries classifier. Keep in sync with boundaries.md. -->
-        <script type="application/json" id="zone-policy-data">{
+    <section class="wrap block" id="maintenance">
+      <p class="kicker" data-ru="Сопровождение">Maintenance</p>
+      <h2 data-ru="Как менять настройки и обновляться">Adjust your setup and stay current</h2>
+      <div class="setup" id="tune">
+        <div>
+          <div class="step-title"><h3 data-ru="Подстройте правила под себя">Fine-tune the rules</h3></div>
+          <p class="help" data-ru="Если агент часто переспрашивает или пропускает важную проверку, расскажите ему об этом. Через tune-meta-project он предложит точечные правки. Состав команды можно пересмотреть через manage-meta-project.">If an agent asks the same questions or misses an important check, describe the problem. Use tune-meta-project to adjust the rules and manage-meta-project to revise roles.</p>
+        </div>
+        <div class="setup-detail">
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="В чате проекта">In the project chat</span><button class="copy" data-copy="tune-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="tune-prompt" data-ru="Запусти tune-meta-project. Выясни, что мешает нам в работе, и предложи изменения правил под этот проект. Согласуй их со мной перед применением.">Run tune-meta-project. Identify recurring friction in this project and suggest changes to the rules. Check with me before applying them.</p>
+          </div>
+        </div>
+      </div>
+      <div class="setup" id="update">
+        <div>
+          <div class="step-title"><h3 data-ru="Обновите Meta-Project">Update Meta-Project</h3></div>
+          <p class="help" data-ru="Сначала обновите сам плагин в среде. Затем запустите update-meta-project в каждом репозитории, который хотите обновить. Если в команде есть agent-meta-guardian, поручите ему второй шаг.">First update the plugin in your environment. Then run update-meta-project in each repository you want to upgrade. If your team has an agent-meta-guardian, ask that agent to handle the second step.</p>
+        </div>
+        <div class="setup-detail">
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="01 · Плагин">01 · Plugin</span><button class="copy" data-copy="plugin-update-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="plugin-update-prompt" data-ru="Обнови установленный плагин Meta-Project из https://github.com/vlv-code/meta-project и проверь версию. Если нужно перезапустить сессию, скажи об этом.">Update the installed Meta-Project plugin from https://github.com/vlv-code/meta-project and verify its version. Let me know if I need to restart the session.</p>
+          </div>
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="02 · Репозиторий">02 · Repository</span><button class="copy" data-copy="update-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="update-prompt" data-ru="Запусти update-meta-project для этого репозитория. Покажи план обновления и возможные конфликты с локальными настройками. После согласования примени изменения и проверь результат.">Run update-meta-project for this repository. Show the upgrade plan and any conflicts with local settings. Once I approve, apply the changes and verify the result.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="band">
+    <section class="wrap block" id="skills">
+      <p class="kicker" data-ru="Справочник">Reference</p>
+      <h2 data-ru="12 скиллов для работы с проектом">12 skills for your repository</h2>
+      <p class="desc" data-ru="Все скиллы входят в плагин. Выберите задачу, чтобы открыть инструкцию на GitHub.">Every skill is included in the plugin. Filter by task to read its instructions on GitHub.</p>
+      <div class="filters" role="group" aria-label="Skill categories" data-label="Категории скиллов">
+        <button data-filter="all" data-key="filterAll" aria-pressed="true">All (12)</button>
+        <button data-filter="start" data-ru="Настройка" aria-pressed="false">Setup</button>
+        <button data-filter="memory" data-ru="Память" aria-pressed="false">Memory</button>
+        <button data-filter="team" data-ru="Команда" aria-pressed="false">Team</button>
+        <button data-filter="care" data-ru="Сопровождение" aria-pressed="false">Maintenance</button>
+      </div>
+      <div class="skill-list">
+        <a class="skill-row" data-kind="start" href="https://github.com/vlv-code/meta-project/blob/main/skills/init-meta-project/SKILL.md">
+          <code>init-meta-project</code><span data-ru="Изучить проект и согласовать первые правила работы.">Survey the codebase and agree on the initial project rules.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="start" href="https://github.com/vlv-code/meta-project/blob/main/skills/scan-meta-project/SKILL.md">
+          <code>scan-meta-project</code><span data-ru="Проверить комплектность файлов и найти пробелы в правилах.">Check the setup for missing files and incomplete rules.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="memory" href="https://github.com/vlv-code/meta-project/blob/main/skills/ground-meta-project/SKILL.md">
+          <code>ground-meta-project</code><span data-ru="Восстановить цель, роль и следующий шаг после перерыва.">Recover the goal, role and next step after a break.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="memory" href="https://github.com/vlv-code/meta-project/blob/main/skills/record-observation/SKILL.md">
+          <code>record-observation</code><span data-ru="Сохранить проблему и проверенное решение.">Record a problem and the solution that worked.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="memory" href="https://github.com/vlv-code/meta-project/blob/main/skills/sync-architecture/SKILL.md">
+          <code>sync-architecture</code><span data-ru="Сверить карту архитектуры с текущим кодом.">Bring the project map up to date with the code.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="memory" href="https://github.com/vlv-code/meta-project/blob/main/skills/triage-incident/SKILL.md">
+          <code>triage-incident</code><span data-ru="Проверить гипотезу и зафиксировать причину сбоя.">Test a hypothesis before recording a root cause.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="team" href="https://github.com/vlv-code/meta-project/blob/main/skills/manage-meta-project/SKILL.md">
+          <code>manage-meta-project</code><span data-ru="Подобрать роли и согласовать уровень делегирования.">Choose roles and set the level of delegation.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="team" href="https://github.com/vlv-code/meta-project/blob/main/skills/relay-handoff/SKILL.md">
+          <code>relay-handoff</code><span data-ru="Передать задачу и результаты проверки другой роли.">Pass a task and its evidence to another role.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="team" href="https://github.com/vlv-code/meta-project/blob/main/skills/relaunch-team/SKILL.md">
+          <code>relaunch-team</code><span data-ru="Перезапустить чаты ролей в Antigravity или ZCode.">Relaunch role chats in Antigravity or ZCode.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="care" href="https://github.com/vlv-code/meta-project/blob/main/skills/tune-meta-project/SKILL.md">
+          <code>tune-meta-project</code><span data-ru="Разобрать повторяющиеся проблемы и предложить правки правил.">Find recurring friction and suggest rule changes.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="care" href="https://github.com/vlv-code/meta-project/blob/main/skills/update-meta-project/SKILL.md">
+          <code>update-meta-project</code><span data-ru="Проверить, применить или откатить обновление фреймворка.">Review, apply or roll back a framework update.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+        <a class="skill-row" data-kind="care" href="https://github.com/vlv-code/meta-project/blob/main/skills/decommission-meta-project/SKILL.md">
+          <code>decommission-meta-project</code><span data-ru="Вывести роли из команды и переназначить незакрытые задачи.">Retire roles and reassign their unfinished tasks.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+        </a>
+      </div>
+    </section>
+
+    </div>
+
+    <div>
+      <section class="wrap block" id="docs">
+        <p class="kicker" data-ru="Документация и сообщество">Docs and community</p>
+        <h2 data-ru="Материалы проекта">Project resources</h2>
+        <div class="links">
+          <a href="https://github.com/vlv-code/meta-project/blob/main/README.md" data-href="https://github.com/vlv-code/meta-project/blob/main/README.ru.md"><span data-ru="Руководство">Read the guide</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/blob/main/AGENTS.md"><span data-ru="Паспорт проекта">Project passport</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/blob/main/docs/release_notes_v1.0.0.md"><span data-ru="Обзор релиза">Release notes</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/blob/main/hooks/README.md"><span data-ru="Настройка хуков">Hook setup</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/blob/main/docs/primitives.md"><span data-ru="Базовые понятия">Core concepts</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/blob/main/docs/framework_philosophy_and_vision.md"><span data-ru="Философия проекта">Design philosophy</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/blob/main/docs/decisions_and_roadmap.en.md" data-href="https://github.com/vlv-code/meta-project/blob/main/docs/decisions_and_roadmap.md"><span data-ru="Решения и планы">Decisions and roadmap</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/blob/main/CHANGELOG.md"><span data-ru="История изменений">Changelog</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/blob/main/CONTRIBUTING.md" data-href="https://github.com/vlv-code/meta-project/blob/main/CONTRIBUTING.ru.md"><span data-ru="Как помочь проекту">Contributing</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+        <details>
+          <summary><span data-ru="Что вошло в стабильный релиз 1.0.0">What shipped in the 1.0.0 release</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <ul class="release">
+            <li data-i18n-html="hero.new1">Choose a solo agent, a pair or a team with role handoffs.</li>
+            <li data-i18n-html="hero.new2">Review personal data before committing changes to shared memory.</li>
+            <li data-i18n-html="hero.new3">Update the framework from a pinned Git revision, keep local settings and use the journal to roll back.</li>
+          </ul>
+          <a class="link" href="https://github.com/vlv-code/meta-project/releases/tag/v1.0.0"><span data-ru="Релиз на GitHub">Release on GitHub</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><svg class="icon" aria-hidden="true"><use href="#i-logo"/></svg><span>meta<span class="brand-dot-sep">&middot;</span>project</span></a>
+      <a href="https://github.com/vlv-code/meta-project/blob/main/LICENSE">MIT © vlv-code</a>
+      <a href="https://github.com/vlv-code/meta-project/issues" data-ru="Сообщить о проблеме">Report an issue</a>
+      <a href="https://boosty.to/oovlvoo" data-ru="Поддержать проект ↗">Support the project ↗</a>
+      <a href="https://github.com/vlv-code/meta-project">GitHub <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+    </div>
+  </footer>
+
+  <!-- The live Meta-Project policy and examples are checked by tests/test_landing_invariants.py. -->
+<script type="application/json" id="zone-policy-data">{
           "zones": {
             "green": ["tests/test_*.py", "tests/test_unit_*.py", "docs/**", "*.md", "CHANGELOG.md", "CONTRIBUTING.md", "README.md", ".agents/team/*/notes.md", ".gitattributes", ".agents/handoffs/**"],
             "yellow": ["AGENTS.md", "tests/**", "assert", "skills/**", "SKILL.md", "templates/**", "project_knowledge/**", "team/**", "scripts/**", ".agents/skills/**", ".agents/project_knowledge/**", ".agents/team/**", ".agents/*.json", ".agents/reports/**", ".github/*.yml", ".github/*.yaml", "FUNDING.yml", ".github/ISSUE_TEMPLATE/config.yml", ".claude-plugin/**", "plugin.json", ".agents/plugins/**", ".cursor-plugin/**", "gemini-extension.json", "hooks/**", "hooks.json"],
@@ -1492,688 +830,37 @@
           ],
           "presets": ["tests/test_hooks.py", "AGENTS.md", "SECURITY.md", "LICENSE", "scripts/check_boundaries.py", "scratch/unmapped.py"]
         }</script>
-      </div>
-    </section>
-
-    <!-- =======================================================================
-         7. Hook Matrix (#hooks)
-         ======================================================================= -->
-    <section class="section" id="hooks">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-label" data-i18n="hooks.label">Runtime</p>
-          <h2 class="section-title" data-i18n="hooks.title">Hook Matrix</h2>
-          <p class="section-desc" data-i18n-html="hooks.desc">
-            Seven harnesses routed through a single <code class="inline-code">hooks/dispatch.py</code> script — zero external dependencies, silent no-op outside Meta-Project repositories.
-          </p>
-        </div>
-
-        <div class="table-wrap">
-          <table class="hook-table">
-            <thead>
-              <tr>
-                <th data-i18n="hooks.colHarness">Harness</th>
-                <th data-i18n="hooks.colConfig">Config</th>
-                <th data-i18n="hooks.colEvents">Events</th>
-                <th data-i18n="hooks.colGate">PreToolUse / Gate</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td class="cell-harness">claude-code / zcode</td>
-                <td class="cell-mono">.claude/settings.json</td>
-                <td class="cell-events">SessionStart, PreToolUse, PostToolUseFailure, PreCompact</td>
-                <td class="cell-gate">allow / ask / deny (rc=2)</td>
-              </tr>
-              <tr>
-                <td class="cell-harness">cursor</td>
-                <td class="cell-mono">.cursor/hooks.json</td>
-                <td class="cell-events">sessionStart, preToolUse</td>
-                <td class="cell-gate">fail-closed deny</td>
-              </tr>
-              <tr>
-                <td class="cell-harness">gemini</td>
-                <td class="cell-mono">.gemini/settings.json</td>
-                <td class="cell-events">SessionStart, BeforeTool, AfterTool</td>
-                <td class="cell-gate">allow / ask / deny (rc=0)</td>
-              </tr>
-              <tr>
-                <td class="cell-harness">copilot</td>
-                <td class="cell-mono">.github/hooks/meta-project.json</td>
-                <td class="cell-events">sessionStart, preToolUse</td>
-                <td class="cell-gate">fail-closed deny</td>
-              </tr>
-              <tr>
-                <td class="cell-harness">codex</td>
-                <td class="cell-mono">.codex/hooks.json</td>
-                <td class="cell-events">SessionStart, PreToolUse</td>
-                <td class="cell-gate">allow / block (rc=2)</td>
-              </tr>
-              <tr>
-                <td class="cell-harness">antigravity</td>
-                <td class="cell-mono">.agents/hooks.json (or plugin-root hooks.json)</td>
-                <td class="cell-events">SessionStart, PreToolUse, PostToolUse, PreInvocation</td>
-                <td class="cell-gate">allow / ask / force_ask / deny (rc=0)</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <p class="install-note" data-i18n-html="hooks.boundary">
-          The honest boundary: these guards prevent casual disclosure and casual monopoly calls from a command line; they are not a sandbox — a role with a shell reaches the environment through code (python, node, a compiled program) and runs the carrier through variable indirection, a script file, an <code class="inline-code">-EncodedCommand</code> payload, code embedding or an unknown interpreter or launcher.
-        </p>
-      </div>
-    </section>
-
-    <!-- =======================================================================
-         8. Skills (#skills)
-         ======================================================================= -->
-    <section class="section" id="skills">
-      <div class="container">
-        <div class="skills-bar">
-          <div class="section-header">
-            <p class="section-label" data-i18n="skills.label">Workflow</p>
-            <h2 class="section-title" data-i18n="skills.title">Skills</h2>
-          </div>
-
-          <div class="filter-tabs" role="tablist" aria-label="Filter skills by category">
-            <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true" data-i18n="skills.filterAll">All (12)</button>
-            <button type="button" class="filter-tab" data-filter="lifecycle" role="tab" aria-selected="false" data-i18n="skills.filterLifecycle">Lifecycle</button>
-            <button type="button" class="filter-tab" data-filter="daily" role="tab" aria-selected="false" data-i18n="skills.filterDaily">Daily</button>
-            <button type="button" class="filter-tab" data-filter="governance" role="tab" aria-selected="false" data-i18n="skills.filterGovernance">Governance</button>
-            <button type="button" class="filter-tab" data-filter="orchestration" role="tab" aria-selected="false" data-i18n="skills.filterOrchestration">Orchestration</button>
-          </div>
-        </div>
-
-        <div class="skills-list" id="skillsList">
-          <!-- Lifecycle -->
-          <div class="skill-row" data-category="lifecycle">
-            <div class="skill-row-head">
-              <span class="skill-name">init-meta-project</span>
-              <span class="skill-tag" data-i18n="skills.catLifecycle">lifecycle</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.init">Scaffold Git knowledge base, AGENTS.md, and initial zone boundaries.</p>
-          </div>
-
-          <div class="skill-row" data-category="lifecycle">
-            <div class="skill-row-head">
-              <span class="skill-name">manage-meta-project</span>
-              <span class="skill-tag" data-i18n="skills.catLifecycle">lifecycle</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.manage">Analyze the repo and compose hybrid agent roles and competencies.</p>
-          </div>
-
-          <div class="skill-row" data-category="lifecycle">
-            <div class="skill-row-head">
-              <span class="skill-name">update-meta-project</span>
-              <span class="skill-tag" data-i18n="skills.catLifecycle">lifecycle</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.update">SHA-pinned atomic framework updates preserving local repository data.</p>
-          </div>
-
-          <div class="skill-row" data-category="lifecycle">
-            <div class="skill-row-head">
-              <span class="skill-name">decommission-meta-project</span>
-              <span class="skill-tag" data-i18n="skills.catLifecycle">lifecycle</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.decommission">Clean, auditable removal of framework files from a repository.</p>
-          </div>
-
-          <!-- Daily -->
-          <div class="skill-row" data-category="daily">
-            <div class="skill-row-head">
-              <span class="skill-name">ground-meta-project</span>
-              <span class="skill-tag" data-i18n="skills.catDaily">daily</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.ground">Ground the active session in verified project state without redundant reads.</p>
-          </div>
-
-          <div class="skill-row" data-category="daily">
-            <div class="skill-row-head">
-              <span class="skill-name">scan-meta-project</span>
-              <span class="skill-tag" data-i18n="skills.catDaily">daily</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.scan">Zero-write inspection returning canonical repo state and facts digest.</p>
-          </div>
-
-          <div class="skill-row" data-category="daily">
-            <div class="skill-row-head">
-              <span class="skill-name">record-observation</span>
-              <span class="skill-tag" data-i18n="skills.catDaily">daily</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.record">Capture structured findings and keep project memory compact.</p>
-          </div>
-
-          <div class="skill-row" data-category="daily">
-            <div class="skill-row-head">
-              <span class="skill-name">sync-architecture</span>
-              <span class="skill-tag" data-i18n="skills.catDailyStandalone">daily &middot; standalone</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.sync">Reconcile architecture.md with current repository layout.</p>
-          </div>
-
-          <!-- Governance -->
-          <div class="skill-row" data-category="governance">
-            <div class="skill-row-head">
-              <span class="skill-name">tune-meta-project</span>
-              <span class="skill-tag" data-i18n="skills.catGovernance">governance</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.tune">Calibrate boundary zones, policies, and knowledge layout as the repo evolves.</p>
-          </div>
-
-          <div class="skill-row" data-category="governance">
-            <div class="skill-row-head">
-              <span class="skill-name">triage-incident</span>
-              <span class="skill-tag" data-i18n="skills.catGovernance">governance</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.triage">Evidence-first investigation separating hypotheses from verified root causes.</p>
-          </div>
-
-          <!-- Orchestration -->
-          <div class="skill-row" data-category="orchestration">
-            <div class="skill-row-head">
-              <span class="skill-name">relay-handoff</span>
-              <span class="skill-tag" data-i18n="skills.catOrchestration">orchestration &middot; optional</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.relay">Delivers a structured Handoff Packet into another role&#39;s session — instantly via a channel provider (Claude Code), native session tools (ZCode), or the app&#39;s agentapi CLI (Antigravity), otherwise at the next session start via the session-start banner.</p>
-          </div>
-
-          <div class="skill-row" data-category="orchestration">
-            <div class="skill-row-head">
-              <span class="skill-name">relaunch-team</span>
-              <span class="skill-tag" data-i18n="skills.catOrchestration">orchestration &middot; optional</span>
-            </div>
-            <p class="skill-desc" data-i18n="skills.relaunch">Recreates the role chats that manage launched on an orchestrator-hosted installation, from their stored system prompts; touches neither registry, passports, telemetry, nor tasks.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =======================================================================
-         9. Agent Team & Handoffs (#team)
-         ======================================================================= -->
-    <section class="section" id="team">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-label" data-i18n="team.label">Orchestration</p>
-          <h2 class="section-title" data-i18n="team.title">One Passport, a Whole Team</h2>
-          <p class="section-desc" data-i18n="team.desc">
-            An optional multi-role crew with relay handoffs, governed by the same machine-enforced boundaries.
-          </p>
-        </div>
-
-        <div class="cap-grid">
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="team.t1Title">Dynamic roles</h3>
-            <p class="cap-desc" data-i18n-html="team.t1Desc">
-              <code class="inline-code">manage-meta-project</code> composes roles from repo analysis — intake dispatcher, dev lead, quality guardian, GitHub steward — each with a passport, system prompt, and private notes under <code class="inline-code">.agents/team/</code>.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="team.t2Title">Relay handoffs</h3>
-            <p class="cap-desc" data-i18n-html="team.t2Desc">
-              A structured Handoff Packet — a JSON file under <code class="inline-code">.agents/handoffs/</code> — moves work between role chats. The interaction topology (<code class="inline-code">route</code> / <code class="inline-code">chain</code>) decides whether every hop is mediated by the intake dispatcher or recorded peers talk directly; under <code class="inline-code">route</code>, only the intake dispatcher chat keeps the session tools.
-            </p>
-          </div>
-
-          <div class="cap-item">
-            <h3 class="cap-title" data-i18n="team.t3Title">Safe resizing</h3>
-            <p class="cap-desc" data-i18n-html="team.t3Desc">
-              <code class="inline-code">decommission-meta-project</code> archives roles with telemetry closeout and task reassignment — nothing is deleted destructively; <code class="inline-code">relaunch-team</code> recreates stale role chats from their stored system prompts; on Antigravity an idle conversation is created and recorded first, then activated through the app&#39;s own <code class="inline-code">agentapi</code>.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =======================================================================
-         10. Docs (#docs)
-         ======================================================================= -->
-    <section class="section" id="docs">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-label" data-i18n="docs.label">References</p>
-          <h2 class="section-title" data-i18n="docs.title">Documentation</h2>
-        </div>
-
-        <div class="docs-list">
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/README.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.readmeEn">README (EN)</span>
-            <span class="doc-meta">README.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/README.ru.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.readmeRu">README (RU)</span>
-            <span class="doc-meta">README.ru.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/AGENTS.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.agents">Agent Passport</span>
-            <span class="doc-meta">AGENTS.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/hooks/README.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.hooks">Hooks Ecosystem</span>
-            <span class="doc-meta">hooks/README.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/docs/primitives.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.primitives">Primitives</span>
-            <span class="doc-meta">docs/primitives.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/docs/decisions_and_roadmap.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.roadmap">Decisions &amp; Roadmap</span>
-            <span class="doc-meta">docs/decisions_and_roadmap.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.changelog">Changelog</span>
-            <span class="doc-meta">CHANGELOG.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/docs/framework_philosophy_and_vision.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.philosophy">Framework Philosophy &amp; Vision</span>
-            <span class="doc-meta">docs/framework_philosophy_and_vision.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/docs/decisions_and_roadmap.en.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.adrs">ADRs &amp; Lessons Learned (EN)</span>
-            <span class="doc-meta">docs/decisions_and_roadmap.en.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.contributing">Contributing</span>
-            <span class="doc-meta">CONTRIBUTING.md &nearr;</span>
-          </a>
-
-          <a class="doc-row" href="https://github.com/vlv-code/meta-project/releases" target="_blank" rel="noopener noreferrer">
-            <span class="doc-title" data-i18n="docs.releases">Releases</span>
-            <span class="doc-meta">github.com/releases &nearr;</span>
-          </a>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- Minimal Footer -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <svg width="20" height="20" viewBox="112 112 288 288" fill="none" aria-hidden="true">
-          <path d="M256 240L384 312L256 384L128 312Z" fill="#1E293B" stroke="#475569" stroke-width="14" stroke-linejoin="round"/>
-          <path d="M256 128L384 200L256 272L128 200Z" fill="#F8FAFC"/>
-        </svg>
-        <span data-i18n="footer.copy">MIT License &middot; vlv-code/meta-project</span>
-      </div>
-      <div class="footer-links">
-        <a href="https://github.com/vlv-code/meta-project" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/vlv-code/meta-project/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">Issues</a>
-        <a href="https://github.com/vlv-code/meta-project/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.releases">Releases</a>
-        <a href="https://github.com/vlv-code/meta-project/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.contributing">Contributing</a>
-        <a href="https://boosty.to/oovlvoo" target="_blank" rel="noopener noreferrer">Boosty &nearr;</a>
-      </div>
-    </div>
-  </footer>
-
-  <!-- =========================================================================
-       Minimal Vanilla JS (EN/RU Toggle, Install Tabs, Copy, Path Checker, Skills)
-       ========================================================================= -->
   <script>
-    (function () {
+    (() => {
       "use strict";
-
-      /* -----------------------------------------------------------------------
-         1. Bilingual Dictionary (Natural Technical EN / RU)
-         ----------------------------------------------------------------------- */
-      var I18N = {
+      const $ = id => document.getElementById(id);
+      const all = selector => [...document.querySelectorAll(selector)];
+      const storageKey = "meta_project_lang";
+      const languages = {
         en: {
-          pageTitle: "Meta-Project — A meta-layer above your repo for AI coding agents",
-          nav: {
-            install: "Install",
-            zones: "Zones",
-            hooks: "Hooks",
-            skills: "Skills",
-            docs: "Docs"
-          },
-          hero: {
-            eyebrow: "v1.0.2 · 12 skills · 7 harnesses · stdlib Python",
-            title: "A meta-layer above your repo for AI coding agents.",
-            lead: "Transparent project memory in Git, dynamically tailored agent roles, and machine-enforced architectural boundaries — portable across harnesses.",
-            ctaInstall: "Install",
-            ctaReleases: "Releases ↗",
-            layer1: "Architecture, boundaries, tasks, and observations versioned in Git.",
-            layer2: "Vendor-neutral roles tailored to the repo, shared across harnesses.",
-            layer3: "Thin Python gate enforcing zone rules before edits land.",
-            newLabel: "New in 1.0.0",
-            new1: 'Handoff relay across harnesses — the Claude Code channel, native ZCode session tools, and the Antigravity carrier (the app&#39;s own <code class="inline-code">agentapi</code> CLI plus the conversation lifecycle commands).',
-            new2: 'An optional agent team — intake dispatcher, dev lead, quality guardian, GitHub steward — with the <code class="inline-code">route</code> / <code class="inline-code">chain</code> interaction topologies.',
-            new3: "Guards with an honest boundary: zone gates, the Bash anti-bypass, the CSRF-token and agentapi-monopoly guards, the session-tool red line.",
-            new4: "SHA-pinned atomic framework updates with a rollback journal and an offline cache.",
-            new5: "12 skills, 7 harnesses, zero external dependencies — the whole framework on the Python standard library.",
-            new6: "The first stable release: from here on, strict SemVer.",
-            new7: 'Answer to the external audit: every defect its report found is closed before the stable release — the ledger lock protocol, the honest <code class="inline-code">restore</code>, the fail-closed carrier, the truthful inspector.',
-            newMore: "Release notes ↗"
-          },
-          caps: {
-            label: "Architecture",
-            title: "Core Capabilities",
-            c1Title: "Git-native Memory",
-            c1Desc: 'Transparent Markdown knowledge base (<code class="inline-code">architecture.md</code>, <code class="inline-code">boundaries.md</code>, <code class="inline-code">observations.md</code>, <code class="inline-code">tasks.md</code>, <code class="inline-code">weak_spots.md</code>) with deterministic compaction.',
-            c2Title: "Dynamic Role Synthesis",
-            c2Desc: '<code class="inline-code">manage-meta-project</code> analyzes the repo and composes hybrid agent roles (<code class="inline-code">profile.md</code>, <code class="inline-code">system_prompt.md</code>, <code class="inline-code">notes.md</code>) instead of forcing fixed templates.',
-            c3Title: "Machine-Enforced Boundaries",
-            c3Desc: 'Green, Yellow, and Red zones with Default Deny — validated locally via hooks and in CI via <code class="inline-code">check_boundaries.py</code>.',
-            c4Title: "Thin Cross-Harness Hooks",
-            c4Desc: 'Zero-dependency dispatcher (<code class="inline-code">hooks/dispatch.py</code>) and installer (<code class="inline-code">hooks/install.py</code>) across 7 harnesses; silent no-op outside Meta-Project repos.',
-            c5Title: "Deterministic Updates & Inspection",
-            c5Desc: 'Zero-write repo classifier (<code class="inline-code">inspect_meta_project.py</code>), SHA-pinned atomic updates (<code class="inline-code">update_meta_project.py</code>), and clean decommissioning.',
-            c6Title: "Evidence-First Triage",
-            c6Desc: '<code class="inline-code">triage-incident</code> separates hypotheses from verified facts until backed by concrete artifacts.'
-          },
-          install: {
-            label: "Distribution",
-            title: "Install",
-            desc: "Native manifests and hook installers for Claude Code, Cursor, Codex, GitHub Copilot, Gemini CLI, Antigravity, and ZCode in one repository.",
-            tabHooks: "Hooks Installer",
-            copy: "Copy",
-            copied: "Copied",
-            note: 'Per-skill installers copy only skill folders. <code class="inline-code">sync-architecture</code> is standalone; the other 11 depend on <code class="inline-code">scripts/</code> and <code class="inline-code">templates/</code> — install the full plugin when possible.'
-          },
-          quickstart: {
-            label: "Start",
-            title: "Quickstart",
-            desc: "Three steps from install to a governed repository.",
-            c1Title: "1. Install",
-            c1Desc: "Pick a tab above — the plugin ships native manifests for seven harnesses.",
-            c2Title: "2. Initialize a repository",
-            c2Desc: 'In any target repository, tell the agent: <code class="inline-code">Prepare the repository for agent workflows using the init-meta-project skill</code>. It generates <code class="inline-code">AGENTS.md</code> and <code class="inline-code">.agents/project_knowledge/</code> without touching your code.',
-            c3Title: "3. Optional: assemble a team",
-            c3Desc: '<code class="inline-code">Assemble agent team using manage-meta-project skill</code> composes repo-specific roles; <code class="inline-code">Decommission team</code> archives them safely when they are no longer needed.',
-            note: 'Solo mode works too — one agent under machine-enforced boundaries, no team required. After a session change or context compaction, <code class="inline-code">ground-meta-project</code> restores goal, state, identity, and authority.'
-          },
-          zones: {
-            label: "Boundaries",
-            title: "Zone Policy & Path Check",
-            desc: "Every repository path maps to an explicit zone in boundaries.md. Anything unmapped stops execution.",
-            disclaimer: "An illustration of this repository's own policy (.agents/project_knowledge/boundaries.md); another repository's zones are defined by its own boundaries.md.",
-            green: "Docs and other *.md, new test files, handoff packets — autonomous edits allowed.",
-            yellow: "The AGENTS.md passport, skills, templates, core logic — edits require verification.",
-            red: "The boundary gate, policy files, CI workflows, LICENSE and .gitignore — explicit confirmation required.",
-            deny: "Unmapped paths halt execution — no silent improvisation.",
-            verdicts: {
-              green:  { label: "GREEN",        action: "Autonomous edits allowed",               decision: "allow" },
-              yellow: { label: "YELLOW",       action: "Edits allowed; verification required",   decision: "allow_with_verify" },
-              red:    { label: "RED",          action: "Stop and request explicit confirmation", decision: "require_confirmation" },
-              deny:   { label: "DEFAULT DENY", action: "Unmapped path in boundaries.md — halt",  decision: "deny (rc=2)" }
-            }
-          },
-          hooks: {
-            label: "Runtime",
-            title: "Hook Matrix",
-            desc: 'Seven harnesses routed through a single <code class="inline-code">hooks/dispatch.py</code> script — zero external dependencies, silent no-op outside Meta-Project repositories.',
-            boundary: 'The honest boundary: these guards prevent casual disclosure and casual monopoly calls from a command line; they are not a sandbox — a role with a shell reaches the environment through code (python, node, a compiled program) and runs the carrier through variable indirection, a script file, an <code class="inline-code">-EncodedCommand</code> payload, code embedding or an unknown interpreter or launcher.',
-            colHarness: "Harness",
-            colConfig: "Config",
-            colEvents: "Events",
-            colGate: "PreToolUse / Gate"
-          },
-          skills: {
-            label: "Workflow",
-            title: "Skills",
-            filterAll: "All (12)",
-            filterLifecycle: "Lifecycle",
-            filterDaily: "Daily",
-            filterGovernance: "Governance",
-            filterOrchestration: "Orchestration",
-            catLifecycle: "lifecycle",
-            catDaily: "daily",
-            catDailyStandalone: "daily · standalone",
-            catGovernance: "governance",
-            catOrchestration: "orchestration · optional",
-            init: "Scaffold Git knowledge base, AGENTS.md, and initial zone boundaries.",
-            manage: "Analyze the repo and compose hybrid agent roles and competencies.",
-            update: "SHA-pinned atomic framework updates preserving local repository data.",
-            decommission: "Clean, auditable removal of framework files from a repository.",
-            ground: "Ground the active session in verified project state without redundant reads.",
-            scan: "Zero-write inspection returning canonical repo state and facts digest.",
-            record: "Capture structured findings and keep project memory compact.",
-            sync: "Reconcile architecture.md with current repository layout.",
-            tune: "Calibrate boundary zones, policies, and knowledge layout as the repo evolves.",
-            triage: "Evidence-first investigation separating hypotheses from verified root causes.",
-            relay: "Delivers a structured Handoff Packet into another role's session — instantly via a channel provider (Claude Code), native session tools (ZCode), or the app's agentapi CLI (Antigravity), otherwise at the next session start via the session-start banner.",
-            relaunch: "Recreates the role chats that manage launched on an orchestrator-hosted installation, from their stored system prompts; touches neither registry, passports, telemetry, nor tasks."
-          },
-          team: {
-            label: "Orchestration",
-            title: "One Passport, a Whole Team",
-            desc: "An optional multi-role crew with relay handoffs, governed by the same machine-enforced boundaries.",
-            t1Title: "Dynamic roles",
-            t1Desc: '<code class="inline-code">manage-meta-project</code> composes roles from repo analysis — intake dispatcher, dev lead, quality guardian, GitHub steward — each with a passport, system prompt, and private notes under <code class="inline-code">.agents/team/</code>.',
-            t2Title: "Relay handoffs",
-            t2Desc: 'A structured Handoff Packet — a JSON file under <code class="inline-code">.agents/handoffs/</code> — moves work between role chats. The interaction topology (<code class="inline-code">route</code> / <code class="inline-code">chain</code>) decides whether every hop is mediated by the intake dispatcher or recorded peers talk directly; under <code class="inline-code">route</code>, only the intake dispatcher chat keeps the session tools.',
-            t3Title: "Safe resizing",
-            t3Desc: '<code class="inline-code">decommission-meta-project</code> archives roles with telemetry closeout and task reassignment — nothing is deleted destructively; <code class="inline-code">relaunch-team</code> recreates stale role chats from their stored system prompts; on Antigravity an idle conversation is created and recorded first, then activated through the app&#39;s own <code class="inline-code">agentapi</code>.'
-          },
-          docs: {
-            label: "References",
-            title: "Documentation",
-            readmeEn: "README (EN)",
-            readmeRu: "README (RU)",
-            agents: "Agent Passport",
-            hooks: "Hooks Ecosystem",
-            primitives: "Primitives",
-            roadmap: "Decisions & Roadmap",
-            philosophy: "Framework Philosophy & Vision",
-            adrs: "ADRs & Lessons Learned (EN)",
-            contributing: "Contributing",
-            changelog: "Changelog",
-            releases: "Releases"
-          },
-          footer: {
-            copy: "MIT License · vlv-code/meta-project",
-            issues: "Issues",
-            releases: "Releases",
-            contributing: "Contributing"
-          }
+          title: "Meta-Project — Project memory for AI coding agents",
+          eyebrow: "v1.0.2 · 12 skills",
+          filterAll: "All (12)",
+          new1: "Choose a solo agent, a pair or a team with role handoffs.",
+          new2: "Review personal data before committing changes to shared memory.",
+          new3: "Update the framework from a pinned Git revision, keep local settings and use the journal to roll back.",
+          copied: "Copied", copyManually: "Select and copy",
+          verdict: {green: "The agent can edit this path on its own.", yellow: "Verify the change before delivery.", red: "Check the approval policy before changing this file.", deny: "Stop and clarify the rules for this path."},
+          empty: "Enter a relative path inside the repository."
         },
-
         ru: {
-          pageTitle: "Meta-Project — Мета-слой над репозиторием для ИИ-агентов",
-          nav: {
-            install: "Установка",
-            zones: "Зоны",
-            hooks: "Хуки",
-            skills: "Скиллы",
-            docs: "Документация"
-          },
-          hero: {
-            eyebrow: "v1.0.2 · 12 скиллов · 7 харнесов · Python stdlib",
-            title: "Мета-слой над репозиторием для ИИ-агентов.",
-            lead: "Прозрачная память проекта в Git, гибко собранные роли агентов и машинный контроль границ архитектуры — без привязки к одному харнесу.",
-            ctaInstall: "Установить",
-            ctaReleases: "Релизы ↗",
-            layer1: "Архитектура, границы, задачи и наблюдения версионируются в Git.",
-            layer2: "Вендор-нейтральные роли под конкретный репо, общие для всех харнесов.",
-            layer3: "Тонкий Python-гейт, проверяющий правила зон до записи файлов.",
-            newLabel: "Новое в 1.0.0",
-            new1: 'Реле хендоффов между харнесами — канал Claude Code, нативные сессионные инструменты ZCode и перевозчик Antigravity (собственный CLI приложения <code class="inline-code">agentapi</code> плюс подкоманды жизненного цикла разговоров).',
-            new2: 'Опциональная команда агентов — intake-диспетчер, dev lead, quality guardian, GitHub steward — с топологиями взаимодействия <code class="inline-code">route</code> / <code class="inline-code">chain</code>.',
-            new3: "Гарды с честной границей: гейты зон, anti-bypass Bash, гард CSRF-токена и гард монополии agentapi, красная линия сессионных инструментов.",
-            new4: "Атомарные обновления фреймворка с SHA-пиннингом, журналом отката и офлайн-кешем.",
-            new5: "12 скиллов, 7 харнесов, ноль внешних зависимостей — весь фреймворк на стандартной библиотеке Python.",
-            new6: "Первый стабильный релиз: дальше — строгий SemVer.",
-            new7: 'Ответ внешнему аудиту: каждый дефект из его отчёта закрыт до стабильного релиза — протокол блокировок журнала, честный <code class="inline-code">restore</code>, перевозчик fail-closed, честный инспектор.',
-            newMore: "Заметки о релизе ↗"
-          },
-          caps: {
-            label: "Архитектура",
-            title: "Ключевые возможности",
-            c1Title: "Память проекта в Git",
-            c1Desc: 'Прозрачная база знаний в Markdown (<code class="inline-code">architecture.md</code>, <code class="inline-code">boundaries.md</code>, <code class="inline-code">observations.md</code>, <code class="inline-code">tasks.md</code>, <code class="inline-code">weak_spots.md</code>) с детерминированной компакцией.',
-            c2Title: "Динамический синтез ролей",
-            c2Desc: '<code class="inline-code">manage-meta-project</code> анализирует репозиторий и собирает гибридные роли агентов (<code class="inline-code">profile.md</code>, <code class="inline-code">system_prompt.md</code>, <code class="inline-code">notes.md</code>) вместо жёстких шаблонов.',
-            c3Title: "Машинный контроль границ",
-            c3Desc: 'Зоны Green, Yellow и Red с политикой Default Deny — проверяются локально через хуки и в CI скриптом <code class="inline-code">check_boundaries.py</code>.',
-            c4Title: "Тонкие кросс-харнесные хуки",
-            c4Desc: 'Диспетчер (<code class="inline-code">hooks/dispatch.py</code>) и установщик (<code class="inline-code">hooks/install.py</code>) без внешних зависимостей для 7 харнесов; вне репозиториев Meta-Project завершаются тихо.',
-            c5Title: "Детерминированные обновления и инспекция",
-            c5Desc: 'Классификатор без записи (<code class="inline-code">inspect_meta_project.py</code>), атомарные обновления по SHA (<code class="inline-code">update_meta_project.py</code>) и чистое удаление из проекта.',
-            c6Title: "Триаж инцидентов на фактах",
-            c6Desc: '<code class="inline-code">triage-incident</code> отделяет гипотезы от подтверждённых выводов, пока они не подкреплены конкретными артефактами.'
-          },
-          install: {
-            label: "Дистрибуция",
-            title: "Установка",
-            desc: "Нативные манифесты и установщик хуков для Claude Code, Cursor, Codex, GitHub Copilot, Gemini CLI, Antigravity и ZCode в одном репозитории.",
-            tabHooks: "Установщик хуков",
-            copy: "Копировать",
-            copied: "Скопировано",
-            note: 'Установщики отдельных скиллов копируют только папки скиллов. Полностью автономен только <code class="inline-code">sync-architecture</code>; остальным 11 нужны <code class="inline-code">scripts/</code> и <code class="inline-code">templates/</code> — для полноценной работы ставьте плагин целиком.'
-          },
-          quickstart: {
-            label: "Начало",
-            title: "Быстрый старт",
-            desc: "Три шага от установки до управляемого репозитория.",
-            c1Title: "1. Установите",
-            c1Desc: "Выберите вкладку выше — плагин несёт нативные манифесты для семи харнесов.",
-            c2Title: "2. Инициализируйте репозиторий",
-            c2Desc: 'В любом целевом репозитории скажите агенту: <code class="inline-code">Prepare the repository for agent workflows using the init-meta-project skill</code>. Он создаст <code class="inline-code">AGENTS.md</code> и <code class="inline-code">.agents/project_knowledge/</code>, не трогая ваш код.',
-            c3Title: "3. Опционально: соберите команду",
-            c3Desc: '<code class="inline-code">Assemble agent team using manage-meta-project skill</code> соберёт роли под репозиторий; <code class="inline-code">Decommission team</code> безопасно их заархивирует, когда команда станет не нужна.',
-            note: 'Работает и одиночный режим — один агент под машинным контролем границ, команда не обязательна. После смены сессии или компакции контекста <code class="inline-code">ground-meta-project</code> восстановит цель, состояние, идентичность и полномочия.'
-          },
-          zones: {
-            label: "Границы",
-            title: "Политика зон и проверка путей",
-            desc: "Каждый путь репозитория закреплён за своей зоной в boundaries.md. Всё, чего нет в карте, останавливает выполнение.",
-            disclaimer: "Иллюстрация политики этого репозитория (.agents/project_knowledge/boundaries.md); зоны другого репозитория определяет его собственный boundaries.md.",
-            green: "Документация и другие *.md, новые тесты, хендофф-пакеты — автономные правки разрешены.",
-            yellow: "Паспорт AGENTS.md, скиллы, шаблоны, основная логика — после правок нужна верификация.",
-            red: "Гард границ, файлы политик, CI-воркфлоу, LICENSE и .gitignore — требуется явное подтверждение.",
-            deny: "Неразмеченные пути останавливают работу — без тихой импровизации.",
-            verdicts: {
-              green:  { label: "GREEN",        action: "Автономные правки разрешены",              decision: "allow" },
-              yellow: { label: "YELLOW",       action: "Правки разрешены, нужна верификация",      decision: "allow_with_verify" },
-              red:    { label: "RED",          action: "Остановиться и запросить подтверждение",   decision: "require_confirmation" },
-              deny:   { label: "DEFAULT DENY", action: "Путь вне карты boundaries.md — остановка", decision: "deny (rc=2)" }
-            }
-          },
-          hooks: {
-            label: "Рантайм",
-            title: "Матрица хуков",
-            desc: 'Семь харнесов маршрутизируются через единый скрипт <code class="inline-code">hooks/dispatch.py</code> — без внешних зависимостей и с тихим no-op вне репозиториев Meta-Project.',
-            boundary: 'Честная граница: эти гарды защищают от небрежного раскрытия и небрежных монопольных вызовов из командной строки; они не песочница — роль с оболочкой добирается до окружения через код (python, node, скомпилированную программу) и запускает перевозчик через косвенную подстановку переменных, файл скрипта, полезную нагрузку <code class="inline-code">-EncodedCommand</code>, встроенный код или неизвестный интерпретатор или лаунчер.',
-            colHarness: "Харнес",
-            colConfig: "Конфигурация",
-            colEvents: "События",
-            colGate: "PreToolUse / Гейт"
-          },
-          skills: {
-            label: "Рабочий цикл",
-            title: "Скиллы",
-            filterAll: "Все (12)",
-            filterLifecycle: "Жизненный цикл",
-            filterDaily: "Ежедневные",
-            filterGovernance: "Контроль",
-            filterOrchestration: "Оркестрация",
-            catLifecycle: "цикл",
-            catDaily: "ежедневный",
-            catDailyStandalone: "ежедневный · автономный",
-            catGovernance: "контроль",
-            catOrchestration: "оркестрация · опционально",
-            init: "Разворачивает базу знаний в Git, AGENTS.md и стартовые границы зон.",
-            manage: "Анализирует репозиторий и собирает гибридные роли и компетенции агентов.",
-            update: "Атомарные обновления фреймворка по SHA с сохранением локальных данных репо.",
-            decommission: "Чистое и проверяемое удаление файлов фреймворка из репозитория.",
-            ground: "Заземляет текущую сессию на актуальном состоянии проекта без лишнего чтения.",
-            scan: "Инспекция без записи: возвращает каноническое состояние репо и сводку фактов.",
-            record: "Фиксирует структурированные наблюдения и поддерживает память компактной.",
-            sync: "Синхронизирует architecture.md с текущей структурой репозитория.",
-            tune: "Калибрует зоны границ, политики и структуру знаний по мере роста проекта.",
-            triage: "Расследование на фактах, отделяющее гипотезы от подтверждённых первопричин.",
-            relay: "Доставляет структурированный Handoff Packet в сессию другой роли — мгновенно через провайдера канала (Claude Code), нативные сессионные инструменты (ZCode) или собственный CLI приложения agentapi (Antigravity), иначе — при следующем запуске сессии через баннер session-start.",
-            relaunch: "Пересоздаёт чаты ролей, которые manage запустил на orchestrator-hosted-установке, из сохранённых системных промптов; не трогает ни реестр, ни паспорта, ни телеметрию, ни задачи."
-          },
-          team: {
-            label: "Оркестрация",
-            title: "Один паспорт — целая команда",
-            desc: "Опциональная многоролевая команда с релейными хендоффами под тем же машинным контролем границ.",
-            t1Title: "Динамические роли",
-            t1Desc: '<code class="inline-code">manage-meta-project</code> собирает роли из анализа репозитория — intake dispatcher, dev lead, quality guardian, GitHub steward — у каждой свой паспорт, системный промпт и личные заметки в <code class="inline-code">.agents/team/</code>.',
-            t2Title: "Релейные хендоффы",
-            t2Desc: 'Структурированный Handoff Packet — JSON-файл в <code class="inline-code">.agents/handoffs/</code> — переносит работу между чатами ролей. Топология взаимодействия (<code class="inline-code">route</code> / <code class="inline-code">chain</code>) определяет, идёт ли каждый переход через intake-диспетчера или записанные роли общаются напрямую; в режиме <code class="inline-code">route</code> сессионные инструменты остаются только у чата intake-диспетчера.',
-            t3Title: "Безопасное масштабирование",
-            t3Desc: '<code class="inline-code">decommission-meta-project</code> архивирует роли с закрытием телеметрии и переносом задач — ничего не удаляется деструктивно; <code class="inline-code">relaunch-team</code> пересоздаёт устаревшие чаты ролей из сохранённых системных промптов; на Antigravity сначала создаётся и записывается idle-разговор, затем он активируется через собственный <code class="inline-code">agentapi</code> приложения.'
-          },
-          docs: {
-            label: "Справочники",
-            title: "Документация",
-            readmeEn: "README (EN)",
-            readmeRu: "README (RU)",
-            agents: "Паспорт агента",
-            hooks: "Экосистема хуков",
-            primitives: "Примитивы",
-            roadmap: "Решения и дорожная карта",
-            philosophy: "Философия и видение фреймворка",
-            adrs: "ADR и уроки (EN)",
-            contributing: "Участие в проекте",
-            changelog: "История изменений",
-            releases: "Релизы"
-          },
-          footer: {
-            copy: "Лицензия MIT · vlv-code/meta-project",
-            issues: "Задачи",
-            releases: "Релизы",
-            contributing: "Участие в проекте"
-          }
+          title: "Meta-Project — Память проекта для ИИ-агентов",
+          eyebrow: "v1.0.2 · 12 скиллов",
+          filterAll: "Все (12)",
+          new1: "Работа с одним агентом, парой или командой с передачей задач между ролями.",
+          new2: "Проверка приватных данных перед коммитом в общую память проекта.",
+          new3: "Обновление фреймворка до выбранной ревизии Git с сохранением локальных настроек и возможностью отката по журналу.",
+          copied: "Скопировано", copyManually: "Выделите и скопируйте",
+          verdict: {green: "Агент может изменить этот файл самостоятельно.", yellow: "Перед сдачей нужно проверить результат.", red: "Перед правкой проверьте, какой порядок согласования задан в проекте.", deny: "Остановитесь и уточните правила для этого пути."},
+          empty: "Введите относительный путь внутри репозитория."
         }
       };
 
-      /* -----------------------------------------------------------------------
-         2. Install Snippets
-         ----------------------------------------------------------------------- */
-      var INSTALL_SNIPPETS = {
-        claude: "/plugin marketplace add vlv-code/meta-project\n/plugin install meta-project",
-        "agent-plugins": "npx plugins add vlv-code/meta-project",
-        gemini: "gemini extensions install https://github.com/vlv-code/meta-project",
-        antigravity: 'python hooks/install.py install --harness antigravity\n# native plugin manifest: hooks.json in the repository root\n# orchestrator-hosted installs: relay-handoff delivers Handoff Packets via the agentapi CLI\n# (hybrid launch: an idle conversation is created and recorded first, then activated)',
-        zcode: 'python hooks/install.py install --harness zcode\n# plugin package: the same one Claude Code installs — marketplace "meta-project",\n# plugin "meta-project" (source: https://github.com/vlv-code/meta-project.git)',
-        hooks: "python hooks/install.py install --harness claude-code\n# also supports: cursor | gemini | copilot | codex | zcode | antigravity",
-        skills: "npx skills add vlv-code/meta-project"
-      };
-
-      /* -----------------------------------------------------------------------
-         3. State & Helpers
-         ----------------------------------------------------------------------- */
-      var currentLang = "en";
-      var activeInstall = "claude";
-      var copyResetTimer = null;
-
-      try {
-        var stored = localStorage.getItem("meta_project_lang");
-        if (stored === "en" || stored === "ru") {
-          currentLang = stored;
-        }
-      } catch (e) {
-        // Ignore storage restrictions
-      }
-
-      function lookup(obj, path) {
-        return path.split(".").reduce(function (acc, part) {
-          return acc && acc[part] !== undefined ? acc[part] : null;
-        }, obj);
-      }
-
-      /* -----------------------------------------------------------------------
-         4. Boundary Path Classifier
-         Pattern-driven port of scripts/check_boundaries.py: the zone patterns
-         come from the #zone-policy-data JSON island (parsed from the live
-         .agents/project_knowledge/boundaries.md) — an illustration of THIS
-         repository's policy; another repository's zones are its own
-         boundaries.md. Locked by tests/test_landing_invariants.py.
-         ----------------------------------------------------------------------- */
       var ZONE_DATA = { zones: { green: [], yellow: [], red: [] }, examples: [], presets: [] };
       try {
         var zoneDataEl = document.getElementById("zone-policy-data");
@@ -2199,7 +886,7 @@
         var parts = patNormalized.split("**");
         var subRes = parts.map(function (part) {
           var escaped = part.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
-          escaped = escaped.split(ZERO_DEPTH_TOKEN).join("(?:/.+|/)");
+          escaped = escaped.split(ZERO_DEPTH_TOKEN).join("(?:/.+/|/)");
           escaped = escaped.split("\\*").join("[^/]*").split("\\?").join("[^/]");
           return escaped;
         });
@@ -2260,192 +947,150 @@
         return "deny";
       }
 
-      function updatePathVerdict(pathValue) {
-        var zone = classifyPath(pathValue);
-        var info = I18N[currentLang].zones.verdicts[zone];
 
-        var zoneEl = document.getElementById("verdictZone");
-        var dotEl = document.getElementById("verdictDot");
-        var labelEl = document.getElementById("verdictZoneLabel");
-        var actionEl = document.getElementById("verdictAction");
-        var decisionEl = document.getElementById("verdictDecision");
-
-        zoneEl.className = "verdict-zone " + zone;
-        dotEl.className = "zone-dot dot-" + zone;
-        labelEl.textContent = info.label;
-        actionEl.textContent = info.action;
-        decisionEl.textContent = info.decision;
-
-        var trimmed = (pathValue || "").trim();
-        document.querySelectorAll(".path-chip").forEach(function (chip) {
-          chip.classList.toggle("active", chip.getAttribute("data-sample") === trimmed);
-        });
+      function showVerdict() {
+        const path = $("pathInput").value.trim().replaceAll("\\", "/");
+        const valid = path && !/^(?:\/|[A-Za-z]:)|(?:^|\/)\.\.(?:\/|$)/.test(path);
+        const zone = valid ? classifyPath(path) : "deny";
+        $("zone-result").className = zone;
+        $("zone-result").textContent = zone === "deny" ? "Default deny" : zone;
+        $("explanation").textContent = valid ? strings.verdict[zone] : strings.empty;
+        all("[data-path]").forEach(b => b.setAttribute("aria-pressed", b.dataset.path === path));
       }
 
-      /* Render the sample chips from the island's presets (worked examples). */
-      function renderPathChips() {
-        var container = document.querySelector(".checker-chips");
-        if (!container) return;
-        container.textContent = "";
-        (ZONE_DATA.presets || []).forEach(function (sample, index) {
-          var chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = "path-chip" + (index === 0 ? " active" : "");
-          chip.setAttribute("data-sample", sample);
-          chip.textContent = sample;
-          container.appendChild(chip);
-        });
+      function showInstallPrompt() {
+        const prompt = $("install-prompt");
+        const env = all("[data-env]").find(el => el.dataset.env === selectedEnv);
+        const lang = document.documentElement.lang;
+        $("compat-note").hidden = !env?.closest("[data-status]");
+        const name = env?.textContent.trim();
+        const text = prompt.dataset[lang];
+        prompt.textContent = !name ? text : lang === "ru"
+          ? text.replace("для текущей среды", "для " + name)
+          : text.replace("in my current environment", "for " + name);
       }
 
-      /* -----------------------------------------------------------------------
-         5. Install Tabs & Copy Handler (Uses document.execCommand for iFrames)
-         ----------------------------------------------------------------------- */
-      function setInstallTab(tabKey) {
-        activeInstall = tabKey;
-        document.querySelectorAll(".install-tab").forEach(function (tab) {
-          var active = tab.getAttribute("data-install") === tabKey;
-          tab.classList.toggle("active", active);
-          tab.setAttribute("aria-selected", active ? "true" : "false");
+      function showLanguage(lang) {
+        strings = languages[lang];
+        document.documentElement.lang = lang;
+        document.title = strings.title;
+        all("[data-ru]").forEach(el => {
+          el.dataset.en ??= el.textContent;
+          el.textContent = el.dataset[lang];
         });
-
-        document.getElementById("installCode").textContent = INSTALL_SNIPPETS[tabKey] || "";
-        document.getElementById("installNote").classList.toggle("emphasized", tabKey === "skills");
+        all("[data-label]").forEach(el => {
+          el.dataset.originalLabel ??= el.getAttribute("aria-label");
+          el.setAttribute("aria-label", lang === "ru" ? el.dataset.label : el.dataset.originalLabel);
+        });
+        all("[data-href]").forEach(el => {
+          el.dataset.originalHref ??= el.href;
+          el.href = lang === "ru" ? el.dataset.href : el.dataset.originalHref;
+        });
+        all("[data-copy]").forEach(b => {
+          clearTimeout(b.timer);
+          b.querySelector("use").setAttribute("href", "#i-copy");
+        });
+        all("[data-key]").forEach(el => el.textContent = strings[el.dataset.key]);
+        all("[data-i18n-html]").forEach(el => el.textContent = strings[el.dataset.i18nHtml.split(".")[1]]);
+        all("[data-lang]").forEach(el => el.setAttribute("aria-pressed", el.dataset.lang === lang));
+        showInstallPrompt();
+        showVerdict();
       }
 
-      function copyToClipboard(text) {
+      async function copySnippet(button) {
+        const el = $(button.dataset.copy);
+        const value = el.textContent;
+        const label = button.querySelector("span");
+        const icon = button.querySelector("use");
+        let done = false;
         try {
-          var ta = document.createElement("textarea");
-          ta.value = text;
-          ta.setAttribute("readonly", "");
-          ta.style.position = "fixed";
-          ta.style.opacity = "0";
-          ta.style.left = "-9999px";
-          document.body.appendChild(ta);
-          ta.focus();
-          ta.select();
-          var success = document.execCommand("copy");
-          document.body.removeChild(ta);
-          return success;
-        } catch (err) {
-          return false;
+          await navigator.clipboard.writeText(value);
+          done = true;
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          try { done = document.execCommand("copy"); } catch { /* Leave text selected. */ }
+          if (done) selection.removeAllRanges();
         }
+        label.textContent = done ? strings.copied : strings.copyManually;
+        icon.setAttribute("href", done ? "#i-check" : "#i-copy");
+        clearTimeout(button.timer);
+        button.timer = setTimeout(() => {
+          label.textContent = label.dataset[document.documentElement.lang];
+          icon.setAttribute("href", "#i-copy");
+        }, 1700);
       }
 
-      /* -----------------------------------------------------------------------
-         6. Language Switcher
-         ----------------------------------------------------------------------- */
-      function applyLanguage(lang) {
-        currentLang = lang === "ru" ? "ru" : "en";
-        document.documentElement.lang = currentLang;
-        document.title = I18N[currentLang].pageTitle;
-
-        try {
-          localStorage.setItem("meta_project_lang", currentLang);
-        } catch (e) {
-          // Ignore storage restrictions
-        }
-
-        document.querySelectorAll(".lang-btn").forEach(function (btn) {
-          var active = btn.getAttribute("data-lang") === currentLang;
-          btn.classList.toggle("active", active);
-          btn.setAttribute("aria-pressed", active ? "true" : "false");
-        });
-
-        document.querySelectorAll("[data-i18n]").forEach(function (el) {
-          var val = lookup(I18N[currentLang], el.getAttribute("data-i18n"));
-          if (val !== null) el.textContent = val;
-        });
-
-        document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
-          var val = lookup(I18N[currentLang], el.getAttribute("data-i18n-html"));
-          if (val !== null) el.innerHTML = val;
-        });
-
-        var copyBtn = document.getElementById("copyBtn");
-        if (!copyBtn.classList.contains("copied")) {
-          copyBtn.textContent = I18N[currentLang].install.copy;
-        }
-
-        updatePathVerdict(document.getElementById("pathInput").value);
+      function menu(open) {
+        $("nav").classList.toggle("open", open);
+        $("menu").setAttribute("aria-expanded", open);
+        if (open) $("nav").querySelector("a").focus({preventScroll: true});
       }
 
-      /* -----------------------------------------------------------------------
-         7. Event Bindings
-         ----------------------------------------------------------------------- */
-      document.querySelectorAll(".lang-btn").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          applyLanguage(btn.getAttribute("data-lang"));
-        });
-      });
-
-      var mobileToggle = document.getElementById("mobileToggle");
-      var mobileNav = document.getElementById("mobileNav");
-      mobileToggle.addEventListener("click", function () {
-        var open = mobileNav.classList.toggle("open");
-        mobileToggle.setAttribute("aria-expanded", open ? "true" : "false");
-      });
-      mobileNav.querySelectorAll("a").forEach(function (link) {
-        link.addEventListener("click", function () {
-          mobileNav.classList.remove("open");
-          mobileToggle.setAttribute("aria-expanded", "false");
-        });
-      });
-
-      document.querySelectorAll(".install-tab").forEach(function (tab) {
-        tab.addEventListener("click", function () {
-          setInstallTab(tab.getAttribute("data-install"));
-        });
-      });
-
-      var copyBtn = document.getElementById("copyBtn");
-      copyBtn.addEventListener("click", function () {
-        var codeText = document.getElementById("installCode").textContent;
-        if (copyToClipboard(codeText)) {
-          copyBtn.classList.add("copied");
-          copyBtn.textContent = I18N[currentLang].install.copied;
-          if (copyResetTimer) clearTimeout(copyResetTimer);
-          copyResetTimer = setTimeout(function () {
-            copyBtn.classList.remove("copied");
-            copyBtn.textContent = I18N[currentLang].install.copy;
-          }, 1600);
+      let strings;
+      let preferred = navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en";
+      try {
+        const stored = localStorage.getItem(storageKey);
+        if (stored === "ru" || stored === "en") preferred = stored;
+      } catch { /* Storage is optional. */ }
+      const query = new URLSearchParams(location.search);
+      let selectedEnv = query.get("env");
+      if (selectedEnv === "ag") selectedEnv = "antigravity";
+      if (selectedEnv === "claude") selectedEnv = "claude-code";
+      const requested = query.get("lang");
+      if (requested === "ru" || requested === "en") preferred = requested;
+      all("[data-lang]").forEach(b => b.onclick = () => {
+        showLanguage(b.dataset.lang);
+        try { localStorage.setItem(storageKey, b.dataset.lang); } catch { /* Storage is optional. */ }
+        if (requested) {
+          const url = new URL(location.href);
+          url.searchParams.set("lang", b.dataset.lang);
+          try { history.replaceState(null, "", url); } catch { /* Offline preview. */ }
         }
       });
-
-      var pathInput = document.getElementById("pathInput");
-      if (ZONE_DATA.presets && ZONE_DATA.presets.length) {
-        pathInput.value = ZONE_DATA.presets[0];
+      all("[data-env]").forEach(a => a.onclick = () => {
+        selectedEnv = a.dataset.env;
+        showInstallPrompt();
+      });
+      all("[data-copy]").forEach(b => {
+        b.querySelector("span").setAttribute("aria-live","polite");
+        b.onclick = () => copySnippet(b);
+      });
+      $("pathInput").oninput = showVerdict;
+      for (const path of ZONE_DATA.presets) {
+        const b = document.createElement("button");
+        b.textContent = path;
+        b.dataset.path = path;
+        b.onclick = () => {
+          $("pathInput").value = path;
+          showVerdict();
+        };
+        $("presets").appendChild(b);
       }
-      renderPathChips();
-      pathInput.addEventListener("input", function () {
-        updatePathVerdict(pathInput.value);
+      all("[data-filter]").forEach(button => button.onclick = () => {
+        all("[data-filter]").forEach(b => b.setAttribute("aria-pressed", b === button));
+        all("[data-kind]").forEach(row => row.hidden = button.dataset.filter !== "all" && row.dataset.kind !== button.dataset.filter);
       });
-
-      document.querySelectorAll(".path-chip").forEach(function (chip) {
-        chip.addEventListener("click", function () {
-          var sample = chip.getAttribute("data-sample");
-          pathInput.value = sample;
-          updatePathVerdict(sample);
-        });
+      $("menu").onclick = () => menu(!$("nav").classList.contains("open"));
+      document.addEventListener("click", e => {
+        if (!e.target.closest("#menu")) menu(false);
       });
-
-      document.querySelectorAll(".filter-tab").forEach(function (tab) {
-        tab.addEventListener("click", function () {
-          var filter = tab.getAttribute("data-filter");
-          document.querySelectorAll(".filter-tab").forEach(function (t) {
-            var active = t === tab;
-            t.classList.toggle("active", active);
-            t.setAttribute("aria-selected", active ? "true" : "false");
-          });
-          document.querySelectorAll("#skillsList .skill-row").forEach(function (row) {
-            var show = filter === "all" || row.getAttribute("data-category") === filter;
-            row.classList.toggle("hidden", !show);
-          });
-        });
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && $("nav").classList.contains("open")) {
+          menu(false);
+          $("menu").focus();
+        }
       });
-
-      // Initialize UI
-      setInstallTab(activeInstall);
-      applyLanguage(currentLang);
+      function expandAnchor() {
+        const target = $(location.hash.slice(1));
+        if (target?.tagName === "DETAILS") target.open = true;
+      }
+      window.addEventListener("hashchange", expandAnchor);
+      expandAnchor();
+      showLanguage(preferred);
     })();
   </script>
 </body>
