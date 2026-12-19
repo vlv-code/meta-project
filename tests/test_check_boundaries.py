@@ -1854,5 +1854,103 @@ class TestCanonicalTemplateZones(unittest.TestCase):
             )
 
 
+class TestSanctionAuthorizedActors(unittest.TestCase):
+    """Assignment 26 Lane W4 (Item 7): Sanction-Authorized-Actors directive."""
+
+    def test_custom_actor_authorized_and_non_listed_rejected(self):
+        content = (
+            "# Boundaries\n"
+            "Sanction-Authorized-Actors: maintainer-a, maintainer-b\n\n"
+            "## Red Zone\n"
+            "- `.github/workflows/**`\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            bpath = Path(td) / "boundaries.md"
+            bpath.write_text(content, encoding="utf-8")
+            actors = check_boundaries.parse_sanction_authorized_actors(bpath)
+            self.assertEqual(actors, frozenset({"maintainer-a", "maintainer-b"}))
+
+            # CLI verification via TestRedZoneSanctionContract pattern
+            sfile = Path(td) / "sanction.json"
+            base_sha = "a" * 40
+            for actor, expected_rc in [("maintainer-a", 0), ("vlv-code", 1), ("intruder", 1)]:
+                with self.subTest(actor=actor):
+                    sfile.write_text(json.dumps({
+                        "kind": check_boundaries.SANCTION_KIND,
+                        "schema_version": check_boundaries.SANCTION_SCHEMA_VERSION,
+                        "base_sha": base_sha,
+                        "authorized_by": actor,
+                        "paths": [".github/workflows/ci.yml"],
+                    }), encoding="utf-8")
+                    proc = subprocess.run(
+                        [
+                            sys.executable, str(REPO_ROOT / "scripts" / "check_boundaries.py"),
+                            "--boundaries", str(bpath),
+                            "--files", ".github/workflows/ci.yml",
+                            "--sanction-file", str(sfile),
+                            "--sanction-base-sha", base_sha,
+                            "--sanction-actor", actor,
+                        ],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(proc.returncode, expected_rc, proc.stderr)
+
+    def test_html_comment_absent_fence_and_fail_closed_cases(self):
+        # Absent directive -> backward-compatible fallback SANCTION_AUTHORIZED_ACTORS
+        self.assertEqual(
+            check_boundaries.parse_sanction_authorized_actors("# Boundaries\n## Green Zone\n- `docs/**`\n"),
+            check_boundaries.SANCTION_AUTHORIZED_ACTORS,
+        )
+        # HTML comment form
+        self.assertEqual(
+            check_boundaries.parse_sanction_authorized_actors(
+                "# Boundaries\n<!-- Sanction-Authorized-Actors: alice, bob -->\n"
+            ),
+            frozenset({"alice", "bob"}),
+        )
+        # Fenced blocks ignored + one real outside fence preserved
+        fenced_only = (
+            "# Boundaries\n"
+            "```markdown\nSanction-Authorized-Actors: evil\n```\n"
+            "~~~\n<!-- Sanction-Authorized-Actors: evil2 -->\n~~~\n"
+        )
+        self.assertEqual(
+            check_boundaries.parse_sanction_authorized_actors(fenced_only),
+            check_boundaries.SANCTION_AUTHORIZED_ACTORS,
+        )
+        mixed = "Sanction-Authorized-Actors: real-owner\n" + fenced_only
+        self.assertEqual(
+            check_boundaries.parse_sanction_authorized_actors(mixed),
+            frozenset({"real-owner"}),
+        )
+        # Duplicate, empty, or malformed directives fail closed to empty frozenset
+        for bad in (
+            "Sanction-Authorized-Actors: a\nSanction-Authorized-Actors: b\n",
+            "Sanction-Authorized-Actors: a\n<!-- sanction-authorized-actors: a -->\n",
+            "Sanction-Authorized-Actors:   \n",
+            "<!-- sanction-authorized-actors: -->\n",
+            "Sanction-Authorized-Actors: bad*actor\n",
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(
+                    check_boundaries.parse_sanction_authorized_actors(f"# B\n{bad}\n"),
+                    frozenset(),
+                )
+
+    def test_parse_boundaries_ignores_sanction_directive_as_glob(self):
+        content = (
+            "# Boundaries\n"
+            "Sanction-Authorized-Actors: vlv-code\n"
+            "<!-- sanction-authorized-actors: alice -->\n\n"
+            "## Green Zone\n"
+            "- Sanction-Authorized-Actors: `bob`\n"
+            "- `docs/**`\n"
+        )
+        zones = check_boundaries.parse_boundaries(content)
+        self.assertEqual(zones["green"], ["docs/**"])
+        self.assertEqual(zones["yellow"], [])
+        self.assertEqual(zones["red"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

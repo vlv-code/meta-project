@@ -5,6 +5,9 @@ This document defines the agent's level of autonomy when modifying the repositor
 Red-Zone Policy: ask
 > *Hook enforcement mode for Red/Black Zone edits (`ask` | `force_ask` | `deny`): `ask` prompts for interactive confirmation; `force_ask` always prompts in Antigravity without "Always Allow" caching; `deny` blocks hard. Overrides global plugin `--red-policy` per repository; edit here to customize, while invalid or duplicate directives fail closed to `deny`.*
 
+Sanction-Authorized-Actors: vlv-code
+> *Authorized maintainer logins for SHA-bound Red Zone sanctions (`.github/red-zone-sanction.json`); if omitted, falls back to `vlv-code`, while duplicate, empty, or malformed directives fail closed to an empty set.*
+
 ---
 
 ## Green Zone (Autonomous Modification)

@@ -14,7 +14,7 @@ import re
 import subprocess
 import json
 import sys
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.check_boundaries import ...)
@@ -109,14 +109,57 @@ _RED_ZONE_POLICY_HTML_RE = re.compile(r"<!--\s*red-zone-policy\s*:(.*?)-->", re.
 _RED_ZONE_POLICY_LINE_RE = re.compile(
     r"^(?:[-*>]\s*)?(?:\*\*)?red-zone\s+policy(?:\*\*)?\s*:(.*)$", re.IGNORECASE
 )
+_SANCTION_ACTORS_HTML_RE = re.compile(
+    r"<!--\s*sanction-authorized-actors\s*:(.*?)-->", re.IGNORECASE
+)
+_SANCTION_ACTORS_LINE_RE = re.compile(
+    r"^(?:[-*>]\s*)?(?:\*\*)?sanction-authorized-actors(?:\*\*)?\s*:(.*)$", re.IGNORECASE
+)
+_SANCTION_ACTOR_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+
+
+def _is_directive_line(
+    line_str: str,
+    html_re: re.Pattern[str],
+    line_re: re.Pattern[str],
+) -> bool:
+    if html_re.search(line_str):
+        return True
+    stripped = line_str.lstrip("-*> \t").replace("`", "").strip()
+    return bool(line_re.match(stripped))
 
 
 def _is_red_zone_policy_line(line_str: str) -> bool:
     """True if line is a Red-Zone Policy directive (plain or inside HTML comment/backticks)."""
-    if _RED_ZONE_POLICY_HTML_RE.search(line_str):
-        return True
-    stripped = line_str.lstrip("-*> \t").replace("`", "").strip()
-    return bool(_RED_ZONE_POLICY_LINE_RE.match(stripped))
+    return _is_directive_line(line_str, _RED_ZONE_POLICY_HTML_RE, _RED_ZONE_POLICY_LINE_RE)
+
+
+def _is_sanction_actors_line(line_str: str) -> bool:
+    """True if line is a Sanction-Authorized-Actors directive (plain or inside HTML comment/backticks)."""
+    return _is_directive_line(line_str, _SANCTION_ACTORS_HTML_RE, _SANCTION_ACTORS_LINE_RE)
+
+
+def _extract_directive_values(
+    content: str,
+    html_re: re.Pattern[str],
+    line_re: re.Pattern[str],
+) -> List[str]:
+    in_fence = False
+    raw_values: List[str] = []
+    for line in content.splitlines():
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        for html_match in html_re.finditer(line):
+            raw_values.append(html_match.group(1).strip())
+        without_html = html_re.sub("", line).strip()
+        if without_html:
+            line_match = line_re.match(without_html)
+            if line_match:
+                raw_values.append(line_match.group(1).strip())
+    return raw_values
 
 
 def parse_red_zone_policy(content: str) -> Optional[str]:
@@ -132,25 +175,9 @@ def parse_red_zone_policy(content: str) -> Optional[str]:
     - ``None`` if no directive is declared.
     - ``"deny"`` (fail-closed) on any invalid/empty value or >1 directives.
     """
-    in_fence = False
-    raw_values: List[str] = []
-
-    for line in content.splitlines():
-        if _FENCE_RE.match(line):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-
-        for html_match in _RED_ZONE_POLICY_HTML_RE.finditer(line):
-            raw_values.append(html_match.group(1).strip())
-
-        without_html = _RED_ZONE_POLICY_HTML_RE.sub("", line).strip()
-        if without_html:
-            line_match = _RED_ZONE_POLICY_LINE_RE.match(without_html)
-            if line_match:
-                raw_values.append(line_match.group(1).strip())
-
+    raw_values = _extract_directive_values(
+        content, _RED_ZONE_POLICY_HTML_RE, _RED_ZONE_POLICY_LINE_RE
+    )
     if not raw_values:
         return None
     if len(raw_values) > 1:
@@ -160,6 +187,56 @@ def parse_red_zone_policy(content: str) -> Optional[str]:
     if val in VALID_RED_ZONE_POLICIES:
         return val
     return "deny"
+
+
+def parse_sanction_authorized_actors(boundaries_path: Any) -> FrozenSet[str]:
+    """Parse Sanction-Authorized-Actors directive from boundaries.md (path or content).
+
+    Recognizes (outside Markdown fenced code blocks):
+    - ``Sanction-Authorized-Actors: actor1, actor2`` (case-insensitive key)
+    - ``<!-- Sanction-Authorized-Actors: actor1, actor2 -->``
+
+    Fail-closed semantics:
+    - Absent directive: returns default ``SANCTION_AUTHORIZED_ACTORS`` (backwards compatible).
+    - Duplicate directives or empty/malformed values: returns ``frozenset()`` (none authorized).
+    """
+    if isinstance(boundaries_path, Path):
+        try:
+            content = boundaries_path.read_text(encoding="utf-8")
+        except OSError:
+            return frozenset()
+    elif isinstance(boundaries_path, str):
+        if "\n" not in boundaries_path and "\r" not in boundaries_path and len(boundaries_path) < 512:
+            candidate = Path(boundaries_path)
+            if candidate.is_file():
+                try:
+                    content = candidate.read_text(encoding="utf-8")
+                except OSError:
+                    return frozenset()
+            else:
+                content = boundaries_path
+        else:
+            content = boundaries_path
+    else:
+        return frozenset()
+
+    raw_values = _extract_directive_values(
+        content, _SANCTION_ACTORS_HTML_RE, _SANCTION_ACTORS_LINE_RE
+    )
+    if not raw_values:
+        return SANCTION_AUTHORIZED_ACTORS
+    if len(raw_values) > 1:
+        return frozenset()
+
+    raw = raw_values[0].strip()
+    if not raw:
+        return frozenset()
+    tokens = [tok.strip() for tok in re.split(r"[,\s]+", raw) if tok.strip()]
+    if not tokens:
+        return frozenset()
+    if any(not _SANCTION_ACTOR_TOKEN_RE.fullmatch(tok) for tok in tokens):
+        return frozenset()
+    return frozenset(tokens)
 
 
 def _is_command_line(line_str: str) -> bool:
@@ -212,7 +289,7 @@ def parse_boundaries(content: str) -> Dict[str, List[str]]:
 
     for line in content.splitlines():
         line_str = line.strip()
-        if _is_red_zone_policy_line(line_str):
+        if _is_red_zone_policy_line(line_str) or _is_sanction_actors_line(line_str):
             continue
 
         # Zone header detection
@@ -924,7 +1001,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     f"(sanction: {sanction.get('base_sha')}, diff base: {sanction_base}); "
                     "a new push invalidates older sanctions"
                 )
-            elif sanction.get("authorized_by") not in SANCTION_AUTHORIZED_ACTORS:
+            elif sanction.get("authorized_by") not in parse_sanction_authorized_actors(boundaries_path):
                 reject_reason = "sanction authorized_by is not an authorized maintainer"
             elif sanction_actor != sanction.get("authorized_by"):
                 reject_reason = "push actor does not match the sanction's authorized maintainer"
