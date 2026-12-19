@@ -494,6 +494,22 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Stage explicit paths/hunks for 4 commits, close step before Commit 4, verify gates and HEAD battery, ack packet and report to dispatcher
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 13:51] **Assignment 27:** A/B/C matrix pilot — live run round 2 (variant C rebuild; six fresh executors, one model, identical rights)
+  - plan: n/a
+  - mode: route
+  - status: closed — 3 of 3 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 13:51] Step 485: Sandbox rebuild after round-1 contamination (variant C): block store regenerated pre-A24 (DL-10 replaced, spans resliced, leak markers 0), roadmap item 3 scrubbed to design-neutral, matrix harness assertion adapted (20/20), six history-less single-commit clones built and verified
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 13:51] Step 486: Round 2 launched and collected: six executor chats on runs2 clones with verbatim round-1 packets; 6/6 final reports — genuine RED-first everywhere, battery 1834–1835 rc 0, boundary rc 0, ledger refusals documented fail-closed, independent trees match reports exactly
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 13:51] Step 487: Pilot scored against the hidden 8-item consequences list: every item surfaced by every run; prescribed-reading cost A≈293KB vs B≈25–35KB vs C≈26–47KB (phase assembly 6.6KB); refusal criterion not met — verdict drafted for owner
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 13:55] **Assignment 28:** Pilot stage 2 — observations-only-consequences task (X: three regimes) and wrong-map case (Y: matrix regime with a planted false block)
+  - plan: n/a
+  - mode: route
+  - status: closed — 4 of 4 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 13:55] Step 488: Findings fixed: two observation rows (orchestration - archived-session zombie turns and app-server recovery; architecture - pilot round 2 verdict, matrix gaps, store staleness, LEDGER-directive fix)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 13:58] Step 489: Stage 2 built and launched: four sandboxes (XA/XB/XC on the matcher-wiring task under regimes A/B/C; YC on the round-2 watch task under regime C with a planted false DL-12 sentence) from the clean base; sandbox Assignments opened per the LEDGER-directive fix; YC harness 20/20 and watch class 15/15 green after planting
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 14:49] Step 492: Stage 2 collected and scored: 4/4 final reports (XA/XB/XC on the matcher task under regimes A/B/C; YC on the watch task with the planted false DL-12); all gates green (batteries 1831, 1835, 1833, 1834 rc 0; boundary rc 0 everywhere); LEDGER directive fulfilled for the first time - sandbox Assignment 24, Step 477 in every run, telemetry rows landed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 14:49] Step 493: Stage 2 verdict: refusal criterion not met in any of the four runs; the matrix regime survived a planted false map entry with evidence-based rejection; all three X regimes surfaced the fullmatch, inner-name and snapshot-at-session-start facts; bonus - three real live defects found with TDD fixes (case-variant matcher routing, guard-parity bypass, install-surface session-guard absence plus README 3.8 ambiguity)
 
 
 
