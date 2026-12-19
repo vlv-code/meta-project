@@ -627,6 +627,79 @@ Before starting work, every agent MUST review the active task list and, if neces
   - status: closed — 1 of 1 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:36] Step 516: Restructure W7 in roadmap 12.7 into the three stable-ID iterations and align the matrix weak-spot entry
 
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:39] **Assignment 38:** W6: the rotation confirmation covers the whole operation (R1) - both plans before the first write, one fingerprint, the expect gate before any write, convergence for the observations half
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: open — 12 of 13 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:39] Step 517: W6 RED - the full-operation gate tests (wrong expect leaves observations and archive byte-identical, observation-only change, month change, retention change, unreadable tasks, convergence without duplicates, re-apply no-op, coverage named)
+  - goal: the contracts of roadmap 12.7 W6 written red before any implementation exists
+  - decided: tests live in a new class of tests/test_compact_memory.py; every call pins both input paths (the call-site hygiene lock)
+  - done: n/a
+  - open: n/a
+  - next: write the tests, run the module, confirm each new test is red for the right reason - dispatcher zc-main
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:43] Step 518: W6 GREEN - both plans before the first write, the whole-operation fingerprint, the expect gate and both locks before any write, convergence for the observations half
+  - goal: every test of the module green with the new contracts, nothing else in the battery moved
+  - decided: the fingerprint covers the new text of both primary files, both archive additions, the archive names with the month and the retention parameters; the earlier content of an archive stays outside the coverage on purpose (the convergence depends on it); locks in the fixed order observations then tasks, held for the whole gated write
+  - done: n/a
+  - open: n/a
+  - next: implement in scripts/compact_memory.py, run the module and the full battery - dispatcher zc-main
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 02:17] Step 519: W6 fix round on the verifier's findings - paths bound into the fingerprint, unconditional deduplicated locks, archive preflight before the gate, atomic primary writes, then the pipes encoding
+  - goal: the verifier's two should-fix findings closed RED-first, the cheap notes closed or recorded, the rest re-verified by the same verifier
+  - decided: dispatcher executes this round directly: the fixes are small and bound to the code just written; from W7.1 on execution is delegated to a subagent with a separate verifier (owner question of 2026-12-20)
+  - done: n/a
+  - open: n/a
+  - next: RED tests for F1 F2 F3 F5 F9 F10, fixes, module and battery, re-verification, docs and ledger tail - dispatcher zc-main
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 02:55] Step 520: W6 hygiene round - stale temp files swept by the next apply, a failed write refuses with an envelope, a real held-locks test; then the knowledge tail and the packets to the roles
+  - goal: the verifier's PASS made clean: its one should-fix closed, the notes recorded as residuals, W6 handed to the Guardian for acceptance and to the Steward for commit by packet
+  - decided: no third subagent round: the formal acceptance belongs to the Guardian role by packet (owner workflow of 2026-12-20)
+  - done: n/a
+  - open: n/a
+  - next: RED tests, fixes, module and battery, knowledge tail, ledger, packets - dispatcher zc-main
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 03:04] Step 521: Routing: W6 acceptance to the Quality Guardian by packet (route mode) - independent RED replay, the assessor's refusal matrix, lock and write audit, gates
+  - goal: an independent acceptance verdict on W6 from the role that owns it, before any commit
+  - decided: the dispatcher's review assistant was a review aid inside the dispatcher's own duty; the acceptance belongs to the Guardian role by packet (owner workflow of 2026-12-20); implementation stays in the working tree uncommitted until the verdict
+  - done: n/a
+  - open: n/a
+  - next: send the packet, deliver into the Guardian chat, wait within the budget - executor: agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 03:15] Step 522: W6 independent acceptance - RED replay, refusal matrix 17/17, lock and write audit, gates green; verdict PASS WITH FINDINGS (two low)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 03:17] Step 523: Routing: W6 rework 1 to the Lead Developer by packet (route mode) - refuse an invocation that names one file for both inputs, RED first
+  - goal: the Guardian's finding 1 closed by the role that owns implementation, before the commit
+  - decided: fail-closed refusal on resolved-path identity, before any lock or write; the existing same-file lock test is replaced by the refusal contract
+  - done: n/a
+  - open: n/a
+  - next: send the rework packet (attempt 1), deliver into the Lead Developer chat, wait within the budget - executor: agent-dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 03:19] Step 524: W6 rework 1: refuse one file named for both inputs (Guardian finding 1), RED first
+  - goal: Replace the defect-pinning lock test with the refusal contract (rc 1, envelope, byte-identical file, no archive, no lock, both modes, resolved-path identity incl. relative-vs-absolute spelling) and add the fail-closed refusal to compact_memory before any lock or write; gates: pattern run, full battery, boundary --diff HEAD --allow-red-zone; only the two W6 files
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED captured, then the refusal fix, then GREEN and the three gates, then step done + report packet + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 03:38] Step 525: Routing: W6 rework 2 to the Lead Developer by packet (route mode) - two hard links to one file refuse too (identity by file, not by spelled path), RED first
+  - goal: Close the finding-1 family for good: a file reachable under two names must not be planned as two inputs (the dispatcher's probes: W6 rc 0 with the tasks name keeping all 8 observation rows, HEAD keeps 3)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (5 x 5 min), egress cross-check, then the Guardian re-acceptance of rework 1 + 2, then the Steward commit packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 03:40] Step 526: W6 rework 2: refuse one file under two names (hard links) - samefile identity probe after the resolved-path refusal
+  - goal: Guardian finding 1 family, second layer: two directory entries of one file resolve to distinct paths, so the write phase replaces the same file twice under two names; add the os.path.samefile probe (OSError is not a refusal, _read_input owns missing inputs) with a real-hard-link RED test; gates: pattern run, full battery, boundary --allow-red-zone; only the two W6 files
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED captured on current code (expected 0 != 1), then the probe fix, then GREEN and the three gates, then step close + report + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 03:57] Step 527: Routing: W6 re-acceptance of rework 1 and 2 to the Quality Guardian by packet (route mode) - RED replay, the identity family as a refusal matrix, rulings on the envelope code and the residuals
+  - goal: Close the Guardian finding 1 loop: an independent verdict on the two rework rounds before the commit
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the verdict (watcher plus WaitSessions), egress cross-check, then the Steward commit packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 04:07] Step 528: W6 re-acceptance of rework 1 and 2 - finding 1 closed; identity matrix 13/13, RED replay per-guard, gates green; verdict PASS
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 04:09] Step 529: Routing: W6 commit to the GitHub Steward by packet (route mode) - two local commits, the ag-main Assignment 26 rows stay unstaged, no push
+  - goal: Land W6 on dev locally: the code commit with its Decision-RTL and the knowledge tail, without touching another installation's uncommitted rows
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 38, report to the owner
+
 
 
 ---
