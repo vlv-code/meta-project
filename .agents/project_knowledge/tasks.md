@@ -621,6 +621,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - status: closed — 1 of 1 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:27] Step 515: Record the owner's decision on main protection in roadmap 12.7 (no action) and commit it locally
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:36] **Assignment 37:** W7 restructured to stable IDs - three iterations per the owner's word of 2026-12-20 (resolver, observation record IDs, anchors)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:36] Step 516: Restructure W7 in roadmap 12.7 into the three stable-ID iterations and align the matrix weak-spot entry
+
 
 
 ---
