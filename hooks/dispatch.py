@@ -340,6 +340,18 @@ def _emit_response(
     sys.stdout.flush()
 
 
+def _echo_deny_reason(harness: str, reason: str) -> None:
+    """A21 G1 (packet h-53c2bd29016c): the Tier 2 deny text must reach a
+    blocked model. ZCode and Claude Code surface only the stderr of an exit-2
+    hook run and never see the stdout JSON carrying the reason, so the
+    permissionDecisionReason is echoed to stderr BEFORE the exit 2, beside
+    the unchanged JSON. The allow path, every other harness and every other
+    guard keep the old shape: stderr stays empty there."""
+    if harness.strip().lower() in ("claude-code", "zcode") and reason:
+        sys.stderr.write(reason + "\n")
+        sys.stderr.flush()
+
+
 def _handle_session_start(
     repo_root: Optional[Path],
     harness: str,
@@ -486,9 +498,23 @@ def _handle_session_start(
     if conversation_id:
         try:
             _identity = _load_shared("verify_identity", repo_root)
+            _hosted_check = (
+                getattr(_identity, "has_hosted_antigravity_installation", None)
+                if _identity is not None
+                else None
+            )
+            _load_reg = (
+                getattr(_identity, "load_registry", None)
+                if _identity is not None
+                else None
+            )
+            _is_hosted_ag = False
+            if callable(_load_reg) and callable(_hosted_check):
+                _reg, _ = _load_reg(repo_root)
+                _is_hosted_ag = bool(_hosted_check(_reg))
             _resolver = (
                 getattr(_identity, "resolve_conversation_identity", None)
-                if _identity is not None
+                if _identity is not None and _is_hosted_ag
                 else None
             )
             if callable(_resolver):
@@ -884,6 +910,48 @@ def _session_tool_call(payload: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
     return None
 
 
+def _unwrap_deferred_call(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """A deferred-call payload rewritten into the shape of its direct call.
+
+    The session guard unwraps on its own path (`_session_tool_call`); this
+    carries the same unwrap over the whole pre-tool-use flow, so every guard
+    - the read-tool pass, the Bash, token and carrier guards, the ledger
+    guard and the boundary gate - judges a wrapped call exactly as its direct
+    form (the parity lock: TestWaveUTier2GuardDeferredParity). The payload is
+    rewritten once: `tool_name` (and its twin) to the inner name, `tool_input`
+    (and its twin) to the inner input, the camelCase `toolCall` mirroring both
+    when it is there. A payload that is no wrapper, and a wrapper without an
+    inner name, come back unchanged: the unknown shape stays with the session
+    guard, its only reader, and the fail-closed rules of the direct form are
+    never widened by a guess."""
+    if not isinstance(payload, dict):
+        return payload
+    if _extract_tool_name(payload).strip().lower() not in SESSION_WRAPPER_NAMES:
+        return payload
+    tool_input = _extract_tool_input(payload)
+    inner = tool_input.get("name")
+    inner = inner.strip() if isinstance(inner, str) else ""
+    if not inner:
+        return payload
+    nested = tool_input.get("input")
+    effective = nested if isinstance(nested, dict) else tool_input
+    rewritten = dict(payload)
+    for key in ("tool_name", "toolName"):
+        if key in rewritten:
+            rewritten[key] = inner
+    for key in ("tool_input", "toolInput"):
+        if key in rewritten:
+            rewritten[key] = effective
+    tool_call = rewritten.get("toolCall")
+    if isinstance(tool_call, dict):
+        tool_call = dict(tool_call)
+        tool_call["name"] = inner
+        if "args" in tool_call:
+            tool_call["args"] = effective
+        rewritten["toolCall"] = tool_call
+    return rewritten
+
+
 def _session_caller_id(payload: Any) -> Optional[str]:
     """The id of the calling chat: the payload first, then the hook
     environment. None when no source names it."""
@@ -1177,6 +1245,58 @@ def _chain_can_run(
     return resolve_mode(probe, installation_id).get("mode") == "chain"
 
 
+def _resolve_task_mode(
+    repo_root: Path,
+    context: Dict[str, Any],
+    packets: List[Dict[str, Any]],
+    anchor: Optional[Dict[str, Any]],
+) -> str:
+    """Resolve effective task mode (open Assignment -> first packet -> installation -> route)."""
+    registry = context["registry"]
+    installation_id = context["installation_id"]
+    resolve_mode = context["resolve_mode"]
+    mode = _open_assignment_mode(repo_root, context["assignment_rows"], context["assignment_mode"])
+    if mode is None:
+        if anchor is not None and anchor.get("mode") in ("route", "chain"):
+            mode = anchor["mode"]
+        else:
+            resolved = resolve_mode(registry, installation_id)
+            mode = (
+                resolved.get("mode")
+                if isinstance(resolved, dict) and resolved.get("mode") in ("route", "chain")
+                else "route"
+            )
+    if mode == "chain" and not _chain_can_run(
+        registry, context["installations"], context["installation"], installation_id, resolve_mode
+    ):
+        mode = "route"
+    return mode
+
+
+def _recorded_dispatcher_chat(launch: Any, dispatcher_role: str) -> Optional[str]:
+    roles = launch.get("roles") if isinstance(launch, dict) else None
+    entry = roles.get(dispatcher_role) if isinstance(roles, dict) else None
+    sid = entry.get("session_id") if isinstance(entry, dict) else None
+    return sid if isinstance(sid, str) and sid else None
+
+
+def _collect_recorded_role_ids(
+    repo_root: Path, registry: Dict[str, Any], launch_record: Any
+) -> set:
+    ids: set = set()
+    installations = registry.get("installations") if isinstance(registry, dict) else None
+    if not (isinstance(installations, dict) and callable(launch_record)):
+        return ids
+    for inst_id in installations:
+        try:
+            _rp, _rep, launch = launch_record(repo_root, inst_id)
+        except Exception:
+            continue
+        for sid in _launch_session_ids(launch):
+            ids.add(sid)
+    return ids
+
+
 def _session_guard_decision(
     repo_root: Path, payload: Any, name: str, tool_input: Dict[str, Any]
 ) -> Optional[str]:
@@ -1196,7 +1316,6 @@ def _session_guard_decision(
     registry = context["registry"]
     installation_id = context["installation_id"]
     launch = context["launch"]
-    resolve_mode = context["resolve_mode"]
     dispatcher_role = context["dispatcher_role"]
 
     label = _extract_tool_name(payload) or "the call"
@@ -1209,46 +1328,20 @@ def _session_guard_decision(
     packets = _chain_packets(repo_root, context["role_id"])
     dispatcher_actor = context["recorded_dispatcher"](registry, installation_id)
     anchor = next(
-        (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, context["dispatcher_role"], installation_id)),
+        (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, dispatcher_role, installation_id)),
         None,
     )
-    mode = _open_assignment_mode(repo_root, context["assignment_rows"], context["assignment_mode"])
-    if mode is None:
-        # The fallback: the dispatcher's first packet (rule T2), else the installation
-        if anchor is not None and anchor.get("mode") in ("route", "chain"):
-            mode = anchor["mode"]
-        else:
-            resolved = resolve_mode(registry, installation_id)
-            mode = resolved.get("mode") if isinstance(resolved, dict) and resolved.get("mode") in ("route", "chain") else "route"
-    if mode == "chain" and not _chain_can_run(
-        registry, context["installations"], context["installation"], installation_id, resolve_mode
-    ):
-        mode = "route"
+    mode = _resolve_task_mode(repo_root, context, packets, anchor)
 
     if name not in SESSION_TARGET_TOOLS and name not in SESSION_RIDE_TOOLS:
         return SESSION_GUARD_PREFIX + (
             f"{label} stays with the intake dispatcher and the deployment flows in every mode; "
             "a role chat is denied it (chain-protocol.md)."
         )
+    dispatcher_chat = _recorded_dispatcher_chat(launch, dispatcher_role)
     if mode != "chain":
-        # The route doorbell (packet h-9e4356c41ae9, Lane D): under route a
-        # launched role chat keeps the full denial EXCEPT the two target
-        # tools whose SOLE target is the intake dispatcher's recorded chat -
-        # the report doorbell (prompt = packet id + subject; the packet
-        # itself stays the payload in the inbox and the doorbell never
-        # substitutes it). The dispatcher chat is the chain branch's own
-        # resolution below: launch.roles[dispatcher_role].session_id of the
-        # caller's launch record. Every other target, every other tool, an
-        # unrecorded dispatcher chat: denied exactly as before (fail closed).
         if name in SESSION_TARGET_TOOLS:
             targets = _target_session_ids(tool_input)
-            dispatcher_record = (launch.get("roles") if isinstance(launch, dict) else None) or {}
-            dispatcher_entry = dispatcher_record.get(dispatcher_role)
-            dispatcher_chat = (
-                dispatcher_entry.get("session_id")
-                if isinstance(dispatcher_entry, dict)
-                else None
-            )
             if (
                 targets
                 and isinstance(dispatcher_chat, str) and dispatcher_chat
@@ -1270,12 +1363,6 @@ def _session_guard_decision(
         )
     peers = _roster_peers(packets, anchor, launch)
     admitted = set(peers)
-    dispatcher_record = (launch.get("roles") if isinstance(launch, dict) else None) or {}
-    dispatcher_chat = (
-        dispatcher_record.get(dispatcher_role, {}).get("session_id")
-        if isinstance(dispatcher_record.get(dispatcher_role), dict)
-        else None
-    )
     if isinstance(dispatcher_chat, str) and dispatcher_chat:
         admitted.add(dispatcher_chat)
     if any(target not in admitted for target in targets):
@@ -1302,6 +1389,81 @@ def _session_guard_reason(repo_root: Path, payload: Any, name: str, tool_input: 
         return SESSION_GUARD_PREFIX + (
             f"the check stopped on an internal error ({type(exc).__name__}); an unchecked "
             "session-tool call is denied (fail closed). Report it to the intake dispatcher."
+        )
+
+
+SEND_MESSAGE_GUARD_PREFIX = "Meta-Project send_message guard: "
+
+
+def _send_message_guard_denies(
+    repo_root: Path, payload: Any, tool_input: Dict[str, Any]
+) -> Optional[str]:
+    """Antigravity PreToolUse guard for built-in ``send_message``.
+
+    Critical subagent safety: when Recipient is NOT a recorded role chat in
+    launch.roles (e.g. a transient subagent created by invoke_subagent), allow.
+    Recorded role chats may send to the recorded dispatcher chat in any mode,
+    never to another recorded role chat in route mode, and only to active roster
+    peers in chain mode."""
+    context, reason = _role_chat_subject(repo_root, payload, "send_message")
+    if context is None:
+        if reason is not None and reason.startswith(SESSION_GUARD_PREFIX):
+            return SEND_MESSAGE_GUARD_PREFIX + reason[len(SESSION_GUARD_PREFIX) :]
+        return reason
+
+    raw_recipient = tool_input.get("Recipient") if "Recipient" in tool_input else tool_input.get("recipient")
+    recipient = raw_recipient.strip() if isinstance(raw_recipient, str) else ""
+    if not recipient:
+        return SEND_MESSAGE_GUARD_PREFIX + (
+            "send_message names no Recipient session id, so the target cannot be verified "
+            "(fail closed)."
+        )
+
+    store = _load_shared("handoff_channel", repo_root)
+    launch_record = getattr(store, "_launch_record", None)
+    recorded_role_ids = _collect_recorded_role_ids(repo_root, context["registry"], launch_record)
+    if recipient not in recorded_role_ids:
+        return None  # transient subagent or unrecorded conversation — never blocked
+
+    launch = context["launch"]
+    dispatcher_role = context["dispatcher_role"]
+    dispatcher_chat = _recorded_dispatcher_chat(launch, dispatcher_role)
+    if dispatcher_chat and recipient == dispatcher_chat:
+        return None  # route doorbell / chain escalation / egress to dispatcher
+
+    packets = _chain_packets(repo_root, context["role_id"])
+    dispatcher_actor = context["recorded_dispatcher"](context["registry"], context["installation_id"])
+    anchor = next(
+        (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, dispatcher_role, context["installation_id"])),
+        None,
+    )
+    mode = _resolve_task_mode(repo_root, context, packets, anchor)
+    if mode != "chain":
+        return SEND_MESSAGE_GUARD_PREFIX + (
+            "send_message to another recorded role chat is denied in route mode: packets "
+            "reach other roles through the intake dispatcher. Store the packet with "
+            "python scripts/handoff_channel.py send."
+        )
+
+    peers = _roster_peers(packets, anchor, launch)
+    if recipient in peers:
+        return None
+    return SEND_MESSAGE_GUARD_PREFIX + (
+        "send_message to a recorded role chat that is not in the active chain roster is "
+        "denied; stop and escalate to the intake dispatcher."
+    )
+
+
+def _send_message_guard_reason(
+    repo_root: Path, payload: Any, tool_input: Dict[str, Any]
+) -> Optional[str]:
+    """Fail-closed wrapper around ``_send_message_guard_denies``."""
+    try:
+        return _send_message_guard_denies(repo_root, payload, tool_input)
+    except Exception as exc:
+        return SEND_MESSAGE_GUARD_PREFIX + (
+            f"the check stopped on an internal error ({type(exc).__name__}); an unchecked "
+            "send_message call is denied (fail closed)."
         )
 
 
@@ -1862,6 +2024,143 @@ def _monopoly_in_tokens(tokens: List[str], executor_on_line: bool) -> bool:
     return False
 
 
+_HEREDOC_OPEN_RE = re.compile(
+    r"<<(-)?[ \t]*(?:'([^'\r\n]+)'|\"([^\"\r\n]+)\"|([A-Za-z_][A-Za-z0-9_.-]*))"
+)
+
+
+def _iter_dollar_paren_exprs(text: str) -> List[str]:
+    """Extract content of $(...) command substitutions with balanced parens."""
+    exprs: List[str] = []
+    idx = 0
+    length = len(text)
+    while idx < length - 1:
+        if text[idx] == "$" and text[idx + 1] == "(":
+            start = idx + 2
+            depth = 1
+            pos = start
+            quote: Optional[str] = None
+            while pos < length and depth > 0:
+                ch = text[pos]
+                if quote is not None:
+                    if ch == quote:
+                        quote = None
+                elif ch in ("'", '"'):
+                    quote = ch
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        exprs.append(text[start:pos])
+                        idx = pos + 1
+                        break
+                pos += 1
+            else:
+                exprs.append(text[start:])
+                break
+            continue
+        idx += 1
+    return exprs
+
+
+def _strip_here_blocks(text: str) -> Tuple[str, List[Tuple[str, str]]]:
+    """Mask PowerShell here-strings (@'...'@, @"..."@) and POSIX heredocs
+    (<<EOF...EOF), returning (masked_text, [(body, mode), ...]).
+
+    Modes:
+      - 'literal': single-quoted PowerShell here-string or quoted-delim heredoc
+      - 'ps_double': double-quoted PowerShell here-string
+      - 'sh_double': unquoted POSIX heredoc (may contain $(...) / `...`)
+      - 'exec': POSIX heredoc attached to a line carrying a shell executor
+    """
+    out: List[str] = []
+    blocks: List[Tuple[str, str]] = []
+    quote: Optional[str] = None
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote is not None:
+            out.append(ch)
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch == "@" and i + 1 < n and text[i + 1] in ("'", '"'):
+            prev = text[i - 1] if i > 0 else "\n"
+            if prev.isspace() or prev in "=(,;{|&":
+                qchar = text[i + 1]
+                j = i + 2
+                while j < n and text[j] in " \t":
+                    j += 1
+                if j < n and text[j : j + 2] == "\r\n":
+                    body_start = j + 2
+                elif j < n and text[j] == "\n":
+                    body_start = j + 1
+                else:
+                    body_start = -1
+                if body_start != -1:
+                    close_re = re.compile(
+                        r"\r?\n" + re.escape(qchar) + r"@(?=[ \t]*(?:\r?\n|[;|&)\}]|\Z))"
+                    )
+                    m_close = close_re.search(text, body_start)
+                    if m_close:
+                        body = text[body_start : m_close.start()]
+                        blocks.append(
+                            (body, "literal" if qchar == "'" else "ps_double")
+                        )
+                        out.append(" __HERESTR__ ")
+                        i = m_close.end()
+                        continue
+        if (
+            ch == "<"
+            and i + 1 < n
+            and text[i + 1] == "<"
+            and (i + 2 >= n or text[i + 2] != "<")
+            and (i == 0 or text[i - 1] != "<")
+        ):
+            m_hd = _HEREDOC_OPEN_RE.match(text, i)
+            if m_hd:
+                strip_tabs = bool(m_hd.group(1))
+                quoted_delim = (
+                    m_hd.group(2) is not None or m_hd.group(3) is not None
+                )
+                delim = m_hd.group(2) or m_hd.group(3) or m_hd.group(4)
+                eol_m = re.search(r"\r?\n", text[m_hd.end() :])
+                if eol_m:
+                    cmd_eol = m_hd.end() + eol_m.end()
+                    body_start = cmd_eol
+                    indent_pat = r"[ \t]*" if strip_tabs else r""
+                    close_pat = (
+                        r"(?:^|\r?\n)"
+                        + indent_pat
+                        + re.escape(delim)
+                        + r"[ \t]*(?=\r?\n|\Z)"
+                    )
+                    m_close = re.search(close_pat, text[body_start:])
+                    if m_close:
+                        close_abs_start = body_start + m_close.start()
+                        close_abs_end = body_start + m_close.end()
+                        line_start = text.rfind("\n", 0, i)
+                        line_text = text[line_start + 1 : cmd_eol]
+                        is_exec = _has_executor_token(_split_cmd_tokens(line_text))
+                        mode = (
+                            "exec"
+                            if is_exec
+                            else ("literal" if quoted_delim else "sh_double")
+                        )
+                        blocks.append((text[body_start:close_abs_start], mode))
+                        out.append(text[i:cmd_eol])
+                        i = close_abs_end
+                        continue
+        if ch in ("'", '"'):
+            quote = ch
+        out.append(ch)
+        i += 1
+    return "".join(out), blocks
+
+
 def _monopoly_in_text(
     text: str, depth: int = 0, executor_on_line: Optional[bool] = None
 ) -> bool:
@@ -1880,12 +2179,24 @@ def _monopoly_in_text(
     (`_BACKTICK_PAIR_RE`) — a single quote there is a literal in bash."""
     if depth > _MONOPOLY_SCAN_DEPTH:
         return False
-    tokens = _split_cmd_tokens(text)
+    masked, here_blocks = _strip_here_blocks(text)
+    tokens = _split_cmd_tokens(masked)
     if executor_on_line is None:
         executor_on_line = _has_executor_token(tokens)
     if _monopoly_in_tokens(tokens, executor_on_line):
         return True
-    for match in _QUOTED_SEGMENT_RE.finditer(text):
+    for body, mode in here_blocks:
+        if executor_on_line or mode == "exec":
+            if _monopoly_in_text(body, depth + 1, True):
+                return True
+        elif mode in ("ps_double", "sh_double"):
+            for expr in _iter_dollar_paren_exprs(body):
+                if _monopoly_in_text(expr, depth + 1, False):
+                    return True
+            for sub in _BACKTICK_PAIR_RE.finditer(body):
+                if _monopoly_in_text(sub.group(1), depth + 1, False):
+                    return True
+    for match in _QUOTED_SEGMENT_RE.finditer(masked):
         kind = _segment_kind(match)
         segment = match.groups()[kind] if kind >= 0 else ""
         if kind == _SEG_BACKTICK:
@@ -1906,7 +2217,7 @@ def _monopoly_in_text(
             for sub in _BACKTICK_PAIR_RE.finditer(segment):
                 if _monopoly_in_text(sub.group(1), depth + 1, executor_on_line):
                     return True
-        if not executor_on_line and not _segment_in_command_context(text, match.start()):
+        if not executor_on_line and not _segment_in_command_context(masked, match.start()):
             continue
         if _monopoly_in_text(segment, depth + 1, executor_on_line):
             return True
@@ -2030,12 +2341,24 @@ def _dump_name_in_text(
     them (`don't run ` + backtick + `env` + backtick + ` here, it's noisy`)."""
     if depth > _MONOPOLY_SCAN_DEPTH:
         return False
-    tokens = _split_cmd_tokens(text)
+    masked, here_blocks = _strip_here_blocks(text)
+    tokens = _split_cmd_tokens(masked)
     if executor_on_line is None:
         executor_on_line = _has_executor_token(tokens)
     if _dump_name_denies(tokens, executor_on_line):
         return True
-    for match in _QUOTED_SEGMENT_RE.finditer(text):
+    for body, mode in here_blocks:
+        if executor_on_line or mode == "exec":
+            if _dump_name_in_text(body, depth + 1, True):
+                return True
+        elif mode in ("ps_double", "sh_double"):
+            for expr in _iter_dollar_paren_exprs(body):
+                if _dump_name_in_text(expr, depth + 1, False):
+                    return True
+            for sub in _BACKTICK_PAIR_RE.finditer(body):
+                if _dump_name_in_text(sub.group(1), depth + 1, False):
+                    return True
+    for match in _QUOTED_SEGMENT_RE.finditer(masked):
         kind = _segment_kind(match)
         segment = match.groups()[kind] if kind >= 0 else ""
         if kind == _SEG_BACKTICK:
@@ -2057,9 +2380,9 @@ def _dump_name_in_text(
                 if _dump_name_in_text(sub.group(1), depth + 1, executor_on_line):
                     return True
         if not executor_on_line:
-            if _segment_before_is_separator(text, match.start()):
+            if _segment_before_is_separator(masked, match.start()):
                 continue  # R21: a command-word segment — the flat scan saw it
-            if not _segment_in_command_context(text, match.start()):
+            if not _segment_in_command_context(masked, match.start()):
                 continue
         if _dump_name_in_text(segment, depth + 1, executor_on_line):
             return True
@@ -2152,15 +2475,9 @@ def _agentapi_guard_denies(repo_root: Path, payload: Any, cmd_str: str) -> Optio
         )
 
     store = _load_shared("handoff_channel", repo_root)
-    identity = _load_shared("verify_identity", repo_root)
     common = _load_shared("_common", repo_root)
-    ledger = _load_shared("record_step", repo_root)
     launch_record = getattr(store, "_launch_record", None)
-    recorded_dispatcher = getattr(store, "_recorded_dispatcher_actor", None)
-    resolve_mode = getattr(identity, "resolve_interaction_mode", None)
     dispatcher_role = getattr(common, "DISPATCHER_ROLE_ID", None)
-    assignment_rows = getattr(ledger, "find_assignment_rows", None)
-    assignment_mode = getattr(ledger, "assignment_mode", None)
 
     registry = _read_json_file(repo_root / ".agents" / "meta-project.json")
     installations = registry.get("installations") if isinstance(registry, dict) else None
@@ -2190,66 +2507,23 @@ def _agentapi_guard_denies(repo_root: Path, payload: Any, cmd_str: str) -> Optio
 
     if subject is None:
         return AGENTAPI_GUARD_PREFIX + (
-            "no manage report launch section records this conversation id, so the caller is "
-            "treated as a role chat (fail closed): the agentapi commands new-conversation and "
-            "send-message are the intake dispatcher's monopoly. Store the packet with python "
-            "scripts/handoff_channel.py send; the dispatcher pushes it."
+            "no manage report launch section records this conversation id, so direct agentapi "
+            "CLI calls (new-conversation, send-message) from unrecorded chats are denied fail closed "
+            "as the intake dispatcher's monopoly. Initial bootstrap uses python "
+            "scripts/handoff_channel.py push; role chats store packets with python "
+            "scripts/handoff_channel.py send for the dispatcher to push."
         )
 
-    installation_id, role_id, _launch, installation = subject
+    installation_id, role_id, _launch, _installation = subject
     if role_id == dispatcher_role:
         return None  # the monopoly holder
 
-    mode: Optional[str] = None
-    if callable(assignment_rows) and callable(assignment_mode):
-        try:
-            mode = _open_assignment_mode(repo_root, assignment_rows, assignment_mode)
-        except Exception:
-            mode = None
-    if mode is None:
-        try:
-            packets = _chain_packets(repo_root, role_id)
-        except Exception:
-            packets = []
-        dispatcher_actor = None
-        if callable(recorded_dispatcher):
-            try:
-                dispatcher_actor = recorded_dispatcher(registry, installation_id)
-            except Exception:
-                dispatcher_actor = None
-        anchor = next(
-            (
-                doc
-                for doc in packets
-                if _is_first_packet(doc, dispatcher_actor, dispatcher_role, installation_id)
-            ),
-            None,
-        )
-        if anchor is not None and anchor.get("mode") in ("route", "chain"):
-            mode = anchor["mode"]
-    if mode is None and callable(resolve_mode):
-        try:
-            resolved = resolve_mode(registry, installation_id)
-            if isinstance(resolved, dict) and resolved.get("mode") in ("route", "chain"):
-                mode = resolved["mode"]
-        except Exception:
-            mode = None
-    if mode is None:
-        mode = "route"
-    if mode == "chain":
-        try:
-            if not _chain_can_run(registry, installations, installation, installation_id, resolve_mode):
-                mode = "route"
-        except Exception:
-            mode = "route"
-    if mode != "chain":
-        return AGENTAPI_GUARD_PREFIX + (
-            "a role conversation in route mode does not run the agentapi commands "
-            "new-conversation or send-message: they are the intake dispatcher's monopoly "
-            "(prompt rule 5), and packets reach other roles through the dispatcher. Store the "
-            "packet with python scripts/handoff_channel.py send."
-        )
-    return None
+    return AGENTAPI_GUARD_PREFIX + (
+        "a role conversation does not run the agentapi commands new-conversation or send-message "
+        "in route or chain mode: they are the intake dispatcher's monopoly (prompt rule 5). Store "
+        "the packet with python scripts/handoff_channel.py send (under Antigravity chain, notify "
+        "roster peers via built-in send_message)."
+    )
 
 
 def _agentapi_guard_reason(repo_root: Path, payload: Any, cmd_str: str) -> Optional[str]:
@@ -2261,6 +2535,173 @@ def _agentapi_guard_reason(repo_root: Path, payload: Any, cmd_str: str) -> Optio
             f"the check stopped on an internal error ({type(exc).__name__}); an unchecked "
             "agentapi call is denied (fail closed). Report it to the intake dispatcher."
         )
+
+
+_GIT_GLOBAL_VALUE_FLAGS = frozenset(
+    {
+        "-C",
+        "-c",
+        "--git-dir",
+        "--work-tree",
+        "--namespace",
+        "--super-prefix",
+        "--exec-path",
+        "--config-env",
+    }
+)
+_GIT_COMMIT_VALUE_FLAGS = frozenset(
+    {
+        "-m",
+        "--message",
+        "-F",
+        "--file",
+        "-C",
+        "--reuse-message",
+        "-c",
+        "--reedit-message",
+        "--fixup",
+        "--squash",
+        "--author",
+        "--date",
+        "-t",
+        "--template",
+        "--cleanup",
+        "-u",
+        "--untracked-files",
+    }
+)
+_GIT_PUSH_VALUE_FLAGS = frozenset(
+    {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+)
+
+
+def _split_git_segments(tokens: List[str]) -> List[List[str]]:
+    segments: List[List[str]] = []
+    cur: List[str] = []
+    for tok in tokens:
+        if all(c in _SEPARATOR_CHARS for c in tok) or tok in ("(", ")", "$(", "{", "}", "<(", ">("):
+            if cur:
+                segments.append(cur)
+                cur = []
+            continue
+        cleaned = tok
+        for opener in ("$(", "(", "{", "&"):
+            if cleaned.startswith(opener) and len(cleaned) > len(opener):
+                if cur:
+                    segments.append(cur)
+                    cur = []
+                cleaned = cleaned[len(opener) :]
+        ends_group = cleaned.endswith((")", "}")) and len(cleaned) > 1
+        if ends_group:
+            cur.append(cleaned.rstrip(")}"))
+            segments.append(cur)
+            cur = []
+        else:
+            cur.append(cleaned)
+    if cur:
+        segments.append(cur)
+    return segments
+
+
+def _git_bypass_in_segment(seg: List[str]) -> Optional[str]:
+    idx = 0
+    n = len(seg)
+    while idx < n:
+        tok = seg[idx]
+        low = tok.lower()
+        if _is_assignment_word(tok) or _is_launcher(tok) or low in _KEYWORDS or low in {"env", "@"}:
+            idx += 1
+            continue
+        break
+    if idx >= n or _token_basename(seg[idx].lstrip("@")) != "git":
+        return None
+    idx += 1
+    while idx < n:
+        tok = seg[idx]
+        if tok in _GIT_GLOBAL_VALUE_FLAGS:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        break
+    if idx >= n:
+        return None
+    subcmd = seg[idx].lower()
+    idx += 1
+    if subcmd == "commit":
+        while idx < n:
+            tok = seg[idx]
+            if tok in _GIT_COMMIT_VALUE_FLAGS:
+                idx += 2
+                continue
+            if tok == "--no-verify" or tok == "-n" or (
+                tok.startswith("-") and not tok.startswith("--") and "n" in tok[1:]
+            ):
+                return "Bypassing pre-commit checks with 'git commit --no-verify' is denied by Meta-Project policy"
+            idx += 1
+    elif subcmd == "push":
+        while idx < n:
+            tok = seg[idx]
+            if tok in _GIT_PUSH_VALUE_FLAGS:
+                idx += 2
+                continue
+            if (
+                tok in ("--force", "-f", "--force-with-lease")
+                or tok.startswith("--force-with-lease=")
+                or (tok.startswith("-") and not tok.startswith("--") and "f" in tok[1:])
+            ):
+                return "Force-pushing with 'git push --force' is denied by Meta-Project policy"
+            idx += 1
+    return None
+
+
+def _git_bypass_denies(
+    text: str, depth: int = 0, executor_on_line: Optional[bool] = None
+) -> Optional[str]:
+    if depth > _MONOPOLY_SCAN_DEPTH:
+        return None
+    masked, here_blocks = _strip_here_blocks(text)
+    tokens = _split_cmd_tokens(masked)
+    if executor_on_line is None:
+        executor_on_line = _has_executor_token(tokens)
+    for seg in _split_git_segments(tokens):
+        reason = _git_bypass_in_segment(seg)
+        if reason:
+            return reason
+    for body, mode in here_blocks:
+        if executor_on_line or mode == "exec":
+            reason = _git_bypass_denies(body, depth + 1, True)
+            if reason:
+                return reason
+        elif mode in ("ps_double", "sh_double"):
+            for expr in _iter_dollar_paren_exprs(body):
+                reason = _git_bypass_denies(expr, depth + 1, False)
+                if reason:
+                    return reason
+            for sub in _BACKTICK_PAIR_RE.finditer(body):
+                reason = _git_bypass_denies(sub.group(1), depth + 1, False)
+                if reason:
+                    return reason
+    for match in _QUOTED_SEGMENT_RE.finditer(masked):
+        kind = _segment_kind(match)
+        segment = match.groups()[kind] if kind >= 0 else ""
+        if kind == _SEG_BACKTICK:
+            reason = _git_bypass_denies(segment, depth + 1, executor_on_line)
+            if reason:
+                return reason
+            continue
+        if kind == _SEG_DOUBLE:
+            for sub in _BACKTICK_PAIR_RE.finditer(segment):
+                reason = _git_bypass_denies(sub.group(1), depth + 1, executor_on_line)
+                if reason:
+                    return reason
+        if not executor_on_line and not _segment_in_command_context(masked, match.start()):
+            continue
+        reason = _git_bypass_denies(segment, depth + 1, executor_on_line)
+        if reason:
+            return reason
+    return None
 
 
 def _handle_pre_tool_use(
@@ -2275,6 +2716,9 @@ def _handle_pre_tool_use(
         _emit_response(harness, "pre-tool-use", decision="allow")
         sys.exit(0)
 
+    # A deferred tool arrives wrapped: unwrap once, here, so that every guard
+    # below - the session guard included - judges the call as its direct form.
+    payload = _unwrap_deferred_call(payload)
     tool_name = _extract_tool_name(payload).lower()
 
     # Wave U lane U5 Tier 2: a recorded role chat loses every session tool
@@ -2284,7 +2728,16 @@ def _handle_pre_tool_use(
         reason = _session_guard_reason(repo_root, payload, session_call[0], session_call[1])
         if reason is not None:
             _emit_response(harness, "pre-tool-use", decision="deny", reason=reason)
+            _echo_deny_reason(harness, reason)  # A21 G1: the refusal must be visible
             sys.exit(0 if harness in ("gemini", "antigravity") else 2)
+
+    if harness == "antigravity" and tool_name == "send_message":
+        sm_reason = _send_message_guard_reason(repo_root, payload, _extract_tool_input(payload))
+        if sm_reason is not None:
+            _emit_response(harness, "pre-tool-use", decision="deny", reason=sm_reason)
+            sys.exit(0)
+        _emit_response(harness, "pre-tool-use", decision="allow", reason="Authorized send_message target")
+        sys.exit(0)
 
     # ADR #15 (Read Permissions vs Write Restrictions):
     # Read-only and non-mutating inspection tools are NEVER restricted by boundary gates,
@@ -2341,10 +2794,7 @@ def _handle_pre_tool_use(
         # above or pass the line.
         deny_reason: Optional[str] = None
         try:
-            if re.search(r"\bgit\s+commit\b.*(?:\s--no-verify\b|\s-n\b)", cmd_str):
-                deny_reason = "Bypassing pre-commit checks with 'git commit --no-verify' is denied by Meta-Project policy"
-            elif re.search(r"\bgit\s+push\b.*(?:\s--force\b|\s-f\b|--force-with-lease\b)", cmd_str):
-                deny_reason = "Force-pushing with 'git push --force' is denied by Meta-Project policy"
+            deny_reason = _git_bypass_denies(cmd_str)
         except Exception as exc:
             deny_reason = (
                 "Meta-Project policy: the git bypass check stopped on an internal error "
@@ -2412,6 +2862,7 @@ def _handle_pre_tool_use(
     reason = _ledger_guard_reason(repo_root, payload)
     if reason is not None:
         _emit_response(harness, "pre-tool-use", decision="deny", reason=reason)
+        _echo_deny_reason(harness, reason)  # A21 G1: the refusal must be visible
         sys.exit(0 if harness in ("gemini", "antigravity") else 2)
 
     # Load and parse boundaries.md

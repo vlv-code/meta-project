@@ -1138,5 +1138,58 @@ class TestProfilePathFilling(unittest.TestCase):
         self.assertIn("does not reveal", err)
 
 
+class TestConsumerFallbackAndTemplateFlag(unittest.TestCase):
+    """Item 5: sync_templates --prompts resolves consumer fallback templates
+    when templates/team/system_prompt.md is absent, and honors --template."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _run(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = sync_templates.main(["--repo-root", str(self.root), *args])
+        return rc, out.getvalue(), err.getvalue()
+
+    def _seed_stored(self, content: str):
+        stored = self.root / ".agents" / "team" / ROLE_DIR / "system_prompt.md"
+        stored.parent.mkdir(parents=True, exist_ok=True)
+        stored.write_bytes(_bytes(content))
+        return stored
+
+    def test_consumer_fallback_to_installed_agents_skill_template(self):
+        fallback = self.root / ".agents" / "skills" / "manage-meta-project" / "resources" / "system_prompt.md"
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        fallback.write_bytes(_bytes(TEMPLATE))
+        stored = self._seed_stored(_render(TEMPLATE))
+        rc_check, out_check, err_check = self._run("--check", "--prompts")
+        self.assertEqual((rc_check, err_check), (0, ""), out_check)
+        # Mutate stored and verify --write --prompts repairs via fallback without templates/
+        stored.write_bytes(_bytes(_mutate(_render(TEMPLATE), 0)))
+        rc_drift, _, _ = self._run("--check", "--prompts")
+        self.assertEqual(rc_drift, 1)
+        rc_write, out_write, err_write = self._run("--write", "--prompts")
+        self.assertEqual((rc_write, err_write), (0, ""), out_write)
+        self.assertIsNone(_drift(TEMPLATE, stored.read_text(encoding="utf-8")))
+
+    def test_explicit_template_flag_overrides_defaults(self):
+        custom = self.root / "custom_prompt_template.md"
+        custom.write_bytes(_bytes(TEMPLATE))
+        stored = self._seed_stored(_mutate(_render(TEMPLATE), 1))
+        rc, out, err = self._run("--write", "--prompts", "--template", str(custom))
+        self.assertEqual((rc, err), (0, ""), out)
+        self.assertIsNone(_drift(TEMPLATE, stored.read_text(encoding="utf-8")))
+
+    def test_missing_explicit_template_fails_closed(self):
+        self._seed_stored(_render(TEMPLATE))
+        rc, _out, err = self._run("--check", "--prompts", "--template", str(self.root / "missing.md"))
+        self.assertEqual(rc, 1)
+        self.assertIn("Missing canonical source file", err)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,29 @@
 
 ---
 
+## [1.0.3] - 2026-12-19
+
+### Added / Добавлено
+- **Матрица инструкций — хранилище сборки и ассемблер (A25, W2)**: `scripts/matrix_assemble.py` — read-only ассемблер блоков инструкций диспетчера (хранилище `skills/relay-handoff/references/matrix/dispatcher-loop.blocks.json`, схема 1.0.0); фаза `conventions` с блоками DL-30 (записи ledger без открытого Assignment — отказ fail-closed и путь диспетчера), DL-31 (CHANGELOG release-scoped: исполнитель не пишет записи, дельта едет в отчёт-пакет), DL-32 (architecture-refresh обязанность в том же изменении); фазы discovery через `--help` из хранилища; sources заперты range-check-тестом (out-of-range span валит батарею).
+- **Ротация журнала с триаж-безопасностью (W3)**: `scripts/compact_memory.py` — анонсирующий план в dry-run И apply (блоки к ротации с counts, retention-учёт, сохранение активных Assignments, именованные триаж-сигналы, уходящие из живого журнала, с линией, выдержкой и последствием); план-fingerprint (sha256, первые 16 hex) и гейт `apply --expect <fp>` — отказ STALE_INPUT (rc 1) при расхождении плана под локом; archive-first порядок; идемпотентное добавление чанка в архив (сходимость при прерывании, без дублей); ленивый/защищённый импорт триаж-классификатора (сбой классификации не валит advisory-поверхность SessionStart); `triage_incident.py check-tasks --include-archived` — opt-in видимость архива, никогда в advisory-пути.
+- **Режимы ledger-дайджеста инспектора (A23)**: `inspect_meta_project.py --active-tasks` / `--assignment N` — переиспользуют парсеры record_step; дрейф показывается, никогда не чинится автоматически.
+- **Компакт watch-уведомление (A24)**: `handoff_channel.py watch --summary-only` — метаданные-режим; дефолтные форматы байт-совместимы, замороженная подсказка не тронута.
+- **Antigravity chain-режим и канон двухфазного запуска (A26)**: топология взаимодействия `chain` — roster-пиры обмениваются Handoff Packet-ами напрямую (диспетчер на intake и egress); двухфазный запуск канонизирован; директива Sanction-Authorized-Actors в boundaries; усилены Bash-гарды.
+
+### Fixed / Исправлено
+- **Три дефекта deferred-call (W1)**: (1) паритет Tier 2-гарда — обёрнутые deferred-вызовы разворачиваются в начале pre-tool-use обработчика, обёрнутые ledger/Red-Zone/anti-bypass записи судятся так же, как прямые (раньше ADMITTED); (2) case-variant маршрутизация — matcher hooks.json регистронезависим для обоих написаний (`[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all`), гард достижим для всех harness-написаний под anchored fullmatch; (3) install surface — `install.py` прописывает session matcher в локальные harness-конфиги (ранее локальные установки жили без Tier 2-гарда), README §3.8 документирует решение и rationale.
+- **Anchored-safe session-tool matcher (A20)**: dot-star альтеррация вместо substring — Tier 2-гард достижим под anchored (fullmatch) семантикой ZCode.
+- **Эхо причины отказа (A21)**: ZCode и Claude Code показывают только stderr exit-2 прогона — причина отказа Tier 2 теперь едет там (ранее отказы были невидимы: «No stderr output»).
+- **Timing-контракт watch (A22)**: ограниченный sleep, дедлайн до re-poll, partial-issuance summary, immediate poll при нулевом бюджете.
+- **Antigravity core (A26)**: идентичность standalone-установки, prompt sync fallback, UX движка обновления.
+- **C2-зачёт триаж-классификатора (W3)**: закрытая ([x]) запись, единственный диагностический триггер которой — claim-маркер, больше не считается open-unverified — SessionStart epistemic-алерты перестают стрелять на устаревших закрытых строках (живой журнал: 2 → 0 после ротации).
+
+### Changed / Изменено
+- **Landing-страница v4**: preview владельца установлен, hero version-токен выровнен с `templates/release_manifest.json` (лок `test_landing_invariants`); статический hero — единственная правда (EN-словарь), без второй дрейфующей копии.
+- **`templates/release_manifest.json`**: `compact_memory` объявляет `optional_requires: ["scripts/triage_incident.py"]` — same-family требование с lazy-гардом на стороне скрипта.
+
+---
+
 ## [1.0.2] - 2026-12-18
 
 ### Added / Добавлено
@@ -45,7 +68,7 @@
 
 ### Fixed / Исправлено
 - **`manage_reports.py`**: входные JSON-файлы (`--scenario-file`, `--data-file`) читаются как UTF-8 с BOM (`utf-8-sig`); ошибки чтения — fail-closed с rc=1 и структурированной диагностикой.
-- **Реле: монополия диспетчера на `push`**: записанный не-диспетчерский чат в режиме `route` больше не может вызвать `push` даже с передачей `--from-actor` диспетчера; незаписанные bootstrap-чаты остаются допущенными.
+- **Реле: монополия диспетчера на `push`**: записанный не-диспетчерский чат в режиме `route` больше не может вызвать `handoff_channel.py push` даже с передачей `--from-actor` диспетчера; незаписанные bootstrap-чаты допускаются к `handoff_channel.py push` для первичного bootstrap, но прямые вызовы `agentapi` CLI для них остаются запрещёнными (fail closed).
 - **Двухфазный запуск Antigravity**: протокол запуска разделён на фазу A (прямой `read_file` сохранённого `system_prompt.md`) и фазу B (возвратный канал `send_message`, плейсхолдер `antigravity/default`) — снята блокировка «курица-и-яйцо» и усечение stdout; документированные ограничения перевозчика (нет ListModels/WaitSessions/ReadSession) сохранены.
 - **Протокол блокировки ledger (Assignment 12, дефект 02)**: единая реализация файлового лока для всех писателей общих срезов ledger — `record_obs`, `record_step`, `triage_incident`, `compact_memory` через модуль `_common.py`, приватных копий нет; окно «два писателя с двумя разными лок-файлами одного имени» закрыто; файл лока никогда не удаляется после освобождения; блокирующее acquisition ждёт освобождения и на Windows (retry-цикл, дедлайн 120 с) — конкурентные записи не теряются.
 - **Движок обновления говорит правду (Assignment 12, дефекты 01, 05, 06, 07)**: `restore` резолвит установленную цель (журнал хранит resolved `target`; старый журнал резолвится runtime-отображением; неопределённая цель — явное частичное состояние, лок сохраняется); повреждённый реестр останавливает действие с актором до любой записи и называет нечитаемый реестр; `references/**` скилла ставятся вместе со скиллом под `.agents/skills/` (неотредактированный старый путь переносится, отредактированный — сохраняется и репортится; restore снимает обе раскладки); `--components` отклоняет подмножество с неудовлетворёнными same-family `requires` до любой записи, называя всех отсутствующих транзитивно, а cross-family рёбра делает видимыми — предупреждающая строка и `unmet_runtime_requires` в JSON, rc=0; `SKILL.md` и зеркало несут исправленный контракт.

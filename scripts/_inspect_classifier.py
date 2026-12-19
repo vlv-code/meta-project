@@ -294,11 +294,14 @@ def evaluate_capability_matrix(
     # 5. hooks — resolved via the shared hooks directory and installed harness hook adapters
     hook_file = (common_hooks_dir / "pre-commit") if common_hooks_dir else None
     hook_available = False
+    hook_stale_privacy = False
     if hook_file and hook_file.is_file():
         try:
             hook_text = hook_file.read_text(encoding="utf-8")
             if "check_boundaries" in hook_text:
                 hook_available = True
+                if (repo_root / "scripts" / "check_privacy.py").is_file() and "check_privacy" not in hook_text:
+                    hook_stale_privacy = True
         except Exception:
             pass
 
@@ -337,6 +340,9 @@ def evaluate_capability_matrix(
         detail = f"Harness hooks active ({', '.join(active_harnesses)}); git pre-commit not installed (recommended for Bash-write backstop)"
     else:
         detail = "Git pre-commit hook with boundary check not installed"
+
+    if hook_stale_privacy:
+        detail += "; pre-commit hook stale: missing check_privacy — run 'python scripts/check_boundaries.py --install-hook'"
 
     cap_hooks = {
         "status": hooks_status,

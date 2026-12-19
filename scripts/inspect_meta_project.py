@@ -56,6 +56,28 @@ except ImportError:  # direct script execution: python scripts/inspect_meta_proj
         detect_host_harness as _detect_host_harness,
     )
 
+try:  # A23 (packet h-2edb46e706fc): the ledger reading REUSES the parsers,
+    # never duplicates them - the record_step Assignment parsers and the
+    # triage_incident row regexes + the one hypothesis classification.
+    from scripts import record_step
+    from scripts.triage_incident import (
+        _STEP_STAMP_RE as _row_stamp_re,
+        _TOP_TASK_RE as _row_re,
+        open_unverified_items as _open_unverified_items,
+    )
+except ImportError:  # direct script execution: python scripts/inspect_meta_project.py
+    try:
+        import record_step
+        from triage_incident import (
+            _STEP_STAMP_RE as _row_stamp_re,
+            _TOP_TASK_RE as _row_re,
+            open_unverified_items as _open_unverified_items,
+        )
+    except ImportError:  # a partial install without the ledger tools: the
+        # digest modes refuse cleanly, the rest of the CLI keeps working
+        record_step = None
+        _row_stamp_re = _row_re = _open_unverified_items = None
+
 # Public names preserved: existing tests and skills import detect_host_harness
 # and the signature table from this module, while the implementation lives in
 # scripts/_common.py (single source of truth, ADR #22 — the stale per-script
@@ -795,6 +817,453 @@ def format_human_report(report: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------------------
+# A23 (packet h-2edb46e706fc): the addressed ledger reading - --active-tasks
+# and --assignment N. Read-only digest modes on the record_step parsers: the
+# parsing is REUSED (find_assignment_rows, assignment_unit_end,
+# assignment_status, assignment_status_line, assignment_mode,
+# assignment_open_work, assignment_of_row, OPEN_STATUSES, CHECKPOINT_KEYS)
+# and the row regexes + the hypothesis classification come from
+# triage_incident - nothing is duplicated. Drift is REPORTED, never repaired;
+# multiple open assignments are presented, never silently picked; the
+# --facts-digest contract is untouched (the modes are terminal and refuse
+# its combination).
+# ---------------------------------------------------------------------------
+
+class LedgerUnreadable(RuntimeError):
+    """The task ledger cannot be read, or the ledger parsers are absent."""
+
+
+def _unit_line_value(lines: List[str], start: int, end: int, marker: str) -> Optional[str]:
+    """The value of an indented `- marker: value` line inside a unit block."""
+    for line in lines[start:end]:
+        stripped = line.strip()
+        if stripped.startswith(marker):
+            return stripped[len(marker):].strip()
+    return None
+
+
+def _section_text(lines: List[str], heading: str) -> Optional[str]:
+    """The text of a `## heading` section, up to the next heading or rule."""
+    start = None
+    for idx, line in enumerate(lines):
+        if line.strip() == heading:
+            start = idx
+            break
+    if start is None:
+        return None
+    out: List[str] = []
+    for line in lines[start + 1:]:
+        if line.startswith("## ") or line.startswith("# ") or line.startswith("---"):
+            break
+        out.append(line)
+    return "\n".join(out)
+
+
+def _open_blockers(lines: List[str]) -> List[str]:
+    """The open (uncompleted) delegated-subtask lines of the ledger - the
+    blocker vocabulary of the ledger, at ledger level, never attributed to a
+    single Assignment the store does not attribute them to."""
+    section = _section_text(lines, "## Delegated Subtasks and Blockers")
+    if section is None:
+        return []
+    return [
+        line.strip()
+        for line in section.splitlines()
+        if line.strip().startswith("- ") and "[COMPLETED]" not in line
+    ]
+
+
+def _assignment_mentions(text: str) -> List[int]:
+    """Every "Assignment N" number mentioned in text, sorted and unique.
+    Pure-str scanning (ASCII digits) of the same mentions the pattern
+    "Assignment <digits>" would find - the inspector carries no
+    module-level ``re`` import (the dead-code lock in
+    test_check_boundaries.TestWaveIDeadCodeRemoved keeps it regex-free)."""
+    found: set = set()
+    needle = "Assignment "
+    start = 0
+    while True:
+        pos = text.find(needle, start)
+        if pos == -1:
+            return sorted(found)
+        digits = ""
+        i = pos + len(needle)
+        while i < len(text) and text[i] in "0123456789":
+            digits += text[i]
+            i += 1
+        if digits:
+            found.add(int(digits))
+        start = pos + 1
+
+
+def _has_acceptance_marker(plan_text: str) -> bool:
+    """Case-insensitive acceptance-criteria detection for a plan file:
+    a heading line mentioning "acceptance", or a plain "acceptance
+    criteria" occurrence anywhere - without a module-level ``re``
+    import (see _assignment_mentions)."""
+    if "acceptance criteria" in plan_text.lower():
+        return True
+    return any(
+        line.startswith("#") and "acceptance" in line.lower()
+        for line in plan_text.splitlines()
+    )
+
+
+def _objective_drift(objective: str, rows: List[Any], open_numbers: List[int]) -> List[str]:
+    """The Active Objective vs the ledger: what it names against what is
+    closed, absent or open. Reported, never repaired."""
+    mentions = _assignment_mentions(objective)
+    row_numbers = {number for _idx, number, _status, _actor in rows}
+    drift: List[str] = []
+    closed_named = [n for n in mentions if n in row_numbers and n not in open_numbers]
+    if closed_named:
+        detail = (
+            f"names the closed Assignment {closed_named[0]}"
+            if len(closed_named) == 1
+            else f"names the closed Assignments {closed_named}"
+        )
+        if open_numbers:
+            detail += "; open: " + ", ".join(str(n) for n in open_numbers)
+        drift.append(f"active-objective: {detail}")
+    absent = [n for n in mentions if n not in row_numbers]
+    if absent:
+        drift.append(f"active-objective: names an Assignment absent from the ledger: {absent}")
+    if open_numbers and not mentions:
+        drift.append(
+            "active-objective: names no Assignment while "
+            + ", ".join(str(n) for n in open_numbers) + " are open"
+        )
+    return drift
+
+
+def _legacy_open_steps(lines: List[str]) -> List[Dict[str, Any]]:
+    """The open rows of a ledger that predates Assignments: the legacy
+    step-ledger shape (pending, probe or in-flight, with its line)."""
+    steps: List[Dict[str, Any]] = []
+    for idx, line in enumerate(lines):
+        top = _row_re.match(line)
+        if not top or top.group(1) not in record_step.OPEN_STATUSES:
+            continue
+        rest = top.group(2)
+        stamp = _row_stamp_re.match(rest)
+        steps.append({
+            "line": idx + 1,
+            "status": top.group(1),
+            "actor": stamp.group(1).strip() if stamp else None,
+            "title": (rest[stamp.end():].strip() if stamp else rest.strip()),
+        })
+    return steps
+
+
+def _checkpoint_of(lines: List[str], row_idx: int, end: int) -> Optional[Dict[str, Any]]:
+    """The indented checkpoint block of the row at row_idx (the five
+    canonical keys), within the unit bound end."""
+    cp: Dict[str, Any] = {key: None for key in record_step.CHECKPOINT_KEYS}
+    cp["line"] = row_idx + 1
+    j = row_idx + 1
+    while j < end:
+        line = lines[j]
+        if line.strip() == "":
+            look = j
+            while look < end and lines[look].strip() == "":
+                look += 1
+            if look < end and lines[look][:1] in (" ", "\t"):
+                j = look  # the parser's blank-line rule: the block continues
+                continue
+            break
+        if line[:1] in (" ", "\t"):
+            stripped = line.strip()
+            if stripped.startswith("- "):
+                key, _, value = stripped[2:].partition(":")
+                if key.strip() in record_step.CHECKPOINT_KEYS:
+                    cp[key.strip()] = value.strip()
+            j += 1
+            continue
+        break
+    return cp
+
+
+def _assignment_digest(
+    lines: List[str],
+    row_idx: int,
+    number: int,
+    row_status: str,
+    actor: str,
+    repo_root: Path,
+) -> Dict[str, Any]:
+    """One Assignment unit as the digest surfaces it: the row's own facts,
+    the split statuses (recorded vs computed), the step counts, the last
+    open checkpoint, the cross-references, the hypotheses and the span."""
+    end = record_step.assignment_unit_end(lines, row_idx)
+    top = _row_re.match(lines[row_idx])
+    rest = top.group(2) if top else ""
+    marker = record_step.assignment_of_row(rest) if rest else None
+
+    recorded = record_step.assignment_status_line(lines, row_idx)
+    computed = record_step.assignment_status(lines, row_idx)
+    status_drift = None
+    if recorded is None:
+        status_drift = f'status: Assignment {number} has no status line (its rows give "{computed}")'
+    elif recorded != computed:
+        status_drift = (
+            f'status: Assignment {number} recorded "{recorded}" '
+            f'but its rows give "{computed}"'
+        )
+
+    steps = {"total": 0, "closed": 0, "in_flight": 0, "probes": 0, "pending": 0, "malformed": 0}
+    last_open: Optional[int] = None
+    for offset, line in enumerate(lines[row_idx + 1:end]):
+        row_top = _row_re.match(line)
+        if row_top:
+            steps["total"] += 1
+            if _row_stamp_re.match(row_top.group(2)) is None:
+                # task-shaped but without a valid author stamp: counted in
+                # the total (the parser's own count), never bucketed as a
+                # kind of work
+                steps["malformed"] += 1
+                continue
+            status = row_top.group(1)
+            if status in ("x", "X"):
+                steps["closed"] += 1
+            elif status == ">":
+                steps["in_flight"] += 1
+                last_open = row_idx + 1 + offset
+            elif status == "?":
+                steps["probes"] += 1
+            else:
+                steps["pending"] += 1
+        elif line.startswith("- "):
+            steps["malformed"] += 1
+
+    checkpoint = None
+    if last_open is not None:
+        checkpoint = _checkpoint_of(lines, last_open, end)
+        cp_top = _row_re.match(lines[last_open])
+        cp_rest = cp_top.group(2) if cp_top else ""
+        cp_stamp = _row_stamp_re.match(cp_rest)
+        checkpoint["actor"] = cp_stamp.group(1).strip() if cp_stamp else None
+
+    dependencies = sorted({
+        n for line in lines[row_idx:end] for n in _assignment_mentions(line) if n != number
+    })
+    hypotheses = list(_open_unverified_items("\n".join(lines[row_idx:end])))
+
+    plan = _unit_line_value(lines, row_idx + 1, end, "- plan:")
+    acceptance_gap: Optional[str] = None
+    if plan is None:
+        acceptance_gap = "no plan line in the unit - acceptance criteria not recorded"
+    elif plan == "n/a":
+        acceptance_gap = "plan is n/a - no acceptance criteria recorded"
+    elif not (repo_root / plan).is_file():
+        acceptance_gap = f"plan reference does not resolve: {plan}"
+    else:
+        try:
+            plan_text = (repo_root / plan).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            plan_text = ""
+        if not _has_acceptance_marker(plan_text):
+            acceptance_gap = f"no acceptance criteria marker in {plan}"
+
+    notes: List[str] = []
+    if row_status in ("x", "X"):
+        notes.append("the row is closed")
+    if steps["malformed"]:
+        notes.append(f"{steps['malformed']} row(s) of the unit lack a valid task shape or author stamp")
+
+    return {
+        "number": number,
+        "title": marker.group(2).strip() if marker else "",
+        "actor": actor,
+        "row_status": row_status,
+        "goal": (checkpoint or {}).get("goal"),
+        "plan": plan,
+        "acceptance_gap": acceptance_gap,
+        "mode": record_step.assignment_mode(lines, row_idx),
+        "recorded_status": recorded,
+        "computed_status": computed,
+        "status_drift": status_drift,
+        "steps": steps,
+        "open_rows": record_step.assignment_open_work(lines, row_idx),
+        "last_open_checkpoint": checkpoint,
+        "dependencies": dependencies,
+        "hypotheses": hypotheses,
+        "span": {"start": row_idx + 1, "end": end},
+        "notes": notes,
+    }
+
+
+def _ledger_digest(repo_root: Path, requested: Optional[int] = None) -> Dict[str, Any]:
+    """The addressed reading: every open Assignment (or the one requested),
+    with the ledger-level drift and the open blockers around it."""
+    if record_step is None:
+        raise LedgerUnreadable(
+            "the ledger parsers (scripts/record_step.py, scripts/triage_incident.py) "
+            "are unavailable in this installation"
+        )
+    ledger_rel = str(record_step.DEFAULT_TASKS_REL)
+    path = repo_root / ledger_rel
+    if not path.is_file():
+        raise LedgerUnreadable(f"the task ledger {ledger_rel} does not exist")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise LedgerUnreadable(f"the task ledger {ledger_rel} cannot be read: {exc}") from exc
+    lines = text.splitlines()
+    rows = record_step.find_assignment_rows(lines)
+    open_numbers = [number for _idx, number, status, _actor in rows if status == ">"]
+    payload: Dict[str, Any] = {
+        "mode": "assignment" if requested is not None else "active-tasks",
+        "requested": requested,
+        "ledger": ledger_rel,
+        "ledger_lines": len(lines),
+        "legacy": not rows,
+        "open_assignments": open_numbers,
+        "assignments": [],
+        "drift": [],
+        "blockers": _open_blockers(lines),
+        "open_steps": [],
+        "notes": [],
+    }
+    objective = _section_text(lines, "## Active Objective")
+    if objective is not None:
+        payload["drift"].extend(_objective_drift(objective, rows, open_numbers))
+    if rows:
+        for idx, number, status, actor in rows:
+            if requested is not None:
+                if number != requested:
+                    continue
+            elif status != ">":
+                continue  # --active-tasks digests the OPEN assignments only
+            digest = _assignment_digest(lines, idx, number, status, actor, repo_root)
+            payload["assignments"].append(digest)
+            if digest["status_drift"]:
+                payload["drift"].append(digest["status_drift"])
+        if requested is not None and not payload["assignments"]:
+            payload["notes"].append(
+                f"no row mentions 'Assignment {requested}:' in the ledger"
+            )
+    else:
+        payload["open_steps"] = _legacy_open_steps(lines)
+        if requested is not None:
+            payload["notes"].append(
+                "the ledger carries no Assignment rows (legacy step-ledger shape)"
+            )
+    return payload
+
+
+def render_ledger_digest_text(payload: Dict[str, Any]) -> str:
+    """The human shape of the digest; the JSON shape is the payload itself."""
+    out: List[str] = []
+    header = f"[LEDGER DIGEST] mode={payload['mode']}"
+    if payload["requested"] is not None:
+        header += f" requested=Assignment {payload['requested']}"
+    header += f" ledger={payload['ledger']} lines={payload['ledger_lines']}"
+    out.append(header)
+    if payload["legacy"]:
+        out.append("[NOTE] the ledger carries no Assignment rows - legacy step-ledger shape")
+        if payload["open_steps"]:
+            for step in payload["open_steps"]:
+                out.append(
+                    f"- [{step['status']}] line {step['line']} "
+                    f"[{step['actor'] or '-'}] {step['title']}"
+                )
+        else:
+            out.append("no open step rows")
+    else:
+        open_list = ", ".join(str(n) for n in payload["open_assignments"]) or "none"
+        out.append(f"open assignments: {open_list}")
+        for a in payload["assignments"]:
+            out.append("")
+            out.append(f"== Assignment {a['number']} ({a['row_status']}) ==")
+            out.append(f"title:    {a['title'] or '-'}")
+            out.append(f"actor:    {a['actor'] or '-'}")
+            out.append(f"goal:     {a['goal'] or '-'}")
+            out.append(f"plan:     {a['plan'] or '-'}")
+            if a["acceptance_gap"]:
+                out.append(f"[GAP]    {a['acceptance_gap']}")
+            out.append(f"mode:     {a['mode'] or '-'}")
+            s = a["steps"]
+            out.append(
+                f"status:   assignment [{a['row_status']}]; steps {s['closed']} of "
+                f"{s['total']} closed (computed \"{a['computed_status']}\")"
+            )
+            if a["recorded_status"]:
+                out.append(f"recorded: \"{a['recorded_status']}\"")
+            if a["status_drift"]:
+                out.append(f"[DRIFT]  {a['status_drift']}")
+            out.append(
+                f"steps:    total {s['total']}, closed {s['closed']}, "
+                f"in flight {s['in_flight']}, probes {s['probes']}, "
+                f"pending {s['pending']}, malformed {s['malformed']}"
+            )
+            cp = a["last_open_checkpoint"]
+            if cp:
+                out.append(f"checkpoint (last open, line {cp['line']}, {cp['actor'] or '-'}):")
+                for key in record_step.CHECKPOINT_KEYS:
+                    out.append(f"  {key}: {cp.get(key) or '-'}")
+            else:
+                out.append("checkpoint: none open in the unit")
+            deps = ", ".join(f"Assignment {n}" for n in a["dependencies"]) or "none recorded"
+            out.append(f"dependencies: {deps}")
+            out.append(f"hypotheses: {'; '.join(a['hypotheses']) or 'none'}")
+            out.append(
+                f"span:     lines {a['span']['start']}-{a['span']['end']} "
+                f"({payload['ledger']})"
+            )
+            for note in a["notes"]:
+                out.append(f"[NOTE]   {note}")
+    for entry in payload["drift"]:
+        out.append(f"[DRIFT] {entry}")
+    if payload["blockers"]:
+        out.append("blockers (ledger-level, open delegated subtasks):")
+        for blocker in payload["blockers"]:
+            out.append(f"  {blocker[:160]}{'...' if len(blocker) > 160 else ''}")
+    for note in payload["notes"]:
+        out.append(f"[NOTE] {note}")
+    return "\n".join(out)
+
+
+def _ledger_digest_mode(args: argparse.Namespace, repo_path: Path) -> int:
+    """The terminal mode: the flag validations, the read-only guard around
+    the pure read, and the emission. rc 2 on a flag conflict, rc 1 when the
+    ledger cannot be read, rc 0 on a digest (an empty digest is a result)."""
+    if args.active_tasks and args.assignment is not None:
+        sys.stderr.write("[A23] cannot combine --active-tasks with --assignment N: choose one mode\n")
+        return 2
+    if args.facts_digest:
+        sys.stderr.write(
+            "[A23] cannot combine --facts-digest with the ledger digest modes: "
+            "the facts-digest contract is invariant\n"
+        )
+        return 2
+    if args.assignment is not None and args.assignment < 1:
+        sys.stderr.write("[A23] --assignment N expects a positive Assignment number\n")
+        return 2
+    guard = (
+        enforce_read_only(repo_path) if args.read_only else contextlib.nullcontext()
+    )
+    try:
+        with guard:
+            payload = _ledger_digest(repo_path, requested=args.assignment)
+    except LedgerUnreadable as exc:
+        sys.stderr.write(_error_envelope(
+            "LEDGER_UNREADABLE",
+            str(repo_path),
+            "the ledger digest modes need a readable task ledger",
+            f"{(record_step.DEFAULT_TASKS_REL if record_step else '.agents/project_knowledge/tasks.md')} exists and reads as UTF-8",
+            str(exc),
+            "restore the ledger or run from the repository root; the digest "
+            "modes are read-only and never repair anything",
+        ) + "\n")
+        return 1
+    if args.json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        print(render_ledger_digest_text(payload))
+    return 0
+
+
 def main() -> int:
     # Deterministic output encoding: section-symbol diagnostics (audit refs)
     # must reach consumers as UTF-8 regardless of the Windows console/pipe
@@ -858,8 +1327,41 @@ def main() -> int:
         ),
     )
 
+    parser.add_argument(
+        "--active-tasks",
+        action="store_true",
+        help=(
+            "A23: the addressed reading of the task ledger - a read-only "
+            "digest of every OPEN Assignment on the record_step parsers "
+            "(goal, plan reference, mode, the split statuses, the last open "
+            "checkpoint, dependencies, blockers, unverified hypotheses, "
+            "source-line span), with the ledger drift surfaced, never "
+            "repaired; a ledger without Assignment rows falls back to the "
+            "legacy step-ledger shape. Terminal mode: the full report and "
+            "--facts-digest are not run; composes with --json; refuses "
+            "--facts-digest and --assignment N."
+        ),
+    )
+    parser.add_argument(
+        "--assignment",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "A23: the read-only digest of a single Assignment N (the same "
+            "fields; an unresolvable or closed number is reported, never "
+            "substituted - the newest is never silently picked). Terminal "
+            "mode: composes with --json; refuses --facts-digest and "
+            "--active-tasks."
+        ),
+    )
+
     args = parser.parse_args()
     repo_path = Path(args.repo_root)
+
+    # A23: the addressed ledger reading - the two terminal read-only modes.
+    if args.active_tasks or args.assignment is not None:
+        return _ledger_digest_mode(args, repo_path)
 
     target_harness = args.harness
     if target_harness and target_harness.lower() == "auto":

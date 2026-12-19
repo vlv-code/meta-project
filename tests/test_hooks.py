@@ -1146,6 +1146,38 @@ class TestWaveZ32BashGuard(HooksTestBase):
         d = json.loads(out)
         self.assertEqual(d["hookSpecificOutput"]["permissionDecision"], "allow")
 
+    def test_bash_multi_segment_safe_commands_allowed(self):
+        safe_cmds = [
+            'git commit -m "msg" ; git log -n 2',
+            'git commit -m "msg" && git log -n 5',
+            'git push origin dev ; rm -f tmp',
+            'git commit -m "--no-verify"',
+            'echo "git commit -n"',
+            "@'\ngit commit -n\n'@ | python -",
+        ]
+        for cmd in safe_cmds:
+            with self.subTest(cmd=cmd):
+                payload = {"tool_name": "bash", "tool_input": {"command": cmd}}
+                rc, out, err = self._run_dispatch(["--harness", "claude-code", "--event", "pre-tool-use"], payload)
+                self.assertEqual(rc, 0, f"Expected allow on '{cmd}': {err} / {out}")
+                d = json.loads(out)
+                self.assertEqual(d["hookSpecificOutput"]["permissionDecision"], "allow")
+
+    def test_bash_bypass_in_second_segment_or_wrapper_still_denied(self):
+        deny_cmds = [
+            'cd repo && git commit -n -m "hi"',
+            'git -C repo commit -n -m "x"',
+            'git push --force-with-lease=refs/heads/dev origin dev',
+            'bash -c "git commit -n"',
+        ]
+        for cmd in deny_cmds:
+            with self.subTest(cmd=cmd):
+                payload = {"tool_name": "bash", "tool_input": {"command": cmd}}
+                rc, out, _ = self._run_dispatch(["--harness", "claude-code", "--event", "pre-tool-use"], payload)
+                self.assertEqual(rc, 2, f"Expected deny on '{cmd}': {out}")
+                d = json.loads(out)
+                self.assertEqual(d["hookSpecificOutput"]["permissionDecision"], "deny")
+
 
 class TestWaveZ32PostToolUseFailureAndPreCompact(HooksTestBase):
     """Wave Z3.2: PostToolUseFailure sliding window and PreCompact read-only advisory."""
@@ -2042,6 +2074,7 @@ class TestAntigravityInstallLifecycle(HooksTestBase):
         matchers = [g.get("matcher") for g in guard["PreToolUse"]]
         self.assertIn("edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content", matchers)
         self.assertIn("run_command", matchers)
+        self.assertIn("send_message", matchers)
         for grp in guard["PreToolUse"]:
             self.assertIn("../hooks/dispatch.py", grp["hooks"][0]["command"])
 
@@ -2053,7 +2086,7 @@ class TestAntigravityInstallLifecycle(HooksTestBase):
         rc2, _, err2 = self._run_install(["install", "--harness", "antigravity", "--no-git-hook"])
         self.assertEqual(rc2, 0, err2)
         data2 = json.loads(cfg_path.read_text(encoding="utf-8"))
-        self.assertEqual(len(data2["meta-project-guard"]["PreToolUse"]), 2)
+        self.assertEqual(len(data2["meta-project-guard"]["PreToolUse"]), 3)
         self.assertEqual(len(data2["meta-project-guard"]["SessionStart"]), 1)
 
         # Verify 5 live dry-run probes pass
@@ -2133,6 +2166,10 @@ class TestAntigravityRootHooksJson(unittest.TestCase):
         )
         self.assertEqual(
             pre.get("run_command"),
+            "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use",
+        )
+        self.assertEqual(
+            pre.get("send_message"),
             "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use",
         )
 
@@ -2371,17 +2408,42 @@ class _Tier2GuardCase(HooksTestBase):
                 return {"block": "deny"}.get(node, node)
         return "allow"
 
+    # The two guards of Wave U Tier 2 - the only deny paths whose reason
+    # rides stderr since A21 G1. A denial of any other guard (the Bash
+    # anti-bypass, the boundary gate, the token and carrier guards) keeps
+    # the empty-stderr shape: the scope guard of packet h-53c2bd29016c
+    # touches the deny emit path of the Tier 2 pair only.
+    _TIER2_DENY_PREFIXES = ("Meta-Project session-tool guard: ", "Meta-Project ledger guard: ")
+
     def _verdict(self, payload, **kwargs):
         rc, out, err = self._guard(payload, **kwargs)
-        self.assertEqual(err, "", out)
-        return self._decision(out)
+        decision = self._decision(out)
+        # A21 G1 moved this lock, never weakened it: a TIER 2 deny on the two
+        # harnesses that read only the stderr of an exit-2 run carries the
+        # permissionDecisionReason there verbatim; every other response -
+        # allow, a denial of another guard, any other harness - keeps the
+        # empty-stderr lock.
+        reason = None
+        if decision == "deny" and kwargs.get("harness", "claude-code").strip().lower() in ("claude-code", "zcode"):
+            reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        if reason is not None and reason.startswith(self._TIER2_DENY_PREFIXES):
+            self.assertEqual(err.strip(), reason, out)
+        else:
+            self.assertEqual(err, "", out)
+        return decision
 
     def _reason(self, payload, **kwargs):
-        """The deny reason of a claude-code answer."""
+        """The deny reason of a claude-code answer - and since A21 G1 the same
+        text verbatim on stderr for the two harnesses that read only it on an
+        exit-2 run; rc and the stdout JSON keep their locked shape."""
         rc, out, err = self._guard(payload, **kwargs)
-        self.assertEqual(err, "", out)
         self.assertEqual(rc, 2, out)
-        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        if kwargs.get("harness", "claude-code").strip().lower() in ("claude-code", "zcode"):
+            self.assertEqual(err.strip(), reason, out)
+        else:
+            self.assertEqual(err, "", out)
+        return reason
 
     def _set_orchestration(self, block):
         """Change the orchestration block of the fixture installation in place."""
@@ -2960,12 +3022,16 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
         secret = "supersecret-value-123"  # PRIVACY-WAIVE: CREDENTIAL
 
         rc, out, err = self._guard(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha), env={"DIAG_FAKE_SECRET": secret})
-        self.assertEqual((rc, self._decision(out), err), (2, "deny", ""))
+        self.assertEqual((rc, self._decision(out)), (2, "deny"))
+        # A21 G1 moved this lock: the reason rides stderr verbatim beside the
+        # unchanged stdout JSON; the privacy locks below cover that text too.
+        self.assertEqual(err.strip(), json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"])
         rc, out_env, err_env = self._guard(
             self._call("SendToSession", {"sessionId": _TIER2_OWNER}),  # identity from the environment
             env={"ZCODE_SESSION_ID": self.alpha, "DIAG_FAKE_SECRET": secret},
         )
-        self.assertEqual((rc, self._decision(out_env), err_env), (2, "deny", ""))
+        self.assertEqual((rc, self._decision(out_env)), (2, "deny"))
+        self.assertEqual(err_env.strip(), json.loads(out_env)["hookSpecificOutput"]["permissionDecisionReason"])
 
         self.assertEqual(self._tree(), before)
         for stream in (out, err, out_env, err_env):
@@ -2986,9 +3052,16 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
         ):
             with self.subTest(harness=harness):
                 got_rc, out, err = self._guard(payload, harness=harness)
-                self.assertEqual(err, "", out)
                 self.assertEqual(got_rc, rc, out)
                 self.assertEqual(self._decision(out), "deny", out)
+                # A21 G1 split this lock by harness: the two that read only the
+                # stderr of an exit-2 run carry the reason there verbatim; the
+                # other five keep the empty-stderr shape.
+                if harness in ("claude-code", "zcode"):
+                    reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+                    self.assertEqual(err.strip(), reason, out)
+                else:
+                    self.assertEqual(err, "", out)
         rc, out, err = self._guard(self._call("CreateSession", {"prompt": "x"}, _TIER2_OWNER), harness="zcode")
         self.assertEqual((rc, self._decision(out)), (0, "allow"))
 
@@ -3229,10 +3302,115 @@ class TestWaveUTier2GuardOverride(_Tier2GuardCase):
                 self.assertEqual(self._verdict(call, env={"META_PROJECT_ALLOW_RED_ZONE": value}), "deny")
 
 
+class TestWaveUTier2GuardDeferredParity(_Tier2GuardCase):
+    """A deferred tool arrives wrapped; no guard of the pre-tool-use path may
+    change its verdict because of the wrapper.
+
+    The session guard unwraps on its own path (`_session_tool_call`); the
+    rest of the flow keys on the raw tool name and on the top-level payload
+    paths, so a wrapped Edit/Write/Bash fell past the ledger guard, the
+    boundary gate and the Bash anti-bypass guard alike (2026-12-19 probe: a
+    wrapped ledger edit from a governed role chat was ADMITTED where the
+    direct edit is denied, and a wrapped `git commit --no-verify` line was
+    ADMITTED where the direct line is denied). The wrapper must be invisible
+    to every guard: a wrapped call takes the verdict of its direct form.
+    """
+
+    LEDGER = ".agents/project_knowledge/tasks.md"
+    RED = ".github/workflows/ci.yml"
+
+    def setUp(self):
+        super().setUp()
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((3, True, "route"))
+        (self.pk_dir / "boundaries.md").write_text(
+            "# Boundaries\n\n## Green Zone\n- `scripts/**`\n- `.agents/**`\n- `templates/**`\n\n"
+            "## Red Zone\n- `.github/**`\n",
+            encoding="utf-8",
+        )
+
+    def _wrapped(self, tool, tool_input, session_id=_TIER2_ABSENT, **extra):
+        """The same call as the deferred-call mechanism delivers it: the
+        wrapper name carrying the inner name and the inner input."""
+        return self._call(
+            "DeferredToolCall", {"name": tool, "input": tool_input}, session_id, **extra
+        )
+
+    def test_a_wrapped_ledger_write_is_denied_like_the_direct_write(self):
+        calls = [
+            ("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}),
+            ("Write", {"file_path": self.LEDGER, "content": "# rewritten"}),
+            ("MultiEdit", {"file_path": self.LEDGER, "edits": [{"old_string": "route", "new_string": "chain"}]}),
+            ("Edit", {"file_path": str(self.root / self.LEDGER), "old_string": "a", "new_string": "b"}),
+            ("Edit", {"file_path": "./" + self.LEDGER, "old_string": "a", "new_string": "b"}),
+        ]
+        for tool, tool_input in calls:
+            with self.subTest(tool=tool, path=tool_input["file_path"]):
+                direct = self._verdict(self._call(tool, tool_input, self.alpha))
+                self.assertEqual(direct, "deny")  # control: the ledger guard stops the direct write
+                self.assertEqual(self._verdict(self._wrapped(tool, tool_input, self.alpha)), direct)
+        reason = self._reason(
+            self._wrapped("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha)
+        )
+        self.assertIn("ledger guard", reason)
+
+    def test_a_wrapped_red_zone_edit_keeps_the_boundary_verdict(self):
+        edit = {"file_path": self.RED, "old_string": "a", "new_string": "b"}
+        for caller in (self.alpha, self.dispatcher_chat, _TIER2_OWNER):
+            with self.subTest(caller=caller):
+                direct = self._verdict(self._call("Edit", edit, caller))
+                self.assertNotEqual(direct, "allow")  # control: the fixture Red Zone stops a direct edit
+                self.assertEqual(self._verdict(self._wrapped("Edit", edit, caller)), direct)
+
+    def test_a_wrapped_bash_line_keeps_its_verdict(self):
+        bypass = {"command": "git commit --no-verify -m 'skip checks'"}
+        safe = {"command": "git status"}
+        # the control denies: a parity of two allows would prove nothing
+        self.assertEqual(self._verdict(self._call("Bash", bypass, _TIER2_OWNER)), "deny")
+        for tool_input in (bypass, safe):
+            with self.subTest(command=tool_input["command"]):
+                direct = self._verdict(self._call("Bash", tool_input, _TIER2_OWNER))
+                self.assertEqual(self._verdict(self._wrapped("Bash", tool_input, _TIER2_OWNER)), direct)
+
+    def test_a_wrapped_call_is_never_over_denied(self):
+        # reads are never restricted (ADR #15), non-file tools pass, and a
+        # chat the guard does not govern keeps its allow
+        calls = [
+            ("TodoRead", {}, self.alpha),
+            ("Read", {"file_path": self.LEDGER}, self.alpha),
+            ("Read", {"file_path": self.RED}, self.alpha),
+            ("Bash", {"command": "git status"}, self.alpha),
+            ("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.dispatcher_chat),
+            ("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, _TIER2_OWNER),
+        ]
+        for tool, tool_input, caller in calls:
+            with self.subTest(tool=tool, caller=caller):
+                direct = self._verdict(self._call(tool, tool_input, caller))
+                self.assertEqual(direct, "allow")
+                self.assertEqual(self._verdict(self._wrapped(tool, tool_input, caller)), direct)
+
+    def test_the_wrapper_spellings_and_unknown_shapes_keep_their_semantics(self):
+        # the snake_case spelling is the same mechanism, governed by its inner name
+        snake = self._call(
+            "deferred_tool_call", {"name": "SendToSession", "input": {"sessionId": self.beta}}, self.alpha
+        )
+        self.assertEqual(self._verdict(snake), "deny")
+        self.assertIn("session-tool guard", self._reason(snake))
+        # a wrapper without an inner name stays the unknown shape
+        self.assertIn(
+            "unknown shape",
+            self._reason(self._call("DeferredToolCall", {"input": {"sessionId": self.beta}}, self.alpha)),
+        )
+
+
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
     """The plugin manifest routes the session tools to the dispatcher."""
 
-    MATCHER = "Session|Cron|DeferredToolCall"
+    # Moved 2026-12-19 with the wiring: the deferred alternatives now cover
+    # every case arrangement of both wrapper spellings the guard accepts
+    # (SESSION_WRAPPER_NAMES in hooks/dispatch.py), not the bare literal —
+    # locked spelling-by-spelling in tests/test_hook_matchers.py.
+    MATCHER = ".*Session.*|.*Cron.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
 
     def test_the_plugin_manifest_routes_session_tools_to_the_guard(self):
         data = json.loads((REPO_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
@@ -3261,12 +3439,23 @@ class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
             "CronCreate",
             "CronDelete",
             "DeferredToolCall",
+            # The guard governs the deferred wrapper by its lowercased name
+            # (SESSION_WRAPPER_NAMES); the wiring must route every spelling
+            # a harness may deliver, not the bare PascalCase literal alone.
+            "deferredtoolcall",
+            "Deferredtoolcall",
+            "deferred_tool_call",
+            "Deferred_tool_call",
         ):
             with self.subTest(name=name):
-                self.assertTrue(pattern.search(name))
+                # The host (ZCode) tests the matcher anchored: fullmatch, not
+                # search. The old substring lock passed under search while the
+                # guard stayed unreachable in production (2026-12-18 evidence:
+                # four days of zcode logs, zero Session-matcher records).
+                self.assertTrue(pattern.fullmatch(name))
         for name in ("Read", "Edit", "Write", "MultiEdit", "Bash", "ListModels", "ToolSearch", "ListProjects", "TaskStop", "TodoRead"):
             with self.subTest(name=name):
-                self.assertFalse(pattern.search(name))
+                self.assertFalse(pattern.fullmatch(name))
 
 
 class TestAntigravitySessionStartIdentity(HooksTestBase):
@@ -3277,15 +3466,23 @@ class TestAntigravitySessionStartIdentity(HooksTestBase):
     CONV_ID = "891c42af-9268-4ddd-a8ad-0d37c6dcb8d8"
     AG_ACTOR = "test-project::antigravity::ag-main::agent-dev-lead"
 
-    def _repo_with_report(self, conv_id):
+    def _repo_with_report(self, conv_id, *, orchestration: dict | None = None):
         (self.root / "AGENTS.md").write_text(
             "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
         )
+        ag_inst = {"harness_id": "antigravity", "status": "active"}
+        if orchestration is None:
+            ag_inst["orchestration"] = {
+                "native_orchestrator": True,
+                "dispatcher_binding": "orchestrator-hosted",
+            }
+        elif orchestration:
+            ag_inst["orchestration"] = orchestration
         meta_json = {
             "schema_version": "1.1.0",
             "project_id": "test-project",
             "installations": {
-                "ag-main": {"harness_id": "antigravity", "status": "active"}
+                "ag-main": ag_inst
             },
             "roles": {
                 "agent-dev-lead": {
@@ -3368,6 +3565,27 @@ class TestAntigravitySessionStartIdentity(HooksTestBase):
         )
         self.assertEqual(rc, 0, f"SessionStart failed: {err}")
         self.assertIn("Meta-Project Identity: UNRESOLVED", out)
+
+    def test_standalone_antigravity_skips_unresolved_identity_banner(self):
+        self._repo_with_report(
+            self.CONV_ID,
+            orchestration={"native_orchestrator": False, "dispatcher_binding": "standalone"},
+        )
+        env = {"ANTIGRAVITY_CONVERSATION_ID": "00000000-0000-0000-0000-000000000000"}
+        rc, out, err = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "session-start"], {}, env=env
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        self.assertNotIn("Meta-Project Identity: UNRESOLVED", out)
+
+    def test_absent_orchestration_antigravity_skips_unresolved_identity_banner(self):
+        self._repo_with_report(self.CONV_ID, orchestration={})
+        env = {"ANTIGRAVITY_CONVERSATION_ID": "00000000-0000-0000-0000-000000000000"}
+        rc, out, err = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "session-start"], {}, env=env
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        self.assertNotIn("Meta-Project Identity: UNRESOLVED", out)
 
 
 class TestAntigravityCarrierGuards(HooksTestBase):
@@ -3774,11 +3992,13 @@ class TestAntigravityCarrierGuards(HooksTestBase):
             with self.subTest(cmd=cmd):
                 self._deny(cmd, self.UNKNOWN_CONV)
 
-    def test_r7_a_chain_mode_installation_admits_the_roles_monopoly_call(self):
-        # The monopoly lifts for a chain the installation can run: roster
-        # peers converse directly.
+    def test_r7_a_chain_mode_installation_keeps_agentapi_monopoly_denied(self):
+        # Antigravity chain runs over built-in send_message (guarded per
+        # Recipient), never agentapi CLI — new-conversation and send-message
+        # stay the dispatcher's monopoly in BOTH route and chain.
         self._repo_with_chats(chain=True)
-        self._allow("agentapi new-conversation x", self.ROLE_CONV)
+        self._deny("agentapi new-conversation x", self.ROLE_CONV)
+        self._deny("agentapi send-message 123 hi", self.ROLE_CONV)
 
     def test_r7_a_declared_chain_the_installation_cannot_run_falls_back_to_deny(self):
         # The mode line says chain, but the installation cannot run it (no
@@ -4651,6 +4871,34 @@ class TestAntigravityCarrierGuards(HooksTestBase):
             with self.subTest(cmd=cmd):
                 self._allow(cmd, self.ROLE_CONV)
 
+    def test_powershell_here_string_and_heredoc_non_dump_code_allowed(self):
+        self._repo_with_chats()
+        allowed = (
+            "@'\nimport os\nactors = set(os.environ.get(\"META_PROJECT_SANCTION_ACTORS\", \"\").split(\",\"))\nenv = {}\n# don't match\n'@ | python -",
+            "@\"\nimport os\nactors = set(os.environ.get('X', ''))\nenv = {}\n\"@ | python -",
+            "python - <<'EOF'\nimport os\nactors = set(os.environ.get('META_PROJECT_SANCTION_ACTORS', ''))\nenv = {}\nEOF",
+        )
+        for cmd in allowed:
+            with self.subTest(cmd=cmd[:60]):
+                self._allow(cmd, self.ROLE_CONV)
+        denied = (
+            "iex @'\nenv\n'@",
+            "@\"\n$(env)\n\"@ | python -",
+            "bash <<EOF\nenv\nEOF",
+            "@'\nimport os\nos.environ.get('ANTIGRAVITY_CSRF_TOKEN')\n'@ | python -",
+        )
+        for cmd in denied:
+            with self.subTest(cmd=cmd[:60]):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+
+    def test_unrecorded_conversation_refusal_clarifies_direct_agentapi_vs_push(self):
+        self._repo_with_chats()
+        data = self._deny("agentapi new-conversation x", self.UNKNOWN_CONV)
+        reason = data["reason"]
+        self.assertIn("direct agentapi CLI", reason)
+        self.assertIn("handoff_channel.py push", reason)
+
 
 # ---------------------------------------------------------------------------
 # The route doorbell (packet h-9e4356c41ae9, Lane D): under route a launched
@@ -4732,6 +4980,129 @@ class TestWaveURouteDoorbell(_Tier2GuardCase):
         self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.dispatcher_chat)), "allow")
         # an unrecorded chat is ungoverned (the existing subject lock's shape)
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, _TIER2_OWNER)), "allow")
+
+
+class TestWaveUTier2GuardDenyVisibility(_Tier2GuardCase):
+    """A21 G1 (packet h-53c2bd29016c): a blocked model must SEE the Tier 2
+    refusal. ZCode and Claude Code surface only the stderr of an exit-2 hook
+    run, so the deny path echoes the permissionDecisionReason there beside
+    the unchanged stdout JSON. The allow path, every other harness and every
+    other guard keep the old shape - stderr stays empty."""
+
+    LEDGER = ".agents/project_knowledge/tasks.md"
+
+    def _route_fixture(self):
+        """A route installation, a route packet and the governed role chat."""
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+
+    def test_the_session_guard_deny_echoes_its_reason_to_stderr(self):
+        self._route_fixture()
+        payload = self._call("SendToSession", {"sessionId": self.beta}, self.alpha)
+        for harness in ("zcode", "claude-code"):
+            with self.subTest(harness=harness):
+                rc, out, err = self._guard(payload, harness=harness)
+                self.assertEqual(rc, 2, out)
+                data = json.loads(out)
+                self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "PreToolUse")
+                self.assertEqual(data["hookSpecificOutput"]["permissionDecision"], "deny")
+                reason = data["hookSpecificOutput"]["permissionDecisionReason"]
+                self.assertTrue(reason.startswith("Meta-Project session-tool guard: "), reason)
+                self.assertEqual(err.strip(), reason)  # the refusal, verbatim, on stderr
+
+    def test_the_ledger_guard_deny_echoes_its_reason_to_stderr(self):
+        self._route_fixture()
+        payload = self._call("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha)
+        for harness in ("zcode", "claude-code"):
+            with self.subTest(harness=harness):
+                rc, out, err = self._guard(payload, harness=harness)
+                self.assertEqual(rc, 2, out)
+                reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+                self.assertTrue(reason.startswith("Meta-Project ledger guard: "), reason)
+                self.assertEqual(err.strip(), reason)
+
+    def test_the_allow_path_and_every_other_harness_keep_the_empty_stderr(self):
+        self._route_fixture()
+        # the doorbell allow on zcode: stdout JSON allow, stderr stays empty
+        rc, out, err = self._guard(
+            self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha), harness="zcode"
+        )
+        self.assertEqual((rc, self._decision(out), err), (0, "allow", ""))
+        # a session-guard deny on a harness outside the fix keeps the old shape
+        deny = self._call("SendToSession", {"sessionId": self.beta}, self.alpha)
+        for harness in ("codex", "cursor", "copilot", "gemini", "antigravity"):
+            with self.subTest(harness=harness):
+                rc, out, err = self._guard(deny, harness=harness)
+                self.assertEqual(self._decision(out), "deny")
+                self.assertEqual(err, "", out)
+
+
+class TestAntigravitySendMessageGuard(_Tier2GuardCase):
+    """Assignment 26 Lane W3: Antigravity PreToolUse guard for built-in send_message."""
+
+    SUBAGENT_UUID = "99999999-aaaa-bbbb-cccc-dddddddddddd"
+
+    def _ag_repo(self, *, mode: str = "chain", roster: list[dict] | None = None, launch_mode: str = "chain"):
+        self._repo(block={**self.relay.CHAIN, "interaction_mode": mode}, launch=launch_mode)
+        if roster is not None:
+            self._packet("agent-alpha", roster=roster, mode=mode)
+
+    def _ag_call(self, recipient: str | None, caller: str | None):
+        tool_input = {"Message": "doorbell"}
+        if recipient is not None:
+            tool_input["Recipient"] = recipient
+        return self._call("send_message", tool_input, caller)
+
+    def _ag_verdict(self, payload):
+        rc, out, err = self._guard(payload, harness="antigravity")
+        self.assertEqual(rc, 0, f"antigravity PreToolUse must exit 0: {err}\n{out}")
+        data = json.loads(out)
+        return data.get("decision"), data.get("reason", "")
+
+    def test_dispatcher_and_unrecorded_callers_allowed(self):
+        self._ag_repo(mode="route", launch_mode="route")
+        for caller in (self.dispatcher_chat, _TIER2_OWNER):
+            for target in (self.alpha, self.beta, self.SUBAGENT_UUID):
+                with self.subTest(caller=caller, target=target):
+                    dec, reason = self._ag_verdict(self._ag_call(target, caller))
+                    self.assertEqual(dec, "allow", reason)
+
+    def test_subagent_and_dispatcher_targets_allowed_from_role_in_both_modes(self):
+        for mode in ("route", "chain"):
+            self._ag_repo(mode=mode, roster=self.peers if mode == "chain" else None, launch_mode=mode)
+            for target in (self.SUBAGENT_UUID, self.dispatcher_chat):
+                with self.subTest(mode=mode, target=target):
+                    dec, reason = self._ag_verdict(self._ag_call(target, self.alpha))
+                    self.assertEqual(dec, "allow", reason)
+
+    def test_route_mode_denies_role_to_role_send_message(self):
+        self._ag_repo(mode="route", launch_mode="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        dec, reason = self._ag_verdict(self._ag_call(self.beta, self.alpha))
+        self.assertEqual(dec, "deny", reason)
+        self.assertIn("route", reason)
+
+    def test_chain_mode_admits_roster_peer_and_denies_non_roster_role(self):
+        self._ag_repo(mode="chain", roster=self.peers, launch_mode="chain")
+        self._add_gamma()
+        dec_ok, reason_ok = self._ag_verdict(self._ag_call(self.beta, self.alpha))
+        self.assertEqual(dec_ok, "allow", reason_ok)
+        dec_bad, reason_bad = self._ag_verdict(self._ag_call(_TIER2_GAMMA, self.alpha))
+        self.assertEqual(dec_bad, "deny", reason_bad)
+        self.assertIn("roster", reason_bad)
+
+    def test_assignment_mode_override_to_route_denies_peer_send_message(self):
+        self._ag_repo(mode="chain", roster=self.peers, launch_mode="chain")
+        self._ledger((1, True, "route"))
+        dec, reason = self._ag_verdict(self._ag_call(self.beta, self.alpha))
+        self.assertEqual(dec, "deny", reason)
+
+    def test_missing_recipient_from_role_chat_fails_closed(self):
+        self._ag_repo(mode="chain", roster=self.peers, launch_mode="chain")
+        for rec in (None, ""):
+            with self.subTest(recipient=rec):
+                dec, reason = self._ag_verdict(self._ag_call(rec, self.alpha))
+                self.assertEqual(dec, "deny", reason)
 
 
 if __name__ == "__main__":

@@ -241,14 +241,30 @@ counterpart of the SessionStart banner hint (packet h-9e4356c41ae9).
 - The dispatcher launches it as a BACKGROUND task at EVERY routing batch:
   `python scripts/handoff_channel.py watch --role agent-intake-dispatcher
   --interval-seconds 20 --json`. It exits on the first new packet (or
-  `--expect N`), printing the compact line (packet id | kind | subject |
-  body chars) and the `[WATCH]` summary.
+  `--expect N`). The three output formats are not interchangeable and a
+  reader picks one before parsing: with `--json`, stdout carries one JSON
+  object (role, new[], pending_total, timed_out, expect,
+  known_ids_filtered) and nothing else, each new[] entry the full packet;
+  with `--json --summary-only` (A24, packet h-61282833e503) the envelope is
+  the same but each new[] entry carries only the agreed metadata set
+  (packet_id, kind, from.role, authority, subject, in_reply_to,
+  created_at, body_chars, attempt when present) - never body, facts or
+  roster; without `--json`, one compact line per packet (packet id | kind |
+  subject | body chars) plus the `[WATCH]` summary line, byte-identically
+  with or without `--summary-only`.
 - Restart the watch after EVERY ack batch — the false-trigger rule: **ack
   first, then restart**. A restart before the ack reports the same packet
   as new and the loop wakes on a ghost. `--known-ids <csv>` carries the ids
   already read across a restart when the ack ordering is uncertain.
 - `--timeout-minutes` bounds a watch when a batch ends without a verdict;
   without it the watch runs until a packet arrives or the task is killed.
+  A zero budget (`--timeout-minutes 0`) is one immediate poll of what is
+  already there. Timing (A22, packet h-8248176279d2): the sleep never
+  overshoots the remaining budget, and the deadline is checked BEFORE every
+  re-poll — a packet that arrives after the budget was spent is left for the
+  next invocation. When `--expect N` ends partially, the summary reads
+  "received K of N ... timed out" (never "no new packet(s)") and the K
+  packets stay in the inbox.
 - `watch` is READ-ONLY: it never moves, acks or writes a packet — the tree
   is byte-identical around a run.
 - At session start the pending banner ("Handoff relay: N packet(s)

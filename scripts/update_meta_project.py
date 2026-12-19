@@ -192,6 +192,8 @@ try:
         default_cache_dir,
         engine_operation_lock,
         file_lock,
+        discover_installed_components,
+        expand_requires_closure,
         load_bundle,
         read_lock,
         resolve_pin_with_cache_fallback,
@@ -247,6 +249,8 @@ except ImportError:
         default_cache_dir,
         engine_operation_lock,
         file_lock,
+        discover_installed_components,
+        expand_requires_closure,
         load_bundle,
         read_lock,
         resolve_pin_with_cache_fallback,
@@ -400,6 +404,42 @@ def check_updates(
 
     for comp in _components_of(bundle.get("manifest") or {}):
         path = _posix(comp.get("path", ""))
+        if lock is None:
+            dest_rel = _resolve_target(path, repo_root, None)
+            local = repo_root / dest_rel
+            if not local.is_file():
+                continue
+            new_sha = _sha256_bytes(bundle_files.get(path, b""))
+            matched, eol_only = _installed_match(local.read_bytes(), new_sha)
+            if matched:
+                diagnostics.append({
+                    "path": path,
+                    "status": "unmanaged_match",
+                    "target": dest_rel,
+                    "eol_normalized": eol_only,
+                    "detail": (
+                        "on-disk file matches the upstream bundle without a "
+                        "framework lock record (can be adopted with --adopt-existing)"
+                    ),
+                })
+            else:
+                diagnostics.append({
+                    "path": path,
+                    "status": "unmanaged_diverged",
+                    "origin": "unknown",
+                    "target": dest_rel,
+                    "detail": (
+                        "on-disk file differs from the upstream bundle and has "
+                        "no framework lock record; use --adopt-existing or "
+                        "--baseline-ref for lockless migration"
+                    ),
+                })
+                updates.append({
+                    "path": path,
+                    "kind": comp.get("kind", ""),
+                    "action": "unmanaged_diverged",
+                })
+            continue
         if path not in lock_by_path:
             continue
         new_sha = _sha256_bytes(bundle_files.get(path, b""))
@@ -410,6 +450,7 @@ def check_updates(
                 "action": "update_available",
             })
 
+    status = "no_lock" if lock is None else ("updates_available" if updates else "up_to_date")
     return {
         "source": {
             "repository": pin["origin_repo"],
@@ -421,7 +462,7 @@ def check_updates(
         "updates_available": updates,
         "drifted": drifted,
         "diagnostics": diagnostics,
-        "status": "updates_available" if updates else "up_to_date",
+        "status": status,
     }
 
 
@@ -432,6 +473,7 @@ def plan_updates(
     lock: Optional[Dict[str, Any]],
     protect_patterns: Optional[Tuple[str, ...]] = None,
     adopt_existing: bool = False,
+    baseline_bundle: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Compute the three-way merge plan. STRICTLY READ-ONLY (zero-write).
 
@@ -578,7 +620,9 @@ def plan_updates(
                 ),
             })
 
+        preset_base_bytes: Optional[bytes] = None
         if lock_entry is None:
+            baseline_files = (baseline_bundle or {}).get("files") or {}
             if local_bytes is None:
                 actions.append({
                     "path": rel, "kind": kind, "op": "create",
@@ -587,6 +631,11 @@ def plan_updates(
                     "upstream_sha256": upstream_sha,
                     "expected_before_sha256": None,
                 })
+                continue
+            if rel in baseline_files:
+                preset_base_bytes = baseline_files[rel]
+                recorded_base = _sha256_bytes(preset_base_bytes)
+                recorded_installed = recorded_base
             elif (
                 adopt_existing
                 and current_sha
@@ -601,6 +650,7 @@ def plan_updates(
                     "upstream_sha256": upstream_sha,
                     "expected_before_sha256": current_sha,
                 })
+                continue
             else:
                 conflicts.append({
                     "path": rel,
@@ -610,7 +660,7 @@ def plan_updates(
                         "user decision required before first install"
                     ),
                 })
-            continue
+                continue
 
         if local_bytes is None:
             actions.append({
@@ -661,10 +711,14 @@ def plan_updates(
                     })
             continue
 
-        # Local content diverged from the lock record: an honest three-way
-        # merge needs the base (content whose sha256 matches the recorded
-        # base — the pinned upstream bytes of the installed revision).
-        base_bytes = (bundle.get("base") or {}).get(rel)
+        # Local content diverged from the lock/baseline record: an honest
+        # three-way merge needs the base (content whose sha256 matches the
+        # recorded base — the pinned upstream bytes of the installed revision).
+        base_bytes = (
+            preset_base_bytes
+            if preset_base_bytes is not None
+            else (bundle.get("base") or {}).get(rel)
+        )
         base_ok = (
             base_bytes is not None
             and bool(recorded_base)
@@ -1432,6 +1486,33 @@ def _add_source_args(parser: argparse.ArgumentParser, repo_root_required: bool) 
     )
 
 
+def _add_plan_apply_scope_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--adopt-existing",
+        action="store_true",
+        help="Adopt unknown-origin local files whose bytes hash-equal the "
+        "pinned upstream content: record them in the lock WITHOUT rewriting "
+        "the file bytes (sha-match adoption)",
+    )
+    parser.add_argument(
+        "--with-requires",
+        action="store_true",
+        help="Expand --components with the transitive requires and lazy_requires closure",
+    )
+    parser.add_argument(
+        "--installed-only",
+        action="store_true",
+        help="Restrict update scope to components currently installed on disk "
+        "plus their transitive requires closure (cannot combine with --components)",
+    )
+    parser.add_argument(
+        "--baseline-ref",
+        default=None,
+        help="Opt-in baseline ref for lockless migrations: supplies pre-update "
+        "base bytes at <ref> for 3-way merge of existing files when no lock exists",
+    )
+
+
 def build_cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="update_meta_project",
@@ -1448,6 +1529,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
         "plan", help="Read-only three-way merge plan (zero-write)"
     )
     _add_source_args(p_plan, repo_root_required=False)
+    _add_plan_apply_scope_args(p_plan)
     p_plan.add_argument(
         "--full",
         action="store_true",
@@ -1460,13 +1542,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
         "apply", help="Apply the update atomically with journal, lock and update report"
     )
     _add_source_args(p_apply, repo_root_required=True)
-    p_apply.add_argument(
-        "--adopt-existing",
-        action="store_true",
-        help="Adopt unknown-origin local files whose bytes hash-equal the "
-        "pinned upstream content: record them in the lock WITHOUT rewriting "
-        "the file bytes (sha-match adoption)",
-    )
+    _add_plan_apply_scope_args(p_apply)
     p_apply.add_argument(
         "--plan-file",
         default=None,
@@ -1505,6 +1581,48 @@ def _write_unmet_runtime_warnings(unmet: List[Dict[str, str]]) -> None:
         )
 
 
+def _prepare_plan_bundle(
+    repo_root: Path,
+    bundle: Dict[str, Any],
+    lock: Optional[Dict[str, Any]],
+    components: List[str],
+    args: argparse.Namespace,
+    cache_dir: Optional[Path],
+) -> Tuple[Dict[str, Any], Optional[List[Dict[str, str]]], Optional[Dict[str, Any]]]:
+    installed_only = bool(getattr(args, "installed_only", False))
+    with_requires = bool(getattr(args, "with_requires", False))
+    baseline_ref = getattr(args, "baseline_ref", None)
+
+    if installed_only and components:
+        raise UpdateEngineError(
+            "--installed-only cannot be combined with --components"
+        )
+    selected = list(components)
+    if installed_only:
+        discovered = discover_installed_components(repo_root, bundle, lock)
+        if not discovered:
+            raise UpdateEngineError(
+                "--installed-only found 0 installed manifest components under "
+                f"'{repo_root}' (fail-closed)"
+            )
+        selected = expand_requires_closure(bundle, discovered)
+    elif selected and with_requires:
+        selected = expand_requires_closure(bundle, selected)
+
+    unmet: Optional[List[Dict[str, str]]] = None
+    if selected:
+        unmet = unmet_runtime_requires(bundle, selected)
+        bundle = _filter_bundle(bundle, selected)
+
+    baseline_bundle: Optional[Dict[str, Any]] = None
+    if baseline_ref:
+        base_pin = resolve_pin_with_cache_fallback(
+            args.source, baseline_ref, cache_dir
+        )
+        baseline_bundle = load_bundle(base_pin, cache_dir)
+    return bundle, unmet, baseline_bundle
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """CLI entry point: check | plan | apply | restore."""
     parser = build_cli_parser()
@@ -1535,24 +1653,29 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 1
         result["check_status"] = "ok"
         print(json.dumps(result, indent=2, default=str))
-        return 0 if not (result["updates_available"] or result["drifted"]) else 1
+        has_findings = (
+            not result.get("lock_present", True)
+            or bool(result["updates_available"])
+            or bool(result["drifted"])
+        )
+        return 1 if has_findings else 0
 
     if args.subcommand == "plan":
         unmet: Optional[List[Dict[str, str]]] = None
         try:
             pin = resolve_pin_with_cache_fallback(args.source, args.ref, cache_dir)
             bundle = load_bundle(pin, cache_dir)
-            if components:
-                # Rework round 1, item 2 (plan Lane B4): the cross-family
-                # edges are computed from the FULL manifest, before the
-                # filter — visible, never fatal (the exit code stays 0;
-                # the same-family refusal inside _filter_bundle is
-                # unchanged).
-                unmet = unmet_runtime_requires(bundle, components)
-                bundle = _filter_bundle(bundle, components)
             lock = read_lock(repo_root)
+            bundle, unmet, baseline_bundle = _prepare_plan_bundle(
+                repo_root, bundle, lock, components, args, cache_dir
+            )
             plan = plan_updates(
-                repo_root, bundle, lock, protect_patterns=user_protects
+                repo_root,
+                bundle,
+                lock,
+                protect_patterns=user_protects,
+                adopt_existing=bool(getattr(args, "adopt_existing", False)),
+                baseline_bundle=baseline_bundle,
             )
         except UpdateEngineError as exc:
             sys.stderr.write(f"[PLAN-HALT] {exc}\n")
@@ -1596,20 +1719,17 @@ def main(argv: Optional[List[str]] = None) -> int:
                 # SEC-2 (T-X2): apply seals a cross-verified cache entry at
                 # load time so later offline loads can verify it.
                 bundle = load_bundle(pin, cache_dir, seal_cache=True)
-                if components:
-                    # Rework round 1, item 2 (plan Lane B4): the
-                    # cross-family edges of the subset are visible in the
-                    # result JSON and as warning lines — visible, never
-                    # fatal; the same-family refusal is unchanged.
-                    unmet = unmet_runtime_requires(bundle, components)
-                    bundle = _filter_bundle(bundle, components)
                 lock = read_lock(repo_root)
+                bundle, unmet, baseline_bundle = _prepare_plan_bundle(
+                    repo_root, bundle, lock, components, args, cache_dir
+                )
                 plan = plan_updates(
                     repo_root,
                     bundle,
                     lock,
                     protect_patterns=user_protects,
                     adopt_existing=bool(getattr(args, "adopt_existing", False)),
+                    baseline_bundle=baseline_bundle,
                 )
                 sys.stderr.write(
                     "[RE-PLANNED] no --plan-file provided; a freshly computed "

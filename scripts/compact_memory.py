@@ -8,6 +8,7 @@ Rotates oversized observation tables and archived tasks into .agents/project_kno
 from __future__ import annotations
 
 import argparse
+import hashlib
 from datetime import datetime
 from pathlib import Path
 import re
@@ -42,6 +43,10 @@ _ACTIVE_ROW_RE = re.compile(r"^-\s*\[[>?]\]", re.IGNORECASE)
 # `_STEP_STAMP_RE` of triage_incident, mirrored like the row pattern above.
 _STEP_STAMP_ROW_RE = re.compile(r"^\[[^@\]]+ @ \d{4}-\d{2}-\d{2} \d{2}:\d{2}\]")
 _ASSIGNMENT_MARKER_RE = re.compile(r"^\s*\*\*Assignment (\d+):\*\*")
+# The unanchored twins of the plan enumeration (W3 phase 2): the marker and
+# the step number sit mid-line, after the status box and the author stamp.
+_ASSIGNMENT_NUMBER_RE = re.compile(r"\*\*Assignment (\d+):\*\*")
+_STEP_NUMBER_RE = re.compile(r"\bStep (\d+)")
 
 
 def _task_block_spans(lines: List[str]) -> List[Tuple[int, int, str]]:
@@ -140,6 +145,105 @@ def _unit_is_closed(lines: List[str], unit: Tuple[int, int, bool]) -> bool:
     return bool(top and top.group(1) in ("x", "X")) and not any(
         _ACTIVE_ROW_RE.match(line.strip()) for line in lines[start + 1 : end]
     )
+
+
+def _rotation_selection(
+    content: str,
+    max_completed: int,
+    keep_completed: int,
+    keep_assignments: int,
+) -> dict:
+    """The shared rotation engine (W3 phase 2): the archive-NOTE dedup
+    bookkeeping, the block spans, the rotation units and the selection of the
+    closed units — with every cleaned line mapped back to its ORIGINAL file
+    line (``orig_index``), so the plan can name the ledger lines the operator
+    sees. ``compact_tasks`` and ``plan_task_rotation`` read this one
+    selection: one engine, one behaviour."""
+    lines = content.splitlines()
+
+    # 1. Filter out existing archive NOTE blocks and record position/count.
+    notice_count = 0
+    first_notice_idx: Optional[int] = None
+    cleaned_lines: List[str] = []
+    orig_index: List[int] = []
+    idx = 0
+
+    while idx < len(lines):
+        line = lines[idx]
+        if (
+            re.match(r"^>\s*\[!NOTE\]", line.strip(), re.IGNORECASE)
+            and idx + 1 < len(lines)
+            and re.match(
+                r"^>\s*Earlier completed tasks archived",
+                lines[idx + 1].strip(),
+                re.IGNORECASE,
+            )
+        ):
+            notice_count += 1
+            if first_notice_idx is None:
+                first_notice_idx = len(cleaned_lines)
+            idx += 2
+            while idx < len(lines) and not lines[idx].strip():
+                idx += 1
+            continue
+        cleaned_lines.append(line)
+        orig_index.append(idx)
+        idx += 1
+
+    # 2. Units of rotation; the closed ones leave. In-flight and probe rows
+    # are active work, and so is a closed row that still holds one.
+    spans = _task_block_spans(cleaned_lines)
+    units = _rotation_units(cleaned_lines, spans)
+    closed_units = [unit for unit in units if _unit_is_closed(cleaned_lines, unit)]
+    has_assignments = any(unit[2] for unit in units)
+    if has_assignments:
+        closed_assignments = [unit for unit in closed_units if unit[2]]
+        rotating: List[Tuple[int, int]] = [unit[:2] for unit in closed_units if not unit[2]]
+        rotating += [
+            unit[:2] for unit in (
+                closed_assignments[:-keep_assignments] if keep_assignments > 0 else closed_assignments
+            )
+        ]
+        needs_rotation = bool(rotating)
+    else:
+        closed_assignments = []
+        needs_rotation = len(closed_units) > max_completed
+        rotating = (
+            [unit[:2] for unit in closed_units[:-keep_completed]]
+            if keep_completed > 0
+            else [unit[:2] for unit in closed_units]
+        )
+
+    # The note stands where the first one stood, or right before the first
+    # task row.
+    target_notice_idx: Optional[int]
+    if first_notice_idx is not None:
+        target_notice_idx = first_notice_idx
+    else:
+        target_notice_idx = spans[0][0] if spans else 0
+
+    # 3. The open Assignments — open by their row or holding any open task —
+    # named for the plan's preservation statement.
+    open_assignment_ids: List[str] = []
+    for unit in units:
+        if unit[2] and not _unit_is_closed(cleaned_lines, unit):
+            marker = _ASSIGNMENT_NUMBER_RE.search(cleaned_lines[unit[0]])
+            if marker:
+                open_assignment_ids.append(marker.group(1))
+
+    return {
+        "cleaned_lines": cleaned_lines,
+        "orig_index": orig_index,
+        "spans": spans,
+        "units": units,
+        "closed_assignments": closed_assignments,
+        "rotating": rotating,
+        "needs_rotation": needs_rotation,
+        "has_assignments": has_assignments,
+        "notice_count": notice_count,
+        "target_notice_idx": target_notice_idx,
+        "open_assignment_ids": open_assignment_ids,
+    }
 
 
 def compact_observations(
@@ -292,65 +396,20 @@ def compact_tasks(
     notice block.
 
     Returns (compacted, new_primary_content, archive_chunk).
+
+    W3 phase 2 (2026-12-19): the selection engine lives in
+    `_rotation_selection`, shared with `plan_task_rotation` — one engine, one
+    behaviour, and the returned bytes are unchanged; the plan API and the
+    fingerprint gate sit beside it.
     """
-    lines = content.splitlines()
-
-    # 1. Filter out existing archive NOTE blocks and record position/count.
-    notice_count = 0
-    first_notice_idx: Optional[int] = None
-    cleaned_lines: List[str] = []
-    idx = 0
-
-    while idx < len(lines):
-        line = lines[idx]
-        if (
-            re.match(r"^>\s*\[!NOTE\]", line.strip(), re.IGNORECASE)
-            and idx + 1 < len(lines)
-            and re.match(
-                r"^>\s*Earlier completed tasks archived",
-                lines[idx + 1].strip(),
-                re.IGNORECASE,
-            )
-        ):
-            notice_count += 1
-            if first_notice_idx is None:
-                first_notice_idx = len(cleaned_lines)
-            idx += 2
-            while idx < len(lines) and not lines[idx].strip():
-                idx += 1
-            continue
-        cleaned_lines.append(line)
-        idx += 1
-
-    # Units of rotation; the closed ones leave. In-flight and probe rows are
-    # active work, and so is a closed row that still holds one.
-    spans = _task_block_spans(cleaned_lines)
-    units = _rotation_units(cleaned_lines, spans)
-    closed_units = [unit for unit in units if _unit_is_closed(cleaned_lines, unit)]
-    if any(unit[2] for unit in units):
-        closed_assignments = [unit for unit in closed_units if unit[2]]
-        rotating: List[Tuple[int, int]] = [unit[:2] for unit in closed_units if not unit[2]]
-        rotating += [
-            unit[:2] for unit in (
-                closed_assignments[:-keep_assignments] if keep_assignments > 0 else closed_assignments
-            )
-        ]
-        needs_rotation = bool(rotating)
-    else:
-        needs_rotation = len(closed_units) > max_completed
-        rotating = (
-            [unit[:2] for unit in closed_units[:-keep_completed]]
-            if keep_completed > 0
-            else [unit[:2] for unit in closed_units]
-        )
-
-    # The note stands where the first one stood, or right before the first
-    # task row.
-    target_notice_idx: Optional[int]
-    if first_notice_idx is not None:
-        target_notice_idx = first_notice_idx
-    else:
-        target_notice_idx = spans[0][0] if spans else 0
+    sel = _rotation_selection(
+        content, max_completed, keep_completed, keep_assignments
+    )
+    cleaned_lines = sel["cleaned_lines"]
+    notice_count = sel["notice_count"]
+    target_notice_idx = sel["target_notice_idx"]
+    needs_rotation = sel["needs_rotation"]
+    rotating = sel["rotating"]
 
     if not needs_rotation:
         if notice_count > 1:
@@ -399,6 +458,212 @@ def compact_tasks(
     archive_chunk = "\n".join(archive_lines) + "\n"
 
     return True, new_primary, archive_chunk
+
+
+def plan_task_rotation(
+    content: str,
+    max_completed: int = 10,
+    keep_completed: int = 5,
+    keep_assignments: int = 3,
+) -> dict:
+    """The rotation plan (W3 phase 2): what ``compact_tasks`` would do, plus
+    everything the operator confirms BEFORE the destructive step — the
+    rotating blocks with their ORIGINAL ledger line numbers, the step and
+    Assignment ranges, the retention accounting, the open Assignments that
+    stay in full, and the plan fingerprint: the first 16 hex of the sha256
+    over the exact bytes apply writes to the primary concatenated with the
+    exact chunk it appends to the archive. Dry-run and apply compute it in
+    this one function over identical normalized text (requirement b), so the
+    confirmed plan is byte-provable at execution. Pure: no file is read or
+    written here, and the triage scan stays out of it — the announcement
+    computes it lazily at the CLI layer (requirement a)."""
+    compacted, new_primary, archive_chunk = compact_tasks(
+        content,
+        max_completed=max_completed,
+        keep_completed=keep_completed,
+        keep_assignments=keep_assignments,
+    )
+    sel = _rotation_selection(
+        content, max_completed, keep_completed, keep_assignments
+    )
+    cleaned_lines = sel["cleaned_lines"]
+    orig_index = sel["orig_index"]
+
+    blocks: List[dict] = []
+    if compacted and sel["needs_rotation"]:
+        for start, end in sel["rotating"]:
+            first = cleaned_lines[start]
+            step_match = _STEP_NUMBER_RE.search(first)
+            assignment_match = _ASSIGNMENT_NUMBER_RE.search(first)
+            blocks.append({
+                "line": orig_index[start] + 1,
+                "text": "\n".join(cleaned_lines[start:end]) + "\n",
+                "step": int(step_match.group(1)) if step_match else None,
+                "assignment": (
+                    int(assignment_match.group(1)) if assignment_match else None
+                ),
+            })
+
+    steps = [b["step"] for b in blocks if b["step"] is not None]
+    assignments = [b["assignment"] for b in blocks if b["assignment"] is not None]
+    fingerprint: Optional[str] = None
+    if compacted:
+        fingerprint = hashlib.sha256(
+            new_primary.encode("utf-8") + archive_chunk.encode("utf-8")
+        ).hexdigest()[:16]
+
+    return {
+        "compacted": compacted,
+        "new_primary": new_primary,
+        "archive_chunk": archive_chunk,
+        "fingerprint": fingerprint,
+        "blocks": blocks,
+        "has_assignments": sel["has_assignments"],
+        "kept_assignments": min(
+            len(sel["closed_assignments"]), max(keep_assignments, 0)
+        ),
+        "open_assignment_ids": sel["open_assignment_ids"],
+        "total_units": len(sel["units"]),
+        "rotating_units": len(sel["rotating"]),
+        "step_range": (min(steps), max(steps)) if steps else None,
+        "assignment_range": (min(assignments), max(assignments)) if assignments else None,
+    }
+
+
+def _chunk_already_archived(existing: str, chunk: str) -> bool:
+    """The interruption-convergence check (W3 phase 2): the archive already
+    holds the chunk when a killed run got as far as the archive append but
+    not the primary write — the re-run must skip the append instead of
+    duplicating the rows. Normalized comparison: both texts on LF, the chunk
+    verbatim (it ends with a newline, and the archive carries it verbatim)."""
+    if not chunk.strip():
+        return False
+    return chunk.replace("\r\n", "\n") in existing.replace("\r\n", "\n")
+
+
+def _load_triage_classifier():
+    """The lazy, guarded triage import (W3 phase 2 requirement a): the
+    SessionStart advisory imports this module in memory, so a triage failure
+    must never hard-fail the import chain here. Returns the classifier, or
+    None when triage cannot be loaded — the announcement then reports the
+    scan as unavailable instead of guessing."""
+    try:
+        try:  # package-style (tests, hooks): from scripts import compact_memory
+            from scripts.triage_incident import classify_task_blocks
+        except ImportError:  # direct script execution: python scripts/compact_memory.py
+            from triage_incident import classify_task_blocks
+        return classify_task_blocks
+    except Exception:
+        return None
+
+
+def _triage_signal_lines(blocks: List[dict]) -> Optional[List[str]]:
+    """The announcement lines for the open unverified items inside the
+    rotating blocks — the triage signals rotation moves to the archive, where
+    no reader ever scans them again (the Step 432 case). ``None`` means the
+    scan is unavailable (the guarded import or the classifier failed); an
+    empty list means there are no signals. Both are safe: the announcement
+    never hard-fails the compaction."""
+    try:
+        classifier = _load_triage_classifier()
+    except Exception:
+        classifier = None
+    if classifier is None:
+        return None
+    try:
+        lines: List[str] = []
+        for block in blocks:
+            open_items, _settled = classifier(block["text"])
+            for item in open_items:
+                line_no = block["line"] + item["line"] - 1
+                trigger = ", ".join(item["markers"]) or "diagnostic form"
+                lines.append(
+                    f'line {line_no}: "{item["header"][:70]}" '
+                    f"(trigger: {trigger}; evidence on record: "
+                    f"{item['evidence_count']}) "
+                    f"-> moves to archive, CEASES TO BE ALERTED"
+                )
+        return lines
+    except Exception:
+        return None
+
+
+def _print_task_rotation_plan(
+    plan: dict,
+    archive_tasks_file: Path,
+    keep_assignments: int,
+    keep_completed: int,
+    dry_run: bool,
+) -> None:
+    """The exact pre-close enumeration (W3 phase 2, section 7): what goes to
+    the archive, the triage signals that would disappear, the retention
+    accounting, the active-Assignment preservation statement and the plan
+    fingerprint. Apply prints the same enumeration before writing — the
+    announcement is not dry-run-only."""
+    tag = "[dry-run] " if dry_run else ""
+    if plan["has_assignments"]:
+        head = (
+            f"Tasks: {tag}rotation plan (keep the {keep_assignments} most "
+            "recent closed Assignments; active Assignments preserved in full)"
+        )
+        retained = (
+            f"  retained after rotation: {plan['kept_assignments']} closed "
+            "Assignments + every open/active row + the file header"
+        )
+    else:
+        head = (
+            f"Tasks: {tag}count-rule rotation plan (keep the {keep_completed} "
+            "most recent closed blocks; the ledger holds no Assignment)"
+        )
+        retained = (
+            f"  retained after rotation: the newest {keep_completed} closed "
+            "blocks + every open/active row + the file header"
+        )
+    lines = [head, f"  archive target: {archive_tasks_file}"]
+
+    scope = f"blocks to rotate: {len(plan['blocks'])}"
+    if plan["step_range"] or plan["rotating_units"]:
+        scope += f" in {plan['rotating_units']} unit(s)"
+    if plan["step_range"]:
+        lo, hi = plan["step_range"]
+        scope += f" (steps {lo}-{hi}"
+        if plan["assignment_range"]:
+            alo, ahi = plan["assignment_range"]
+            scope += f"; Assignments {alo}-{ahi}"
+        scope += ")"
+    lines.append("  " + scope)
+    lines.append(retained)
+
+    open_ids = plan["open_assignment_ids"]
+    if open_ids:
+        lines.append(
+            f"  active-Assignment check: {len(open_ids)} open Assignment(s) "
+            f"({', '.join(open_ids)}) — preserved in full, never rotated"
+        )
+    else:
+        lines.append(
+            "  active-Assignment check: none open — nothing active to preserve"
+        )
+
+    signals = _triage_signal_lines(plan["blocks"]) if plan["blocks"] else []
+    if signals is None:
+        lines.append(
+            "  triage signals leaving the live ledger: scan unavailable "
+            "(guarded triage import)"
+        )
+    else:
+        lines.append(
+            f"  triage signals leaving the live ledger: {len(signals)}"
+        )
+        lines.extend(f"    - {signal}" for signal in signals)
+
+    if plan["fingerprint"]:
+        lines.append(
+            f"  plan fingerprint: sha256:{plan['fingerprint']} "
+            "(apply --expect refuses on mismatch, STALE_INPUT rc 1)"
+        )
+    for line in lines:
+        sys.stdout.write(line + "\n")
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -457,6 +722,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--dry-run",
         action="store_true",
         help="Simulate compaction without modifying files on disk",
+    )
+    parser.add_argument(
+        "--expect",
+        type=str,
+        default=None,
+        metavar="FINGERPRINT",
+        help="Refuse with STALE_INPUT (rc 1) when the recomputed rotation "
+             "plan's fingerprint differs from this confirmed value (the "
+             "sha256 hex --dry-run prints): the confirmed plan is the plan "
+             "that executes",
     )
 
     args = parser.parse_args(argv)
@@ -536,37 +811,86 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "compaction",
             ) + "\n")
             return 1
-        compacted, new_tasks, archive_chunk = compact_tasks(
+        plan = plan_task_rotation(
             tasks_content,
             max_completed=args.max_completed_tasks,
             keep_completed=args.keep_completed_tasks,
             keep_assignments=args.keep_assignments,
         )
-        if compacted:
+        if plan["compacted"]:
             archive_tasks_file = archive_dir / "tasks_archive.md"
             if args.dry_run:
-                sys.stdout.write(
-                    f"Tasks: [dry-run] would compact completed tasks into {archive_tasks_file}\n"
+                _print_task_rotation_plan(
+                    plan, archive_tasks_file,
+                    args.keep_assignments, args.keep_completed_tasks,
+                    dry_run=True,
                 )
             else:
                 lock_path = tasks_path.with_name(f"{tasks_path.name}.lock")
                 with file_lock(lock_path, blocking=True):
+                    # Re-read under lock to avoid lost updates; the plan is
+                    # recomputed on the fresh content, so --expect judges the
+                    # plan that WOULD execute, not the one printed before the
+                    # lock (the record_step compare-refuse idiom).
                     tasks_content = tasks_path.read_text(encoding="utf-8")
-                    compacted, new_tasks, archive_chunk = compact_tasks(
+                    plan = plan_task_rotation(
                         tasks_content,
                         max_completed=args.max_completed_tasks,
                         keep_completed=args.keep_completed_tasks,
                         keep_assignments=args.keep_assignments,
                     )
-                    if compacted:
+                    if plan["compacted"]:
+                        if args.expect is not None and (
+                            plan["fingerprint"] != args.expect
+                        ):
+                            sys.stderr.write(_error_envelope(
+                                "STALE_INPUT",
+                                str(tasks_path),
+                                f"the recomputed plan fingerprint is "
+                                f"{plan['fingerprint']}",
+                                f"the confirmed plan fingerprint "
+                                f"{args.expect}",
+                                "the ledger changed between the dry-run that "
+                                "printed the confirmed plan and this apply",
+                                "re-run --dry-run, review the new plan and "
+                                "confirm it again",
+                            ) + "\n")
+                            return 1
+                        _print_task_rotation_plan(
+                            plan, archive_tasks_file,
+                            args.keep_assignments, args.keep_completed_tasks,
+                            dry_run=False,
+                        )
                         archive_dir.mkdir(parents=True, exist_ok=True)
+                        existing: Optional[str] = None
                         if archive_tasks_file.is_file():
                             existing = archive_tasks_file.read_text(encoding="utf-8")
-                            archive_tasks_file.write_text(existing.rstrip() + "\n" + archive_chunk, encoding="utf-8", newline="\n")
+                        if existing is not None and _chunk_already_archived(
+                            existing, plan["archive_chunk"]
+                        ):
+                            # The interrupted-run convergence: the chunk is
+                            # already archived (the kill fell between the two
+                            # writes), so the append is skipped and the
+                            # primary write completes the rotation.
+                            sys.stdout.write(
+                                "Tasks: the archive already holds this chunk "
+                                "(interrupted-run convergence); the append "
+                                "was skipped.\n"
+                            )
+                        elif existing is not None:
+                            archive_tasks_file.write_text(
+                                existing.rstrip() + "\n" + plan["archive_chunk"],
+                                encoding="utf-8", newline="\n",
+                            )
                         else:
                             header = "# Archived Completed Tasks\n\n---\n\n"
-                            archive_tasks_file.write_text(header + archive_chunk, encoding="utf-8", newline="\n")
-                        tasks_path.write_text(new_tasks, encoding="utf-8", newline="\n")
+                            archive_tasks_file.write_text(
+                                header + plan["archive_chunk"],
+                                encoding="utf-8", newline="\n",
+                            )
+                        tasks_path.write_text(
+                            plan["new_primary"], encoding="utf-8", newline="\n"
+                        )
                         sys.stdout.write(f"Tasks: compacted completed tasks into {archive_tasks_file}\n")
         else:
             sys.stdout.write("Tasks: completed tasks within limits, no compaction needed.\n")

@@ -1218,6 +1218,28 @@ def _cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _watch_summary_entry(pkt: Dict[str, Any]) -> Dict[str, Any]:
+    """A24 (packet h-61282833e503): the compact metadata-only notification
+    entry for automated watch consumers. Exactly the agreed set - packet_id,
+    kind, from.role, authority, subject, in_reply_to, created_at, body_chars
+    and attempt when present - and NEVER body, facts or roster. The envelope
+    around it, the default --json payload, the text mode and every timing
+    rule stay untouched."""
+    entry: Dict[str, Any] = {
+        "packet_id": pkt.get("packet_id"),
+        "kind": pkt.get("kind"),
+        "from": {"role": (pkt.get("from") or {}).get("role")},
+        "authority": pkt.get("authority"),
+        "subject": pkt.get("subject"),
+        "in_reply_to": pkt.get("in_reply_to"),
+        "created_at": pkt.get("created_at"),
+        "body_chars": len(str(pkt.get("body") or "")),
+    }
+    if "attempt" in pkt:
+        entry["attempt"] = pkt["attempt"]
+    return entry
+
+
 def _cmd_watch(args: argparse.Namespace) -> int:
     """The receiving-side wake (packet h-9e4356c41ae9, Lane W): poll one
     role's inbox and exit on the first new packet (or --expect N).
@@ -1229,7 +1251,15 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     watcher's documented shape; --known-ids carries the ack-hygiene restart
     rule (the ids already read, so a restart never false-triggers on them).
     Without --timeout-minutes the watch runs until a packet arrives or the
-    caller kills it — the discipline lives in dispatcher-loop.md."""
+    caller kills it — the discipline lives in dispatcher-loop.md.
+
+    A22 timing contract (packet h-8248176279d2): the sleep never overshoots
+    the remaining budget; the deadline is checked BEFORE every re-poll, so a
+    packet that arrived after the budget was spent stays for the next
+    invocation; a zero budget is one immediate poll of what is already
+    there; and a partial --expect issuance is reported as such, never as
+    "no new packet(s)". Exit codes, the JSON keys and the text shapes are
+    unchanged."""
     repo_root = _require_repo_root(args.repo_root)
     registry = _load_and_validate_registry(repo_root)
     _require_relay_enabled(registry)
@@ -1265,43 +1295,75 @@ def _cmd_watch(args: argparse.Namespace) -> int:
             new.append(pkt)
         return new, pending_total
 
+    first_poll = True
+    timed_out = False
+    new: List[Dict[str, Any]] = []
+    pending_total = 0
     while True:
+        # A22 defect 2: the deadline is checked BEFORE the re-poll - a packet
+        # that arrived after the budget was spent is late and stays for the
+        # next invocation. The first poll always runs: a zero budget is one
+        # immediate poll of what is already there.
+        if not first_poll and deadline is not None and time.monotonic() >= deadline:
+            timed_out = True
+            break
         new, pending_total = _poll()
-        timed_out = False
-        if len(new) < expect:
-            if deadline is not None and time.monotonic() >= deadline:
-                timed_out = True
-            else:
-                time.sleep(interval)
-                continue
-        if args.json:
-            print(json.dumps({
-                "role": role_id,
-                "new": new,
-                "pending_total": pending_total,
-                "timed_out": timed_out,
-                "expect": expect,
-                "known_ids_filtered": len(known),
-            }, ensure_ascii=False))
-            return 0
-        for pkt in new:
-            pid = str(pkt.get("packet_id") or "-")
-            kind = str(pkt.get("kind") or "-")
-            subject = str(pkt.get("subject") or "")
-            body_chars = len(str(pkt.get("body") or ""))
-            print(f"{pid} | {kind} | {subject} | {body_chars}")
-        if timed_out:
+        first_poll = False
+        if len(new) >= expect:
+            break
+        if deadline is None:
+            time.sleep(interval)
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            break
+        # A22 defect 1: the sleep never overshoots the remaining budget.
+        time.sleep(min(interval, remaining))
+
+    if args.json:
+        entries = new
+        if getattr(args, "summary_only", False):
+            # A24: the metadata-only reduction - the envelope keys and
+            # values are the locked ones, only new[] shrinks.
+            entries = [_watch_summary_entry(pkt) for pkt in new]
+        print(json.dumps({
+            "role": role_id,
+            "new": entries,
+            "pending_total": pending_total,
+            "timed_out": timed_out,
+            "expect": expect,
+            "known_ids_filtered": len(known),
+        }, ensure_ascii=False))
+        return 0
+    for pkt in new:
+        pid = str(pkt.get("packet_id") or "-")
+        kind = str(pkt.get("kind") or "-")
+        subject = str(pkt.get("subject") or "")
+        body_chars = len(str(pkt.get("body") or ""))
+        print(f"{pid} | {kind} | {subject} | {body_chars}")
+    if timed_out:
+        if new:
+            # A22 defect 3: a partial issuance is reported as such, never as
+            # "no new packet(s)"; the packets stay in the inbox (read-only).
+            print(
+                f"[WATCH] timed out after {timeout_minutes} minute(s): received "
+                f"{len(new)} of {expect} expected packet(s) for {role_id} "
+                f"(inbox pending: {pending_total}); the packet(s) stay in the "
+                f"inbox - ack first, then restart watch (dispatcher-loop.md)"
+            )
+        else:
             print(
                 f"[WATCH] timed out after {timeout_minutes} minute(s): no new "
                 f"packet(s) for {role_id} (inbox pending: {pending_total})"
             )
-        else:
-            print(
-                f"[WATCH] {len(new)} new packet(s) for {role_id}; inbox "
-                f"pending: {pending_total}; ack first, then restart watch "
-                f"(dispatcher-loop.md)"
-            )
-        return 0
+    else:
+        print(
+            f"[WATCH] {len(new)} new packet(s) for {role_id}; inbox "
+            f"pending: {pending_total}; ack first, then restart watch "
+            f"(dispatcher-loop.md)"
+        )
+    return 0
 
 
 def _cmd_read(args: argparse.Namespace) -> int:
@@ -3195,6 +3257,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_watch.add_argument("--repo-root", default=None, help="Repository root path")
     p_watch.add_argument("--json", action="store_true", help="Emit JSON output")
+    p_watch.add_argument(
+        "--summary-only",
+        action="store_true",
+        help="With --json: each new[] entry carries only the agreed metadata "
+             "set (packet_id, kind, from.role, authority, subject, "
+             "in_reply_to, created_at, body_chars, attempt when present) - "
+             "never body/facts/roster",
+    )
 
     p_read = sub.add_parser("read", help="Print the body of a handoff packet")
     p_read.add_argument("--role", required=True, help="Role id")
@@ -3272,7 +3342,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_conv_create = sub.add_parser(
         "conv-create-idle",
-        help="Create an empty idle Antigravity conversation via loopback ConversationService",
+        help="Create an empty idle Antigravity conversation via loopback ConversationService "
+        "(idle containers cannot be woken by agent send-message/send_message — use two-phase push)",
+        description="Create an empty idle Antigravity conversation via loopback ConversationService. "
+        "Idle containers have no user turn and cannot be woken by agent send-message or "
+        "send_message (--as-user is sidecar-only); role launches use two-phase push / "
+        "agentapi new-conversation.",
     )
     p_conv_create.add_argument("--from-actor", required=True, help="Qualified dispatcher actor_id")
     p_conv_create.add_argument("--title", default=None, help="Conversation title")

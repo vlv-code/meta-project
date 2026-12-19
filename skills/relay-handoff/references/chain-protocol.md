@@ -100,6 +100,15 @@ recovery ladder and the human gates live there and apply here unchanged.
    dispatcher — a plain `send` without `--roster`: the store refuses a
    target outside a roster, and the dispatcher is not a roster peer.
 
+## The chain on the Antigravity carrier
+
+On Antigravity (`orchestrator-hosted`), `chain` runs over the built-in `send_message` tool (`PreToolUse`-guarded) rather than the ZCode session tools (`OpenSession`/`WaitSessions`/`ReadSession`) or `agentapi` CLI:
+
+1. **Peer-to-peer delivery:** the sender writes the packet via `python scripts/handoff_channel.py send --from-actor <actor_id> --to-role <peer_role> --subject "<subject>" --body-file <body.md> --roster <roster.json> [--mode chain]`, then wakes the target peer UUID with a compact doorbell via built-in `send_message(Recipient=<peer_uuid>, Message="...")`. There is no `OpenSession` step on Antigravity.
+2. **Receiver & ack:** the receiver cross-checks against its inbox (T1), reads the packet via `python scripts/handoff_channel.py read --role <role> --packet <id> [--json | --path-only | --out <file>]`, and acknowledges delivery via `ack` (marking the previous step or completing its own work).
+3. **Escalation & egress:** escalation (`--kind escalation`) and final reports target the recorded `agent-intake-dispatcher` UUID (resolved from `handoff_channel.py doctor` or the roster/packet anchor) via `send_message`.
+4. **Enforced boundaries:** the dispatcher retains its monopoly on `agentapi` CLI (`new-conversation`, `send-message`) and `ConversationService` (`conv-*`) in **both** `route` and `chain` modes. The `PreToolUse` `send_message` guard admits transient subagents (UUIDs not in `launch.roles`), admits dispatcher targets, blocks direct role-to-role sends in `route` mode, and admits only active `roster` peers in `chain` mode.
+
 ## Escalation
 
 `--kind escalation` goes to `--to-role agent-intake-dispatcher`, from any

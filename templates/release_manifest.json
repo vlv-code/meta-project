@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "framework_version": "1.0.2",
+  "framework_version": "1.0.3",
   "channel": "preview",
   "supported_registry_schemas": [
     "1.0",
@@ -41,6 +41,10 @@
         "scripts/_inspect_classifier.py",
         "scripts/verify_identity.py",
         "scripts/_common.py"
+      ],
+      "optional_requires": [
+        "scripts/record_step.py",
+        "scripts/triage_incident.py"
       ]
     },
     {
@@ -83,6 +87,9 @@
       "kind": "script",
       "requires": [
         "scripts/_common.py"
+      ],
+      "optional_requires": [
+        "scripts/triage_incident.py"
       ]
     },
     {

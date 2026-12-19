@@ -31,7 +31,7 @@
         ]
       },
       {
-        "matcher": "Session|Cron|DeferredToolCall",
+        "matcher": ".*Session.*|.*Cron.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all",
         "hooks": [
           {
             "type": "command",

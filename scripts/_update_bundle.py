@@ -917,6 +917,68 @@ def unmet_runtime_requires(
     return edges
 
 
+def expand_requires_closure(
+    bundle: Dict[str, Any], seeds: List[str]
+) -> List[str]:
+    """Expand component selection with transitive `requires` and `lazy_requires`
+    edges across all component families (cycle-safe, deterministic order)."""
+    manifest = dict(bundle.get("manifest") or {})
+    by_path = {
+        _posix(c.get("path", "")): c
+        for c in _components_of(manifest)
+        if isinstance(c, dict) and _posix(c.get("path", ""))
+    }
+    closure: set = set()
+    queue = [_posix(s) for s in seeds if _posix(s)]
+    while queue:
+        cur = queue.pop(0)
+        if cur in closure:
+            continue
+        closure.add(cur)
+        entry = by_path.get(cur) or {}
+        for dep in list(entry.get("requires") or []) + list(
+            entry.get("lazy_requires") or []
+        ):
+            dep_rel = _posix(dep)
+            if dep_rel and dep_rel not in closure:
+                queue.append(dep_rel)
+    return sorted(closure)
+
+
+def discover_installed_components(
+    repo_root: Path,
+    bundle: Dict[str, Any],
+    lock: Optional[Dict[str, Any]],
+) -> List[str]:
+    """Return manifest component paths currently present on disk (via lock
+    target, distribution path, or `.agents/skills/` runtime layout)."""
+    repo_root = Path(repo_root)
+    lock_by_path = {
+        _posix(c.get("path", "")): c
+        for c in ((lock or {}).get("components") or [])
+        if isinstance(c, dict) and _posix(c.get("path", ""))
+    }
+    has_agents_skills = (repo_root / ".agents" / "skills").is_dir()
+    installed: List[str] = []
+    for comp in _components_of(bundle.get("manifest") or {}):
+        if not isinstance(comp, dict):
+            continue
+        rel = _posix(comp.get("path", ""))
+        if not rel:
+            continue
+        candidates = [rel]
+        lock_target = _posix((lock_by_path.get(rel) or {}).get("target") or "")
+        if lock_target and lock_target not in candidates:
+            candidates.insert(0, lock_target)
+        if has_agents_skills and rel.startswith("skills/"):
+            rt_rel = ".agents/" + rel
+            if rt_rel not in candidates:
+                candidates.append(rt_rel)
+        if any((repo_root / cand).is_file() for cand in candidates):
+            installed.append(rel)
+    return installed
+
+
 # ---------------------------------------------------------------------------
 # Lock
 # ---------------------------------------------------------------------------

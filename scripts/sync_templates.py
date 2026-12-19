@@ -1023,7 +1023,9 @@ def _merge_prompt(
     return new_text, notes
 
 
-def _previous_template(repo_root: Path) -> Optional[str]:
+def _previous_template(
+    repo_root: Path, template_rel: Optional[str] = PROMPT_TEMPLATE
+) -> Optional[str]:
     """The team template as the last commit has it — the previous version,
     whose wording a working-tree amendment may have retired. None without
     git, without a commit or without the file in it: then no stored line
@@ -1032,9 +1034,11 @@ def _previous_template(repo_root: Path) -> Optional[str]:
     The path is written relative to `repo_root` (`HEAD:./...`): without the
     prefix git reads it from the root of the repository, which for a project
     inside a bigger one is that one's root."""
+    if not template_rel:
+        return None
     try:
         shown = subprocess.run(
-            ["git", "-C", str(repo_root), "show", f"HEAD:./{PROMPT_TEMPLATE}"],
+            ["git", "-C", str(repo_root), "show", f"HEAD:./{template_rel}"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=30,
@@ -1092,9 +1096,41 @@ def _sync_prompt(
     return notes, []
 
 
-def sync_stored_prompts(repo_root: Path, write: bool = False) -> Dict[str, Any]:
+FALLBACK_PROMPT_TEMPLATES = (
+    PROMPT_TEMPLATE,
+    ".agents/skills/manage-meta-project/resources/system_prompt.md",
+    "skills/manage-meta-project/resources/system_prompt.md",
+)
+
+
+def resolve_prompt_template(
+    repo_root: Path, template_override: Optional[str] = None
+) -> Tuple[Optional[Path], str]:
+    """Resolve the role system-prompt template path for sync_stored_prompts.
+
+    Precedence: explicit --template > templates/team/system_prompt.md >
+    .agents/skills/manage-meta-project/resources/system_prompt.md >
+    skills/manage-meta-project/resources/system_prompt.md.
     """
-    Wave U lane U3: the stored role prompts against the team template.
+    if template_override:
+        candidate = Path(template_override)
+        resolved = candidate if candidate.is_absolute() else (repo_root / candidate)
+        return (resolved if resolved.is_file() else None), template_override
+    for rel in FALLBACK_PROMPT_TEMPLATES:
+        candidate = repo_root / rel
+        if candidate.is_file():
+            return candidate, rel
+    return None, PROMPT_TEMPLATE
+
+
+def sync_stored_prompts(
+    repo_root: Path,
+    write: bool = False,
+    template_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Wave U lane U3: the stored role prompts against the resolved team template
+    (explicit `--template` or consumer fallback chain).
     Returns what the run found: in_sync, checked (prompt files), drifted
     (files with findings as they were), repaired (files written), refused
     (files left as they were under write), ok and fail (lines to print).
@@ -1109,34 +1145,40 @@ def sync_stored_prompts(repo_root: Path, write: bool = False) -> Dict[str, Any]:
         "ok": [],
         "fail": [],
     }
-    template_path = repo_root / PROMPT_TEMPLATE
+    resolved_template, display_label = resolve_prompt_template(repo_root, template_path)
     stored_dir = repo_root / STORED_PROMPTS_DIR
     paths = sorted(stored_dir.glob("*/system_prompt.md")) if stored_dir.is_dir() else []
-    if not template_path.is_file():
+    if resolved_template is None:
         if not paths:
             return result
         result.update(
             in_sync=False,
             refused=len(paths),
             fail=[
-                f"Missing canonical source file: {PROMPT_TEMPLATE} "
+                f"Missing canonical source file: {display_label} "
                 "(required by the stored role prompts)"
             ],
         )
         return result
     if not paths:
         return result
-    template_text = template_path.read_text(encoding="utf-8")
+    template_text = resolved_template.read_text(encoding="utf-8")
     if RULES_HEADING not in template_text:
         result.update(
             in_sync=False,
             checked=len(paths),
             drifted=len(paths),
-            fail=[f'{PROMPT_TEMPLATE} carries no "{RULES_HEADING}" section'],
+            fail=[f'{display_label} carries no "{RULES_HEADING}" section'],
         )
         return result
     result["checked"] = len(paths)
-    previous_text = _previous_template(repo_root)
+    try:
+        previous_rel: Optional[str] = (
+            resolved_template.resolve().relative_to(repo_root.resolve()).as_posix()
+        )
+    except ValueError:
+        previous_rel = None
+    previous_text = _previous_template(repo_root, previous_rel)
     for path in paths:
         name = path.relative_to(repo_root).as_posix()
         notes, findings = _sync_prompt(path, repo_root, template_text, write, previous_text)
@@ -1254,8 +1296,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--prompts",
         action="store_true",
         help="Scope the run to the stored role prompts only: check or repair "
-        ".agents/team/*/system_prompt.md against templates/team/system_prompt.md "
+        ".agents/team/*/system_prompt.md against the resolved role prompt template "
         "(resources and mirrors are left alone)",
+    )
+    parser.add_argument(
+        "--template",
+        default=None,
+        help="Explicit role system-prompt template path for --prompts (overrides "
+        "templates/team/system_prompt.md and consumer skill fallbacks)",
     )
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -1277,7 +1325,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     # that does not name them never reads or writes one.
     if args.prompts:
         return _report_stored_prompts(
-            sync_stored_prompts(repo_root, write=args.write), write=args.write
+            sync_stored_prompts(repo_root, write=args.write, template_path=args.template),
+            write=args.write,
         )
 
     in_sync, drifts = run_sync(repo_root, write=args.write, global_dir=global_dir)

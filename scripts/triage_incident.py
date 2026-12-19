@@ -437,7 +437,10 @@ def _analyze_diagnostic_block(block: Dict[str, Any]) -> Optional[Dict[str, Any]]
     a row that still carries the question mark or whose last hypothesis has
     no evidence after it; a PROBE closed by the tool with its evidence on
     record is a verified fact, a probe closed by hand without evidence stays
-    an open item."""
+    an open item. W3 C2 (2026-12-19): a CLOSED row whose only diagnostic
+    trigger is a claim marker and which names no diagnostic id is settled
+    narrative — closedness is part of the form, and the classification stays
+    by form, never by a mention."""
     rest = block["rest"]
     status_char = block["status_char"]
     clean_rest = _strip_inline_code(rest)
@@ -501,6 +504,22 @@ def _analyze_diagnostic_block(block: Dict[str, Any]) -> Optional[Dict[str, Any]]
     )
     verified = evidences > 0 and trailing_hypotheses == 0
 
+    # W3 C2 (2026-12-19): the claim-marker form gate above admits any row
+    # whose summary happens to contain "proven", "root cause" or "финал" —
+    # and a CLOSED row of that shape with no evidence subline alerted forever
+    # (the live journal carried two such routine completion rows). A closed
+    # row whose ONLY trigger is a claim marker, with no form, no hypothesis
+    # and no explicit diagnostic id, is settled narrative. The explicit-id
+    # exception keeps the named-incident lock green: an incident closed
+    # without evidence is a live claim, exactly like the hand-closed PROBE.
+    claim_only_closed = (
+        status_char in ("x", "X")
+        and bool(claims)
+        and not form_kind
+        and not hypotheses
+        and entry_id is None
+    )
+
     return {
         "id": entry_id or f"line-{block['start'] + 1}",
         "explicit_id": entry_id,
@@ -514,7 +533,7 @@ def _analyze_diagnostic_block(block: Dict[str, Any]) -> Optional[Dict[str, Any]]
         "evidence_count": evidences,
         "trailing_unverified_hypotheses": unverified_revs,
         "verified": verified,
-        "open_item": question_mark or not verified,
+        "open_item": (question_mark or not verified) and not claim_only_closed,
         "evidence_texts": evidence_texts,
         "block": block,
     }
@@ -1158,6 +1177,26 @@ def cmd_check_tasks(args: argparse.Namespace) -> int:
 
     thrashing_ids = sorted(thrashing_set)
     telemetry_silence = detect_telemetry_silence(tasks_path, repo_root)
+
+    # W3 (2026-12-19): opt-in archive visibility — the archive is read ONLY
+    # with --include-archived (the SessionStart banner and the advisory never
+    # pass the flag), and its items join neither the alert, the strict gate
+    # nor the thrashing counts: demoted severity, on demand, privacy by
+    # default.
+    include_archived = getattr(args, "include_archived", False)
+    archived_items: List[Dict[str, Any]] = []
+    if include_archived:
+        archive_path = tasks_path.parent / "archive" / "tasks_archive.md"
+        if archive_path.is_file():
+            try:
+                archived_text = archive_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                archived_text = ""
+            archived_open, archived_settled = classify_task_blocks(archived_text)
+            archived_items = [
+                public_item(info) for info in (archived_open + archived_settled)
+            ]
+
     payload = {
         "tasks_file": str(tasks_path).replace("\\", "/"),
         "verified_facts": verified_facts,
@@ -1171,6 +1210,9 @@ def cmd_check_tasks(args: argparse.Namespace) -> int:
             "telemetry_silent_roles": len(telemetry_silence),
         },
     }
+    if include_archived:
+        payload["archived_items"] = archived_items
+        payload["summary"]["archived_count"] = len(archived_items)
 
     if args.json:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -1186,6 +1228,10 @@ def cmd_check_tasks(args: argparse.Namespace) -> int:
                 f"{item['completed_steps_after']} completed step(s) after "
                 f"telemetry {item['last_telemetry_date'] or 'none'} "
                 f"(latest at tasks.md line {item['latest_step_line']})"
+            )
+        if include_archived:
+            print(
+                f"  Archived items (opt-in, never alerted): {len(archived_items)}"
             )
 
     if args.strict and (unverified_hypotheses or thrashing_ids):
@@ -1291,6 +1337,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--tasks", required=True, help="Path to tasks.md")
     p_chk.add_argument("--json", action="store_true", help="Emit JSON output")
     p_chk.add_argument("--strict", action="store_true", help="Exit 1 if unverified or thrashing entries exist")
+    p_chk.add_argument("--include-archived", action="store_true",
+                       help="Also classify the ledger archive (opt-in, on-demand visibility: archived items never join the alert, the strict gate or the thrashing counts)")
     p_chk.add_argument("--repo-root", default=None, help="Optional repo root containment boundary")
 
     p_art = sub.add_parser("artifact", help="Inspect artifact bytes/hash/mtime and optionally compare.")

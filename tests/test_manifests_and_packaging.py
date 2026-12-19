@@ -49,7 +49,7 @@ EXPECTED_COMPAT_SUBSTR = "Python 3.10+"
 # components: upstream maintainer automation with no role in a downstream
 # repository. An entry must exist in scripts/ and stay out of the manifest, or
 # TestScriptInventoryLock fails (Step 146, 2026-12-07).
-DIST_ONLY_SCRIPTS = frozenset({"scripts/sync_dist_branch.py", "scripts/dist_battery.py"})
+DIST_ONLY_SCRIPTS = frozenset({"scripts/sync_dist_branch.py", "scripts/dist_battery.py", "scripts/matrix_assemble.py"})
 
 _SEMVER_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
