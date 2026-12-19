@@ -176,6 +176,26 @@ def evaluate_actor_admission(
     return None
 
 
+def has_hosted_antigravity_installation(registry: Any) -> bool:
+    """Return True if registry has an active antigravity installation bound as orchestrator-hosted."""
+    if not isinstance(registry, dict):
+        return False
+    installations = registry.get("installations")
+    if not isinstance(installations, dict):
+        return False
+    for inst in installations.values():
+        if not isinstance(inst, dict):
+            continue
+        if inst.get("harness_id") != "antigravity":
+            continue
+        if inst.get("status", "active") != "active":
+            continue
+        orch = inst.get("orchestration")
+        if isinstance(orch, dict) and orch.get("dispatcher_binding") == "orchestrator-hosted":
+            return True
+    return False
+
+
 def validate_scenario_section(scenario: Any) -> List[str]:
     """Validates structure and enums of the optional scenario section."""
     errors: List[str] = []
@@ -815,17 +835,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
 
     if args.check:
-        # Lane N3 item 1: inside an Antigravity conversation of an antigravity
-        # installation, resolve the conversation id to its actor and report it;
-        # fail closed on an unrecorded, ambiguous or non-antigravity id.
+        # Lane N3 item 1 / A26 W1 item 6: inside an Antigravity conversation of
+        # an active orchestrator-hosted antigravity installation, resolve the
+        # conversation id to its actor and report it; standalone or absent
+        # orchestration installations skip conversation-id enforcement.
         conversation_id = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
         if conversation_id:
             conversation_registry, _ = load_registry(root)
-            installations = (conversation_registry or {}).get("installations") or {}
-            on_antigravity = any(
-                isinstance(inst, dict) and inst.get("harness_id") == "antigravity"
-                for inst in installations.values()
-            )
+            on_antigravity = has_hosted_antigravity_installation(conversation_registry)
             if on_antigravity:
                 try:
                     conv_role_id, conv_inst_id, conv_actor_id = resolve_conversation_identity(

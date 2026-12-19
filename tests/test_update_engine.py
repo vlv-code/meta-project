@@ -2503,5 +2503,294 @@ class TestCheckHasNoDeadFullFlag(unittest.TestCase):
             )
 
 
+class TestWaveW2UpdateEngineContracts(unittest.TestCase):
+    """Assignment 26 Lane W2 (items 3, 4, 8, 9) RED-first contracts."""
+
+    def _make_custom_origin(self, tmp: Path, commits: list[tuple[dict, dict]]) -> tuple[Path, list[str]]:
+        origin = tmp / "origin_custom"
+        origin.mkdir(parents=True, exist_ok=True)
+        _git_init(origin)
+        shas: list[str] = []
+        for idx, (manifest, files) in enumerate(commits):
+            for fpath in list(origin.rglob("*")):
+                if fpath.is_file() and ".git" not in fpath.parts:
+                    fpath.unlink()
+            (origin / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            for rel, raw in files.items():
+                dest = origin / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(raw)
+            subprocess.run(["git", "-C", str(origin), "add", "-A"], check=True, capture_output=True)
+            subprocess.run(
+                ["git", "-C", str(origin), "commit", "-m", f"commit {idx + 1}"],
+                check=True,
+                capture_output=True,
+            )
+            sha = subprocess.run(
+                ["git", "-C", str(origin), "rev-parse", "HEAD"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+            shas.append(sha)
+        return origin, shas
+
+    def test_check_without_lock_reports_no_lock_and_scans_disk(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            origin, first_sha = _make_origin_repo(tmp)
+            target = tmp / "consumer"
+            target.mkdir()
+            _git_init(target)
+            (target / "scripts").mkdir(parents=True)
+            (target / "scripts" / "x.py").write_bytes(ORIGIN_X_V1 + b"# local edit\n")
+            (target / "skills" / "y").mkdir(parents=True)
+            (target / "skills" / "y" / "SKILL.md").write_bytes(ORIGIN_Y_V1)
+
+            res = check_updates(target, str(origin), first_sha, None)
+            self.assertFalse(res["lock_present"])
+            self.assertEqual(res["status"], "no_lock")
+            self.assertTrue(any(u["path"] == "scripts/x.py" for u in res["updates_available"]))
+            diag_by_path = {d["path"]: d for d in res["diagnostics"]}
+            self.assertEqual(diag_by_path["scripts/x.py"]["status"], "unmanaged_diverged")
+            self.assertEqual(diag_by_path["skills/y/SKILL.md"]["status"], "unmanaged_match")
+
+            proc = _run_cli([
+                "check", "--repo-root", str(target),
+                "--source", str(origin), "--ref", first_sha,
+            ])
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["status"], "no_lock")
+            self.assertEqual(payload["check_status"], "ok")
+            self.assertFalse(payload["lock_present"])
+            self.assertTrue(any(u["path"] == "scripts/x.py" for u in payload["updates_available"]))
+
+    def test_plan_adopt_existing_cli_works_with_apply_plan_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            origin, first_sha = _make_origin_repo(tmp)
+            target = tmp / "consumer"
+            target.mkdir()
+            _git_init(target)
+            for rel, raw in _origin_files_v1().items():
+                dest = target / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(raw)
+            plan_file = tmp / "plan.json"
+            proc_plan = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", first_sha,
+                "--full", "--adopt-existing",
+            ])
+            self.assertEqual(proc_plan.returncode, 0, f"stderr={proc_plan.stderr}\nstdout={proc_plan.stdout}")
+            plan_file.write_bytes(proc_plan.stdout)
+            plan_data = json.loads(proc_plan.stdout)
+            self.assertEqual(plan_data["conflicts"], [])
+            ops = {a["path"]: a["op"] for a in plan_data["actions"]}
+            self.assertEqual(ops.get("scripts/x.py"), "adopt")
+            proc_apply = _run_cli([
+                "apply", "--repo-root", str(target),
+                "--source", str(origin), "--ref", first_sha,
+                "--plan-file", str(plan_file),
+                "--installation", INSTALLATION_ID, "--actor", ACTOR_ID,
+            ])
+            self.assertEqual(proc_apply.returncode, 0, f"stderr={proc_apply.stderr}\nstdout={proc_apply.stdout}")
+            self.assertIsNotNone(read_lock(target))
+
+    def test_with_requires_and_installed_only_scoping(self):
+        manifest = {
+            "schema_version": "1.0.0",
+            "framework_version": "1.0.0",
+            "channel": "preview",
+            "components": [
+                {"path": "scripts/a.py", "kind": "script", "requires": ["scripts/b.py"]},
+                {"path": "scripts/b.py", "kind": "script", "requires": [], "lazy_requires": ["scripts/c.py"]},
+                {"path": "scripts/c.py", "kind": "script", "requires": []},
+                {"path": "scripts/d.py", "kind": "script", "requires": []},
+                {"path": "skills/s/SKILL.md", "kind": "skill", "requires": []},
+            ],
+            "migrations": [],
+        }
+        v1_files = {
+            "scripts/a.py": b"A = 1\n",
+            "scripts/b.py": b"B = 1\n",
+            "scripts/c.py": b"C = 1\n",
+            "scripts/d.py": b"D = 1\n",
+            "skills/s/SKILL.md": b"# skill v1\n",
+        }
+        v2_files = {k: v.replace(b"1", b"2").replace(b"v1", b"v2") for k, v in v1_files.items()}
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            origin, (sha1, sha2) = self._make_custom_origin(tmp, [(manifest, v1_files), (manifest, v2_files)])
+            target = tmp / "consumer"
+            target.mkdir()
+            _git_init(target)
+
+            # --with-requires expands a.py -> b.py -> c.py and omits d.py
+            proc_req = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha1,
+                "--components", "scripts/a.py", "--with-requires",
+            ])
+            self.assertEqual(proc_req.returncode, 0, f"stderr={proc_req.stderr}\nstdout={proc_req.stdout}")
+            paths_req = {a["path"] for a in json.loads(proc_req.stdout)["actions"]}
+            self.assertEqual(paths_req, {"scripts/a.py", "scripts/b.py", "scripts/c.py"})
+
+            # --installed-only mutual exclusion with --components and empty-repo fail-closed
+            proc_both = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha1,
+                "--installed-only", "--components", "scripts/a.py",
+            ])
+            self.assertNotEqual(proc_both.returncode, 0)
+            proc_empty = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha1,
+                "--installed-only",
+            ])
+            self.assertNotEqual(proc_empty.returncode, 0)
+
+            # Seed only a.py + runtime .agents/skills/s/SKILL.md at v1;
+            # 1) --installed-only --adopt-existing against sha1 adopts a.py & s, creates b & c, skips d
+            # 2) --installed-only --baseline-ref sha1 against sha2 updates a.py & s, creates b & c, skips d
+            (target / "scripts").mkdir(parents=True)
+            (target / "scripts" / "a.py").write_bytes(v1_files["scripts/a.py"])
+            (target / ".agents" / "skills" / "s").mkdir(parents=True)
+            (target / ".agents" / "skills" / "s" / "SKILL.md").write_bytes(v1_files["skills/s/SKILL.md"])
+            proc_inst = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha1,
+                "--installed-only", "--adopt-existing",
+            ])
+            self.assertEqual(proc_inst.returncode, 0, f"stderr={proc_inst.stderr}\nstdout={proc_inst.stdout}")
+            pdata_inst = json.loads(proc_inst.stdout)
+            self.assertEqual(pdata_inst["conflicts"], [])
+            paths_inst = {a["path"] for a in pdata_inst["actions"]}
+            self.assertEqual(
+                paths_inst,
+                {"scripts/a.py", "scripts/b.py", "scripts/c.py", "skills/s/SKILL.md"},
+            )
+            self.assertNotIn("scripts/d.py", paths_inst)
+
+            proc_inst2 = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha2,
+                "--installed-only", "--baseline-ref", sha1,
+            ])
+            self.assertEqual(proc_inst2.returncode, 0, f"stderr={proc_inst2.stderr}\nstdout={proc_inst2.stdout}")
+            pdata_inst2 = json.loads(proc_inst2.stdout)
+            self.assertEqual(pdata_inst2["conflicts"], [])
+            self.assertEqual(
+                {a["path"] for a in pdata_inst2["actions"]},
+                {"scripts/a.py", "scripts/b.py", "scripts/c.py", "skills/s/SKILL.md"},
+            )
+
+    def test_baseline_ref_lockless_three_way_merge_and_conflicts(self):
+        manifest = _manifest_v1()
+        v1_files = {
+            "scripts/x.py": ORIGIN_X_V1,
+            "scripts/z.py": ORIGIN_Z_V1,
+            "skills/y/SKILL.md": ORIGIN_Y_V1,
+        }
+        v2_files = {
+            "scripts/x.py": ORIGIN_X_V2,
+            "scripts/z.py": ORIGIN_Z_V1 + b"Z_V2 = True\n",
+            "skills/y/SKILL.md": ORIGIN_Y_V2,
+        }
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            origin, (sha1, sha2) = self._make_custom_origin(tmp, [(manifest, v1_files), (manifest, v2_files)])
+            target = tmp / "consumer"
+            target.mkdir()
+            _git_init(target)
+            (target / "scripts").mkdir(parents=True)
+            (target / "skills" / "y").mkdir(parents=True)
+            # x.py = v1 + marked local_repo_data; z.py = exact v1; y = exact v1
+            (target / "scripts" / "x.py").write_bytes(
+                ORIGIN_X_V1 + b"\n# local_repo_data:team\nLOCAL = 1\n# /local_repo_data:team\n"
+            )
+            (target / "scripts" / "z.py").write_bytes(ORIGIN_Z_V1)
+            (target / "skills" / "y" / "SKILL.md").write_bytes(ORIGIN_Y_V1)
+
+            # Plan + apply with --baseline-ref merges cleanly and preserves local_repo_data
+            plan_file = tmp / "baseline-plan.json"
+            proc_plan = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha2,
+                "--baseline-ref", sha1, "--full",
+            ])
+            self.assertEqual(proc_plan.returncode, 0, f"stderr={proc_plan.stderr}\nstdout={proc_plan.stdout}")
+            plan_file.write_bytes(proc_plan.stdout)
+            pdata = json.loads(proc_plan.stdout)
+            self.assertEqual(pdata["conflicts"], [])
+            ops = {a["path"]: a["op"] for a in pdata["actions"]}
+            self.assertEqual(ops["scripts/x.py"], "merge")
+            self.assertEqual(ops["scripts/z.py"], "update")
+            self.assertEqual(ops["skills/y/SKILL.md"], "update")
+
+            proc_apply = _run_cli([
+                "apply", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha2,
+                "--plan-file", str(plan_file),
+                "--installation", INSTALLATION_ID, "--actor", ACTOR_ID,
+            ])
+            self.assertEqual(proc_apply.returncode, 0, f"stderr={proc_apply.stderr}\nstdout={proc_apply.stdout}")
+            x_after = (target / "scripts" / "x.py").read_bytes()
+            self.assertIn(ORIGIN_X_V2, x_after)
+            self.assertIn(b"LOCAL = 1", x_after)
+            self.assertEqual((target / "scripts" / "z.py").read_bytes(), v2_files["scripts/z.py"])
+
+            # Bad baseline-ref fails closed cleanly
+            proc_bad = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha2,
+                "--baseline-ref", "nonexistent-ref-xyz", "--full",
+            ])
+            self.assertEqual(proc_bad.returncode, 1)
+
+    def test_baseline_ref_surfaces_unmarked_local_conflict(self):
+        manifest = _manifest_v1()
+        v1_files = {
+            "scripts/x.py": ORIGIN_X_V1,
+            "scripts/z.py": ORIGIN_Z_V1,
+            "skills/y/SKILL.md": ORIGIN_Y_V1,
+        }
+        v2_files = {
+            "scripts/x.py": ORIGIN_X_V2,
+            "scripts/z.py": ORIGIN_Z_V1,
+            "skills/y/SKILL.md": ORIGIN_Y_V2,
+        }
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            origin, (sha1, sha2) = self._make_custom_origin(tmp, [(manifest, v1_files), (manifest, v2_files)])
+            target = tmp / "consumer"
+            target.mkdir()
+            _git_init(target)
+            (target / "scripts").mkdir(parents=True)
+            (target / "skills" / "y").mkdir(parents=True)
+            (target / "scripts" / "x.py").write_bytes(ORIGIN_X_V1)
+            (target / "scripts" / "z.py").write_bytes(ORIGIN_Z_V1)
+            (target / "skills" / "y" / "SKILL.md").write_bytes(ORIGIN_Y_V1 + b"\nunmarked custom line\n")
+
+            proc_plan = _run_cli([
+                "plan", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha2,
+                "--baseline-ref", sha1, "--full",
+            ])
+            self.assertEqual(proc_plan.returncode, 0, proc_plan.stderr)
+            pdata = json.loads(proc_plan.stdout)
+            conflict_paths = {c["path"] for c in pdata["conflicts"]}
+            self.assertIn("skills/y/SKILL.md", conflict_paths)
+
+            proc_apply = _run_cli([
+                "apply", "--repo-root", str(target),
+                "--source", str(origin), "--ref", sha2,
+                "--baseline-ref", sha1,
+                "--installation", INSTALLATION_ID, "--actor", ACTOR_ID,
+            ])
+            self.assertEqual(proc_apply.returncode, 1, proc_apply.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

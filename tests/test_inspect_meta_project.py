@@ -2084,6 +2084,29 @@ class TestCapabilitiesHooksOption2B(unittest.TestCase):
         self.assertEqual(hooks_cap["status"], "available")
         self.assertIn("antigravity", hooks_cap["detail"])
 
+    def test_stale_pre_commit_without_check_privacy_surfaces_advisory(self):
+        git_hooks = self.root / ".git" / "hooks"
+        git_hooks.mkdir(parents=True, exist_ok=True)
+        (git_hooks / "pre-commit").write_text(
+            "#!/bin/sh\npython scripts/check_boundaries.py\n", encoding="utf-8"
+        )
+        (self.root / "scripts" / "check_privacy.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+
+        caps = self._eval(common_hooks_dir=git_hooks)
+        self.assertEqual(caps["hooks"]["status"], "available")
+        detail = caps["hooks"]["detail"]
+        self.assertIn("check_privacy", detail)
+        self.assertIn("--install-hook", detail)
+
+        # Once hook incorporates check_privacy, no stale advisory is emitted
+        (git_hooks / "pre-commit").write_text(
+            "#!/bin/sh\npython scripts/check_boundaries.py\npython scripts/check_privacy.py\n",
+            encoding="utf-8",
+        )
+        caps_fresh = self._eval(common_hooks_dir=git_hooks)
+        self.assertEqual(caps_fresh["hooks"]["status"], "available")
+        self.assertEqual(caps_fresh["hooks"]["detail"], "Git pre-commit hook incorporates check_boundaries")
+
 
 # ---------------------------------------------------------------------------
 # TestSubagentReporting (owner decision 2026-11-30, issue #3): the inspector

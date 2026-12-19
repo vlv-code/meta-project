@@ -341,7 +341,14 @@ class TestVerifyIdentityCLI(unittest.TestCase):
                 "schema_version": "1.1.0",
                 "project_id": "test/project",
                 "installations": {
-                    "ag-test": {"harness_id": "antigravity", "status": "active"},
+                    "ag-test": {
+                        "harness_id": "antigravity",
+                        "status": "active",
+                        "orchestration": {
+                            "native_orchestrator": True,
+                            "dispatcher_binding": "orchestrator-hosted",
+                        },
+                    },
                 },
                 "roles": {},
             }
@@ -959,11 +966,19 @@ class TestAntigravityConversationCheck(unittest.TestCase):
     CONV_ID = "891c42af-9268-4ddd-a8ad-0d37c6dcb8d8"
     AG_ACTOR = "vlv-code/meta-project::antigravity::ag-main::agent-dev-lead"
 
-    def _build_repo(self, root: Path, conv_id: str) -> None:
+    def _build_repo(self, root: Path, conv_id: str, *, orchestration: dict | None = None) -> None:
         agents = root / ".agents"
         agents.mkdir(parents=True, exist_ok=True)
+        reg = json.loads(json.dumps(SAMPLE_VALID_REGISTRY))
+        if orchestration is None:
+            reg["installations"]["ag-main"]["orchestration"] = {
+                "native_orchestrator": True,
+                "dispatcher_binding": "orchestrator-hosted",
+            }
+        elif orchestration:
+            reg["installations"]["ag-main"]["orchestration"] = orchestration
         (agents / "meta-project.json").write_text(
-            json.dumps(SAMPLE_VALID_REGISTRY, indent=2), encoding="utf-8"
+            json.dumps(reg, indent=2), encoding="utf-8"
         )
         profile_dir = agents / "team" / "agent-dev-lead"
         profile_dir.mkdir(parents=True, exist_ok=True)
@@ -1053,6 +1068,28 @@ class TestAntigravityConversationCheck(unittest.TestCase):
             res = self._run_check(root, None)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("Identity verification passed", res.stdout)
+
+    def test_check_skips_conversation_resolution_on_standalone_antigravity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(
+                root,
+                self.CONV_ID,
+                orchestration={"native_orchestrator": False, "dispatcher_binding": "standalone"},
+            )
+            res = self._run_check(root, "00000000-0000-0000-0000-000000000000")
+            self.assertEqual(res.returncode, 0, f"stderr={res.stderr}\nstdout={res.stdout}")
+            self.assertIn("Identity verification passed", res.stdout)
+            self.assertNotIn("IDENTITY_UNRESOLVED", res.stderr)
+
+    def test_check_skips_conversation_resolution_when_orchestration_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_repo(root, self.CONV_ID, orchestration={})
+            res = self._run_check(root, "00000000-0000-0000-0000-000000000000")
+            self.assertEqual(res.returncode, 0, f"stderr={res.stderr}\nstdout={res.stdout}")
+            self.assertIn("Identity verification passed", res.stdout)
+            self.assertNotIn("IDENTITY_UNRESOLVED", res.stderr)
             self.assertNotIn(self.AG_ACTOR, res.stdout)
 
 
@@ -1070,6 +1107,10 @@ class TestCheckActorAndJsonOutput(unittest.TestCase):
         agents = root / ".agents"
         agents.mkdir(parents=True, exist_ok=True)
         reg = json.loads(json.dumps(SAMPLE_VALID_REGISTRY))
+        reg["installations"]["ag-main"]["orchestration"] = {
+            "native_orchestrator": True,
+            "dispatcher_binding": "orchestrator-hosted",
+        }
         reg["roles"]["agent-quality-guardian"] = {
             "description": "Quality Guardian",
             "bindings": {
