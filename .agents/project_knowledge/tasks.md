@@ -592,6 +592,17 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: owner decision on the test_13 designation format
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 23:18] **Assignment 34:** W5 acceptance re-baseline: the semantic test_13 in the auditor script per the owner word, and the verified gate re-run
+  - plan: n/a
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 23:18] Step 512: Re-baseline test_13 to the REVIEW section-3 semantic criteria, back up the original, re-run the 14-check gate on a fresh clone
+  - goal: the acceptance gate green on the post-release tree
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: record the verdict and close
+
 
 
 ---
