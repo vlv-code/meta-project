@@ -537,6 +537,26 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: verify cited source spans, write RED tests, add blocks, fix help, gates, report
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:53] Step 501: W2 adjudication GREEN: store verified at 32 blocks / 13 phases with exact schema and dispatcher ownership, source spans in range with refusal sites literal (record_step.py 673 = closed-newest refusal text, 1071 = the DISPATCHER_ROLE_ID gate), module re-run 24/24 OK, help fix verified live (conventions discovered), boundary rc 0 on 8 files, full battery re-run file-captured 1881/380 rc 0 no tree mutation
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:54] **Assignment 31:** W3 — journal rotation (compact_memory + triage classifier): phase 1 recon and design, phase 2 implementation after approval
+  - plan: n/a
+  - mode: route
+  - status: closed — 5 of 5 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:54] Step 502: W3 phase-1 recon packet prepared: read-only mapping of compact_memory/triage_incident/_common locks, Step 432 case reconstruction from the archive, live reproduction of the two stale closed rows, design proposal with options and one recommendation per prerequisite
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-19 15:54] Step 503: W3 phase 1: rotation recon and design proposal (read-only; no implementation until approval)
+  - goal: map compact_memory and triage classifier mechanics, reproduce the Step 432 case and the two stale closed rows, then propose the classifier reconciliation and double-write atomicity designs
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: recon the four tasks, compose the design proposal packet, doorbell, close step
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:59] Step 504: W3 phase-1 adjudication: design APPROVED as proposed - prerequisite A = option D (C2 claim-only-closed settlement on reproduced evidence + rotation-time signal announcement reusing classify_task_blocks + opt-in check-tasks --include-archived); prerequisite B = archive-first order + chunk-existence idempotency + plan-fingerprint STALE_INPUT gate; dry-run UX per section 7
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-19 16:00] Step 505: W3 phase 2: rotation implementation - C2 settlement, dry-run plan UX + fingerprint gate, idempotent archive, opt-in --include-archived
+  - goal: Implement the adjudicated W3 design: C2 claim-only-closed settlement in triage_incident, compact_memory plan enumeration + fingerprint + chunk-existence idempotency + --expect gate + lazy triage import, check-tasks --include-archived, one additive architecture sentence; TDD RED-first; gates: full battery + boundary --diff HEAD; no CHANGELOG, no commit
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: GREEN after RED counts captured, then battery + boundary gates, then report packet + doorbell + close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 17:32] Step 506: W3 phase-2 adjudication GREEN: independent verification - tree matches the report (9 files, +862/-70), architecture diff is a pure append (new line startswith old, all others byte-identical), live classifier reproduction open_unverified_items = 0 (the predicted 2-to-0), test_triage_incident 66 OK, test_compact_memory 61 OK, boundary rc 0 on 9 files, full battery re-run file-captured 1898/383 rc 0 no tree mutation
+
 
 
 ---
