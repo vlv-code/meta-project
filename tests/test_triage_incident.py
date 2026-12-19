@@ -1019,6 +1019,137 @@ class TestAuditByFormNotByMention(TempWorkspaceTestCase):
         )
 
 
+class TestClaimOnlyClosedSettlement(TempWorkspaceTestCase):
+    """W3 C2 (2026-12-19): a CLOSED row whose only diagnostic trigger is a
+    claim marker and which names no diagnostic id is settled narrative — the
+    live journal's epistemic alert carried exactly two of these (routine
+    completion rows whose summaries happen to contain the word "proven").
+    The explicit-id exception keeps the INC-10 lock green: a named incident
+    closed without evidence stays an open claim, exactly like the hand-closed
+    PROBE of TestAuditByFormNotByMention."""
+
+    CLAIM_ONLY_CLOSED = (
+        "- [x] [actor-a @ 2026-12-17 16:23] Step 432: P9 verified: both reds fixed - mirror proven\n"
+    )
+    OPEN_CLAIM = "- [ ] [actor-a @ 2026-12-18 09:00] Step 470: the env is proven broken\n"
+    CLOSED_HYPOTHESIS = (
+        "- [x] [actor-a @ 2026-12-18 09:05] Step 471: closed with a live guess\n"
+        "  - hypothesis [1]: H1\n"
+    )
+    CLOSED_NAMED_INCIDENT = (
+        "- [x] [actor-a @ 2026-12-18 09:10] INC-77: финал — the cache was the problem\n"
+    )
+
+    def _check(self, content, *flags):
+        self._seed_tasks("# Tasks\n" + content)
+        return _run_triage(
+            ["check-tasks", "--tasks", str(self.tasks_path), "--json", *flags]
+        )
+
+    def test_a_closed_claim_only_row_without_an_id_settles(self):
+        res = self._check(self.CLAIM_ONLY_CLOSED)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["unverified_hypotheses"], [])
+        self.assertEqual(data["summary"]["unverified_count"], 0)
+        # settled means the settled bucket of classify_task_blocks
+        self.assertEqual([i["id"] for i in data["verified_facts"]], ["line-2"])
+
+    def test_an_open_claim_row_still_alerts(self):
+        res = self._check(self.OPEN_CLAIM)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(len(data["unverified_hypotheses"]), 1)
+        self.assertEqual(data["unverified_hypotheses"][0]["status"], "[ ]")
+
+    def test_a_closed_row_with_hypotheses_and_no_evidence_still_alerts(self):
+        res = self._check(self.CLOSED_HYPOTHESIS)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual([i["id"] for i in data["unverified_hypotheses"]], ["line-2"])
+
+    def test_a_closed_row_naming_an_incident_stays_an_open_claim(self):
+        res = self._check(self.CLOSED_NAMED_INCIDENT)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual([i["id"] for i in data["unverified_hypotheses"]], ["INC-77"])
+
+    def test_open_unverified_items_agrees_for_the_settled_shape(self):
+        from scripts import triage_incident
+
+        text = "# Tasks\n" + self.CLAIM_ONLY_CLOSED + self.OPEN_CLAIM
+        self.assertEqual(
+            triage_incident.open_unverified_items(text),
+            [self.OPEN_CLAIM.strip()[:80]],
+        )
+
+    def test_strict_is_clean_for_a_ledger_of_settled_narrative(self):
+        res = self._check(self.CLAIM_ONLY_CLOSED, "--strict")
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+
+class TestCheckTasksIncludeArchived(TempWorkspaceTestCase):
+    """W3 (2026-12-19): --include-archived is opt-in, on-demand archive
+    visibility — the archive is never read without the flag (privacy by
+    default, the banner and the advisory keep reading the live journal only),
+    and archived items never join the alert, the strict gate or the
+    thrashing counts (demoted severity)."""
+
+    ARCHIVED_LEDGER = (
+        "# Archived Completed Tasks\n\n---\n\n"
+        "- [?] PROBE [actor-b @ 2026-12-01 10:00] DIAG-90: an archived open probe\n"
+        "  - hypothesis [1]: H1\n"
+    )
+
+    def _seed_archive(self, text=ARCHIVED_LEDGER):
+        archive = self.root / "archive" / "tasks_archive.md"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        archive.write_text(text, encoding="utf-8")
+        return archive
+
+    def test_without_the_flag_the_archive_is_never_read(self):
+        self._seed_tasks(
+            "# Tasks\n- [x] [actor-a @ 2026-12-17 16:23] Step 432: mirror proven\n"
+        )
+        self._seed_archive()
+        res = _run_triage(["check-tasks", "--tasks", str(self.tasks_path), "--json"])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertNotIn("archived_items", data)
+
+    def test_the_flag_lists_archived_items_without_alerting(self):
+        self._seed_tasks(
+            "# Tasks\n- [x] [actor-a @ 2026-12-17 16:23] Step 432: mirror proven\n"
+        )
+        self._seed_archive()
+        res = _run_triage(
+            ["check-tasks", "--tasks", str(self.tasks_path), "--json", "--include-archived"]
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["unverified_hypotheses"], [])
+        self.assertEqual([i["id"] for i in data["archived_items"]], ["DIAG-90"])
+        self.assertEqual(data["summary"]["archived_count"], 1)
+
+    def test_strict_ignores_archived_items(self):
+        self._seed_tasks("# Tasks\n## Rules\n- nothing live here\n")
+        self._seed_archive()
+        res = _run_triage(
+            ["check-tasks", "--tasks", str(self.tasks_path), "--json", "--strict",
+             "--include-archived"]
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_an_absent_archive_is_tolerated(self):
+        self._seed_tasks("# Tasks\n- nothing diagnostic\n")
+        res = _run_triage(
+            ["check-tasks", "--tasks", str(self.tasks_path), "--json", "--include-archived"]
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["archived_items"], [])
+
+
 class TestOneClockForTheLedger(TempWorkspaceTestCase):
     """Both ledger tools stamp a row on one clock, local time (ledger engine
     polish II): the step and Assignment rows always did; the probe, evidence,

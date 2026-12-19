@@ -87,6 +87,9 @@
       "kind": "script",
       "requires": [
         "scripts/_common.py"
+      ],
+      "optional_requires": [
+        "scripts/triage_incident.py"
       ]
     },
     {

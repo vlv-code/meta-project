@@ -9,6 +9,7 @@ from datetime import datetime
 import io
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -1287,6 +1288,268 @@ class TestCompactMemoryCallSiteHygiene(unittest.TestCase):
             "    compact_tasks(content)\n"
         )
         self.assertEqual(self._scan(body), [])
+
+
+class TestRotationPlanAndFingerprint(unittest.TestCase):
+    """W3 phase 2 (2026-12-19, Assignment 31): the dry-run prints the exact
+    rotation plan — blocks and ranges, retention accounting, the active-
+    Assignment preservation statement, the triage signals leaving the live
+    ledger and the plan fingerprint; apply repeats the enumeration before
+    writing, honours --expect (the existing STALE_INPUT envelope, rc 1, when
+    the recomputed plan differs from the confirmed fingerprint) and converges
+    on an interrupted run without duplicate archive rows (the chunk-existence
+    check). The triage import stays lazy and guarded (requirement a): a triage
+    failure can never hard-fail this module or the SessionStart advisory
+    surface that imports it in memory."""
+
+    def setUp(self):
+        if compact_memory is None:
+            self.skipTest("compact_memory module not implemented yet")
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.tasks_file = self.root / "tasks.md"
+        self.absent_obs = self.root / "absent_observations.md"
+        self.archive_dir = self.root / "archive"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _file(self, *blocks) -> str:
+        return "\n".join(["# Current and Active Project Tasks"]
+                         + [line for b in blocks for line in b]) + "\n"
+
+    def _fingerprint(self, out: str) -> str:
+        match = re.search(r"plan fingerprint: sha256:([0-9a-f]{16})", out)
+        self.assertIsNotNone(match, out)
+        return match.group(1)
+
+    def test_dry_run_prints_the_plan_and_writes_nothing(self):
+        self.tasks_file.write_text(
+            self._file(*[_closed_block(n, n) for n in range(1, 7)]), encoding="utf-8"
+        )
+        before = self.tasks_file.read_text(encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                "--dry-run", "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue())
+        self._fingerprint(out.getvalue())
+        self.assertIn("blocks to rotate", out.getvalue())
+        self.assertIn("retained after rotation", out.getvalue())
+        self.assertIn("active-Assignment check", out.getvalue())
+        self.assertIn("triage signals leaving the live ledger", out.getvalue())
+        self.assertEqual(self.tasks_file.read_text(encoding="utf-8"), before)
+        self.assertFalse(self.archive_dir.exists())
+
+    def test_apply_expect_accepts_the_dry_run_fingerprint(self):
+        """The parity lock (requirement b): the fingerprint the dry-run prints
+        is accepted by --expect on the same tree — both compute it over
+        identical normalized bytes."""
+        self.tasks_file.write_text(
+            self._file(*[_closed_block(n, n) for n in range(1, 7)]), encoding="utf-8"
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                "--dry-run", "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue())
+        fp = self._fingerprint(out.getvalue())
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                f"--expect={fp}",
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
+        self.assertIn("Tasks: compacted completed tasks into", out.getvalue())
+        archived = (self.archive_dir / "tasks_archive.md").read_text(encoding="utf-8")
+        primary = self.tasks_file.read_text(encoding="utf-8")
+        self.assertIn("Step 1: closed step 1", archived)
+        self.assertNotIn("Step 5: closed step 5", primary)
+        self.assertIn("Step 6: closed step 6", primary)
+
+    def test_a_row_landing_between_dry_run_and_apply_refuses(self):
+        self.tasks_file.write_text(
+            self._file(*[_closed_block(n, n) for n in range(1, 7)]), encoding="utf-8"
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                "--dry-run", "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue())
+        fp = self._fingerprint(out.getvalue())
+        with self.tasks_file.open("a", encoding="utf-8") as fh:
+            fh.write("- [ ] [agent-a @ 2026-12-19 12:00] Step 7: a row that landed late\n")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                f"--expect={fp}",
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("STALE_INPUT", err.getvalue())
+        # nothing was written: the refusal precedes every write
+        self.assertFalse(self.archive_dir.exists())
+        self.assertIn("Step 1: closed step 1", self.tasks_file.read_text(encoding="utf-8"))
+
+    def test_apply_without_expect_is_the_legacy_path(self):
+        self.tasks_file.write_text(
+            self._file(*[_closed_block(n, n) for n in range(1, 7)]), encoding="utf-8"
+        )
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
+        self.assertIn("Tasks: compacted completed tasks into", out.getvalue())
+        self.assertIn("Step 1: closed step 1",
+                      (self.archive_dir / "tasks_archive.md").read_text(encoding="utf-8"))
+
+    def test_the_announcement_names_the_triage_signals_leaving(self):
+        guess = [
+            "- [x] [agent-a @ 2026-11-01 10:00] Step 0: closed with a live guess",
+            "  - hypothesis [1]: a guess that was never run",
+        ]
+        blocks = [guess] + [_closed_block(n, n) for n in range(1, 5)]
+        self.tasks_file.write_text(self._file(*blocks), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                "--dry-run", "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertIn("triage signals leaving the live ledger: 1", out.getvalue())
+        self.assertIn("CEASES TO BE ALERTED", out.getvalue())
+        self.assertIn("hypothesis", out.getvalue())
+        # apply repeats the enumeration before writing (not dry-run-only)
+        self.tasks_file.write_text(self._file(*blocks), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertIn("triage signals leaving the live ledger: 1", out.getvalue())
+        self.assertIn("CEASES TO BE ALERTED", out.getvalue())
+
+    def test_an_interrupted_run_converges_without_duplicate_rows(self):
+        blocks = [_closed_block(n, n) for n in range(1, 7)]
+        self.tasks_file.write_text(self._file(*blocks), encoding="utf-8")
+        plan = compact_memory.plan_task_rotation(
+            self.tasks_file.read_text(encoding="utf-8"),
+            max_completed=3,
+            keep_completed=1,
+        )
+        self.assertTrue(plan["compacted"])
+        # the interrupted state: the archive holds the chunk, the primary
+        # was never written (the kill fell between the two writes)
+        self.archive_dir.mkdir(parents=True)
+        (self.archive_dir / "tasks_archive.md").write_text(
+            "# Archived Completed Tasks\n\n---\n\n" + plan["archive_chunk"],
+            encoding="utf-8",
+            newline="\n",
+        )
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
+        archived = (self.archive_dir / "tasks_archive.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            archived.count("Step 1: closed step 1"), 1,
+            "the chunk must not be appended a second time",
+        )
+        primary = self.tasks_file.read_text(encoding="utf-8")
+        self.assertNotIn("Step 5: closed step 5", primary)
+        self.assertIn("Step 6: closed step 6", primary)
+        # the re-run after convergence is a no-op
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main([
+                "--tasks", str(self.tasks_file),
+                "--observations", str(self.absent_obs),
+                "--archive-dir", str(self.archive_dir),
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ])
+        self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
+        self.assertEqual(
+            (self.archive_dir / "tasks_archive.md").read_text(encoding="utf-8").count(
+                "Step 1: closed step 1"
+            ),
+            1,
+        )
+
+    def test_the_triage_import_is_lazy_and_guarded(self):
+        """Requirement (a): no module-level triage import — the SessionStart
+        advisory surface imports compact_memory in memory, and a broken triage
+        must never hard-fail it."""
+        tree = ast.parse(Path(compact_memory.__file__).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.col_offset == 0:
+                self.assertFalse(
+                    (node.module or "").find("triage") >= 0,
+                    "the triage import must be lazy (inside a function)",
+                )
+            if isinstance(node, ast.Import) and node.col_offset == 0:
+                self.assertFalse(
+                    any("triage" in a.name for a in node.names),
+                    "the triage import must be lazy (inside a function)",
+                )
+        self.assertTrue(callable(compact_memory._load_triage_classifier()))
+        blocks = [{
+            "line": 2,
+            "text": "- [x] [a @ 2026-12-19 10:00] Step 1: a live guess\n"
+                    "  - hypothesis [1]: H1\n",
+        }]
+        lines = compact_memory._triage_signal_lines(blocks)
+        self.assertIsInstance(lines, list)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("CEASES TO BE ALERTED", lines[0])
+        original = compact_memory._load_triage_classifier
+        try:
+            def boom():
+                raise RuntimeError("triage is broken")
+            compact_memory._load_triage_classifier = boom
+            self.assertIsNone(compact_memory._triage_signal_lines(blocks))
+
+            def raiser(text):
+                raise ValueError("boom")
+            compact_memory._load_triage_classifier = lambda: raiser
+            self.assertIsNone(compact_memory._triage_signal_lines(blocks))
+        finally:
+            compact_memory._load_triage_classifier = original
 
 
 if __name__ == "__main__":
