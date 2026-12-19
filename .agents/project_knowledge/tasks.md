@@ -615,6 +615,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: write roadmap 12.7, append the R1 weak spot and the scope correction of the matrix entry, run the docs gates, local commit (push on the owner's word) - dispatcher zc-main
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:27] **Assignment 36:** Owner decisions intake (2026-12-20): main branch protection - the owner's word, no action
+  - plan: n/a
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:27] Step 515: Record the owner's decision on main protection in roadmap 12.7 (no action) and commit it locally
+
 
 
 ---
