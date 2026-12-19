@@ -578,6 +578,72 @@
         }
       ],
       "owner": "framework"
+    },
+    {
+      "id": "DL-30",
+      "revision": 1,
+      "phase": "conventions",
+      "applies_to": {
+        "roles": [],
+        "situations": []
+      },
+      "requires": [],
+      "text": "record_step.py --open and --done place a step row under an OPEN Assignment; when the newest Assignment is closed the tool refuses fail-closed, and --assignment-open is admitted only from an actor bound to DISPATCHER_ROLE_ID. An executor (role chat) in that state must NOT forge a dispatcher identity and must NOT hand-write tasks.md (record_step.py is the only writer; the ledger guard refuses hand edits). Document both refusals verbatim in the report packet and continue the task work; the intake dispatcher opens the Assignment before launch or records the rows retroactively.",
+      "sources": [
+        {
+          "path": ".agents/project_knowledge/architecture.md",
+          "lines": "33"
+        },
+        {
+          "path": "scripts/record_step.py",
+          "lines": "673-693,1071-1076"
+        }
+      ],
+      "owner": "agent-intake-dispatcher"
+    },
+    {
+      "id": "DL-31",
+      "revision": 1,
+      "phase": "conventions",
+      "applies_to": {
+        "roles": [],
+        "situations": []
+      },
+      "requires": [],
+      "text": "CHANGELOG.md is release-scoped: entries are written by the GitHub Steward at release time (format: Keep a Changelog plus SemVer plus the versioning-policy paragraph; the heading parser is test-locked). Executor changes must NOT add CHANGELOG entries — list user-visible changes in the report packet instead so the Steward can write the entry. An [Unreleased] heading is tolerated by the parser lock, but the precedent among comparable lane changes (A22, A23, A24) is no executor entry.",
+      "sources": [
+        {
+          "path": "CHANGELOG.md",
+          "lines": "5-7"
+        },
+        {
+          "path": "tests/test_docs_invariants.py",
+          "lines": "138-163"
+        }
+      ],
+      "owner": "agent-intake-dispatcher"
+    },
+    {
+      "id": "DL-32",
+      "revision": 1,
+      "phase": "conventions",
+      "applies_to": {
+        "roles": [],
+        "situations": []
+      },
+      "requires": [],
+      "text": "A functional-code change that makes a .agents/project_knowledge/architecture.md entry stale must update that entry in the same change (Opportunistic Knowledge Refresh). The boundary gate emits an ARCHITECTURE DRIFT advisory naming the file when functional code changed without a slice update; including architecture.md in the diff suppresses it. Slice edits are additive: phrase-lock tests use assertIn inclusion, so appended sentences never break locks; never rewrite or delete existing slice content to fit a change.",
+      "sources": [
+        {
+          "path": "AGENTS.md",
+          "lines": "32,121"
+        },
+        {
+          "path": "scripts/check_boundaries.py",
+          "lines": "481-535"
+        }
+      ],
+      "owner": "agent-intake-dispatcher"
     }
   ]
 }

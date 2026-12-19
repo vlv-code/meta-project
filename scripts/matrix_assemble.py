@@ -22,7 +22,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 DEFAULT_STORE_REL = (
     "skills/relay-handoff/references/matrix/dispatcher-loop.blocks.json"
@@ -216,7 +216,60 @@ def _provenance(blocks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     ]
 
 
+def _resolve_store_path(store_arg: Optional[str],
+                        repo_root_arg: Optional[str]) -> Path:
+    """The store path from the raw --store/--repo-root values (absolute, or
+    repo-relative; default DEFAULT_STORE_REL under the repo root)."""
+    repo_root = Path(repo_root_arg) if repo_root_arg else Path.cwd()
+    if store_arg:
+        store_path = Path(store_arg)
+        if not store_path.is_absolute():
+            store_path = repo_root / store_path
+        return store_path
+    return repo_root / DEFAULT_STORE_REL
+
+
+def _preparse_store_locator(argv: List[str]) -> Tuple[Optional[str], Optional[str]]:
+    """The raw --store/--repo-root values as given, scanned before argparse
+    runs: --help lists the phases the store carries, and the store path is
+    what it reads them from. Any accepted spelling; absence is None."""
+    store: Optional[str] = None
+    repo: Optional[str] = None
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg.startswith("--store="):
+            store = arg.split("=", 1)[1]
+        elif arg == "--store" and i + 1 < len(argv):
+            store = argv[i + 1]
+            i += 1
+        elif arg.startswith("--repo-root="):
+            repo = arg.split("=", 1)[1]
+        elif arg == "--repo-root" and i + 1 < len(argv):
+            repo = argv[i + 1]
+            i += 1
+        i += 1
+    return store, repo
+
+
+def _store_phase_names(store_path: Path) -> List[str]:
+    """The phases the store carries, read for the --help discoverability of
+    the --phase flag (W2, packet h-bd9bf4300c5e). Tolerant of every failure:
+    an unreadable store simply lists nothing, and the flag stays free-form."""
+    try:
+        raw = json.loads(store_path.read_text(encoding="utf-8"))
+        return sorted({
+            block["phase"] for block in (raw.get("blocks") or [])
+            if isinstance(block, dict) and isinstance(block.get("phase"), str)
+        })
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return []
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    pre_store, pre_repo = _preparse_store_locator(raw_argv)
+    phases = _store_phase_names(_resolve_store_path(pre_store, pre_repo))
     parser = argparse.ArgumentParser(
         prog="matrix_assemble.py",
         description="Read-only matrix assembler: select R-blocks by role/"
@@ -234,19 +287,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="Select the blocks that apply to this situation "
                              "(e.g. route, chain, antigravity-carrier)")
     parser.add_argument("--phase", default=None,
-                        help="Select the blocks of this phase only")
+                        help="Select the blocks of this phase only"
+                        + (f" (store phases: {', '.join(phases)})"
+                           if phases else ""))
     parser.add_argument("--json", action="store_true",
                         help="Emit the assembly, selection and provenance as "
                              "one JSON object")
     args = parser.parse_args(argv)
 
-    repo_root = Path(args.repo_root) if args.repo_root else Path.cwd()
-    if args.store:
-        store_path = Path(args.store)
-        if not store_path.is_absolute():
-            store_path = repo_root / store_path
-    else:
-        store_path = repo_root / DEFAULT_STORE_REL
+    store_path = _resolve_store_path(args.store, args.repo_root)
 
     try:
         store = _load_store(store_path)

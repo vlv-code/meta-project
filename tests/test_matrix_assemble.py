@@ -495,5 +495,107 @@ class LocksDiffHarness(unittest.TestCase):
         self.assertIn(".agents/project_knowledge/weak_spots.md", sources)
 
 
+class ConventionsBlocksTest(unittest.TestCase):
+    """W2 (packet h-bd9bf4300c5e): the conventions phase — DL-30/31/32.
+
+    The three convention gaps the pilot's C-regime runs flagged: ledger rows
+    without an open Assignment, the release-scoped CHANGELOG, and the
+    architecture-refresh duty. Selection runs through the assembler's public
+    surface; the source lock is RANGE-ONLY by design — a cited span must be
+    in range of its file, never text-equal (reference docs legitimately move
+    lines, and the pilot proved spans go stale silently; only a missing file
+    or an out-of-range span fails the lock).
+    """
+
+    EXPECTED_IDS = ["DL-30", "DL-31", "DL-32"]
+
+    def _store(self) -> dict:
+        return json.loads(STORE_PATH.read_text(encoding="utf-8"))
+
+    def _blocks(self) -> dict:
+        return {b["id"]: b for b in self._store()["blocks"]}
+
+    def _store_phases(self) -> list:
+        return sorted({b["phase"] for b in self._store()["blocks"]})
+
+    def test_the_conventions_phase_selects_exactly_the_three_blocks(self):
+        res = _run("--json", "--phase", "conventions")
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["selected"], self.EXPECTED_IDS)
+        for block_id in self.EXPECTED_IDS:
+            self.assertIn(f"[{block_id}]", payload["text"])
+
+    def test_each_conventions_block_is_schema_valid(self):
+        blocks = self._blocks()
+        for block_id in self.EXPECTED_IDS:
+            with self.subTest(block=block_id):
+                self.assertIn(block_id, blocks)
+        for block_id in self.EXPECTED_IDS:
+            with self.subTest(block=block_id):
+                block = blocks[block_id]
+                self.assertEqual(
+                    set(block),
+                    {"id", "revision", "phase", "applies_to", "requires",
+                     "text", "sources", "owner"},
+                )
+                self.assertEqual(block["id"], block_id)
+                self.assertEqual(block["revision"], 1)
+                self.assertEqual(block["phase"], "conventions")
+                self.assertEqual(
+                    block["applies_to"], {"roles": [], "situations": []}
+                )
+                self.assertEqual(block["requires"], [])
+                self.assertEqual(block["owner"], "agent-intake-dispatcher")
+                self.assertIsInstance(block["text"], str)
+                self.assertTrue(block["text"].strip())
+                self.assertIsInstance(block["sources"], list)
+                self.assertTrue(block["sources"])
+
+    def test_every_conventions_source_exists_and_its_spans_are_in_range(self):
+        blocks = self._blocks()
+        for block_id in self.EXPECTED_IDS:
+            block = blocks[block_id]  # a missing block fails here, by design
+            for source in block["sources"]:
+                with self.subTest(block=block_id, source=source):
+                    self.assertIsInstance(source, dict)
+                    self.assertIsInstance(source.get("path"), str)
+                    path = REPO_ROOT / source["path"]
+                    self.assertTrue(
+                        path.is_file(), f"missing source: {source['path']}"
+                    )
+                    total = len(
+                        path.read_text(
+                            encoding="utf-8", errors="replace"
+                        ).splitlines()
+                    )
+                    spec = source.get("lines")
+                    if spec is None:
+                        continue  # a whole-file citation is in range by definition
+                    for part in str(spec).split(","):
+                        part = part.strip()
+                        bounds = [int(x) for x in part.split("-")]
+                        start, end = bounds[0], bounds[-1]
+                        self.assertGreaterEqual(
+                            start, 1, f"span {part!r} below line 1"
+                        )
+                        self.assertLessEqual(
+                            end, total,
+                            f"span {part!r} past the end of {source['path']} "
+                            f"({total} lines)",
+                        )
+                        self.assertLessEqual(start, end, f"span {part!r} inverted")
+
+    def test_help_discovers_the_phases_the_store_carries(self):
+        # The --phase flag is free-form, so its discoverability rides on the
+        # help: the assembler reads the store and lists the phases in it.
+        res = _run("--help")
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        phases = self._store_phases()
+        self.assertIn("conventions", phases)
+        for phase in phases:
+            self.assertIn(phase, res.stdout, f"--help does not discover {phase!r}")
+
+
 if __name__ == "__main__":
     unittest.main()
