@@ -10,9 +10,11 @@ import io
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from typing import List
 
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
@@ -1550,6 +1552,914 @@ class TestRotationPlanAndFingerprint(unittest.TestCase):
             self.assertIsNone(compact_memory._triage_signal_lines(blocks))
         finally:
             compact_memory._load_triage_classifier = original
+
+
+def _obs_table(count: int) -> str:
+    """An observation table with ``count`` data rows, none pinned."""
+    rows = [
+        f"| 2026-12-{(index % 28) + 1:02d} | [runtime] | comp{index} | "
+        f"issue {index} | fix {index} |"
+        for index in range(1, count + 1)
+    ]
+    return "\n".join([
+        "# Agent Observations Base",
+        "",
+        "Cumulative registry of findings.",
+        "",
+        "---",
+        "",
+        "| Date | Category | Component / Path | Observation / Issue | Solution / Workaround |",
+        "| :--- | :--- | :--- | :--- | :--- |",
+        *rows,
+    ]) + "\n"
+
+
+_OBSERVATION_TABLE_HEAD = (
+    "| Date | Category | Component / Path | Observation / Issue | Solution / Workaround |\n"
+    "| :--- | :--- | :--- | :--- | :--- |\n"
+)
+_ARCHIVE_SEED = (
+    "# Archived Observations\n\n---\n\n" + _OBSERVATION_TABLE_HEAD
+    + "| 2026-12-01 | [old] | comp0 | earlier row | earlier fix |\n"
+)
+
+
+class _GateTools(unittest.TestCase):
+    """The fixtures of the W6 gate tests: a temp root with both primary
+    files, the dry-run and apply drivers and the byte snapshot. No tests
+    live here.
+
+    Every ``main()`` call goes through ``_dry_run`` / ``_apply`` or through
+    a literal argv that pins BOTH input paths, so the call-site hygiene
+    lock (``TestCompactMemoryCallSiteHygiene``) sees them."""
+
+    def setUp(self):
+        if compact_memory is None:
+            self.skipTest("compact_memory module not implemented yet")
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.obs_file = self.root / "observations.md"
+        self.tasks_file = self.root / "tasks.md"
+        self.archive_dir = self.root / "archive"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _tasks(self, *blocks) -> str:
+        return "\n".join(["# Current and Active Project Tasks"]
+                         + [line for b in blocks for line in b]) + "\n"
+
+    def _write_both(self) -> None:
+        """Both halves need a rotation under the flags the helpers pin."""
+        self.obs_file.write_text(_obs_table(8), encoding="utf-8", newline="\n")
+        self.tasks_file.write_text(
+            self._tasks(*[_closed_block(n, n) for n in range(1, 7)]),
+            encoding="utf-8", newline="\n",
+        )
+
+    @contextlib.contextmanager
+    def _captured(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            yield out, err
+
+    def _dry_run(self):
+        argv = [
+            "--observations", str(self.obs_file),
+            "--tasks", str(self.tasks_file),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "6", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            "--dry-run",
+        ]
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def _apply(self, expect=None):
+        if expect is None:
+            argv = [
+                "--observations", str(self.obs_file),
+                "--tasks", str(self.tasks_file),
+                "--archive-dir", str(self.archive_dir),
+                "--max-observations", "6", "--keep-observations", "3",
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ]
+        else:
+            argv = [
+                "--observations", str(self.obs_file),
+                "--tasks", str(self.tasks_file),
+                "--archive-dir", str(self.archive_dir),
+                "--max-observations", "6", "--keep-observations", "3",
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+                f"--expect={expect}",
+            ]
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def _fingerprint(self, out: str, message: str = None) -> str:
+        match = re.search(r"plan fingerprint: sha256:([0-9a-f]{16})", out)
+        self.assertIsNotNone(match, message or out)
+        return match.group(1)
+
+    def _coverage_line(self, out: str) -> str:
+        lines = [line for line in out.splitlines() if "confirmation covers" in line]
+        self.assertEqual(len(lines), 1, out)
+        return lines[0]
+
+    def _month_archive(self) -> Path:
+        return self.archive_dir / f"observations_{datetime.now().strftime('%Y%m')}.md"
+
+    def _snapshot(self) -> dict:
+        """Bytes of both primary files and of every archive: the before/after
+        proof of a refusal."""
+        archives = (
+            {path.name: path.read_bytes()
+             for path in sorted(self.archive_dir.glob("*.md"))}
+            if self.archive_dir.is_dir() else {}
+        )
+        return {
+            "observations": self.obs_file.read_bytes(),
+            "tasks": self.tasks_file.read_bytes(),
+            "archive_dir": self.archive_dir.is_dir(),
+            "archives": archives,
+        }
+
+
+
+class TestFullOperationGate(_GateTools):
+    """W6 (2026-12-20, Assignment 38; the external assessment's R1): the
+    confirmation gate covers the WHOLE operation.
+
+    Before W6 ``main()`` wrote the observations half first and checked
+    ``--expect`` only in the tasks half, over a fingerprint that hashed
+    ``tasks.md`` and its archive chunk alone: a wrong or stale fingerprint
+    returned ``STALE_INPUT`` with ``observations.md`` already rotated, and
+    the observations half had no gate at all. Now both plans are computed
+    before the first write, one fingerprint covers what the operator
+    confirms (the new text of both primary files, both archive additions,
+    the archive names and locations, the retention parameters), and every
+    refusal precedes every write.
+    """
+
+    # ---- the gate precedes every write -------------------------------
+
+    def test_a_wrong_expect_leaves_every_file_byte_identical(self):
+        self._write_both()
+        self.archive_dir.mkdir()
+        self._month_archive().write_text(_ARCHIVE_SEED, encoding="utf-8", newline="\n")
+        before = self._snapshot()
+        rc, out, err = self._apply(expect="0" * 16)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("STALE_INPUT", err)
+        self.assertEqual(
+            self._snapshot(), before,
+            "a refused confirmation must leave both primary files and every "
+            "archive byte-identical",
+        )
+
+    def test_an_unreadable_tasks_file_refuses_before_the_observation_write(self):
+        self.obs_file.write_text(_obs_table(8), encoding="utf-8", newline="\n")
+        self.tasks_file.write_bytes(b"\xff\xfe\x00corrupt-not-utf8")
+        before = self._snapshot()
+        rc, out, err = self._apply()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("STALE_INPUT", err)
+        self.assertIn("tasks.md", err)
+        self.assertEqual(self._snapshot(), before)
+
+    # ---- one fingerprint for the whole operation ---------------------
+
+    def test_the_fingerprint_covers_the_observations_half(self):
+        # Only the observations need a rotation: the tasks hold one closed
+        # block. Before W6 no fingerprint was printed for such a plan at all.
+        self.obs_file.write_text(_obs_table(8), encoding="utf-8", newline="\n")
+        self.tasks_file.write_text(self._tasks(_closed_block(1, 1)),
+                                   encoding="utf-8", newline="\n")
+        before = self._snapshot()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out, "an observations-only plan must print a fingerprint")
+        coverage = self._coverage_line(out)
+        self.assertIn(str(self.obs_file), coverage)
+        self.assertIn(self._month_archive().name, coverage)
+        self.assertNotIn(str(self.tasks_file), coverage, "the tasks hold nothing to rotate")
+        self.assertEqual(self._snapshot(), before)
+
+        rc, out, err = self._apply(expect="0" * 16)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("STALE_INPUT", err)
+        self.assertEqual(self._snapshot(), before,
+                         "the observations half must refuse before its first write")
+
+        rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 0, out + err)
+        archived = self._month_archive().read_text(encoding="utf-8")
+        for index in range(1, 6):
+            self.assertEqual(archived.count(f"issue {index} |"), 1)
+        self.assertNotIn("issue 1 |", self.obs_file.read_text(encoding="utf-8"))
+
+    def test_an_observation_row_landing_between_dry_run_and_apply_refuses(self):
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        with self.obs_file.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write("| 2026-12-20 | [runtime] | late | a row that landed late | none |\n")
+        before = self._snapshot()
+        rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("STALE_INPUT", err)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_a_vanishing_observation_plan_refuses_the_stale_confirmation(self):
+        """Half of a confirmed plan is not the confirmed plan: the tasks half
+        still matches, and still nothing may execute."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        # out of band: someone rotates the observations alone
+        _compacted, new_primary, _chunk = compact_memory.compact_observations(
+            self.obs_file.read_text(encoding="utf-8"), max_rows=6, keep_rows=3
+        )
+        self.obs_file.write_text(new_primary, encoding="utf-8", newline="\n")
+        before = self._snapshot()
+        rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("STALE_INPUT", err)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_a_month_change_between_dry_run_and_apply_refuses(self):
+        """The observations archive is named by the month: a plan confirmed
+        in one month must not execute into the archive of another."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        before = self._snapshot()
+        with mock.patch.object(compact_memory, "datetime") as clock:
+            clock.now.return_value = datetime(1999, 1, 15, 12, 0)
+            rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("STALE_INPUT", err)
+        self.assertEqual(self._snapshot(), before)
+        self.assertFalse((self.archive_dir / "observations_199901.md").exists())
+
+    def test_the_confirmation_covers_the_retention_parameters(self):
+        """Two parameter sets that rotate the very same bytes must not share
+        a confirmation."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        before = self._snapshot()
+        argv = [
+            "--observations", str(self.obs_file),
+            "--tasks", str(self.tasks_file),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "7", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            f"--expect={fp}",
+        ]
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("STALE_INPUT", err.getvalue())
+        self.assertEqual(self._snapshot(), before)
+
+    def test_the_dry_run_names_both_halves_of_the_confirmation(self):
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        coverage = self._coverage_line(out)
+        for name in (str(self.obs_file), self._month_archive().name,
+                     str(self.tasks_file), "tasks_archive.md"):
+            self.assertIn(name, coverage)
+        # apply repeats the announcement before the first write
+        rc, out, err = self._apply()
+        self.assertEqual(rc, 0, out + err)
+        self._coverage_line(out)
+
+    # ---- convergence ---------------------------------------------------
+
+    def test_an_interrupted_observation_run_converges_without_duplicate_rows(self):
+        """The observations twin of the tasks convergence check: the kill fell
+        between the archive write and the primary write; the same
+        confirmation re-applies and appends nothing twice."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        compacted, _new_primary, chunk = compact_memory.compact_observations(
+            self.obs_file.read_text(encoding="utf-8"), max_rows=6, keep_rows=3
+        )
+        self.assertTrue(compacted)
+        self.archive_dir.mkdir()
+        month = datetime.now().strftime("%Y%m")
+        self._month_archive().write_text(
+            f"# Archived Observations ({month})\n\n---\n\n" + chunk,
+            encoding="utf-8", newline="\n",
+        )
+        rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 0, out + err)
+        archived = self._month_archive().read_text(encoding="utf-8")
+        for index in range(1, 6):
+            self.assertEqual(archived.count(f"issue {index} |"), 1,
+                             "the rows must not be appended a second time")
+        self.assertNotIn("issue 1 |", self.obs_file.read_text(encoding="utf-8"))
+        self.assertNotIn("Step 5: closed step 5", self.tasks_file.read_text(encoding="utf-8"))
+        # the re-run after convergence is a no-op under the same confirmation
+        before = self._snapshot()
+        rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_an_archive_only_change_between_dry_run_and_apply_does_not_refuse(self):
+        """The boundary of the coverage, held on purpose (it holds before W6
+        too): the confirmation covers what rotates and where — never the
+        earlier content of an archive, which the dry-run never shows and
+        which the interrupted-run convergence must be free to change."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        self.archive_dir.mkdir()
+        self._month_archive().write_text(_ARCHIVE_SEED, encoding="utf-8", newline="\n")
+        (self.archive_dir / "tasks_archive.md").write_text(
+            "# Archived Completed Tasks\n\n---\n\n"
+            "- [x] [agent-z @ 2026-12-01 10:00] Step 0: an earlier archived step\n",
+            encoding="utf-8", newline="\n",
+        )
+        rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 0, out + err)
+        archived_obs = self._month_archive().read_text(encoding="utf-8")
+        self.assertIn("earlier row", archived_obs)
+        for index in range(1, 6):
+            self.assertEqual(archived_obs.count(f"issue {index} |"), 1)
+        archived_tasks = (self.archive_dir / "tasks_archive.md").read_text(encoding="utf-8")
+        self.assertEqual(archived_tasks.count("Step 1: closed step 1"), 1)
+        self.assertNotIn("Step 5: closed step 5", self.tasks_file.read_text(encoding="utf-8"))
+
+    def test_both_locks_are_held_while_the_plan_is_written(self):
+        """Seen from inside the write: while the files are replaced, neither
+        primary's lock can be taken. Before the fix round each half ran
+        under its own lock only, so the observation lock was free by the
+        time the tasks half was written."""
+        self._write_both()
+        original = compact_memory._commit_staged
+        free_during_write: List[List[str]] = []
+
+        def probing_commit(staged, target):
+            free = []
+            for lock_name in ("observations.md.lock", "tasks.md.lock"):
+                try:
+                    with compact_memory.file_lock(self.root / lock_name, blocking=False):
+                        free.append(lock_name)
+                except OSError:
+                    pass
+            free_during_write.append(free)
+            return original(staged, target)
+
+        with mock.patch.object(compact_memory, "_commit_staged", probing_commit):
+            rc, out, err = self._apply()
+        self.assertEqual(rc, 0, out + err)
+        self.assertTrue(free_during_write, "the probe must run inside the write")
+        self.assertEqual(free_during_write, [[] for _ in free_during_write],
+                         "no primary lock is free while the plan is written")
+
+
+class TestGateVerifierFindings(_GateTools):
+    """The fix round of W6 (2026-12-20, Step 519): what the independent
+    verifier found on the first cut of the gate (F1-F10 below are its
+    labels). Every test here was red against that cut.
+
+    The lock files (``*.lock``) are runtime state that ``file_lock`` keeps
+    on disk by design, and a refusal creates them; the byte snapshot of
+    ``_GateTools`` ignores them. "Nothing changed" below therefore means:
+    no primary file, no archive, no directory."""
+
+    def _temp_files(self) -> List[str]:
+        names = [name for name in os.listdir(self.root) if name.endswith(".tmp")]
+        if self.archive_dir.is_dir():
+            names += [name for name in os.listdir(self.archive_dir) if name.endswith(".tmp")]
+        return names
+
+    # ---- F1: the confirmation binds the location ----------------------
+
+    def test_the_confirmation_binds_the_archive_directory_and_the_input_paths(self):
+        """F1 (should-fix): a plan confirmed for one location must not
+        execute into another — neither another archive directory nor a twin
+        tree with byte-identical inputs."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        elsewhere = self.root / "elsewhere"
+        argv = [
+            "--observations", str(self.obs_file),
+            "--tasks", str(self.tasks_file),
+            "--archive-dir", str(elsewhere),
+            "--max-observations", "6", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            f"--expect={fp}",
+        ]
+        before = self._snapshot()
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("STALE_INPUT", err.getvalue())
+        self.assertEqual(self._snapshot(), before)
+        self.assertFalse(elsewhere.exists(),
+                         "a refused confirmation must not found another archive directory")
+
+        twin = self.root / "twin"
+        twin.mkdir()
+        twin_obs, twin_tasks = twin / "observations.md", twin / "tasks.md"
+        twin_obs.write_bytes(self.obs_file.read_bytes())
+        twin_tasks.write_bytes(self.tasks_file.read_bytes())
+        argv = [
+            "--observations", str(twin_obs),
+            "--tasks", str(twin_tasks),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "6", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            f"--expect={fp}",
+        ]
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("STALE_INPUT", err.getvalue())
+        self.assertEqual(twin_obs.read_bytes(), self.obs_file.read_bytes())
+        self.assertEqual(twin_tasks.read_bytes(), self.tasks_file.read_bytes())
+
+    # ---- F2 / F5: the locks --------------------------------------------
+
+    def test_an_input_appearing_before_the_lock_is_written_under_its_lock(self):
+        """F2 (should-fix): the lock set may not follow the pre-lock read.
+        A tasks file that appears after the first read and before the locks
+        is rotated by the ungated path — and must be rotated under its own
+        lock: both locks are entered, in the fixed order, before the first
+        write."""
+        self.obs_file.write_text(_obs_table(8), encoding="utf-8", newline="\n")
+        late = self._tasks(*[_closed_block(n, n) for n in range(1, 7)])
+        entered: List[str] = []
+        before_first_write: List[tuple] = []
+        original_lock = compact_memory.file_lock
+        original_apply = compact_memory._apply
+        state = {"planted": False}
+
+        def planting_lock(path, *rest, **kwargs):
+            if not state["planted"]:
+                state["planted"] = True
+                self.tasks_file.write_text(late, encoding="utf-8", newline="\n")
+            entered.append(Path(path).name)
+            return original_lock(path, *rest, **kwargs)
+
+        def recording_apply(plan, *rest, **kwargs):
+            before_first_write.append(tuple(entered))
+            return original_apply(plan, *rest, **kwargs)
+
+        with mock.patch.object(compact_memory, "file_lock", planting_lock), \
+                mock.patch.object(compact_memory, "_apply", recording_apply):
+            rc, out, err = self._apply()
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(
+            before_first_write,
+            [("observations.md.lock", "tasks.md.lock")],
+            "both locks, in the fixed order, before the first write",
+        )
+        self.assertNotIn("Step 5: closed step 5",
+                         self.tasks_file.read_text(encoding="utf-8"))
+
+    def test_one_file_named_for_both_inputs_refuses(self):
+        """F5 rework 1 (Guardian finding 1, 2026-12-20): ``--observations``
+        and ``--tasks`` naming one file is a degenerate invocation — the
+        lock-once test that stood here pinned rc 0 for exactly it while the
+        write phase replaced the same target twice and the observation rows
+        ended up archived AND kept in the primary. The run now fails closed
+        BEFORE anything else: rc 1, the envelope on stderr, the file
+        byte-identical, no archive directory, no lock file."""
+        ledger = self.root / "ledger.md"
+        ledger.write_text(
+            _obs_table(8) + "\n"
+            + self._tasks(*[_closed_block(n, n) for n in range(1, 7)]),
+            encoding="utf-8", newline="\n",
+        )
+        before = ledger.read_bytes()
+        argv = [
+            "--observations", str(ledger),
+            "--tasks", str(ledger),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "6", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+        ]
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("STALE_INPUT", err.getvalue())
+        self.assertIn("same file", err.getvalue(),
+                      "the reason names the cause in plain words")
+        self.assertEqual(ledger.read_bytes(), before,
+                         "the file stays byte-identical")
+        self.assertFalse(self.archive_dir.exists(),
+                         "no archive directory is founded")
+        self.assertEqual(
+            [name for name in os.listdir(self.root) if name.endswith(".lock")],
+            [], "no lock file is created",
+        )
+
+    def test_one_file_named_for_both_inputs_refuses_in_dry_run_too(self):
+        """Contract 3: an invalid invocation is invalid in both modes — the
+        dry-run refuses the same way, before anything else."""
+        ledger = self.root / "ledger.md"
+        ledger.write_text(
+            _obs_table(8) + "\n"
+            + self._tasks(*[_closed_block(n, n) for n in range(1, 7)]),
+            encoding="utf-8", newline="\n",
+        )
+        before = ledger.read_bytes()
+        argv = [
+            "--observations", str(ledger),
+            "--tasks", str(ledger),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "6", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            "--dry-run",
+        ]
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("STALE_INPUT", err.getvalue())
+        self.assertEqual(ledger.read_bytes(), before)
+        self.assertFalse(self.archive_dir.exists())
+
+    def test_a_relative_and_an_absolute_spelling_of_one_file_refuse(self):
+        """Contract 2: identity is resolved, not spelled — a relative and an
+        absolute spelling of one file refuse too; two different files are
+        unaffected (every other gate test keeps passing)."""
+        ledger = self.root / "ledger.md"
+        ledger.write_text(
+            _obs_table(8) + "\n"
+            + self._tasks(*[_closed_block(n, n) for n in range(1, 7)]),
+            encoding="utf-8", newline="\n",
+        )
+        before = ledger.read_bytes()
+        old_cwd = os.getcwd()
+        try:
+            os.chdir(self.root)
+            argv = [
+                "--observations", str(ledger),
+                "--tasks", "ledger.md",
+                "--archive-dir", str(self.archive_dir),
+                "--max-observations", "6", "--keep-observations", "3",
+                "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+            ]
+            with self._captured() as (out, err):
+                rc = compact_memory.main(argv)
+        finally:
+            os.chdir(old_cwd)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("STALE_INPUT", err.getvalue())
+        self.assertEqual(ledger.read_bytes(), before)
+        self.assertFalse(self.archive_dir.exists())
+
+    def test_one_file_under_two_names_refuses(self):
+        """Rework 2 (hard-link edge, finding 1's family one layer deeper):
+        ``a.md`` and ``b.md`` as two directory entries of ONE file resolve to
+        two distinct paths, so rework 1's refusal does not fire — yet the
+        write phase replaces the same file twice under two names (the first
+        os.replace breaks the link) and the observation rows end up archived
+        AND in both names. The identity is the FILE: the samefile probe
+        refuses it exactly like the spelled-path case — rc 1, the envelope,
+        both names byte-identical, no archive directory, no lock file."""
+        a = self.root / "a.md"
+        a.write_text(
+            _obs_table(8) + "\n"
+            + self._tasks(*[_closed_block(n, n) for n in range(1, 7)]),
+            encoding="utf-8", newline="\n",
+        )
+        b = self.root / "b.md"
+        try:
+            os.link(a, b)
+        except OSError as exc:
+            self.skipTest(f"hard links unavailable on this filesystem: {exc}")
+        before = a.read_bytes()
+        argv = [
+            "--observations", str(a),
+            "--tasks", str(b),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "6", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+        ]
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("STALE_INPUT", err.getvalue())
+        self.assertIn("one file under two names", err.getvalue(),
+                      "the reason names the cause in plain words")
+        self.assertEqual(a.read_bytes(), before, "a.md stays byte-identical")
+        self.assertEqual(b.read_bytes(), before, "b.md stays byte-identical")
+        self.assertFalse(self.archive_dir.exists(),
+                         "no archive directory is founded")
+        self.assertEqual(
+            [name for name in os.listdir(self.root) if name.endswith(".lock")],
+            [], "no lock file is created",
+        )
+
+    # ---- F3 / F4: a write error refuses before anything is touched ----
+
+    def test_an_unreadable_archive_refuses_before_any_write(self):
+        """F3: the archives were read only inside the write phase; a
+        non-UTF-8 tasks archive let the observations half execute and then
+        escaped as a traceback."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        self.archive_dir.mkdir()
+        (self.archive_dir / "tasks_archive.md").write_bytes(b"\xff\xfe\x00not-utf8")
+        before = self._snapshot()
+        rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("STALE_INPUT", err)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_a_read_only_archive_refuses_before_any_write(self):
+        """F3: the writability twin — a read-only tasks archive must refuse
+        before the observations half is replaced."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        self.archive_dir.mkdir()
+        archive = self.archive_dir / "tasks_archive.md"
+        archive.write_text("# Archived Completed Tasks\n\n---\n\n",
+                           encoding="utf-8", newline="\n")
+        os.chmod(archive, 0o444)
+        if os.access(archive, os.W_OK):
+            os.chmod(archive, 0o666)
+            self.skipTest("this platform does not report a read-only file through os.access")
+        try:
+            before = self._snapshot()
+            rc, out, err = self._apply(expect=fp)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("STALE_INPUT", err)
+            self.assertEqual(self._snapshot(), before)
+        finally:
+            os.chmod(archive, 0o666)
+
+    def test_a_failing_staged_write_leaves_every_file_untouched(self):
+        """F3/F4: every file of a plan is staged beside its target before
+        the first one is replaced, so a write error refuses with nothing
+        replaced, no archive directory left behind and no temp file left."""
+        self._write_both()
+        original = compact_memory._stage_write
+        staged: List[str] = []
+
+        def failing_on_the_third(target, text):
+            staged.append(Path(target).name)
+            if len(staged) == 3:
+                raise OSError("simulated: the third staged write fails")
+            return original(target, text)
+
+        argv = [
+            "--observations", str(self.obs_file),
+            "--tasks", str(self.tasks_file),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "6", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+        ]
+        before = self._snapshot()
+        with mock.patch.object(compact_memory, "_stage_write", failing_on_the_third):
+            with self._captured() as (out, err):
+                rc = compact_memory.main(argv)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("APPLY_FAILED", err.getvalue(),
+                      "a failed write refuses with an envelope, not a traceback")
+        self.assertEqual(staged[1:3], ["observations.md", "tasks_archive.md"],
+                         "the fixed order: observations archive, observations primary, tasks archive, tasks primary")
+        self.assertTrue(staged[0].startswith("observations_"))
+        self.assertEqual(self._snapshot(), before)
+        self.assertEqual(self._temp_files(), [])
+
+    def test_an_uncreatable_archive_directory_refuses_with_an_envelope(self):
+        """N2 of the second verification: a write-phase error escaped as a
+        raw traceback (here: a regular file sits where the archive
+        directory should be created). Nothing was written then either, but
+        the operator gets the envelope now."""
+        self._write_both()
+        blocker = self.root / "blocker"
+        blocker.write_text("a file where a directory should be\n",
+                           encoding="utf-8", newline="\n")
+        argv = [
+            "--observations", str(self.obs_file),
+            "--tasks", str(self.tasks_file),
+            "--archive-dir", str(blocker / "archive"),
+            "--max-observations", "6", "--keep-observations", "3",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+        ]
+        before = self._snapshot()
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        self.assertEqual(rc, 1, out.getvalue())
+        self.assertIn("APPLY_FAILED", err.getvalue())
+        self.assertEqual(self._snapshot(), before)
+
+    def test_a_stale_temp_file_of_a_killed_run_is_swept_by_the_next_apply(self):
+        """N1 of the second verification (hygiene): a hard kill between the
+        staging and the replaces leaves ``.<name>.<rand>.tmp`` files that
+        nothing removed. The next apply of the same targets sweeps them —
+        staging runs under both locks, so such a file can only be ours —
+        and leaves every other temp file alone."""
+        self._write_both()
+        self.archive_dir.mkdir()
+        stale = [
+            self.root / ".observations.md.k1ll3d.tmp",
+            self.root / ".tasks.md.k1ll3d.tmp",
+            self.archive_dir / f".{self._month_archive().name}.k1ll3d.tmp",
+            self.archive_dir / ".tasks_archive.md.k1ll3d.tmp",
+        ]
+        for path in stale:
+            path.write_text("half written before the kill\n",
+                            encoding="utf-8", newline="\n")
+        bystander = self.root / ".notes.md.k1ll3d.tmp"
+        bystander.write_text("not a file of this plan\n", encoding="utf-8", newline="\n")
+        rc, out, err = self._apply()
+        self.assertEqual(rc, 0, out + err)
+        for path in stale:
+            self.assertFalse(path.exists(), f"{path.name} must be swept")
+        self.assertTrue(bystander.exists(), "only the targets of the plan are swept")
+
+    def test_a_write_is_one_replace_and_leaves_the_old_file_whole_before_it(self):
+        """F4: a write is a temp file plus one ``os.replace`` (the
+        ``record_obs`` idiom). Before the fix ``Path.write_text`` truncated
+        the target in place, and a kill in the middle left a truncated
+        ledger that no later run could detect."""
+        target = self.root / "notes.md"
+        target.write_text("old content\n", encoding="utf-8", newline="\n")
+        staged = compact_memory._stage_write(target, "new content\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "old content\n")
+        with mock.patch.object(compact_memory.os, "replace", side_effect=OSError("refused")):
+            with self.assertRaises(OSError):
+                compact_memory._commit_staged(staged, target)
+        self.assertEqual(target.read_text(encoding="utf-8"), "old content\n")
+        self.assertFalse(staged.exists(), "a failed replace leaves no temp file")
+        compact_memory._commit_staged(compact_memory._stage_write(target, "new content\n"), target)
+        self.assertEqual(target.read_text(encoding="utf-8"), "new content\n")
+        self.assertEqual(self._temp_files(), [])
+
+    # ---- F6 / F8 / F9 / F10: the notes ---------------------------------
+
+    def test_a_vanished_plan_under_expect_says_so_under_the_locks_too(self):
+        """F6: rc 0 means "nothing executed" only when the run says so; the
+        under-lock branch printed nothing, and a caller could not tell it
+        from an executed plan."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        self.assertEqual(rc, 0, out + err)
+        fp = self._fingerprint(out)
+        plan = compact_memory.plan_full_rotation(
+            self.obs_file.read_text(encoding="utf-8"),
+            self.tasks_file.read_text(encoding="utf-8"),
+            max_observations=6, keep_observations=3,
+            max_completed=3, keep_completed=1,
+        )
+        original_lock = compact_memory.file_lock
+        state = {"finished": False}
+
+        def finishing_lock(path, *rest, **kwargs):
+            if not state["finished"]:
+                # another run finishes the whole plan before the locks
+                state["finished"] = True
+                compact_memory._apply(plan, self.archive_dir, self.obs_file, self.tasks_file)
+            return original_lock(path, *rest, **kwargs)
+
+        with mock.patch.object(compact_memory, "file_lock", finishing_lock):
+            rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("Nothing to rotate", out)
+
+    def test_the_stale_envelope_names_the_interrupted_run(self):
+        """F8: a crash across the halves leaves the finished half outside
+        the recomputed plan; the refusal must tell a retrying operator to
+        take a fresh dry-run instead of reading "the ledger changed"."""
+        self._write_both()
+        rc, out, err = self._dry_run()
+        fp = self._fingerprint(out)
+        plan = compact_memory.plan_full_rotation(
+            self.obs_file.read_text(encoding="utf-8"),
+            self.tasks_file.read_text(encoding="utf-8"),
+            max_observations=6, keep_observations=3,
+            max_completed=3, keep_completed=1,
+        )
+        # the interrupted state: the observations half is done, the tasks half never started
+        compact_memory._apply(
+            {"observations": plan["observations"], "tasks": None, "fingerprint": "x",
+             "observations_present": True, "tasks_present": True},
+            self.archive_dir, self.obs_file, self.tasks_file,
+        )
+        rc, out, err = self._apply(expect=fp)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("STALE_INPUT", err)
+        self.assertIn("interrupted", err.lower())
+
+    def test_a_rehoming_plan_founds_no_header_only_archive(self):
+        """F9: a plan that archives nothing (orphan rows re-homed into the
+        table) founded a header-only archive and reported an archive
+        addition it never made."""
+        self.obs_file.write_text(
+            _obs_table(4)
+            + "\n> [!NOTE]\n> Historical observations compacted into "
+              "`.agents/project_knowledge/archive/`.\n\n"
+            + "| 2026-12-09 | [runtime] | orphan | an orphan row | none |\n",
+            encoding="utf-8", newline="\n",
+        )
+        argv = [
+            "--observations", str(self.obs_file),
+            "--tasks", str(self.tasks_file),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "6", "--keep-observations", "3",
+        ]
+        with self._captured() as (out, err):
+            rc = compact_memory.main(argv)
+        self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
+        primary = self.obs_file.read_text(encoding="utf-8")
+        self.assertIn("| 2026-12-09 | [runtime] | orphan | an orphan row | none |\n",
+                      primary.split("> [!NOTE]")[0], "the orphan row is back inside the table")
+        self.assertFalse(self.archive_dir.exists(),
+                         "a plan that archives nothing must not found an archive")
+        self.assertIn("re-homed", out.getvalue())
+        self.assertNotIn("appended rows", out.getvalue())
+
+    def test_nothing_rotates_when_keep_holds_every_closed_block(self):
+        """F10: with ``keep`` not below the closed count the count rule asked
+        for a rotation that had nothing to move; every ungated re-run
+        appended a blank line to the archive."""
+        self.tasks_file.write_text(
+            self._tasks(*[_closed_block(n, n) for n in range(1, 7)]),
+            encoding="utf-8", newline="\n",
+        )
+        argv = [
+            "--observations", str(self.obs_file),
+            "--tasks", str(self.tasks_file),
+            "--archive-dir", str(self.archive_dir),
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "6",
+        ]
+        for _ in range(2):
+            with self._captured() as (out, err):
+                rc = compact_memory.main(argv)
+            self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
+            self.assertIn("Tasks: completed tasks within limits, no compaction needed.",
+                          out.getvalue())
+        self.assertFalse(self.archive_dir.exists())
+
+
+class TestPlanSpeaksUtf8OnPipes(unittest.TestCase):
+    """The plan announcement echoes ledger text — block rows, triage
+    signals. On a runner whose pipe locale is cp1252 (a bare Windows Python
+    before UTF-8 mode) a row title outside that code page turned the dry-run
+    into a UnicodeEncodeError: the confirmation surface of a destructive
+    operation crashed on exactly the ledgers that carry non-Latin text
+    (found in the W6 round of 2026-12-20; the same class as the matrix
+    assembler fix of 856470c, the same remedy). The script runs as a child
+    with UTF-8 mode off and a cp1252 pipe locale; both input paths are
+    pinned."""
+
+    def test_a_cyrillic_row_title_survives_a_cp1252_pipe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tasks = root / "tasks.md"
+            blocks = [
+                "- [x] [agent-a @ 2026-11-01 10:00] Step 0: закрытый шаг с живой гипотезой",
+                "  - hypothesis [1]: кириллическая гипотеза, которая никогда не запускалась",
+                "",
+            ]
+            for number in range(1, 7):
+                blocks += [
+                    f"- [x] [agent-a @ 2026-11-0{number} 10:00] Step {number}: closed step {number}",
+                    "",
+                ]
+            tasks.write_text("# Tasks\n\n" + "\n".join(blocks),
+                             encoding="utf-8", newline="\n")
+            env = dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252")
+            result = subprocess.run(
+                [
+                    sys.executable, "-X", "utf8=0", "-B",
+                    str(SCRIPTS_DIR / "compact_memory.py"), "--dry-run",
+                    "--tasks", str(tasks),
+                    "--observations", str(root / "absent.md"),
+                    "--archive-dir", str(root / "archive"),
+                    "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+                ],
+                capture_output=True, env=env, timeout=120,
+            )
+            stderr = result.stderr.decode("utf-8", "replace")
+            self.assertEqual(result.returncode, 0, stderr)
+            self.assertNotIn("UnicodeEncodeError", stderr)
+            self.assertIn("закрытый шаг", result.stdout.decode("utf-8", "replace"))
+            self.assertFalse((root / "archive").exists(), "a dry-run writes nothing")
 
 
 if __name__ == "__main__":
