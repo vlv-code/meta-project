@@ -910,6 +910,48 @@ def _session_tool_call(payload: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
     return None
 
 
+def _unwrap_deferred_call(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """A deferred-call payload rewritten into the shape of its direct call.
+
+    The session guard unwraps on its own path (`_session_tool_call`); this
+    carries the same unwrap over the whole pre-tool-use flow, so every guard
+    - the read-tool pass, the Bash, token and carrier guards, the ledger
+    guard and the boundary gate - judges a wrapped call exactly as its direct
+    form (the parity lock: TestWaveUTier2GuardDeferredParity). The payload is
+    rewritten once: `tool_name` (and its twin) to the inner name, `tool_input`
+    (and its twin) to the inner input, the camelCase `toolCall` mirroring both
+    when it is there. A payload that is no wrapper, and a wrapper without an
+    inner name, come back unchanged: the unknown shape stays with the session
+    guard, its only reader, and the fail-closed rules of the direct form are
+    never widened by a guess."""
+    if not isinstance(payload, dict):
+        return payload
+    if _extract_tool_name(payload).strip().lower() not in SESSION_WRAPPER_NAMES:
+        return payload
+    tool_input = _extract_tool_input(payload)
+    inner = tool_input.get("name")
+    inner = inner.strip() if isinstance(inner, str) else ""
+    if not inner:
+        return payload
+    nested = tool_input.get("input")
+    effective = nested if isinstance(nested, dict) else tool_input
+    rewritten = dict(payload)
+    for key in ("tool_name", "toolName"):
+        if key in rewritten:
+            rewritten[key] = inner
+    for key in ("tool_input", "toolInput"):
+        if key in rewritten:
+            rewritten[key] = effective
+    tool_call = rewritten.get("toolCall")
+    if isinstance(tool_call, dict):
+        tool_call = dict(tool_call)
+        tool_call["name"] = inner
+        if "args" in tool_call:
+            tool_call["args"] = effective
+        rewritten["toolCall"] = tool_call
+    return rewritten
+
+
 def _session_caller_id(payload: Any) -> Optional[str]:
     """The id of the calling chat: the payload first, then the hook
     environment. None when no source names it."""
@@ -2674,6 +2716,9 @@ def _handle_pre_tool_use(
         _emit_response(harness, "pre-tool-use", decision="allow")
         sys.exit(0)
 
+    # A deferred tool arrives wrapped: unwrap once, here, so that every guard
+    # below - the session guard included - judges the call as its direct form.
+    payload = _unwrap_deferred_call(payload)
     tool_name = _extract_tool_name(payload).lower()
 
     # Wave U lane U5 Tier 2: a recorded role chat loses every session tool

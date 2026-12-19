@@ -3302,10 +3302,115 @@ class TestWaveUTier2GuardOverride(_Tier2GuardCase):
                 self.assertEqual(self._verdict(call, env={"META_PROJECT_ALLOW_RED_ZONE": value}), "deny")
 
 
+class TestWaveUTier2GuardDeferredParity(_Tier2GuardCase):
+    """A deferred tool arrives wrapped; no guard of the pre-tool-use path may
+    change its verdict because of the wrapper.
+
+    The session guard unwraps on its own path (`_session_tool_call`); the
+    rest of the flow keys on the raw tool name and on the top-level payload
+    paths, so a wrapped Edit/Write/Bash fell past the ledger guard, the
+    boundary gate and the Bash anti-bypass guard alike (2026-12-19 probe: a
+    wrapped ledger edit from a governed role chat was ADMITTED where the
+    direct edit is denied, and a wrapped `git commit --no-verify` line was
+    ADMITTED where the direct line is denied). The wrapper must be invisible
+    to every guard: a wrapped call takes the verdict of its direct form.
+    """
+
+    LEDGER = ".agents/project_knowledge/tasks.md"
+    RED = ".github/workflows/ci.yml"
+
+    def setUp(self):
+        super().setUp()
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._ledger((3, True, "route"))
+        (self.pk_dir / "boundaries.md").write_text(
+            "# Boundaries\n\n## Green Zone\n- `scripts/**`\n- `.agents/**`\n- `templates/**`\n\n"
+            "## Red Zone\n- `.github/**`\n",
+            encoding="utf-8",
+        )
+
+    def _wrapped(self, tool, tool_input, session_id=_TIER2_ABSENT, **extra):
+        """The same call as the deferred-call mechanism delivers it: the
+        wrapper name carrying the inner name and the inner input."""
+        return self._call(
+            "DeferredToolCall", {"name": tool, "input": tool_input}, session_id, **extra
+        )
+
+    def test_a_wrapped_ledger_write_is_denied_like_the_direct_write(self):
+        calls = [
+            ("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}),
+            ("Write", {"file_path": self.LEDGER, "content": "# rewritten"}),
+            ("MultiEdit", {"file_path": self.LEDGER, "edits": [{"old_string": "route", "new_string": "chain"}]}),
+            ("Edit", {"file_path": str(self.root / self.LEDGER), "old_string": "a", "new_string": "b"}),
+            ("Edit", {"file_path": "./" + self.LEDGER, "old_string": "a", "new_string": "b"}),
+        ]
+        for tool, tool_input in calls:
+            with self.subTest(tool=tool, path=tool_input["file_path"]):
+                direct = self._verdict(self._call(tool, tool_input, self.alpha))
+                self.assertEqual(direct, "deny")  # control: the ledger guard stops the direct write
+                self.assertEqual(self._verdict(self._wrapped(tool, tool_input, self.alpha)), direct)
+        reason = self._reason(
+            self._wrapped("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.alpha)
+        )
+        self.assertIn("ledger guard", reason)
+
+    def test_a_wrapped_red_zone_edit_keeps_the_boundary_verdict(self):
+        edit = {"file_path": self.RED, "old_string": "a", "new_string": "b"}
+        for caller in (self.alpha, self.dispatcher_chat, _TIER2_OWNER):
+            with self.subTest(caller=caller):
+                direct = self._verdict(self._call("Edit", edit, caller))
+                self.assertNotEqual(direct, "allow")  # control: the fixture Red Zone stops a direct edit
+                self.assertEqual(self._verdict(self._wrapped("Edit", edit, caller)), direct)
+
+    def test_a_wrapped_bash_line_keeps_its_verdict(self):
+        bypass = {"command": "git commit --no-verify -m 'skip checks'"}
+        safe = {"command": "git status"}
+        # the control denies: a parity of two allows would prove nothing
+        self.assertEqual(self._verdict(self._call("Bash", bypass, _TIER2_OWNER)), "deny")
+        for tool_input in (bypass, safe):
+            with self.subTest(command=tool_input["command"]):
+                direct = self._verdict(self._call("Bash", tool_input, _TIER2_OWNER))
+                self.assertEqual(self._verdict(self._wrapped("Bash", tool_input, _TIER2_OWNER)), direct)
+
+    def test_a_wrapped_call_is_never_over_denied(self):
+        # reads are never restricted (ADR #15), non-file tools pass, and a
+        # chat the guard does not govern keeps its allow
+        calls = [
+            ("TodoRead", {}, self.alpha),
+            ("Read", {"file_path": self.LEDGER}, self.alpha),
+            ("Read", {"file_path": self.RED}, self.alpha),
+            ("Bash", {"command": "git status"}, self.alpha),
+            ("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, self.dispatcher_chat),
+            ("Edit", {"file_path": self.LEDGER, "old_string": "a", "new_string": "b"}, _TIER2_OWNER),
+        ]
+        for tool, tool_input, caller in calls:
+            with self.subTest(tool=tool, caller=caller):
+                direct = self._verdict(self._call(tool, tool_input, caller))
+                self.assertEqual(direct, "allow")
+                self.assertEqual(self._verdict(self._wrapped(tool, tool_input, caller)), direct)
+
+    def test_the_wrapper_spellings_and_unknown_shapes_keep_their_semantics(self):
+        # the snake_case spelling is the same mechanism, governed by its inner name
+        snake = self._call(
+            "deferred_tool_call", {"name": "SendToSession", "input": {"sessionId": self.beta}}, self.alpha
+        )
+        self.assertEqual(self._verdict(snake), "deny")
+        self.assertIn("session-tool guard", self._reason(snake))
+        # a wrapper without an inner name stays the unknown shape
+        self.assertIn(
+            "unknown shape",
+            self._reason(self._call("DeferredToolCall", {"input": {"sessionId": self.beta}}, self.alpha)),
+        )
+
+
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
     """The plugin manifest routes the session tools to the dispatcher."""
 
-    MATCHER = ".*Session.*|.*Cron.*|DeferredToolCall"
+    # Moved 2026-12-19 with the wiring: the deferred alternatives now cover
+    # every case arrangement of both wrapper spellings the guard accepts
+    # (SESSION_WRAPPER_NAMES in hooks/dispatch.py), not the bare literal —
+    # locked spelling-by-spelling in tests/test_hook_matchers.py.
+    MATCHER = ".*Session.*|.*Cron.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
 
     def test_the_plugin_manifest_routes_session_tools_to_the_guard(self):
         data = json.loads((REPO_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
@@ -3334,6 +3439,13 @@ class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
             "CronCreate",
             "CronDelete",
             "DeferredToolCall",
+            # The guard governs the deferred wrapper by its lowercased name
+            # (SESSION_WRAPPER_NAMES); the wiring must route every spelling
+            # a harness may deliver, not the bare PascalCase literal alone.
+            "deferredtoolcall",
+            "Deferredtoolcall",
+            "deferred_tool_call",
+            "Deferred_tool_call",
         ):
             with self.subTest(name=name):
                 # The host (ZCode) tests the matcher anchored: fullmatch, not

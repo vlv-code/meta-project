@@ -27,6 +27,16 @@ except ImportError:
 
 DISPATCH_MARKER = "hooks/dispatch.py"
 ALL_HARNESSES = ["claude-code", "zcode", "cursor", "gemini", "copilot", "codex", "antigravity"]
+# The session-tool guard matcher (hooks/README.md section 3, item 8): the
+# anchored-safe pattern routes the direct session/cron tool names and every
+# deferred-call wrapper spelling hooks/dispatch.py unwraps (SESSION_WRAPPER_
+# NAMES), so a wrapped session call reaches the guard exactly like a direct
+# one. Mirrors the plugin manifest hooks/hooks.json — the two surfaces are
+# locked to one contract by tests/test_hook_matchers.py. Only the
+# claude-code/zcode family carries session tools, so only its config gets
+# the entry; copilot routes every tool (no matcher) and the other harnesses
+# have no session tools to route.
+SESSION_TOOL_MATCHER = ".*Session.*|.*Cron.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
 
 
 def _get_config_path(repo_root: Path, harness: str) -> Optional[Path]:
@@ -171,6 +181,16 @@ def install_harness(
         hooks["PreToolUse"] = _append_nested_hook(
             pre_with_edit,
             matcher="Bash",
+            hook_obj={
+                "type": "command",
+                "command": _build_dispatch_command(h, "pre-tool-use", with_read_gate, red_policy),
+            },
+        )
+        # Session-tool guard (direct names + deferred-call wrappers), the same
+        # third matcher entry the plugin manifest hooks/hooks.json carries.
+        hooks["PreToolUse"] = _append_nested_hook(
+            hooks["PreToolUse"],
+            matcher=SESSION_TOOL_MATCHER,
             hook_obj={
                 "type": "command",
                 "command": _build_dispatch_command(h, "pre-tool-use", with_read_gate, red_policy),
