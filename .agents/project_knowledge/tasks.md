@@ -603,6 +603,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: record the verdict and close
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:05] **Assignment 35:** Backlog after the external assessment of v1.0.3 (2026-12-20) - fact check and the wave plan W6-W11
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:06] Step 513: Fact check of the external assessment of 2026-12-20 against dev 2223f4d (read-only): R1 by the code, R2 reproduced in memory, the operational items
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:06] Step 514: Wave plan W6-W11 in roadmap section 12.7 and the R1 weak spot (owner word: R1 and the rest go into the plan)
+  - goal: the accepted items of the external assessment recorded as an executable wave plan with closure criteria, routes and owner-side residuals
+  - decided: W6 (the R1 compaction gate) first; each wave starts on its own owner word; the matrix freshness test waits for the owner's decision after the explanation; compaction apply is on hold until W6 lands and the citations are rebound
+  - done: n/a
+  - open: n/a
+  - next: write roadmap 12.7, append the R1 weak spot and the scope correction of the matrix entry, run the docs gates, local commit (push on the owner's word) - dispatcher zc-main
+
 
 
 ---
