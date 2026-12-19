@@ -266,7 +266,25 @@ def _store_phase_names(store_path: Path) -> List[str]:
         return []
 
 
+def _utf8_pipes() -> None:
+    """Speak UTF-8 on pipes regardless of the locale.
+
+    The store carries Cyrillic and arrow characters, and the test harness
+    decodes child output as UTF-8 (tests/test_matrix_assemble._run); a bare
+    runner whose pipe locale is cp1252 turned every print of a selection
+    into a UnicodeEncodeError (the CI windows leg of 2026-12-19). An
+    interactive console keeps its own Unicode path (PEP 528); a stream
+    without reconfigure keeps its encoding.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    _utf8_pipes()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     pre_store, pre_repo = _preparse_store_locator(raw_argv)
     phases = _store_phase_names(_resolve_store_path(pre_store, pre_repo))
