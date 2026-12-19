@@ -998,7 +998,6 @@ def _assignment_digest(
     end = record_step.assignment_unit_end(lines, row_idx)
     top = _row_re.match(lines[row_idx])
     rest = top.group(2) if top else ""
-    stamp = _row_stamp_re.match(rest)
     marker = record_step.assignment_of_row(rest) if rest else None
 
     recorded = record_step.assignment_status_line(lines, row_idx)

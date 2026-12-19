@@ -2569,7 +2569,7 @@ class TestLedgerDigestModes(unittest.TestCase):
             "## Execution Plan and Checklist",
             "",
             f"- [>] [{self.ACTOR_DISPATCHER} @ 2026-12-18 09:00] **Assignment 30:** a gap-filled unit",
-            f"- [>] [actor-without-stamp-format Step 491: a row without a valid stamp",
+            "- [>] [actor-without-stamp-format Step 491: a row without a valid stamp",
             "",
         ]) + "\n")
         res = self._run("--assignment", "30", "--json")
