@@ -558,6 +558,29 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: GREEN after RED counts captured, then battery + boundary gates, then report packet + doorbell + close
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 17:32] Step 506: W3 phase-2 adjudication GREEN: independent verification - tree matches the report (9 files, +862/-70), architecture diff is a pure append (new line startswith old, all others byte-identical), live classifier reproduction open_unverified_items = 0 (the predicted 2-to-0), test_triage_incident 66 OK, test_compact_memory 61 OK, boundary rc 0 on 9 files, full battery re-run file-captured 1898/383 rc 0 no tree mutation
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 18:09] **Assignment 32:** v1.0.3 patch release: version bump, parity gates, dev push, dist mirror, tag and GitHub Release (owner word 2026-12-19)
+  - plan: n/a
+  - mode: route
+  - status: closed — 3 of 3 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 18:23] Step 508: v1.0.3 release leg 1: version bump across the parity sites, CHANGELOG section, lint residuals closed, gates green, dev pushed
+  - goal: release v1.0.3 published and verified
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: tag and release leg 2
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 21:24] Step 509: CI recovery for the release push: sanction re-issue bound to base 25e2c54 and mirror/bare-runner test fixes (882d61c, ac58548)
+  - goal: CI and sync-dist green on ac58548
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: tag v1.0.3 on synced main and the release leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 21:46] Step 510: v1.0.3 release leg 3: tag v1.0.3 on the synced main, publish the GitHub Release and verify parity, channel and assets
+  - goal: the v1.0.3 release published with both assets
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: knowledge tail and the owner report
+
 
 
 ---
