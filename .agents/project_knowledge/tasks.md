@@ -464,7 +464,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-19 12:51] **Assignment 26:** Consumer v1.0.2 bugfixes, migration UX, and Antigravity chain mode
   - plan: docs/superpowers/plans/2026-12-19-consumer-bugs-and-antigravity-chain.md
   - mode: route
-  - status: open — 8 of 8 tasks closed
+  - status: open — 9 of 9 tasks closed
 - [x] [vlv-code/meta-project::antigravity::ag-main::agent-intake-dispatcher @ 2026-12-19 13:00] Step 481: Routing: owner confirmed Assignment 26 (W1-W3 + Red Zone W4); Lanes W1-W2 dispatched to Dev Lead
 - [x] [vlv-code/meta-project::antigravity::ag-main::agent-dev-lead @ 2026-12-19 13:01] Step 482: Assignment 26 Lanes W1-W2: standalone Antigravity identity, dispatch.py false-positive fixes, consumer prompt sync, and update engine UX
   - goal: Implement Lanes W1 (items 6, 2a, 2b, 2c, 5) and W2 (items 3, 4, 8, 9, 15) with RED-first adversarial TDD, 0 Red Zone, 0 drift, and green tests
@@ -493,6 +493,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Stage explicit paths/hunks for 4 commits, close step before Commit 4, verify gates and HEAD battery, ack packet and report to dispatcher
+- [x] [vlv-code/meta-project::antigravity::ag-main::agent-github-steward @ 2026-12-19 17:41] Step 507: Assignment 26 History Scrub: removed consumer repo name across 4c04891..cf5b1ee -> af5dda3..a1f9cf2 (no push)
 
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 13:51] **Assignment 27:** A/B/C matrix pilot — live run round 2 (variant C rebuild; six fresh executors, one model, identical rights)
   - plan: n/a
