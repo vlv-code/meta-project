@@ -2520,18 +2520,13 @@ class TestWaveW2UpdateEngineContracts(unittest.TestCase):
                 dest = origin / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(raw)
-            subprocess.run(["git", "-C", str(origin), "add", "-A"], check=True, capture_output=True)
-            subprocess.run(
-                ["git", "-C", str(origin), "commit", "-m", f"commit {idx + 1}"],
-                check=True,
-                capture_output=True,
-            )
-            sha = subprocess.run(
-                ["git", "-C", str(origin), "rev-parse", "HEAD"],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout.strip()
+            # The _git_ok helper injects the fixture GIT_AUTHOR/COMMITTER
+            # identity (tests/_git_fixtures._git): a bare CI runner has no
+            # git identity, so raw git commits here died with exit 128 there
+            # while passing on developer machines that carry one.
+            _git_ok(origin, "add", "-A")
+            _git_ok(origin, "commit", "-qm", f"commit {idx + 1}")
+            sha = _git_ok(origin, "rev-parse", "HEAD").stdout.strip()
             shas.append(sha)
         return origin, shas
 

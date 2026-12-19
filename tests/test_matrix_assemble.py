@@ -27,6 +27,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:
+    import tests._dogfood as _dogfood
+except ImportError:  # the helper ships with the test tree
+    _dogfood = None
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT_PATH = REPO_ROOT / "scripts" / "matrix_assemble.py"
 STORE_REL = "skills/relay-handoff/references/matrix/dispatcher-loop.blocks.json"
@@ -552,8 +557,22 @@ class ConventionsBlocksTest(unittest.TestCase):
                 self.assertIsInstance(block["sources"], list)
                 self.assertTrue(block["sources"])
 
+    # The dist-excluded citation families (sync-dist.yml paths-ignore plus
+    # the ADR #23 whitelist): a distribution mirror carries none of them,
+    # so an unresolved citation of these families is accepted there only.
+    DIST_EXCLUDED_PREFIXES = (".agents/", "docs/superpowers/", "docs/archive/")
+
     def test_every_conventions_source_exists_and_its_spans_are_in_range(self):
         blocks = self._blocks()
+        # The distribution mirror (main) carries no knowledge slices and no
+        # working docs by contract, so citations into those trees cannot
+        # resolve there; the lock stays full-strength on a development tree
+        # and, on a mirror, only accepts unresolved citations of the
+        # dist-excluded families above. The mirror context is answered by
+        # the registry FILE (tests/_dogfood.py — the dogfood sentinel
+        # forbids gating a contract on a directory under .agents).
+        self.assertIsNotNone(_dogfood, "tests/_dogfood.py does not exist")
+        dist_mirror = not _dogfood.is_dogfood()
         for block_id in self.EXPECTED_IDS:
             block = blocks[block_id]  # a missing block fails here, by design
             for source in block["sources"]:
@@ -561,6 +580,13 @@ class ConventionsBlocksTest(unittest.TestCase):
                     self.assertIsInstance(source, dict)
                     self.assertIsInstance(source.get("path"), str)
                     path = REPO_ROOT / source["path"]
+                    if dist_mirror and not path.is_file():
+                        self.assertTrue(
+                            source["path"].startswith(self.DIST_EXCLUDED_PREFIXES),
+                            f"mirror tree is missing source {source['path']} "
+                            "outside the dist-excluded families",
+                        )
+                        continue
                     self.assertTrue(
                         path.is_file(), f"missing source: {source['path']}"
                     )
