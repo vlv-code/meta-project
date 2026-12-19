@@ -524,6 +524,19 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: recon live HEAD and sandbox trees, RED capture per defect, port, docs, gates, report
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:30] Step 498: W1 adjudication GREEN: independent verification on the dirty tree - markers match the report (dispatch.py +45 unwrap with two references, char-class matcher in hooks.json and install.py, parity and install locks present), boundary rc 0 on 10 files, targeted classes 18/18 OK, full battery re-run with file capture 1877/379 rc 0 no tree mutation; report counts coherent (RED 10/13/6 to zero, battery 1877 = 1864 post-A26 + 13 new)
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:31] **Assignment 30:** W2 — matrix backlog: three conventions blocks (ledger rows without open Assignment, CHANGELOG release scope, architecture-refresh duty) with a sources range-check lock
+  - plan: n/a
+  - mode: route
+  - status: closed — 3 of 3 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:31] Step 499: W2 specification prepared: block texts and sources line-verified against the repo (AGENTS.md 32 and 121; architecture.md 33 record_step entry; CHANGELOG.md 5-7; test_docs_invariants.py 138-163; check_boundaries.py 481-535); CHANGELOG decision codified (release-scoped, Steward writes, executor reports user-visible changes in the packet); role dimension stays reserved; span-freshness safety net designed as a range-only check
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-19 15:32] Step 500: W2: matrix conventions blocks DL-30/31/32 with sources range-check lock and help phase discovery
+  - goal: close the three convention gaps in the matrix store TDD; RED first, then blocks, then the help defect fix; gates with real counts
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify cited source spans, write RED tests, add blocks, fix help, gates, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:53] Step 501: W2 adjudication GREEN: store verified at 32 blocks / 13 phases with exact schema and dispatcher ownership, source spans in range with refusal sites literal (record_step.py 673 = closed-newest refusal text, 1071 = the DISPATCHER_ROLE_ID gate), module re-run 24/24 OK, help fix verified live (conventions discovered), boundary rc 0 on 8 files, full battery re-run file-captured 1881/380 rc 0 no tree mutation
+
 
 
 ---
