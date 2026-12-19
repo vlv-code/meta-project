@@ -3342,7 +3342,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_conv_create = sub.add_parser(
         "conv-create-idle",
-        help="Create an empty idle Antigravity conversation via loopback ConversationService",
+        help="Create an empty idle Antigravity conversation via loopback ConversationService "
+        "(idle containers cannot be woken by agent send-message/send_message — use two-phase push)",
+        description="Create an empty idle Antigravity conversation via loopback ConversationService. "
+        "Idle containers have no user turn and cannot be woken by agent send-message or "
+        "send_message (--as-user is sidecar-only); role launches use two-phase push / "
+        "agentapi new-conversation.",
     )
     p_conv_create.add_argument("--from-actor", required=True, help="Qualified dispatcher actor_id")
     p_conv_create.add_argument("--title", default=None, help="Conversation title")

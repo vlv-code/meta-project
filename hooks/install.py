@@ -370,7 +370,7 @@ def install_harness(
         })
         group["SessionStart"] = start_cleaned
 
-        # PreToolUse: grouped schema (Edit/Write + run_command)
+        # PreToolUse: grouped schema (Edit/Write + run_command + send_message)
         pre_cleaned = _clean_hook_list(group.get("PreToolUse", []))
         pre_with_edit = _append_nested_hook(
             pre_cleaned,
@@ -382,9 +382,19 @@ def install_harness(
                 ),
             },
         )
-        group["PreToolUse"] = _append_nested_hook(
+        pre_with_run = _append_nested_hook(
             pre_with_edit,
             matcher="run_command",
+            hook_obj={
+                "type": "command",
+                "command": _build_dispatch_command(
+                    h, "pre-tool-use", dispatch_rel="../hooks/dispatch.py"
+                ),
+            },
+        )
+        group["PreToolUse"] = _append_nested_hook(
+            pre_with_run,
+            matcher="send_message",
             hook_obj={
                 "type": "command",
                 "command": _build_dispatch_command(

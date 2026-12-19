@@ -47,10 +47,10 @@ ACTIVATION (meta-project). Before any other work:
 The steps above are the ZCode session-tools path. On an Antigravity
 installation the launcher has no ZCode session tools (`ListModels`,
 `WaitSessions`, `ReadSession`, `RenameSession` are absent, and
-`get-conversation-metadata` returns `"modelName": ""`). Use the **hybrid
-single-phase launch** (`ConversationService` + `agentapi send-message`), or
-fall back to the **two-phase push** (`Phase A` bootstrap, then `Phase B`
-confirm) if `ConversationService` is unavailable.
+`get-conversation-metadata` returns `"modelName": ""`). Use the **canonical
+two-phase launch** (`agentapi new-conversation` with `--title` and `--model`:
+`Phase A` bootstrap spawn, then `Phase B` confirm); `ConversationService`
+(`conv-status`, `conv-update`, `conv-list`) stays the lifecycle surface.
 
 1. Preconditions 1-4 and 6 stand unchanged; precondition 5 is read against
    the carrier: the launcher runs inside an Antigravity agent terminal
@@ -58,31 +58,13 @@ confirm) if `ConversationService` is unavailable.
    doctor` states the provider), and the user authorized the deployment.
    Record `"antigravity/default"` as the model placeholder in `launch.models`
    and `launch.roles.<role_id>.model` when Antigravity exposes no model list
-   (or pass an explicit model alias such as `flash`/`pro` to `conv-create-idle`).
-2. **Preferred single-phase hybrid launch (`conv-create-idle` + `push --conversation`):**
-   - Create one idle conversation per role via
-     `python scripts/handoff_channel.py conv-create-idle --from-actor <dispatcher actor_id> --title "[mp:<installation_id>] <Role title>" [--model <model>] --tag meta-project --json`
-     (`ConversationService/CreateConversation` without `prompt`), obtaining
-     every UUID in `RUN_STATE_IDLE` before any prompt runs.
-   - Record all spawned UUIDs in the `manage` report `launch` section first
-     (`activation: "needs_attention"`), so `SessionStart` and
-     `verify_identity.py --check` resolve each chat on first wake.
-   - Store a short activation packet per role instructing it to read
-     `.agents/team/<role_id>/system_prompt.md` and `.agents/project_knowledge/`
-     directly via `read_file` (never embedding the ~11 KB prompt in packet
-     stdout, which truncates; large packets can be read with `read --path-only`),
-     then deliver it with
-     `python scripts/handoff_channel.py push --from-actor <dispatcher actor_id> --role <role_id> --packet <packet_id> --conversation <uuid> --title "[mp:<installation_id>] <Role title>"`
-     (`agentapi send-message`; omit `--model` on `--conversation`).
-   - Collect each role's `ACTIVATED | <actor_id> | identity=0 errors | state=<STATE> | session_tools=none`
-     line via built-in `send_message`, then update the `manage` report to
-     `activation: "verified"`.
-3. **Fallback two-phase launch (`Phase A` bootstrap, then `Phase B` confirm):**
+   (or pass an explicit model alias such as `flash`/`pro` to `push`).
+2. **Canonical two-phase launch (`Phase A` bootstrap, then `Phase B` confirm):**
    - **Phase A (Bootstrap — short packet, spawn, Phase-A manage report):**
      Compose the short packet instructing direct `read_file` of
      `.agents/team/<role_id>/system_prompt.md` + `.agents/project_knowledge/`,
      spawn each role chat via `python scripts/handoff_channel.py push
-     --from-actor <dispatcher actor_id> --role <role_id> --packet <packet_id> [--title ...] [--model ...]`
+     --from-actor <dispatcher actor_id> --role <role_id> --packet <packet_id> [--title "[mp:<installation_id>] <Role title>"] [--model <model>]`
      (reserved for `agent-intake-dispatcher` under `orchestrator-hosted` on
      `antigravity`; `agentapi new-conversation` returns the UUID). A missing
      CLI, an absent environment or an unexpected answer fails closed; record
@@ -91,13 +73,18 @@ confirm) if `ConversationService` is unavailable.
      spawned UUID and `activation: "needs_attention"` (never infer identity from
      a title).
    - **Phase B (Confirm — verify identity, full prompt/slices, `send_message`):**
-     Push a short confirmation packet (`push ... --conversation <uuid>`) to
-     each recorded chat requiring: (a) `python scripts/verify_identity.py
-     --check --actor <ACTOR_ID>` (verifies registry, actor admission, and
-     `ANTIGRAVITY_CONVERSATION_ID`), (b) direct `read_file` verification of
-     the full `.agents/team/<role_id>/system_prompt.md` and
-     `.agents/project_knowledge/` slices, and (c) replying with the single
-     verdict line `ACTIVATED | <actor_id> | identity=0 errors | state=<STATE> | session_tools=none`
+     Push a short confirmation packet (`push ... --conversation <uuid>` via
+     `agentapi send-message`, omitting `--model` on `--conversation`; or
+     built-in `send_message` from the dispatcher) to each recorded chat
+     requiring: (a) `python scripts/verify_identity.py --check --actor <ACTOR_ID>`
+     (verifies registry, actor admission, and `ANTIGRAVITY_CONVERSATION_ID`),
+     (b) direct `read_file` verification of the full
+     `.agents/team/<role_id>/system_prompt.md` and `.agents/project_knowledge/`
+     slices (never embedding the full prompt in packet stdout, which
+     truncates; large packets use `read --path-only`), and (c) replying with
+     the single verdict line
+     `ACTIVATED | <actor_id> | identity=0 errors | state=<STATE> | session_tools=send_message`
+     (or `session_tools=none` if built-in `send_message` is unavailable)
      to the launcher conversation UUID via Antigravity's built-in
      `send_message` tool (Antigravity's return channel — never
      `agentapi send-message`). One idle nudge stands in for the
@@ -107,21 +94,22 @@ confirm) if `ConversationService` is unavailable.
      launching a new `agent-intake-dispatcher` chat, retire/archive the prior
      dispatcher conversation (`conv-update --archive`) so subsequent work
      enters through the newly recorded dispatcher UUID.
-
-Antigravity's built-in `send_message` targets subagents/peer messaging rather
-than the four cross-chat ZCode session tools (`SendToSession`, `OpenSession`,
-`WaitSessions`, `ReadSession`), so spawned Antigravity conversations report
-`session_tools=none` and the mode check below resolves this installation to
-`route`; `chain` stays a ZCode session-tools topology until a live run
-evidences otherwise.
+3. **Lifecycle tools & `conv-create-idle` limitation (`ConversationService`):**
+   Use `conv-status`, `conv-update`, and `conv-list` for lifecycle inspection
+   and archiving/labeling. Do **not** use `conv-create-idle` + `push --conversation`
+   to spawn role chats: idle containers created without a user turn cannot be
+   woken by agent `agentapi send-message` or built-in `send_message` (`--as-user`
+   is sidecar-only).
 
 ## Interaction mode at launch
 
 `route` is the shipped loop and needs no evidence. `chain` is admitted only on capability this launch has seen — no role chat exists at init, so the check cannot live there.
 
 1. Read the effective mode of the installation: the `interaction_mode` block of `python scripts/inspect_meta_project.py --json` (`mode`, `source`, `note`), never the raw registry key — the resolver has already turned a `chain` that cannot run into `route`. Under `route` go straight on; the verdict still carries the tools.
-2. The activation verdict of every chat ends with `session_tools=` and the session tools that chat can see. Under `chain` all four must be named by every chat of the deployment, dispatcher and roles alike: `SendToSession`, `OpenSession`, `WaitSessions`, `ReadSession`.
-3. All four everywhere: record `launch.interaction_mode: chain`. Any chat names fewer: the installation falls back to `route` — set `interaction_mode` back to `route` through `set_orchestration` (declared in `changes[]`), record `launch.interaction_mode: route`, name the chat and the missing tools under `remaining_manual_actions`, and tell the user explicitly that `chain` is unavailable on this installation until the capability is evidenced. The chat itself stays launched.
+2. The activation verdict of every chat ends with `session_tools=` and the session tools that chat can see.
+   - **On ZCode:** under `chain` all four must be named by every chat of the deployment, dispatcher and roles alike: `SendToSession`, `OpenSession`, `WaitSessions`, `ReadSession`.
+   - **On Antigravity:** chats reporting `session_tools=send_message` (built-in `send_message` guarded by `PreToolUse`) satisfy the `chain` capability check; `session_tools=none` triggers fallback to `route`.
+3. Capability satisfied everywhere (`SendToSession`/`OpenSession`/`WaitSessions`/`ReadSession` on ZCode, or `send_message` on Antigravity): record `launch.interaction_mode: chain`. Any chat names fewer: the installation falls back to `route` — set `interaction_mode` back to `route` through `set_orchestration` (declared in `changes[]`), record `launch.interaction_mode: route`, name the chat and the missing tools under `remaining_manual_actions`, and tell the user explicitly that `chain` is unavailable on this installation until the capability is evidenced. The chat itself stays launched.
 
 A self-report is a declaration, not a proof: the first refused peer send in a chain stops and escalates (`relay-handoff`); it never falls back silently.
 

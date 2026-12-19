@@ -1628,5 +1628,55 @@ class TestTddFirstNorthStar(unittest.TestCase):
                 )
 
 
+class TestAntigravityChainAndLaunchCanon(unittest.TestCase):
+    """Assignment 26 Lane W3: Antigravity two-phase launch canon, conv-create-idle
+    limitation, and native Antigravity chain via built-in send_message."""
+
+    def test_session_launch_documents_two_phase_canon_idle_limit_and_chain(self):
+        text = _text(LAUNCH_REFERENCE)
+        _assert_phrases(
+            self,
+            text,
+            [
+                "agentapi new-conversation",
+                "conv-create-idle",
+                "--as-user",
+                "session_tools=send_message",
+            ],
+            "session-launch.md",
+        )
+        self.assertNotIn(
+            "`chain` stays a ZCode session-tools topology until a live run evidences otherwise",
+            _flat(text),
+        )
+
+    def test_chain_protocol_documents_antigravity_carrier_section(self):
+        text = _text(CHAIN_PROTOCOL)
+        _assert_phrases(
+            self,
+            text,
+            [
+                "## The chain on the Antigravity carrier",
+                "send_message",
+                "agentapi",
+                "ConversationService",
+            ],
+            "chain-protocol.md",
+        )
+
+    def test_template_rule_5_permits_antigravity_chain_send_message_within_roster(self):
+        rule5 = _rule(_text(TEMPLATE_PROMPT), 5)
+        _assert_phrases(
+            self,
+            rule5,
+            [
+                "Under `chain` on Antigravity",
+                "send_message",
+                "roster",
+            ],
+            "template rule 5",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

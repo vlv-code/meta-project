@@ -1146,6 +1146,38 @@ class TestWaveZ32BashGuard(HooksTestBase):
         d = json.loads(out)
         self.assertEqual(d["hookSpecificOutput"]["permissionDecision"], "allow")
 
+    def test_bash_multi_segment_safe_commands_allowed(self):
+        safe_cmds = [
+            'git commit -m "msg" ; git log -n 2',
+            'git commit -m "msg" && git log -n 5',
+            'git push origin dev ; rm -f tmp',
+            'git commit -m "--no-verify"',
+            'echo "git commit -n"',
+            "@'\ngit commit -n\n'@ | python -",
+        ]
+        for cmd in safe_cmds:
+            with self.subTest(cmd=cmd):
+                payload = {"tool_name": "bash", "tool_input": {"command": cmd}}
+                rc, out, err = self._run_dispatch(["--harness", "claude-code", "--event", "pre-tool-use"], payload)
+                self.assertEqual(rc, 0, f"Expected allow on '{cmd}': {err} / {out}")
+                d = json.loads(out)
+                self.assertEqual(d["hookSpecificOutput"]["permissionDecision"], "allow")
+
+    def test_bash_bypass_in_second_segment_or_wrapper_still_denied(self):
+        deny_cmds = [
+            'cd repo && git commit -n -m "hi"',
+            'git -C repo commit -n -m "x"',
+            'git push --force-with-lease=refs/heads/dev origin dev',
+            'bash -c "git commit -n"',
+        ]
+        for cmd in deny_cmds:
+            with self.subTest(cmd=cmd):
+                payload = {"tool_name": "bash", "tool_input": {"command": cmd}}
+                rc, out, _ = self._run_dispatch(["--harness", "claude-code", "--event", "pre-tool-use"], payload)
+                self.assertEqual(rc, 2, f"Expected deny on '{cmd}': {out}")
+                d = json.loads(out)
+                self.assertEqual(d["hookSpecificOutput"]["permissionDecision"], "deny")
+
 
 class TestWaveZ32PostToolUseFailureAndPreCompact(HooksTestBase):
     """Wave Z3.2: PostToolUseFailure sliding window and PreCompact read-only advisory."""
@@ -2042,6 +2074,7 @@ class TestAntigravityInstallLifecycle(HooksTestBase):
         matchers = [g.get("matcher") for g in guard["PreToolUse"]]
         self.assertIn("edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content", matchers)
         self.assertIn("run_command", matchers)
+        self.assertIn("send_message", matchers)
         for grp in guard["PreToolUse"]:
             self.assertIn("../hooks/dispatch.py", grp["hooks"][0]["command"])
 
@@ -2053,7 +2086,7 @@ class TestAntigravityInstallLifecycle(HooksTestBase):
         rc2, _, err2 = self._run_install(["install", "--harness", "antigravity", "--no-git-hook"])
         self.assertEqual(rc2, 0, err2)
         data2 = json.loads(cfg_path.read_text(encoding="utf-8"))
-        self.assertEqual(len(data2["meta-project-guard"]["PreToolUse"]), 2)
+        self.assertEqual(len(data2["meta-project-guard"]["PreToolUse"]), 3)
         self.assertEqual(len(data2["meta-project-guard"]["SessionStart"]), 1)
 
         # Verify 5 live dry-run probes pass
@@ -2133,6 +2166,10 @@ class TestAntigravityRootHooksJson(unittest.TestCase):
         )
         self.assertEqual(
             pre.get("run_command"),
+            "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use",
+        )
+        self.assertEqual(
+            pre.get("send_message"),
             "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use",
         )
 
@@ -3317,15 +3354,23 @@ class TestAntigravitySessionStartIdentity(HooksTestBase):
     CONV_ID = "891c42af-9268-4ddd-a8ad-0d37c6dcb8d8"
     AG_ACTOR = "test-project::antigravity::ag-main::agent-dev-lead"
 
-    def _repo_with_report(self, conv_id):
+    def _repo_with_report(self, conv_id, *, orchestration: dict | None = None):
         (self.root / "AGENTS.md").write_text(
             "# Project Passport: Test\n## 1. Concept\nNorth Stars\n", encoding="utf-8"
         )
+        ag_inst = {"harness_id": "antigravity", "status": "active"}
+        if orchestration is None:
+            ag_inst["orchestration"] = {
+                "native_orchestrator": True,
+                "dispatcher_binding": "orchestrator-hosted",
+            }
+        elif orchestration:
+            ag_inst["orchestration"] = orchestration
         meta_json = {
             "schema_version": "1.1.0",
             "project_id": "test-project",
             "installations": {
-                "ag-main": {"harness_id": "antigravity", "status": "active"}
+                "ag-main": ag_inst
             },
             "roles": {
                 "agent-dev-lead": {
@@ -3408,6 +3453,27 @@ class TestAntigravitySessionStartIdentity(HooksTestBase):
         )
         self.assertEqual(rc, 0, f"SessionStart failed: {err}")
         self.assertIn("Meta-Project Identity: UNRESOLVED", out)
+
+    def test_standalone_antigravity_skips_unresolved_identity_banner(self):
+        self._repo_with_report(
+            self.CONV_ID,
+            orchestration={"native_orchestrator": False, "dispatcher_binding": "standalone"},
+        )
+        env = {"ANTIGRAVITY_CONVERSATION_ID": "00000000-0000-0000-0000-000000000000"}
+        rc, out, err = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "session-start"], {}, env=env
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        self.assertNotIn("Meta-Project Identity: UNRESOLVED", out)
+
+    def test_absent_orchestration_antigravity_skips_unresolved_identity_banner(self):
+        self._repo_with_report(self.CONV_ID, orchestration={})
+        env = {"ANTIGRAVITY_CONVERSATION_ID": "00000000-0000-0000-0000-000000000000"}
+        rc, out, err = self._run_dispatch(
+            ["--harness", "antigravity", "--event", "session-start"], {}, env=env
+        )
+        self.assertEqual(rc, 0, f"SessionStart failed: {err}")
+        self.assertNotIn("Meta-Project Identity: UNRESOLVED", out)
 
 
 class TestAntigravityCarrierGuards(HooksTestBase):
@@ -3814,11 +3880,13 @@ class TestAntigravityCarrierGuards(HooksTestBase):
             with self.subTest(cmd=cmd):
                 self._deny(cmd, self.UNKNOWN_CONV)
 
-    def test_r7_a_chain_mode_installation_admits_the_roles_monopoly_call(self):
-        # The monopoly lifts for a chain the installation can run: roster
-        # peers converse directly.
+    def test_r7_a_chain_mode_installation_keeps_agentapi_monopoly_denied(self):
+        # Antigravity chain runs over built-in send_message (guarded per
+        # Recipient), never agentapi CLI — new-conversation and send-message
+        # stay the dispatcher's monopoly in BOTH route and chain.
         self._repo_with_chats(chain=True)
-        self._allow("agentapi new-conversation x", self.ROLE_CONV)
+        self._deny("agentapi new-conversation x", self.ROLE_CONV)
+        self._deny("agentapi send-message 123 hi", self.ROLE_CONV)
 
     def test_r7_a_declared_chain_the_installation_cannot_run_falls_back_to_deny(self):
         # The mode line says chain, but the installation cannot run it (no
@@ -4691,6 +4759,34 @@ class TestAntigravityCarrierGuards(HooksTestBase):
             with self.subTest(cmd=cmd):
                 self._allow(cmd, self.ROLE_CONV)
 
+    def test_powershell_here_string_and_heredoc_non_dump_code_allowed(self):
+        self._repo_with_chats()
+        allowed = (
+            "@'\nimport os\nactors = set(os.environ.get(\"META_PROJECT_SANCTION_ACTORS\", \"\").split(\",\"))\nenv = {}\n# don't match\n'@ | python -",
+            "@\"\nimport os\nactors = set(os.environ.get('X', ''))\nenv = {}\n\"@ | python -",
+            "python - <<'EOF'\nimport os\nactors = set(os.environ.get('META_PROJECT_SANCTION_ACTORS', ''))\nenv = {}\nEOF",
+        )
+        for cmd in allowed:
+            with self.subTest(cmd=cmd[:60]):
+                self._allow(cmd, self.ROLE_CONV)
+        denied = (
+            "iex @'\nenv\n'@",
+            "@\"\n$(env)\n\"@ | python -",
+            "bash <<EOF\nenv\nEOF",
+            "@'\nimport os\nos.environ.get('ANTIGRAVITY_CSRF_TOKEN')\n'@ | python -",
+        )
+        for cmd in denied:
+            with self.subTest(cmd=cmd[:60]):
+                data = self._deny(cmd, self.ROLE_CONV)
+                self.assertIn("token guard", data["reason"])
+
+    def test_unrecorded_conversation_refusal_clarifies_direct_agentapi_vs_push(self):
+        self._repo_with_chats()
+        data = self._deny("agentapi new-conversation x", self.UNKNOWN_CONV)
+        reason = data["reason"]
+        self.assertIn("direct agentapi CLI", reason)
+        self.assertIn("handoff_channel.py push", reason)
+
 
 # ---------------------------------------------------------------------------
 # The route doorbell (packet h-9e4356c41ae9, Lane D): under route a launched
@@ -4827,6 +4923,74 @@ class TestWaveUTier2GuardDenyVisibility(_Tier2GuardCase):
                 rc, out, err = self._guard(deny, harness=harness)
                 self.assertEqual(self._decision(out), "deny")
                 self.assertEqual(err, "", out)
+
+
+class TestAntigravitySendMessageGuard(_Tier2GuardCase):
+    """Assignment 26 Lane W3: Antigravity PreToolUse guard for built-in send_message."""
+
+    SUBAGENT_UUID = "99999999-aaaa-bbbb-cccc-dddddddddddd"
+
+    def _ag_repo(self, *, mode: str = "chain", roster: list[dict] | None = None, launch_mode: str = "chain"):
+        self._repo(block={**self.relay.CHAIN, "interaction_mode": mode}, launch=launch_mode)
+        if roster is not None:
+            self._packet("agent-alpha", roster=roster, mode=mode)
+
+    def _ag_call(self, recipient: str | None, caller: str | None):
+        tool_input = {"Message": "doorbell"}
+        if recipient is not None:
+            tool_input["Recipient"] = recipient
+        return self._call("send_message", tool_input, caller)
+
+    def _ag_verdict(self, payload):
+        rc, out, err = self._guard(payload, harness="antigravity")
+        self.assertEqual(rc, 0, f"antigravity PreToolUse must exit 0: {err}\n{out}")
+        data = json.loads(out)
+        return data.get("decision"), data.get("reason", "")
+
+    def test_dispatcher_and_unrecorded_callers_allowed(self):
+        self._ag_repo(mode="route", launch_mode="route")
+        for caller in (self.dispatcher_chat, _TIER2_OWNER):
+            for target in (self.alpha, self.beta, self.SUBAGENT_UUID):
+                with self.subTest(caller=caller, target=target):
+                    dec, reason = self._ag_verdict(self._ag_call(target, caller))
+                    self.assertEqual(dec, "allow", reason)
+
+    def test_subagent_and_dispatcher_targets_allowed_from_role_in_both_modes(self):
+        for mode in ("route", "chain"):
+            self._ag_repo(mode=mode, roster=self.peers if mode == "chain" else None, launch_mode=mode)
+            for target in (self.SUBAGENT_UUID, self.dispatcher_chat):
+                with self.subTest(mode=mode, target=target):
+                    dec, reason = self._ag_verdict(self._ag_call(target, self.alpha))
+                    self.assertEqual(dec, "allow", reason)
+
+    def test_route_mode_denies_role_to_role_send_message(self):
+        self._ag_repo(mode="route", launch_mode="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        dec, reason = self._ag_verdict(self._ag_call(self.beta, self.alpha))
+        self.assertEqual(dec, "deny", reason)
+        self.assertIn("route", reason)
+
+    def test_chain_mode_admits_roster_peer_and_denies_non_roster_role(self):
+        self._ag_repo(mode="chain", roster=self.peers, launch_mode="chain")
+        self._add_gamma()
+        dec_ok, reason_ok = self._ag_verdict(self._ag_call(self.beta, self.alpha))
+        self.assertEqual(dec_ok, "allow", reason_ok)
+        dec_bad, reason_bad = self._ag_verdict(self._ag_call(_TIER2_GAMMA, self.alpha))
+        self.assertEqual(dec_bad, "deny", reason_bad)
+        self.assertIn("roster", reason_bad)
+
+    def test_assignment_mode_override_to_route_denies_peer_send_message(self):
+        self._ag_repo(mode="chain", roster=self.peers, launch_mode="chain")
+        self._ledger((1, True, "route"))
+        dec, reason = self._ag_verdict(self._ag_call(self.beta, self.alpha))
+        self.assertEqual(dec, "deny", reason)
+
+    def test_missing_recipient_from_role_chat_fails_closed(self):
+        self._ag_repo(mode="chain", roster=self.peers, launch_mode="chain")
+        for rec in (None, ""):
+            with self.subTest(recipient=rec):
+                dec, reason = self._ag_verdict(self._ag_call(rec, self.alpha))
+                self.assertEqual(dec, "deny", reason)
 
 
 if __name__ == "__main__":

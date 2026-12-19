@@ -24,6 +24,15 @@
             "command": "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use"
           }
         ]
+      },
+      {
+        "matcher": "send_message",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ./hooks/dispatch.py --harness antigravity --event pre-tool-use"
+          }
+        ]
       }
     ],
     "PostToolUse": [

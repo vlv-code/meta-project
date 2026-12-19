@@ -3486,6 +3486,13 @@ class TestWatchSubcommand(HandoffFixtureTest):
              "in_reply_to", "created_at", "body_chars"},
         )
 
+    def test_conv_create_idle_help_documents_idle_wake_limitation(self):
+        res = _run_cli(["conv-create-idle", "--help"], cwd=self.root, timeout=30)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        combined = (res.stdout + res.stderr).lower()
+        self.assertIn("--as-user", combined)
+        self.assertIn("new-conversation", combined)
+
 
 if __name__ == "__main__":
     unittest.main()
