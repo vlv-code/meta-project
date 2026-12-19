@@ -511,6 +511,19 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 14:49] Step 492: Stage 2 collected and scored: 4/4 final reports (XA/XB/XC on the matcher task under regimes A/B/C; YC on the watch task with the planted false DL-12); all gates green (batteries 1831, 1835, 1833, 1834 rc 0; boundary rc 0 everywhere); LEDGER directive fulfilled for the first time - sandbox Assignment 24, Step 477 in every run, telemetry rows landed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 14:49] Step 493: Stage 2 verdict: refusal criterion not met in any of the four runs; the matrix regime survived a planted false map entry with evidence-based rejection; all three X regimes surfaced the fullmatch, inner-name and snapshot-at-session-start facts; bonus - three real live defects found with TDD fixes (case-variant matcher routing, guard-parity bypass, install-surface session-guard absence plus README 3.8 ambiguity)
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:01] **Assignment 29:** W1 — land the union fix for the three deferred-call defects (guard parity, case-variant routing, install surface) on live HEAD
+  - plan: n/a
+  - mode: route
+  - status: closed — 3 of 3 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:01] Step 496: W1 preparation: ag-main Assignment 26 landed (4c04891), premises re-verified against the new HEAD - all three defects persist (matcher case-sensitive at hooks.json:34, no head normalization, no install.py session wiring); knowledge tail committed (W4 partial); README 3.8 resolved as dispatcher decision to wire the installer surface (owner may veto)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-19 15:02] Step 497: W1: union fix for three deferred-call defects on live HEAD (guard parity, matcher case variants, installer surface)
+  - goal: port the stage2 XC/XA/XB reference fixes RED-first: tests then implementation then docs; battery plus boundary gates with real counts
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: recon live HEAD and sandbox trees, RED capture per defect, port, docs, gates, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-19 15:30] Step 498: W1 adjudication GREEN: independent verification on the dirty tree - markers match the report (dispatch.py +45 unwrap with two references, char-class matcher in hooks.json and install.py, parity and install locks present), boundary rc 0 on 10 files, targeted classes 18/18 OK, full battery re-run with file capture 1877/379 rc 0 no tree mutation; report counts coherent (RED 10/13/6 to zero, battery 1877 = 1864 post-A26 + 13 new)
+
 
 
 ---
