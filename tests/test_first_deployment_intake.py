@@ -27,6 +27,16 @@ INSTALLATION = "zc-live"
 HARNESS = "zcode"
 # The convention a live operator used for the role-less initializing agent.
 OPERATOR = f"{PROJECT_ID}::{HARNESS}::{INSTALLATION}::agent-dev-lead"
+# W8.5 (Assignment 48): the invoking chat's own identity, recorded in the
+# init report's initiated_by field distinctly from the signing convention
+# above — the two chats the live run collapsed into one id. A role the
+# fixture registry does not carry: the field is admission-free on purpose.
+INITIATOR = f"{PROJECT_ID}::{HARNESS}::{INSTALLATION}::operator-bootstrap"
+# The privacy pin's value: format-valid inside the field, CREDENTIAL-shaped
+# inside (the raw-text classifier sees it at verify, like every field).
+SECRET_INITIATOR = (
+    f"{PROJECT_ID}::{HARNESS}::{INSTALLATION}::password=fixtureSecret123"  # PRIVACY-WAIVE: CREDENTIAL
+)
 ROLES = ("agent-intake-dispatcher", "agent-dev-lead")
 MODEL = "account:plan/Model-Flash$low"
 SESSION_ID = "sess_01234567-89ab-cdef-0123-456789abcdef"
@@ -173,17 +183,26 @@ class TestFirstDeploymentOrder(audit.TempRootTestCase):
         command += ["--repo-root", str(self.repo), "--json"]
         return subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
 
-    def _init(self) -> str:
+    def _init(self, initiated_by=None) -> str:
         scenario = self.root / "scenario.json"
         scenario.write_text(json.dumps(SCENARIO), encoding="utf-8")
-        res = self._cli(
+        args = [
             "init", "--action", "create",
             "--installation", INSTALLATION, "--harness", HARNESS,
             "--actor", OPERATOR, "--status", "completed",
             "--scenario-file", str(scenario),
-        )
+        ]
+        if initiated_by is not None:
+            args += ["--initiated-by", initiated_by]
+        res = self._cli(*args)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         return json.loads(res.stdout)["run_id"]
+
+    def _init_report(self, run_id: str) -> Path:
+        return (
+            self.repo / ".agents" / "reports" / INSTALLATION / "init"
+            / f"{run_id}.json"
+        )
 
     def _deploy(self, *, commit: bool = True) -> None:
         """What manage does before its report: roles in the registry (Phase
@@ -274,6 +293,91 @@ class TestFirstDeploymentOrder(audit.TempRootTestCase):
         self.assertNotEqual(res.returncode, 0, res.stdout)
         self.assertIn(STALE_PASSPORT, res.stderr)
         self.assertEqual(self._manage_reports(), [])
+
+    def test_the_initiated_by_stays_distinct_from_the_signer(self):
+        # The measured defect (weak_spots, the Wave S live run, point (1)):
+        # the init report was signed with the just-registered role id while
+        # the invoking chat was another one — two chats carried one identity.
+        # The field records the invoker distinctly; verify reads both.
+        self._scaffold()
+        run_id = self._init(initiated_by=INITIATOR)
+        report = json.loads(
+            self._init_report(run_id).read_text(encoding="utf-8")
+        )
+        self.assertEqual(report["actor_id"], OPERATOR)
+        self.assertEqual(report["initiated_by"], INITIATOR)
+        self.assertNotEqual(report["actor_id"], report["initiated_by"])
+        res = self._cli(
+            "verify", "--report", str(self._init_report(run_id)), "--json"
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertTrue(payload["valid"])
+        self.assertEqual(payload["report_type"], "init")
+
+    def test_an_init_report_without_the_field_still_verifies(self):
+        # The additive contract (the A46 to.actor_id precedent): a report
+        # created without the field — or any report that predates it —
+        # stays verifiable and carries no new key: no new refusal, no
+        # shape change.
+        self._scaffold()
+        run_id = self._init()
+        report = json.loads(
+            self._init_report(run_id).read_text(encoding="utf-8")
+        )
+        self.assertNotIn("initiated_by", report)
+        res = self._cli(
+            "verify", "--report", str(self._init_report(run_id)), "--json"
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertTrue(json.loads(res.stdout)["valid"])
+
+    def test_a_malformed_initiated_by_is_refused_naming_the_field(self):
+        # The format contract bites at create: save_report validates before
+        # it writes, so nothing malformed lands on disk.
+        self._scaffold()
+        scenario = self.root / "scenario.json"
+        scenario.write_text(json.dumps(SCENARIO), encoding="utf-8")
+        malformed = (
+            "agent-dev-lead",
+            "a::b::c",
+            "a::b::c::d::e",
+            f"{PROJECT_ID}::{HARNESS}::::agent-dev-lead",
+            " acme/app::zcode::zc-live::agent-dev-lead",
+        )
+        for bad in malformed:
+            with self.subTest(bad=bad):
+                res = self._cli(
+                    "init", "--action", "create",
+                    "--installation", INSTALLATION, "--harness", HARNESS,
+                    "--actor", OPERATOR, "--initiated-by", bad,
+                    "--status", "completed", "--scenario-file", str(scenario),
+                )
+                self.assertNotEqual(res.returncode, 0, res.stdout)
+                self.assertIn("initiated_by", res.stderr + res.stdout)
+        folder = self.repo / ".agents" / "reports" / INSTALLATION / "init"
+        written = (
+            sorted(p.name for p in folder.glob("init-*.json"))
+            if folder.is_dir() else []
+        )
+        self.assertEqual(written, [], "a refused create wrote a report")
+
+    def test_a_secret_in_initiated_by_fails_the_privacy_gate(self):
+        # The field rides the report's privacy stage like every other field:
+        # the raw-text classifier runs at verify, a BLOCK refuses, and the
+        # matched value is never echoed.
+        self._scaffold()
+        run_id = self._init(initiated_by=SECRET_INITIATOR)
+        res = self._cli(
+            "verify", "--report", str(self._init_report(run_id)), "--json"
+        )
+        self.assertNotEqual(res.returncode, 0, res.stdout)
+        self.assertNotIn("fixtureSecret123", res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertFalse(payload["valid"])
+        joined = " ".join(payload["errors"])
+        self.assertIn("privacy", joined.lower())
+        self.assertIn("CREDENTIAL", joined)
 
 
 if __name__ == "__main__":
