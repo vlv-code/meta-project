@@ -613,8 +613,8 @@
       "text": "proto.sessionNotFound on a session the registry lists means the runtime is not loaded, never a dead id and never a stale registry: OpenSession(sessionId) first, then SendToSession - the proven flow; the runtime loads lazily on open. Idle role chats are evicted by the resident manager after roughly ten minutes (resident_deactivated, reason idle_timeout) and become unreachable for sending although ListSessions still lists them - the persistent record outlives the resident. The handoff itself is never lost: the packet stays in the role inbox and the SessionStart pending banner re-presents it whenever the chat reloads. Relaunch-team and id re-pointing are NOT the repair. Process lesson: search the observation base for the failure signature BEFORE recording a new environment observation.",
       "sources": [
         {
-          "path": ".agents/project_knowledge/observations.md",
-          "lines": "16,23",
+          "path": ".agents/project_knowledge/archive/observations_202612.md",
+          "lines": "115,121",
           "fingerprints": [
             "f20b93cff54352f125b13435440ab55779f954249f9f7c3390c5bb53ced2b798",
             "7d80fc92f885791270596f3bde962ae9557bbb06c2abf0ea8150c316de13c009"
@@ -643,8 +643,8 @@
       "text": "The harness surface of a refusal is narrower than the protocol surface: ZCode surfaces only the stderr of an exit-2 hook run and discards the stdout permissionDecision JSON - a Tier 2 guard must echo its reason to stderr before exit 2 or the blocked model sees no reason at all (the A21 fix, live-verified). A blocked hook run leaves no hook.run.* log record (G2, upstream, not fixable in-repo): evidence a silent block by the absence of tool.call records plus the read-only direct-hook diagnostic with synthetic payloads - the established repo idiom.",
       "sources": [
         {
-          "path": ".agents/project_knowledge/observations.md",
-          "lines": "21",
+          "path": ".agents/project_knowledge/archive/observations_202612.md",
+          "lines": "120",
           "fingerprints": [
             "e886350445be1f67de1246b3b673869a4dc2a5e2862c68804719960a30f4bd1c"
           ]
