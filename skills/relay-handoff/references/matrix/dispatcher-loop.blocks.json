@@ -47,7 +47,7 @@
     },
     {
       "id": "DL-03",
-      "revision": 1,
+      "revision": 2,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -56,13 +56,13 @@
       "requires": [
         "DL-01"
       ],
-      "text": "## The loop — one task in flight\n\n1. Decompose the request; build the Handoff Packet from facts, not memory.\n   **The Assignment comes first:** the intake dispatcher opens one\n   Assignment per large change, before the first packet —\n   `python scripts/record_step.py --actor-id <dispatcher actor_id> --assignment-open --title \"<text>\" [--plan <path|url>] [--mode route|chain]`\n   — and every task it routes lands under the open Assignment it belongs to.\n   Each prompt names that Assignment (`--assignment <N>` of the ledger\n   commands): a row without it falls under the newest open Assignment. Every\n   role takes the mode of the task from the `mode:` line of the Assignment\n   the task belongs to in `.agents/project_knowledge/tasks.md` — written by\n   the intake dispatcher alone, which changes the line when the user names\n   the mode or it judges another mode more optimal for a task inside an\n   already open Assignment, edited by no other role — the single source for\n   every role, whatever the installation's mode becomes. The intake\n   dispatcher's first handoff packet (`mode`) repeats that mode; another\n   mode in it is a discrepancy to report, never a choice to make. A task\n   without an Assignment row takes its mode from the intake dispatcher's\n   first handoff packet (`mode`); a packet that states no mode leaves the\n   installation's mode in force, and a mode stated nowhere — no Assignment\n   row, no packet mode, no declared installation mode — means `route`.\n   **Intake suggestion:** the installation default stays authoritative.\n   Compare the task shape with it and propose a task-scoped switch only on an\n   obvious mismatch — a single-role task under `chain`, a chain of 3 or more\n   roles under `route`. No mismatch, no extra question. When the switch is\n   confirmed by the user, a new Assignment is opened with that mode; for a\n   task inside an Assignment already open the dispatcher changes its `mode:`\n   line instead —\n   `python scripts/record_step.py --actor-id <dispatcher actor_id> --assignment-mode <N> --mode <route|chain> --summary \"<text>\"`\n   — because the user named the mode or the dispatcher judges it more\n   optimal, and the first packet of the task carries `--mode` with the same\n   value; the installation default is unchanged. A role in flight when the\n   line changes reads the current line at its next grounding (the start of a\n   session, `ground-meta-project`, the read of a packet), never the mode it\n   read before. A task-scoped `chain` reaches every role of the chain: each\n   one reads the same Assignment row, so a chain of several roles needs no\n   switch of the installation.",
+      "text": "## The loop — one task in flight\n\n1. Decompose the request; build the Handoff Packet from facts, not memory.\n   **The Assignment comes first:** the intake dispatcher opens one\n   Assignment per large change, before the first packet —\n   `python scripts/record_step.py --actor-id <dispatcher actor_id> --assignment-open --title \"<text>\" [--plan <path|url>] [--mode route|chain]`\n   — and every task it routes lands under the open Assignment it belongs to.\n   Each prompt names that Assignment (`--assignment <N>` of the ledger\n   commands): a row without it falls under the newest open Assignment. Every\n   role takes the mode of the task from the `mode:` line of the Assignment\n   the task belongs to in `.agents/project_knowledge/tasks.md` — written by\n   the intake dispatcher alone, which changes the line when the user names\n   the mode or it judges another mode more optimal for a task inside an\n   already open Assignment, edited by no other role — the single source for\n   every role, whatever the installation's mode becomes. The intake\n   dispatcher's first handoff packet (`mode`) repeats that mode; another\n   mode in it is a discrepancy to report, never a choice to make. A task\n   without an Assignment row takes its mode from the installation's\n   effective mode; a mode stated nowhere — no Assignment row, no declared\n   installation mode — means `route`. No packet is a mode source: the `mode`\n   field of the intake dispatcher's first handoff packet is recorded metadata\n   that repeats the Assignment's line, and the guard reads no mode from any\n   packet.\n   **Intake suggestion:** the installation default stays authoritative.\n   Compare the task shape with it and propose a task-scoped switch only on an\n   obvious mismatch — a single-role task under `chain`, a chain of 3 or more\n   roles under `route`. No mismatch, no extra question. When the switch is\n   confirmed by the user, a new Assignment is opened with that mode; for a\n   task inside an Assignment already open the dispatcher changes its `mode:`\n   line instead —\n   `python scripts/record_step.py --actor-id <dispatcher actor_id> --assignment-mode <N> --mode <route|chain> --summary \"<text>\"`\n   — because the user named the mode or the dispatcher judges it more\n   optimal, and the first packet of the task carries `--mode` with the same\n   value; the installation default is unchanged. A role in flight when the\n   line changes reads the current line at its next grounding (the start of a\n   session, `ground-meta-project`, the read of a packet), never the mode it\n   read before. A task-scoped `chain` reaches every role of the chain: each\n   one reads the same Assignment row, so a chain of several roles needs no\n   switch of the installation.",
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
+            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
           ]
         }
       ],
@@ -70,7 +70,7 @@
     },
     {
       "id": "DL-04",
-      "revision": 1,
+      "revision": 2,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -83,7 +83,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
+            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
           ]
         }
       ],
@@ -91,7 +91,7 @@
     },
     {
       "id": "DL-05",
-      "revision": 1,
+      "revision": 2,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -104,7 +104,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
+            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
           ]
         }
       ],
@@ -112,7 +112,7 @@
     },
     {
       "id": "DL-06",
-      "revision": 1,
+      "revision": 2,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -125,7 +125,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
+            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
           ]
         }
       ],
@@ -133,7 +133,7 @@
     },
     {
       "id": "DL-07",
-      "revision": 1,
+      "revision": 2,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -146,7 +146,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
+            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
           ]
         }
       ],
@@ -603,7 +603,7 @@
     },
     {
       "id": "DL-27",
-      "revision": 1,
+      "revision": 2,
       "phase": "harness-surface",
       "applies_to": {
         "roles": [],
@@ -624,7 +624,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight,SEC-rules",
           "fingerprints": [
-            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a",
+            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa",
             "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }

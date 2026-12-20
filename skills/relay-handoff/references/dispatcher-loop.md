@@ -50,10 +50,12 @@ from its Assignment row (step 1).
    every role, whatever the installation's mode becomes. The intake
    dispatcher's first handoff packet (`mode`) repeats that mode; another
    mode in it is a discrepancy to report, never a choice to make. A task
-   without an Assignment row takes its mode from the intake dispatcher's
-   first handoff packet (`mode`); a packet that states no mode leaves the
-   installation's mode in force, and a mode stated nowhere — no Assignment
-   row, no packet mode, no declared installation mode — means `route`.
+   without an Assignment row takes its mode from the installation's
+   effective mode; a mode stated nowhere — no Assignment row, no declared
+   installation mode — means `route`. No packet is a mode source: the `mode`
+   field of the intake dispatcher's first handoff packet is recorded metadata
+   that repeats the Assignment's line, and the guard reads no mode from any
+   packet.
    **Intake suggestion:** the installation default stays authoritative.
    Compare the task shape with it and propose a task-scoped switch only on an
    obvious mismatch — a single-role task under `chain`, a chain of 3 or more

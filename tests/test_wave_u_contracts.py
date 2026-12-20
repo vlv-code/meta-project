@@ -129,11 +129,12 @@ RULE_15_SENTENCES = (
     IN_FLIGHT,
     "The intake dispatcher's first handoff packet (`mode`) repeats that mode; "
     "another mode in it is a discrepancy to report, never a choice to make",
-    "A task without an Assignment row takes its mode from the intake "
-    "dispatcher's first handoff packet (`mode`); a packet that states no mode "
-    "leaves the installation's mode in force, and a mode stated nowhere — no "
-    "Assignment row, no packet mode, no declared installation mode — means "
-    "`route`.",
+    "A task without an Assignment row takes its mode from the installation's "
+    "effective mode; a mode stated nowhere — no Assignment row, no declared "
+    "installation mode — means `route`. No packet is a mode source: the `mode` "
+    "field of the intake dispatcher's first handoff packet is recorded metadata "
+    "that repeats the Assignment's line, and the guard reads no mode from any "
+    "packet.",
 )
 # The wording rule 15 carried before Step 205: read as if a packet without a
 # mode meant route, and as if the line were never changed.
@@ -353,7 +354,7 @@ class TestManageSkillWaveU(unittest.TestCase):
         _assert_phrases(
             self,
             _text(LAUNCH_REFERENCE),
-            ["`set_orchestration`", "needs no relaunch", "finishes under the mode it started with"],
+            ["`set_orchestration`", "needs no relaunch", "finishes under its line whatever the installation becomes"],
             "session-launch.md",
         )
 
@@ -935,26 +936,29 @@ class TestRule15ReadsTheAssignmentRow(unittest.TestCase):
         self.assertLess(self.rule.index("`mode:` line of the Assignment"), self.rule.index("first handoff packet"))
 
     def test_a_task_without_an_assignment_row_falls_back_in_order(self):
-        # Step 194 recorded the order; Step 205 made the sentence say it: the
-        # installation's mode stays in force for a packet without a mode, and
-        # route is what a task gets when no mode is stated anywhere.
+        # W8.3 (Assignment 47): no packet is a mode source — a task without an
+        # Assignment row takes the installation's effective mode, and route is
+        # what a task gets when no mode is stated anywhere. The first packet's
+        # `mode` field is recorded metadata that repeats the Assignment's line.
         self.assertIn(
-            "A task without an Assignment row takes its mode from the intake dispatcher's first handoff packet (`mode`); a packet that states no mode leaves the installation's mode in force, and a mode stated nowhere — no Assignment row, no packet mode, no declared installation mode — means `route`.",
+            "A task without an Assignment row takes its mode from the installation's effective mode; a mode stated nowhere — no Assignment row, no declared installation mode — means `route`. No packet is a mode source: the `mode` field of the intake dispatcher's first handoff packet is recorded metadata that repeats the Assignment's line, and the guard reads no mode from any packet.",
             self.rule,
         )
         self.assertNotIn("absent means", self.rule)
 
     def test_only_the_dispatcher_s_first_packet_states_a_mode(self):
-        # Every packet that may carry a mode is the intake dispatcher's own;
-        # a peer's packet is listed with what is not a mode switch.
+        # W8.3: no packet states a mode — the rule names a packet with a
+        # `mode` field exactly once, the intake dispatcher's own first packet,
+        # as recorded metadata; a peer's packet is listed with what is not a
+        # mode switch.
         packets = "packet (`mode`)"
         own = "intake dispatcher's first handoff packet (`mode`)"
-        self.assertEqual(self.rule.count(packets), 2)
+        self.assertEqual(self.rule.count(packets), 1)
         self.assertEqual(self.rule.count(own), self.rule.count(packets))
         # Teeth of the reading: a peer's packet named as a source is seen.
         peer = self.rule.replace("takes its mode from", "takes its mode from a peer's packet (`mode`) or from", 1)
-        self.assertEqual(peer.count(packets), 3)
-        self.assertEqual(peer.count(own), 2)
+        self.assertEqual(peer.count(packets), 2)
+        self.assertEqual(peer.count(own), 1)
         self.assertIn(
             "A mode named anywhere else — a chat message, a title, a peer's packet, another role's remark, your own assumption — is not a mode switch: stop and escalate to the intake dispatcher.",
             self.rule,
@@ -1090,7 +1094,7 @@ class TestLaneU7GuardDocs(unittest.TestCase):
                 "The hook reads the line first",
                 "the Tier 2 guard of `hooks/dispatch.py`",
                 "from the `mode:` line of the newest open Assignment, read on every call",
-                "the intake dispatcher's first packet, then the installation's mode",
+                "falls back to the installation's effective mode; no packet is a source",
                 "is `route` for the guard",
                 "A role chat does not edit `.agents/project_knowledge/tasks.md` by hand",
                 "written by `scripts/record_step.py` alone",
@@ -1105,27 +1109,38 @@ class TestLaneU7GuardDocs(unittest.TestCase):
         return _flat(_text(HOOKS_README)).split(start, 1)[1].split(end, 1)[0]
 
     def test_hooks_readme_states_the_mode_source_order(self):
-        # Owner decision of 2026-12-13 (task T7b): the Assignment mode line
-        # first; the first packet and the installation are the fallback.
+        # W8.3 (Assignment 47 leg 2.5): the Assignment mode line is the single
+        # source; with no open Assignment the installation's effective mode
+        # through the resolver is the confirmed basis; no packet is a source.
         item = self._readme_item(
             "8. **Session-Tool Guard (Wave U, Tier 2):**", "## 4. Red-Zone Policy"
         )
         line = (
             "the `mode:` line of the newest open Assignment in "
-            "`.agents/project_knowledge/tasks.md` first"
+            "`.agents/project_knowledge/tasks.md` is the single source of "
+            "the mode of a task"
         )
-        packet = (
-            "with no open Assignment, the `mode` of the intake dispatcher's first "
-            "packet in the chat's own store"
+        installation = (
+            "with no open Assignment, the installation's effective mode "
+            "through the resolver"
         )
-        installation = "else the installation's `interaction_mode`"
-        for phrase in (line, packet, installation):
+        no_packet = (
+            "No packet is a mode source: the `mode` of the intake dispatcher's "
+            "first packet is recorded metadata that repeats the Assignment's line"
+        )
+        for phrase in (line, installation, no_packet,
+                       "the anchor feeds `_roster_peers` only"):
             self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
-        sources = [item.index(line), item.index(packet), item.index(installation)]
+        sources = [item.index(line), item.index(installation)]
         self.assertEqual(
             sources,
             sorted(sources),
             "hooks/README.md item 8 must give the mode sources in the order the guard reads them",
+        )
+        self.assertNotIn(
+            "with no open Assignment, the `mode` of the intake dispatcher's first packet",
+            item,
+            "hooks/README.md item 8 still names a packet as a mode source",
         )
         for phrase in (
             "read on every call",
@@ -1221,7 +1236,7 @@ class TestLaneU7GuardDocs(unittest.TestCase):
         for phrase in (
             "Wave U Tier 2 (2026-12-13, tasks T7 and T7b)",
             "the `mode:` line of the newest open Assignment of the ledger",
-            "the intake dispatcher's first packet in the chat's own store",
+            "No packet is a mode source",
             "then the installation's `interaction_mode`",
             "The ledger guard denies a write tool called on "
             "`.agents/project_knowledge/tasks.md`",
@@ -1564,6 +1579,13 @@ class TestLaneU7PlanRow(unittest.TestCase):
             "reads the active mode from the first packet's `mode` field",
             row,
             "the catalog row still names the first packet as the source of the mode",
+        )
+        self.assertNotIn(
+            "the first packet's `mode` field and the registry as the fallback "
+            "for a task without an Assignment",
+            row,
+            "the catalog row still names the first packet as a mode fallback — "
+            "retired by W8.3, no packet is a mode source",
         )
 
 

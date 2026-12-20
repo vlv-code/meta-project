@@ -113,7 +113,7 @@ two-phase launch** (`agentapi new-conversation` with `--title` and `--model`:
 
 A self-report is a declaration, not a proof: the first refused peer send in a chain stops and escalates (`relay-handoff`); it never falls back silently.
 
-A mode change on a live installation (`set_orchestration`) needs no relaunch — the stored prompt stores no mode. A task already in flight finishes under the mode it started with; the next launch under `chain` runs this check again.
+A mode change on a live installation (`set_orchestration`) needs no relaunch — the stored prompt stores no mode. A task with an open Assignment finishes under its line whatever the installation becomes; a task without an Assignment row follows the installation's effective mode. The next launch under `chain` runs this check again.
 
 ## Rules
 
