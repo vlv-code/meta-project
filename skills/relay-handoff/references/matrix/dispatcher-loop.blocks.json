@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "store": "dispatcher-loop",
   "reference": "skills/relay-handoff/references/dispatcher-loop.md",
   "blocks": [
@@ -16,7 +16,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "3-22"
+          "lines": "3-22",
+          "fingerprints": [
+            "eef7ecc90f69f352616dabdcab39b75209b1957182a78249d7af997e9ca66da9"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -34,7 +37,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "24-34"
+          "lines": "24-34",
+          "fingerprints": [
+            "5237b285eb9262a0467488b26b2b610abb411f03166da0813164e1090e0c1c52"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -54,7 +60,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "36-72"
+          "lines": "36-72",
+          "fingerprints": [
+            "9875fe14eb5b9f0ee997c18680d193707faabf5f4e2c0e70597e8bc09e889450"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -72,7 +81,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "73-90"
+          "lines": "73-90",
+          "fingerprints": [
+            "9cb51f3b1bd706d8cfefbb1d914f0a234c562d5039b2a328c94807fde420b7cf"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -90,7 +102,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "91-96"
+          "lines": "91-96",
+          "fingerprints": [
+            "5a204b06bbc49ceccb860f955cdd00276fd170490b1078a00473161e9486ae59"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -108,7 +123,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "97-109"
+          "lines": "97-109",
+          "fingerprints": [
+            "363a2a333625665aafc643759a6290aec460e4b75d1ab06a02af66a6268fa936"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -126,7 +144,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "111-113"
+          "lines": "111-113",
+          "fingerprints": [
+            "fb25bb543e56e83083af1fc041b32829d0cb0be5e681cf1ea7e9770b6188a472"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -146,7 +167,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "115-149"
+          "lines": "115-149",
+          "fingerprints": [
+            "7a11b7021a4d6822dea56e64a569f1600797c9572f152c6d2d8b7bd14641034e"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -168,15 +192,24 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "151-159"
+          "lines": "151-159",
+          "fingerprints": [
+            "f7ae77b97163c1cf6bf9bd8964d6cc9ba13bc26fc822aa815e17ebc2dcb793fc"
+          ]
         },
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "208-209"
+          "lines": "208-209",
+          "fingerprints": [
+            "b6570e6a1fe97d0d4d7553bc31a20c656fdf7460de5882854109cf28d26b8f4a"
+          ]
         },
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "220-234"
+          "lines": "220-234",
+          "fingerprints": [
+            "cb6c147abf558fb863904c87168ea25468d98eda597bfe197c956867824aa353"
+          ]
         }
       ],
       "owner": "framework"
@@ -196,7 +229,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "236-254"
+          "lines": "236-254",
+          "fingerprints": [
+            "c49bee356923e6e63bd55e6a2330007321acaa2888e0eff3f4bfe5e7b767d1a9"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -218,7 +254,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "255-258"
+          "lines": "255-258",
+          "fingerprints": [
+            "0acc18977945536758a4b8fcb8d54c35bd88b189c2c1a4f2ca8b7c1ed46fa8b3"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -240,7 +279,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "259-267"
+          "lines": "259-267",
+          "fingerprints": [
+            "39b7628dbe4186c3a599db0f086e072d430205fd84b38eccab53d9da33f574a7"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -262,7 +304,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "268-272"
+          "lines": "268-272",
+          "fingerprints": [
+            "29d026250247717021895dc3a5337ee1175a4394effe9f02216a86ad4df9d578"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -284,7 +329,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "273-278"
+          "lines": "273-278",
+          "fingerprints": [
+            "1fe958a914ee7b447e57e8dcffa725614a4ed4cc619e3e5233bbd82cc4c0dd32"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -302,7 +350,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "280-290"
+          "lines": "280-290",
+          "fingerprints": [
+            "9ae6e40e349e731ec505422984a6043eb9d7504c3454edbd885f3f0858bac3e0"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -322,7 +373,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "292-298"
+          "lines": "292-298",
+          "fingerprints": [
+            "214c4eaeeed99ca84a76bdcd0a937e6362977ea5b5704ef6bd4499f362d8f6b5"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -342,7 +396,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "300-323"
+          "lines": "300-323",
+          "fingerprints": [
+            "840a4e36463d108fa470cf3a60a298131690d227fb628e45cf44e71642539913"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -360,7 +417,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "325-330"
+          "lines": "325-330",
+          "fingerprints": [
+            "dc9ee8e918f1a24e5afa94214388550397440369057f8e82e0ad3661c96c57fc"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -378,7 +438,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "332-336"
+          "lines": "332-336",
+          "fingerprints": [
+            "62e4da32b311447193b6a2000b3333f9bddb389f3d79b5a015b4272cdf3f4607"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -396,7 +459,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "340-344"
+          "lines": "340-344",
+          "fingerprints": [
+            "8f78eaef5b026b565612a0affa969e2431c41f44eb7836ff06084cec3a259772"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -414,7 +480,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "345-350"
+          "lines": "345-350",
+          "fingerprints": [
+            "ab10e6f15d81cf967cb4a1ded00ad9a32da2bf08ef75658bbbf09f12376cc2f5"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -434,7 +503,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "351-357"
+          "lines": "351-357",
+          "fingerprints": [
+            "f3b202d450f2aa230cef778b8eb5640179ca65e978ff53b6c5e0cbd7bd86d24d"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -454,7 +526,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "358-361"
+          "lines": "358-361",
+          "fingerprints": [
+            "2232c222750f5d16a6e4d5f7f46b71f2c0caf4bb1867e58a6a02516b3974abaa"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -474,7 +549,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "362-367"
+          "lines": "362-367",
+          "fingerprints": [
+            "3bd672112004544095bc3089b22ad7e0ede8257b026b4378a46ef6f5386181f2"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -494,7 +572,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "368-370"
+          "lines": "368-370",
+          "fingerprints": [
+            "6b2a2bf1f270d26622efccafa3ef0a45bafecdaa58c14da4f2514ed1db5af354"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -512,7 +593,10 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "371-375"
+          "lines": "371-375",
+          "fingerprints": [
+            "fc040741a079e30c0de0e13da39f9bb8f33afd63a25d2d19b350b90e33356ace"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -529,12 +613,20 @@
       "text": "proto.sessionNotFound on a session the registry lists means the runtime is not loaded, never a dead id and never a stale registry: OpenSession(sessionId) first, then SendToSession - the proven flow; the runtime loads lazily on open. Idle role chats are evicted by the resident manager after roughly ten minutes (resident_deactivated, reason idle_timeout) and become unreachable for sending although ListSessions still lists them - the persistent record outlives the resident. The handoff itself is never lost: the packet stays in the role inbox and the SessionStart pending banner re-presents it whenever the chat reloads. Relaunch-team and id re-pointing are NOT the repair. Process lesson: search the observation base for the failure signature BEFORE recording a new environment observation.",
       "sources": [
         {
-          "path": ".agents/project_knowledge/observations.md",
-          "lines": "16,23"
+          "path": ".agents/project_knowledge/archive/observations_202612.md",
+          "lines": "115,121",
+          "fingerprints": [
+            "f20b93cff54352f125b13435440ab55779f954249f9f7c3390c5bb53ced2b798",
+            "7d80fc92f885791270596f3bde962ae9557bbb06c2abf0ea8150c316de13c009"
+          ]
         },
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "82-85,368-370"
+          "lines": "82-85,368-370",
+          "fingerprints": [
+            "32e184c5435c7da468df56689e113725fe9171dbff05af248ae6e66587ea7ace",
+            "6b2a2bf1f270d26622efccafa3ef0a45bafecdaa58c14da4f2514ed1db5af354"
+          ]
         }
       ],
       "owner": "framework"
@@ -551,12 +643,19 @@
       "text": "The harness surface of a refusal is narrower than the protocol surface: ZCode surfaces only the stderr of an exit-2 hook run and discards the stdout permissionDecision JSON - a Tier 2 guard must echo its reason to stderr before exit 2 or the blocked model sees no reason at all (the A21 fix, live-verified). A blocked hook run leaves no hook.run.* log record (G2, upstream, not fixable in-repo): evidence a silent block by the absence of tool.call records plus the read-only direct-hook diagnostic with synthetic payloads - the established repo idiom.",
       "sources": [
         {
-          "path": ".agents/project_knowledge/observations.md",
-          "lines": "21"
+          "path": ".agents/project_knowledge/archive/observations_202612.md",
+          "lines": "120",
+          "fingerprints": [
+            "e886350445be1f67de1246b3b673869a4dc2a5e2862c68804719960a30f4bd1c"
+          ]
         },
         {
           "path": ".agents/project_knowledge/weak_spots.md",
-          "lines": "45,47"
+          "lines": "45,47",
+          "fingerprints": [
+            "7c0369059a8654f89ba90f756ecb19d0b1c6e4d6b65a711c7ca48bebf34d5fce",
+            "7cae7918a0f038187d6dc278d2fe2cfb2cdfbfaa72357923b37e158a3d3683b8"
+          ]
         }
       ],
       "owner": "framework"
@@ -574,7 +673,10 @@
       "sources": [
         {
           "path": ".agents/project_knowledge/weak_spots.md",
-          "lines": "24"
+          "lines": "24",
+          "fingerprints": [
+            "b70f0486938056876c3f3ac2c728a0127d4ab1d5bc7ab4c3ca07b08dd994c0d8"
+          ]
         }
       ],
       "owner": "framework"
@@ -592,11 +694,18 @@
       "sources": [
         {
           "path": ".agents/project_knowledge/architecture.md",
-          "lines": "33"
+          "lines": "33",
+          "fingerprints": [
+            "f7d992aac8071c1a3d23733c84826f6bbbaaabc4529ece3dfd0f890170dd5f1f"
+          ]
         },
         {
           "path": "scripts/record_step.py",
-          "lines": "673-693,1071-1076"
+          "lines": "673-693,1071-1076",
+          "fingerprints": [
+            "fe2948079f992f673616534af96e09b921a85b39dda8c42531a06cad94a4b300",
+            "cb6eeed7528b88760933c1186d3855bab780f5e34d66ba70a2ea611948382ffd"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -614,11 +723,17 @@
       "sources": [
         {
           "path": "CHANGELOG.md",
-          "lines": "5-7"
+          "lines": "5-7",
+          "fingerprints": [
+            "626a73d7690f01225c137928fd351c33480bb6c27b303be7575474fbc7dab885"
+          ]
         },
         {
           "path": "tests/test_docs_invariants.py",
-          "lines": "138-163"
+          "lines": "138-163",
+          "fingerprints": [
+            "ecded72325e85fc7cff60e064af2bd7e7298fea2cd8aafc30c5eb07a9615e90e"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"
@@ -636,11 +751,18 @@
       "sources": [
         {
           "path": "AGENTS.md",
-          "lines": "32,121"
+          "lines": "32,121",
+          "fingerprints": [
+            "865d1a4fc81760e2fe70b374cca3100af5b3ea759b2cd9bbba1b7596596e888d",
+            "08da75e2cedcb442cb105b8a93afc557e69a3890d9873d95ec6cff0b19245477"
+          ]
         },
         {
           "path": "scripts/check_boundaries.py",
-          "lines": "481-535"
+          "lines": "481-535",
+          "fingerprints": [
+            "222f6ebb2d4e8e55c27f766b8bd7c4d15ac7c22cfff7fa1f731d03f78d4a92d1"
+          ]
         }
       ],
       "owner": "agent-intake-dispatcher"

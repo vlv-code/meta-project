@@ -719,7 +719,16 @@ def install_git_hook(repo_root: Path) -> Tuple[bool, str]:
     - supports linked worktrees and core.hooksPath;
     - refuses with an explicit conflict message when an external hook manager
       (husky/lefthook/pre-commit) owns the existing hook.
-    Idempotent: reinstalling over the dispatcher is a no-op.
+    Idempotent: reinstalling over a CURRENT dispatcher hook — content equal
+    to the template after line-ending normalization (a missing final newline
+    tolerated) — is a no-op: bytes and modification time untouched. A marked
+    hook that DIFFERS is the framework's own stale installation: it is
+    refreshed in place to the current template (text mode, executable bit
+    kept), the stale content preserved ONCE as 'pre-commit.meta-stale'
+    beside the hook (a file the template never executes, overwritten by the
+    next refresh) and named in the message. The executed 'pre-commit.legacy-
+    meta' companion is never written by a refresh, and an existing one is
+    left byte-identical.
     Returns (success, message).
     """
     repo_root = Path(repo_root).resolve()
@@ -734,8 +743,30 @@ def install_git_hook(repo_root: Path) -> Tuple[bool, str]:
     if hook_file.is_file():
         existing_content = hook_file.read_text(encoding="utf-8")
         if "Meta-Project Boundary Gate Pre-Commit Hook" in existing_content:
+            # The marker declares the file the framework's own, so the
+            # CONTENT judges whether it is current: equal to the template
+            # after line-ending normalization, the hook stays the no-op it
+            # always was; differing, the stale installation is refreshed in
+            # place — the stale content preserved once as
+            # pre-commit.meta-stale (never as the executed companion, which
+            # a refresh leaves byte-identical).
+            normalized_existing = existing_content.replace("\r\n", "\n").rstrip("\n")
+            normalized_template = DISPATCHER_TEMPLATE.replace("\r\n", "\n").rstrip("\n")
+            if normalized_existing == normalized_template:
+                return True, (
+                    f"Pre-commit hook installed successfully (already configured) at {hook_file}"
+                )
+            meta_stale_file = hooks_dir / "pre-commit.meta-stale"
+            meta_stale_file.write_text(existing_content, encoding="utf-8")
+            hook_file.write_text(DISPATCHER_TEMPLATE, encoding="utf-8")
+            try:
+                hook_file.chmod(hook_file.stat().st_mode | 0o111)
+            except Exception:
+                pass
             return True, (
-                f"Pre-commit hook installed successfully (already configured) at {hook_file}"
+                f"Pre-commit hook installed successfully (refreshed to the "
+                f"current template) at {hook_file} (stale content preserved "
+                f"as {meta_stale_file.name})"
             )
         manager = _detect_external_manager(existing_content)
         if manager:

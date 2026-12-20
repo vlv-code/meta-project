@@ -135,6 +135,44 @@ def _wave_u_module():
     return wu
 
 
+# ---------------------------------------------------------------------------
+# A41 (packet h-ea322983eb53): the observational-source lock family. The
+# month archive is the preserved observational history and a W7-carried
+# path by design (--rebind relocated the cited parts exactly as the
+# resolver contract prescribes), so the observational half of the
+# harness-surface lock accepts the FAMILY — the primary OR any
+# archive/observations_*.md — while the weak_spots half stays strict on
+# the primary. The helper answers the whole lock as a question, so the
+# pins can turn its rejections against synthetic sets
+# (TestObservationalSourceLockFamily).
+# ---------------------------------------------------------------------------
+
+OBSERVATIONS_PRIMARY = ".agents/project_knowledge/observations.md"
+WEAK_SPOTS_PRIMARY = ".agents/project_knowledge/weak_spots.md"
+_OBSERVATIONS_ARCHIVE_PREFIX = ".agents/project_knowledge/archive/observations_"
+
+
+def _is_observations_family(path: str) -> bool:
+    """True for the primary observations.md or any month archive of the
+    family (.agents/project_knowledge/archive/observations_*.md)."""
+    return path == OBSERVATIONS_PRIMARY or (
+        path.startswith(_OBSERVATIONS_ARCHIVE_PREFIX) and path.endswith(".md")
+    )
+
+
+def _observational_sources_hold(sources) -> bool:
+    """The observational half of the harness-surface source lock (roadmap
+    12.2), as a question: at least one cited path in the observations
+    family AND the weak_spots primary cited. It REJECTS the code-only set
+    (the failure mode the lock exists for), an observations-family set
+    without weak_spots, and the empty set; it ACCEPTS the pre-apply shape
+    (primary cited) and the post-apply shape (month archive cited)."""
+    return (
+        any(_is_observations_family(path) for path in sources)
+        and WEAK_SPOTS_PRIMARY in sources
+    )
+
+
 class _StoreBuilder:
     """A synthetic block store for the assembler unit tests."""
 
@@ -492,12 +530,109 @@ class LocksDiffHarness(unittest.TestCase):
         # Roadmap 12.2: observations.md and weak_spots.md are first-class
         # sources of the R-blocks - the harness-surface fact class was found
         # only by probes and lives nowhere in the instruction docs.
+        # A41: the expectation moved, not the rebind - the observational
+        # half accepts the FAMILY (the primary OR any month archive, the
+        # preserved observational history a sanctioned --rebind relocated
+        # the cited parts to), the weak_spots half stays strict on the
+        # primary. The helper's rejections are pinned adversarially in
+        # TestObservationalSourceLockFamily.
         sources = {
             s["path"] if isinstance(s, dict) else s
             for e in self.payload["provenance"] for s in e["sources"]
         }
-        self.assertIn(".agents/project_knowledge/observations.md", sources)
-        self.assertIn(".agents/project_knowledge/weak_spots.md", sources)
+        self.assertTrue(
+            _observational_sources_hold(sources),
+            f"the observational sources are missing from the harness-surface "
+            f"provenance union ({len(sources)} paths: {sorted(sources)})",
+        )
+        self.assertIn(WEAK_SPOTS_PRIMARY, sources)
+
+
+class TestObservationalSourceLockFamily(unittest.TestCase):
+    """A41 (packet h-ea322983eb53) pins — the six cases of the
+    observational-source helper's contract, adversarially. REJECT: the
+    empty set, a code-only source set (the failure mode the lock exists
+    for), an observations-family set without weak_spots. ACCEPT: the
+    pre-apply shape (the primary cited), the post-apply shape (the month
+    archive cited) and the family beyond the current month. The two
+    accepted shapes also run through synthetic _StoreBuilder payloads
+    assembled through the CLI, so the union computation from the
+    provenance payload is pinned, not only the predicate."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def _union_through_a_store(self, paths) -> set:
+        """The lock's own union computation over a synthetic store: build,
+        assemble through --json, extract the provenance union."""
+        blocks = [
+            _StoreBuilder.block("DL-90", sources=[
+                {"path": path, "lines": "1-2"} for path in paths
+            ]),
+        ]
+        _StoreBuilder.write(self.root, blocks)
+        res = _run("--json", "--store", str(self.root / "blocks.json"),
+                   repo_root=self.root)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        payload = json.loads(res.stdout)
+        return {
+            s["path"] if isinstance(s, dict) else s
+            for e in payload["provenance"] for s in e["sources"]
+        }
+
+    def test_rejects_the_empty_set(self):
+        self.assertFalse(_observational_sources_hold(set()))
+
+    def test_rejects_a_code_only_source_set(self):
+        # the failure mode the lock exists for: the harness-surface fact
+        # class found only by probes, cited by nothing observational
+        code_only = {
+            "AGENTS.md",
+            "scripts/record_step.py",
+            "skills/relay-handoff/references/dispatcher-loop.md",
+        }
+        self.assertFalse(_observational_sources_hold(code_only))
+
+    def test_rejects_an_observations_family_set_without_weak_spots(self):
+        for sources in (
+            {".agents/project_knowledge/archive/observations_202612.md"},
+            {OBSERVATIONS_PRIMARY},
+            {".agents/project_knowledge/archive/observations_202611.md",
+             OBSERVATIONS_PRIMARY},
+        ):
+            with self.subTest(sources=sorted(sources)):
+                self.assertFalse(_observational_sources_hold(sources))
+
+    def test_accepts_the_pre_apply_shape(self):
+        # direct: the primary cited — the pre-compaction shape
+        primary_shape = {OBSERVATIONS_PRIMARY, WEAK_SPOTS_PRIMARY}
+        self.assertTrue(_observational_sources_hold(primary_shape))
+        # ... and through a synthetic store's assembled provenance union
+        union = self._union_through_a_store(sorted(primary_shape))
+        self.assertEqual(union, primary_shape)
+        self.assertTrue(_observational_sources_hold(union))
+
+    def test_accepts_the_post_apply_shape(self):
+        # direct: the month archive cited — the post-rebind shape
+        archive_shape = {
+            ".agents/project_knowledge/archive/observations_202612.md",
+            WEAK_SPOTS_PRIMARY,
+        }
+        self.assertTrue(_observational_sources_hold(archive_shape))
+        # ... and through a synthetic store's assembled provenance union
+        union = self._union_through_a_store(sorted(archive_shape))
+        self.assertEqual(union, archive_shape)
+        self.assertTrue(_observational_sources_hold(union))
+
+    def test_accepts_the_family_beyond_the_current_month(self):
+        # the family is the glob, not the month: a prior month's archive
+        # satisfies the observational half exactly like the current one
+        self.assertTrue(_observational_sources_hold({
+            ".agents/project_knowledge/archive/observations_202611.md",
+            WEAK_SPOTS_PRIMARY,
+        }))
 
 
 class ConventionsBlocksTest(unittest.TestCase):
@@ -621,6 +756,562 @@ class ConventionsBlocksTest(unittest.TestCase):
         self.assertIn("conventions", phases)
         for phase in phases:
             self.assertIn(phase, res.stdout, f"--help does not discover {phase!r}")
+
+
+# ---------------------------------------------------------------------------
+# W7.1 (packet h-9b3fdc5a213c): the citation resolver — --check classifies
+# every cited fragment, --bind backfills the fingerprints, --rebind
+# relocates the pure moves. The tests drive the CLI through the _run idiom
+# on temp trees OUTSIDE the repository; the fragment oracle below is an
+# independent restatement of contract 2, never the implementation's path.
+# ---------------------------------------------------------------------------
+
+def _oracle_fragment(lines) -> str:
+    """Contract 2, restated: the lines joined with LF, each with its
+    trailing spaces and tabs removed."""
+    return "\n".join(line.rstrip(" \t") for line in lines)
+
+
+def _oracle_fp(lines) -> str:
+    return hashlib.sha256(_oracle_fragment(lines).encode("utf-8")).hexdigest()
+
+
+class _ResolverTree(unittest.TestCase):
+    """A temp tree with a synthetic store and one cited source, driven
+    through the resolver CLI."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.store_path = self.root / "blocks.json"
+        self.source_rel = "source.md"
+        self.source = self.root / self.source_rel
+        self.write_source(["alpha", "beta", "gamma"])
+
+    def write_source(self, lines, *, eol="\n", decorate=None) -> None:
+        out = []
+        for i, line in enumerate(lines):
+            if decorate and i in decorate:
+                line = line + decorate[i]
+            out.append(line)
+        self.source.write_bytes((eol.join(out) + "\n").encode("utf-8"))
+
+    def write_store(self, blocks, *, schema="1.0.0") -> None:
+        store = {"schema_version": schema, "store": "synthetic",
+                 "blocks": blocks}
+        self.store_path.write_text(
+            json.dumps(store, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8", newline="\n",
+        )
+
+    def cite(self, lines_spec, fingerprints=None, path=None):
+        source = {"path": path or self.source_rel}
+        if lines_spec is not None:
+            source["lines"] = lines_spec
+        if fingerprints is not None:
+            source["fingerprints"] = fingerprints
+        return source
+
+    def block(self, sources, block_id="DL-90"):
+        return _StoreBuilder.block(block_id, sources=sources)
+
+    def run_tool(self, *extra):
+        return _run(*extra, "--store", str(self.store_path), repo_root=self.root)
+
+    def check(self, *extra):
+        return self.run_tool("--check", *extra)
+
+    def store_bytes(self):
+        return self.store_path.read_bytes()
+
+    def store_source(self, block_index=0, source_index=0):
+        store = json.loads(self.store_path.read_text(encoding="utf-8"))
+        return store["blocks"][block_index]["sources"][source_index]
+
+
+class TestFingerprintSchema(unittest.TestCase):
+    """Contract 1: schema 1.1.0 — a source with lines carries one full
+    sha256 hex fingerprint per comma-separated part; the loader is
+    fail-closed on a count mismatch or a non-hex entry, and a 1.0.0 store
+    still assembles unchanged."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.store_path = self.root / "blocks.json"
+
+    def _store(self, source, schema="1.1.0"):
+        store = {"schema_version": schema, "store": "synthetic",
+                 "blocks": [_StoreBuilder.block("DL-90", sources=[source])]}
+        self.store_path.write_text(
+            json.dumps(store, ensure_ascii=False), encoding="utf-8")
+
+    def _run(self, *extra):
+        return _run(*extra, "--store", str(self.store_path), repo_root=self.root)
+
+    def test_a_110_store_with_fingerprints_loads(self):
+        self._store({"path": "anywhere.md", "lines": "1,2",
+                     "fingerprints": ["a" * 64, "b" * 64]})
+        res = self._run("--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_a_fingerprint_count_mismatch_is_refused(self):
+        self._store({"path": "anywhere.md", "lines": "1,2",
+                     "fingerprints": ["a" * 64]})
+        res = self._run("--json")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("MATRIX_UNREADABLE", res.stderr)
+
+    def test_a_non_hex_fingerprint_is_refused(self):
+        self._store({"path": "anywhere.md", "lines": "1",
+                     "fingerprints": ["z" * 64]})
+        res = self._run("--json")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("MATRIX_UNREADABLE", res.stderr)
+
+    def test_a_100_store_still_assembles_unchanged(self):
+        self._store({"path": "anywhere.md", "lines": "1-2"}, schema="1.0.0")
+        res = self._run("--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["selected"], ["DL-90"])
+
+    def test_fingerprints_without_lines_are_refused(self):
+        self._store({"path": "anywhere.md", "fingerprints": ["a" * 64]})
+        res = self._run("--json")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("MATRIX_UNREADABLE", res.stderr)
+
+
+class TestFragmentNormalization(_ResolverTree):
+    """Contract 2: the fragment normalization (LF endings, trailing spaces
+    and tabs removed) and the per-part comparison of a composite citation —
+    never one glued fragment."""
+
+    def test_crlf_and_trailing_whitespace_do_not_change_a_fingerprint(self):
+        self.write_store([self.block([self.cite("1-3")])])
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        # the same content, spelled CRLF with trailing spaces and tabs
+        self.write_source(["alpha", "beta", "gamma"], eol="\r\n",
+                          decorate={0: "  ", 1: "\t", 2: " \t "})
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("FRESH", res.stdout)
+
+    def test_a_composite_citation_is_compared_per_part(self):
+        self.write_store([self.block([self.cite("1,3")])])
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        fps = self.store_source()["fingerprints"]
+        self.assertEqual(len(fps), 2, "one fingerprint per part, never glued")
+        # the glued text of the two parts occurs nowhere: line 2 changed
+        self.write_source(["alpha", "beta-X", "gamma"])
+        res = self.check("--json")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(
+            [p["classification"] for p in payload["parts"]],
+            ["FRESH", "FRESH"],
+        )
+
+
+class TestCheckClasses(_ResolverTree):
+    """Contract 3: the classification of every cited part — FRESH, MOVED,
+    AMBIGUOUS, GONE, UNBOUND, OUT_OF_RANGE — with the summary, the JSON
+    shape, the exit codes and the read-only guarantee."""
+
+    def _bind_beta(self):
+        """Cite the beta line (2-2) of the default source and bind it."""
+        self.write_store([self.block([self.cite("2-2")])])
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_a_bound_fresh_part_is_fresh(self):
+        self._bind_beta()
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("[DL-90] source.md:2 FRESH", res.stdout)
+        self.assertIn("summary:", res.stdout)
+
+    def test_moved_inside_the_same_file_reports_the_new_place(self):
+        self._bind_beta()
+        self.write_source(["new0", "alpha", "beta", "gamma"])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("MOVED", res.stdout)
+        self.assertIn("source.md:3", res.stdout)
+
+    def test_moved_into_the_archive_family_reports_the_archive_path(self):
+        obs_rel = ".agents/project_knowledge/observations.md"
+        pk = self.root / ".agents" / "project_knowledge"
+        pk.mkdir(parents=True)
+        (pk / "observations.md").write_text(
+            "row-1\nrow-2\nrow-3\nrow-4\n", encoding="utf-8")
+        self.write_store([self.block([self.cite("2-2", path=obs_rel)])])
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        # the rotation: the cited row leaves the primary, lands in the month
+        # archive — the citation stays in range and points at another row
+        archive = pk / "archive"
+        archive.mkdir()
+        (archive / "observations_202612.md").write_text(
+            "# Archived\n\nrow-2\n", encoding="utf-8")
+        (pk / "observations.md").write_text(
+            "row-1\nrow-3\nrow-4\n", encoding="utf-8")
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("MOVED", res.stdout)
+        self.assertIn(
+            ".agents/project_knowledge/archive/observations_202612.md:3",
+            res.stdout,
+        )
+
+    def test_gone_by_an_in_place_edit(self):
+        self._bind_beta()
+        self.write_source(["alpha", "BETA!", "gamma"])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("GONE", res.stdout)
+        self.assertIn("--bind", res.stdout,
+                      "the printed remedy names the review path")
+
+    def test_gone_by_deletion(self):
+        self._bind_beta()
+        self.write_source(["alpha", "gamma"])  # the beta line deleted
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("GONE", res.stdout)
+
+    def test_ambiguous_reports_the_count_and_the_places(self):
+        self._bind_beta()
+        self.write_source(["beta", "two", "beta"])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("AMBIGUOUS", res.stdout)
+        self.assertIn("2 places", res.stdout)
+        self.assertIn("source.md:1", res.stdout)
+        self.assertIn("source.md:3", res.stdout)
+
+    def test_unbound(self):
+        self.write_store([self.block([self.cite("2-2")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("UNBOUND", res.stdout)
+
+    def test_out_of_range_variants(self):
+        for spec in ("4-4", "0-1", "3-1"):
+            with self.subTest(part=spec):
+                self.write_store([self.block([self.cite(spec)])])
+                res = self.check()
+                self.assertEqual(res.returncode, 2)
+                self.assertIn("OUT_OF_RANGE", res.stdout)
+        with self.subTest(part="missing file"):
+            self.write_store([self.block([self.cite("1-1", path="absent.md")])])
+            res = self.check()
+            self.assertEqual(res.returncode, 2)
+            self.assertIn("OUT_OF_RANGE", res.stdout)
+
+    def test_a_whole_file_source_only_needs_its_path(self):
+        self.write_store([self.block([self.cite(None)])])
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.write_store([self.block([self.cite(None, path="absent.md")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("OUT_OF_RANGE", res.stdout)
+
+    def test_summary_json_shape_and_read_only(self):
+        self._bind_beta()
+        self.write_source(["new0", "alpha", "beta", "gamma"])  # MOVED
+        before_store = self.store_bytes()
+        before_source = self.source.read_bytes()
+        res = self.check("--json")
+        self.assertEqual(res.returncode, 2)
+        payload = json.loads(res.stdout)
+        self.assertEqual(
+            [p["classification"] for p in payload["parts"]], ["MOVED"])
+        self.assertEqual(payload["summary"], {
+            "FRESH": 0, "MOVED": 1, "AMBIGUOUS": 0,
+            "GONE": 0, "UNBOUND": 0, "OUT_OF_RANGE": 0,
+        })
+        self.assertFalse(payload["all_fresh"])
+        self.assertEqual(self.store_bytes(), before_store,
+                         "--check writes nothing")
+        self.assertEqual(self.source.read_bytes(), before_source)
+        self.assertFalse((self.root / "blocks.json.tmp").exists())
+
+    def test_an_unreadable_store_is_rc_1(self):
+        self.store_path.write_text("{not json", encoding="utf-8")
+        res = self.check()
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("MATRIX_UNREADABLE", res.stderr)
+
+
+class TestBind(_ResolverTree):
+    """Contract 4: --bind fills the unbound parts, never overwrites a bound
+    fingerprint, refuses an OUT_OF_RANGE part writing nothing, writes the
+    store atomically in its format and is a no-op on the second run."""
+
+    def test_bind_fills_only_the_unbound_parts(self):
+        stale = ["a" * 64]
+        self.write_store([
+            self.block([self.cite("2-2")], block_id="DL-90"),
+            _StoreBuilder.block("DL-91", sources=[
+                self.cite("2-2", fingerprints=stale)]),
+        ])
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(
+            self.store_source(0)["fingerprints"], [_oracle_fp(["beta"])],
+            "the unbound part took its fragment's hash",
+        )
+        self.assertEqual(
+            self.store_source(1)["fingerprints"], stale,
+            "an existing fingerprint is never overwritten",
+        )
+        self.assertIn("bound", res.stdout)
+
+    def test_bind_sets_the_schema_and_preserves_the_format(self):
+        self.write_store([self.block([self.cite("1-3")])])
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        text = self.store_path.read_text(encoding="utf-8")
+        store = json.loads(text)
+        self.assertEqual(store["schema_version"], "1.1.0")
+        self.assertTrue(text.endswith("\n"), "a trailing newline")
+        self.assertIn('\n  "blocks"', text, "indent 2")
+        self.assertIn('"store": "synthetic"', text)
+
+    def test_bind_is_idempotent(self):
+        self.write_store([self.block([self.cite("1-3")])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        first = self.store_bytes()
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(self.store_bytes(), first,
+                         "the second run writes nothing")
+
+    def test_bind_refuses_an_out_of_range_part_writing_nothing(self):
+        self.write_store([self.block([self.cite("9-9")])])
+        before = self.store_bytes()
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("MATRIX_REFUSED", res.stderr)
+        self.assertEqual(self.store_bytes(), before, "a refusal writes nothing")
+
+
+class TestRebind(_ResolverTree):
+    """Contract 5: --rebind moves the MOVED parts (the fingerprint is
+    unchanged by a relocation — only path and lines), refuses GONE /
+    AMBIGUOUS / UNBOUND / OUT_OF_RANGE and a split across two files writing
+    nothing, and leaves --check green afterwards."""
+
+    def _refuses(self, res):
+        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        self.assertIn("MATRIX_REFUSED", res.stderr)
+
+    def test_rebind_relocates_a_same_file_move(self):
+        self.write_store([self.block([self.cite("2-2")])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        fingerprints_before = self.store_source()["fingerprints"]
+        self.write_source(["new0", "alpha", "beta", "gamma"])
+        res = self.run_tool("--rebind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        source = self.store_source()
+        self.assertEqual(source["lines"], "3")
+        self.assertEqual(source["fingerprints"], fingerprints_before,
+                         "the fingerprint is unchanged by a relocation")
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_rebind_relocates_into_the_archive_family(self):
+        obs_rel = ".agents/project_knowledge/observations.md"
+        pk = self.root / ".agents" / "project_knowledge"
+        pk.mkdir(parents=True)
+        (pk / "observations.md").write_text(
+            "row-1\nrow-2\nrow-3\n", encoding="utf-8")
+        self.write_store([self.block([self.cite("2-2", path=obs_rel)])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        archive = pk / "archive"
+        archive.mkdir()
+        (archive / "observations_202612.md").write_text(
+            "hdr\n\nrow-2\n", encoding="utf-8")
+        (pk / "observations.md").write_text("row-1\nrow-3\n", encoding="utf-8")
+        res = self.run_tool("--rebind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        source = self.store_source()
+        self.assertEqual(
+            source["path"],
+            ".agents/project_knowledge/archive/observations_202612.md")
+        self.assertEqual(source["lines"], "3")
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_rebind_refuses_gone_ambiguous_unbound_and_out_of_range(self):
+        # each scenario: build a bound store on one shape of the tree, then
+        # move it into the refused class and rebind
+        scenarios = {
+            "gone": ("edit", ["alpha", "BETA!", "gamma"]),
+            "ambiguous": ("duplicate", ["beta", "two", "beta"]),
+            "unbound": ("no-bind", ["new0", "alpha", "beta", "gamma"]),
+            "out_of_range": ("re-cite", None),
+        }
+        for name, (mutation, lines) in scenarios.items():
+            with self.subTest(scenario=name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    store_path = root / "blocks.json"
+                    (root / "source.md").write_text(
+                        "\n".join(["alpha", "beta", "gamma"]) + "\n",
+                        encoding="utf-8")
+                    block = _StoreBuilder.block(
+                        "DL-90", sources=[{"path": "source.md", "lines": "2-2"}])
+                    store_path.write_text(json.dumps({
+                        "schema_version": "1.0.0", "store": "synthetic",
+                        "blocks": [block]}, ensure_ascii=False),
+                        encoding="utf-8")
+
+                    def run(*extra):
+                        return _run(*extra, "--store", str(store_path),
+                                    repo_root=root)
+
+                    if mutation != "no-bind":
+                        self.assertEqual(run("--bind").returncode, 0)
+                    if mutation == "edit":
+                        (root / "source.md").write_text(
+                            "\n".join(lines) + "\n", encoding="utf-8")
+                    elif mutation == "duplicate":
+                        (root / "source.md").write_text(
+                            "\n".join(lines) + "\n", encoding="utf-8")
+                    elif mutation == "re-cite":
+                        store = json.loads(store_path.read_text(encoding="utf-8"))
+                        store["blocks"][0]["sources"][0]["lines"] = "9-9"
+                        store_path.write_text(
+                            json.dumps(store, ensure_ascii=False),
+                            encoding="utf-8")
+                    before = store_path.read_bytes()
+                    self._refuses(run("--rebind"))
+                    self.assertEqual(store_path.read_bytes(), before,
+                                     "a refusal writes nothing")
+
+    def test_rebind_refuses_a_split_across_two_files(self):
+        obs_rel = ".agents/project_knowledge/observations.md"
+        pk = self.root / ".agents" / "project_knowledge"
+        pk.mkdir(parents=True)
+        (pk / "observations.md").write_text(
+            "row-1\nrow-2\nrow-3\n", encoding="utf-8")
+        self.write_store([self.block([self.cite("1,2", path=obs_rel)])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        archive = pk / "archive"
+        archive.mkdir()
+        (archive / "observations_202611.md").write_text(
+            "old\n\nrow-1\n", encoding="utf-8")
+        (archive / "observations_202612.md").write_text(
+            "hdr\n\nrow-2\n", encoding="utf-8")
+        (pk / "observations.md").write_text("row-3\nrow-4\n", encoding="utf-8")
+        before = self.store_bytes()
+        res = self.run_tool("--rebind")
+        self._refuses(res)
+        self.assertIn("split that source by hand", res.stderr)
+        self.assertIn("2 files", res.stderr)
+        self.assertIn("observations_202611.md", res.stderr)
+        self.assertIn("observations_202612.md", res.stderr)
+        self.assertEqual(self.store_bytes(), before, "a refusal writes nothing")
+
+
+class TestAssemblyUnchanged(_ResolverTree):
+    """Contract 6: without the three flags the assembly is exactly as
+    today — the provenance prints path:lines, with no fingerprints in the
+    text footer nor in the JSON provenance dicts."""
+
+    def test_the_provenance_carries_no_fingerprints(self):
+        self.write_store([self.block([self.cite("1-3")])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        res = self.run_tool()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("[DL-90] <- source.md:1-3", res.stdout)
+        self.assertNotIn("fingerprints", res.stdout)
+        payload = json.loads(self.run_tool("--json").stdout)
+        self.assertEqual(
+            set(payload), {"store", "selected", "text", "provenance"})
+        self.assertEqual(
+            payload["provenance"][0]["sources"][0],
+            {"path": "source.md", "lines": "1-3"},
+            "the JSON provenance dicts stay exactly as today",
+        )
+
+
+class TestLiveCitationLock(unittest.TestCase):
+    """The live lock: --check on the real store leaves no red part on a
+    development tree, and the conventions range lock generalized over ALL
+    blocks. On a distribution mirror (no knowledge slices) a red part is
+    accepted only when its path belongs to the dist-excluded families —
+    the conventions range lock's own tolerance, answered by the registry
+    FILE (tests/_dogfood.py)."""
+
+    DIST_EXCLUDED = ConventionsBlocksTest.DIST_EXCLUDED_PREFIXES
+
+    def _live_store(self):
+        return json.loads(STORE_PATH.read_text(encoding="utf-8"))
+
+    def test_check_on_the_real_store_leaves_no_red_part(self):
+        self.assertIsNotNone(_dogfood, "tests/_dogfood.py does not exist")
+        res = _run("--check", "--json")
+        self.assertIn(res.returncode, (0, 2))
+        payload = json.loads(res.stdout)
+        red = [p for p in payload["parts"]
+               if p["classification"] != "FRESH"]
+        if _dogfood.is_dogfood():
+            self.assertEqual(res.returncode, 0, res.stdout)
+            self.assertTrue(payload["all_fresh"])
+            self.assertEqual(red, [])
+        else:
+            for part in red:
+                self.assertTrue(
+                    part["path"].startswith(self.DIST_EXCLUDED),
+                    f"mirror tree carries a red part outside the "
+                    f"dist-excluded families: {part}",
+                )
+
+    def test_every_block_source_exists_and_its_spans_are_in_range(self):
+        dist_mirror = not _dogfood.is_dogfood()
+        for block in self._live_store()["blocks"]:
+            for source in block["sources"]:
+                with self.subTest(block=block["id"]):
+                    if isinstance(source, str):
+                        source = {"path": source}
+                    path = REPO_ROOT / source["path"]
+                    if dist_mirror and not path.is_file():
+                        self.assertTrue(
+                            source["path"].startswith(self.DIST_EXCLUDED),
+                            f"mirror tree is missing source "
+                            f"{source['path']} outside the dist-excluded "
+                            "families",
+                        )
+                        continue
+                    self.assertTrue(
+                        path.is_file(), f"missing source: {source['path']}"
+                    )
+                    total = len(path.read_text(
+                        encoding="utf-8", errors="replace").splitlines())
+                    spec = source.get("lines")
+                    if spec is None:
+                        continue  # a whole-file citation is in range
+                    for part in str(spec).split(","):
+                        part = part.strip()
+                        bounds = [int(x) for x in part.split("-")]
+                        self.assertGreaterEqual(
+                            bounds[0], 1, f"span {part!r} below line 1")
+                        self.assertLessEqual(
+                            bounds[-1], total,
+                            f"span {part!r} past the end of "
+                            f"{source['path']} ({total} lines)",
+                        )
+                        self.assertLessEqual(
+                            bounds[0], bounds[-1], f"span {part!r} inverted")
 
 
 if __name__ == "__main__":

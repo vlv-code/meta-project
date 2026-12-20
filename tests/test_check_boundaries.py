@@ -577,6 +577,144 @@ class TestBoundaryGateCLI(unittest.TestCase):
             self.assertEqual(dispatcher_content, content_after)
             self.assertEqual(content_after.count("# Meta-Project Boundary Gate Pre-Commit Hook"), 1)
 
+    def test_install_hook_refreshes_a_stale_marked_hook(self):
+        """A39 (contracts 2+3): the marker declares the file the framework's
+        own — when its content DIFFERS from the template (the stale
+        installation: the boundary gate without the privacy block), the
+        refresh rewrites it in place, keeps the executable bit, preserves the
+        stale content ONCE as pre-commit.meta-stale (never as the executed
+        pre-commit.legacy-meta companion) and names it in the message."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmppath = Path(tmpdir)
+            hooks_dir = tmppath / ".git" / "hooks"
+            hooks_dir.mkdir(parents=True)
+            hook_file = hooks_dir / "pre-commit"
+            stale = (
+                "#!/usr/bin/env sh\n"
+                "# Meta-Project Boundary Gate Pre-Commit Hook (stale)\n"
+                "python scripts/check_boundaries.py --staged\n"
+            )
+            hook_file.write_text(stale, encoding="utf-8")
+            if os.name != "nt":
+                hook_file.chmod(0o755)
+
+            ok, msg = check_boundaries.install_git_hook(tmppath)
+
+            self.assertTrue(ok, msg)
+            self.assertIn("installed successfully", msg.lower())
+            self.assertIn("refreshed", msg)
+            self.assertIn("pre-commit.meta-stale", msg,
+                          "the message names where the stale content went")
+            refreshed = hook_file.read_text(encoding="utf-8")
+            self.assertEqual(
+                refreshed.replace("\r\n", "\n").rstrip("\n"),
+                DISPATCHER_TEMPLATE.replace("\r\n", "\n").rstrip("\n"),
+                "the refresh leaves exactly the current template",
+            )
+            self.assertIn("check_privacy", refreshed)
+            if os.name != "nt":
+                self.assertTrue(
+                    hook_file.stat().st_mode & stat.S_IXUSR,
+                    "the executable bit is kept by the refresh",
+                )
+            meta_stale = hooks_dir / "pre-commit.meta-stale"
+            self.assertTrue(meta_stale.is_file())
+            self.assertEqual(
+                meta_stale.read_text(encoding="utf-8"), stale,
+                "the stale content is preserved once, verbatim",
+            )
+            self.assertFalse(
+                (hooks_dir / "pre-commit.legacy-meta").exists(),
+                "the executed companion is NEVER written by a refresh",
+            )
+
+    def test_install_hook_leaves_a_current_crlf_hook_untouched(self):
+        """A39 (contract 1): the template written with CRLF line endings is
+        CURRENT after normalization — a no-op: bytes and modification time
+        unchanged, the message says already configured, no meta-stale
+        appears."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmppath = Path(tmpdir)
+            hooks_dir = tmppath / ".git" / "hooks"
+            hooks_dir.mkdir(parents=True)
+            hook_file = hooks_dir / "pre-commit"
+            hook_file.write_bytes(
+                DISPATCHER_TEMPLATE.replace("\n", "\r\n").encode("utf-8")
+            )
+            before = hook_file.read_bytes()
+            mtime_before = hook_file.stat().st_mtime_ns
+
+            ok, msg = check_boundaries.install_git_hook(tmppath)
+
+            self.assertTrue(ok, msg)
+            self.assertIn("installed successfully", msg.lower())
+            self.assertIn("already configured", msg)
+            self.assertEqual(hook_file.read_bytes(), before,
+                             "the bytes are untouched by a current hook")
+            self.assertEqual(hook_file.stat().st_mtime_ns, mtime_before,
+                             "the modification time is untouched")
+            self.assertFalse((hooks_dir / "pre-commit.meta-stale").exists(),
+                             "a no-op founds no stale copy")
+
+    def test_install_hook_refresh_proceeds_beside_an_existing_legacy_companion(self):
+        """A39 (contract 3): a refresh never touches pre-commit.legacy-meta —
+        an existing companion stays byte-identical while the stale marked
+        hook is refreshed."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmppath = Path(tmpdir)
+            hooks_dir = tmppath / ".git" / "hooks"
+            hooks_dir.mkdir(parents=True)
+            hook_file = hooks_dir / "pre-commit"
+            hook_file.write_text(
+                "#!/usr/bin/env sh\n"
+                "# Meta-Project Boundary Gate Pre-Commit Hook (stale)\n"
+                "python scripts/check_boundaries.py --staged\n",
+                encoding="utf-8",
+            )
+            legacy = hooks_dir / "pre-commit.legacy-meta"
+            legacy.write_text("#!/bin/sh\npytest tests/\n", encoding="utf-8")
+            legacy_before = legacy.read_bytes()
+
+            ok, msg = check_boundaries.install_git_hook(tmppath)
+
+            self.assertTrue(ok, msg)
+            self.assertIn("refreshed", msg)
+            self.assertEqual(legacy.read_bytes(), legacy_before,
+                             "the executed companion is untouched by a refresh")
+            self.assertIn("check_privacy", hook_file.read_text(encoding="utf-8"))
+
+    def test_the_inspector_rule_reads_a_refreshed_hook_not_stale(self):
+        """A39 (contract 5): the inspector's own rule (a hook that mentions
+        check_boundaries but not check_privacy, with scripts/check_privacy.py
+        present, is stale) no longer calls the hook stale after a refresh.
+        The rule is restated on the hook text — the classifier function runs
+        with the registry context an in-process call here does not have."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmppath = Path(tmpdir)
+            hooks_dir = tmppath / ".git" / "hooks"
+            hooks_dir.mkdir(parents=True)
+            hook_file = hooks_dir / "pre-commit"
+            hook_file.write_text(
+                "#!/usr/bin/env sh\n"
+                "# Meta-Project Boundary Gate Pre-Commit Hook (stale)\n"
+                "python scripts/check_boundaries.py --staged\n",
+                encoding="utf-8",
+            )
+            scripts_dir = tmppath / "scripts"
+            scripts_dir.mkdir()
+            (scripts_dir / "check_privacy.py").write_text("# privacy\n", encoding="utf-8")
+
+            ok, msg = check_boundaries.install_git_hook(tmppath)
+            self.assertTrue(ok, msg)
+
+            hook_text = hook_file.read_text(encoding="utf-8")
+            stale = (
+                "check_boundaries" in hook_text
+                and "check_privacy" not in hook_text
+                and (scripts_dir / "check_privacy.py").is_file()
+            )
+            self.assertFalse(stale, "a refreshed hook must not read as stale")
+
     def test_cli_diff_against_head_exits_clean(self):
         b_path = Path(".agents/project_knowledge/boundaries.md")
         if not b_path.is_file():

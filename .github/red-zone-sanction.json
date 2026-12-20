@@ -1,10 +1,11 @@
 {
   "schema_version": "1.0.0",
   "kind": "red_zone_sanction",
-  "base_sha": "25e2c546498402524f715960ce71e4cc1f0efca7",
+  "base_sha": "e0285d40da98c20c3f8ed26ab2f136bb91f58065",
   "authorized_by": "vlv-code",
   "paths": [
-    ".github/red-zone-sanction.json"
+    ".github/red-zone-sanction.json",
+    "scripts/check_boundaries.py"
   ],
-  "reason": "Assignment 32 — the v1.0.3 patch-release leg (owner word 2026-12-19, push the patch release). The dev push carried the owner-confirmed Red Zone edits of 301dc21 (scripts/check_boundaries.py and the four *boundaries.md mirrors; Assignment 26 Lane W4, confirmed by the owner in the ag-main ledger Step 481 of 2026-12-19 and independently accepted in Step 491) over base b4ae3cf7a4dcf987f7256b8f4b457ae0a833b048 without a sanction bound to that base; the CI trusted gate refused with the remedy to re-issue the sanction bound to the current base revision. This entry re-issues the sanction for that follow-up push, whose only Red Zone change is this sanction file itself; the underlying five-file edit remains owner-confirmed by the ledger rows cited above."
+  "reason": "Assignment 41 - the W7 compaction push (owner word 2026-12-20, push now, with the compaction apply confirmed under the fingerprint sha256:a1091d1ae7fb07fe). The push carries seven commits over base e0285d4; its Red Zone content is scripts/check_boundaries.py in 492df37 (the A39 hook-installer refresh, owner-confirmed 2026-12-20 with the scope install_git_hook and its docstring, Guardian acceptance Step 536) and this sanction file itself. The prior sanction was bound to base 25e2c54 (Assignment 32); a sanction expires with its bound revision, so this entry re-issues it bound to the push's own base per the trusted-base rule, precedent ac58548."
 }
