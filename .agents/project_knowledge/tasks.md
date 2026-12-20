@@ -173,17 +173,57 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Egress cross-check of the push and CI, then the Assignment 43 closure
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 20:50] Step 581: A43 W7.3 push leg - dev pushed dd86d2c..dbd31e5 (the three commits) under the owner's word; CI 50632636227 and sync-dist 50632636270 both success
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:14] **Assignment 44:** Assignment 44: Compaction bridge - the apply under the owner's confirmation (fingerprint e3c8c4def1805c64) and the resulting knowledge commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:14] **Assignment 44:** Assignment 44: Compaction bridge - the apply under the owner's confirmation (fingerprint e3c8c4def1805c64) and the resulting knowledge commit
   - plan: docs/decisions_and_roadmap.md
   - mode: route
-  - status: open — 1 of 2 tasks closed
+  - status: closed — 5 of 5 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:14] Step 582: Compaction apply under the owner's confirmation «Apply сейчас» (fingerprint sha256:e3c8c4def1805c64) - 3 ledger units rotated, A41-A43 retained, observations untouched, FRESH=44
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:14] Step 583: Routing: the compaction knowledge commit to the GitHub Steward by packet (route mode) - the rotation and the W7 ledger rows, one local commit, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:14] Step 583: Routing: the compaction knowledge commit to the GitHub Steward by packet (route mode) - the rotation and the W7 ledger rows, one local commit, no push
   - goal: The knowledge commit carrying the owner-confirmed rotation and the ledger rows since dbd31e5
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: Egress cross-check of the commit, the owner's push word (separate), then the Assignment 44 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 21:20] Step 584: A44 compaction knowledge commit - 36c46c0 landed locally (the W6 gate's second real run + the W7 ledger rows), no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:25] Step 585: Routing: the compaction push leg to the GitHub Steward by packet (route mode) - the owner's Push now; one commit dbd31e5..36c46c0, no Red Zone in the range
+  - goal: The plain push of dev and the CI watch for the compaction commit
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the push and CI, then the Assignment 44 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 21:36] Step 586: A44 compaction push leg - dev pushed dbd31e5..36c46c0 (the single commit) under the owner's word; CI 50637300985 success; sync-dist correctly not triggered (paths-ignore), main unchanged
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:39] **Assignment 45:** Assignment 45: the aliasing fix - compact_memory.py write-target validation (the weak_spots follow-up of 2026-12-20, should-fix): RED first, the STALE_INPUT refusal, nothing replaced
+  - plan: .agents/project_knowledge/weak_spots.md
+  - mode: route
+  - status: open — 6 of 7 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:39] Step 587: Routing: the aliasing fix to the Lead Developer by packet (route mode) - RED first on the live reproduction, then the pre-write validation
+  - goal: The should-fix of the silent chunk loss under rc 0
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, then the Guardian acceptance, then the Steward commit leg (the tail carries the four pending dirty rows); the push waits for the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 22:54] Step 588: Assignment 45 - compact_memory write-target validation (the weak_spots should-fix): RED-first fix, 8 pins, gates green
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:56] Step 589: Routing: the aliasing-fix acceptance to the Quality Guardian by packet (route mode) - the RED replay, the eight pins, the two call sites, the gates, read-only
+  - goal: Independent acceptance of the write-target validation before the tail and the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On PASS: the knowledge tail (the weak_spots entry flips to RESOLVED, the architecture sentence), then the Steward commit leg carrying the fix, the tail and the four pending rows
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 23:07] Step 590: A45 aliasing-fix acceptance - verdict PASS: red replayed 7F+1 green, 9/9 probes, dual call sites mutation-proven, gates 97/12 + 2021/402 + boundary 7 rc 0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:10] Step 591: A45 knowledge tail - weak_spots aliasing entry RESOLVED with the acceptance residual, the architecture validation sentence
+  - goal: the aliasing entry flipped to RESOLVED carrying the fix, the acceptance PASS and the duplication residual; the architecture compact_memory entry carries the write-target validation sentence
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: route the Steward commit leg
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:10] Step 592: route the A45 commit leg to the GitHub Steward (two commits - fix then tail, no push)
+  - goal: the Steward commits the aliasing fix and the knowledge tail in two conventional commits, the four dirty rows riding the tail commit, the ag-main profile never staged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the commit report, then the owner's push word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 23:23] Step 593: A45 commit leg - gates green (battery 2021 rc 0, boundary 10 files rc 0, ag-main grep 0); the fix + the tail commit in two local commits, no push
 
 
 
