@@ -735,6 +735,8 @@ class ConventionsBlocksTest(unittest.TestCase):
                         continue  # a whole-file citation is in range by definition
                     for part in str(spec).split(","):
                         part = part.strip()
+                        if part.startswith(("OBS-", "SEC-", "SYM-")):
+                            continue  # W7.2 ID + W7.3 anchor citations — the resolver classifies them; the range lock owns line spans
                         bounds = [int(x) for x in part.split("-")]
                         start, end = bounds[0], bounds[-1]
                         self.assertGreaterEqual(
@@ -1510,6 +1512,430 @@ class TestIdCitations(_ObsCitationTree):
                          "a refusal writes nothing")
 
 
+# ---------------------------------------------------------------------------
+# W7.3 leg 1 (packet h-0493f3caca5b): the anchor grammar - document SECTION
+# anchors (proposal a), code/test SYMBOL anchors (proposal b) and the
+# @L<n> navigation HINTS (proposal c). RED written before the
+# implementation exists; synthetic fixtures only: the repository's store
+# is NEVER touched. Every class states the proposal it rides.
+# ---------------------------------------------------------------------------
+
+class _AnchorTree(unittest.TestCase):
+    """A temp tree with a synthetic document (headings, a fenced block),
+    synthetic Python sources and a synthetic store."""
+
+    DOC_REL = "doc.md"
+    PY_REL = "sym.py"
+
+    DOC_LINES = [
+        "# Guide",                    # 1
+        "",                           # 2
+        "intro text",                 # 3
+        "",                           # 4
+        "## Alpha",                   # 5
+        "alpha body one",             # 6
+        "alpha body two",             # 7
+        "",                           # 8
+        "## Beta",                    # 9
+        "beta body",                  # 10
+        "",                           # 11
+        "```",                        # 12
+        "# fenced fake heading",      # 13
+        "```",                        # 14
+        "",                           # 15
+        "## Gamma",                   # 16
+        "gamma body",                 # 17
+    ]
+    PY_CLEAN = [
+        "def plain(a):",              # 1
+        "    return a",               # 2
+        "",                           # 3
+        "@deco_one",                  # 4
+        "@deco_two",                  # 5
+        "def decorated(b):",          # 6
+        "    return b + 1",           # 7
+        "",                           # 8
+        "class K:",                   # 9
+        "    def method(self):",      # 10
+        "        return 2",           # 11
+    ]
+    PY_DUP = [
+        "def dup(a):",                # 1
+        "    return a",               # 2
+        "",                           # 3
+        "def dup(a):",                # 4
+        "    return a",               # 5
+    ]
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.store_path = self.root / "blocks.json"
+        self.write_doc(self.DOC_LINES)
+        self.write_py(self.PY_CLEAN)
+
+    def write_doc(self, lines):
+        (self.root / self.DOC_REL).write_text(
+            "\n".join(lines) + "\n", encoding="utf-8")
+
+    def write_py(self, lines):
+        (self.root / self.PY_REL).write_text(
+            "\n".join(lines) + "\n", encoding="utf-8")
+
+    def write_store(self, blocks, *, schema="1.0.0"):
+        store = {"schema_version": schema, "store": "synthetic",
+                 "blocks": blocks}
+        self.store_path.write_text(
+            json.dumps(store, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8", newline="\n")
+
+    def block(self, sources, block_id="DL-90"):
+        return _StoreBuilder.block(block_id, sources=sources)
+
+    def cite(self, lines_spec, fingerprints=None, path=None):
+        source = {"path": path or self.DOC_REL}
+        if lines_spec is not None:
+            source["lines"] = lines_spec
+        if fingerprints is not None:
+            source["fingerprints"] = fingerprints
+        return source
+
+    def run_tool(self, *extra):
+        return _run(*extra, "--store", str(self.store_path),
+                    repo_root=self.root)
+
+    def check(self, *extra):
+        return self.run_tool("--check", *extra)
+
+    def bind(self):
+        return self.run_tool("--bind")
+
+    def store_bytes(self):
+        return self.store_path.read_bytes()
+
+    def store_source(self, block_index=0, source_index=0):
+        store = json.loads(self.store_path.read_text(encoding="utf-8"))
+        return store["blocks"][block_index]["sources"][source_index]
+
+    def fp(self, lines):
+        """The independent oracle over the given source lines."""
+        return _oracle_fp(lines)
+
+
+class TestSectionAnchors(_AnchorTree):
+    """Proposal (a): the document section anchor. A part of the form
+    SEC-<slug> cites a heading section of a markdown document; the slug is
+    the heading text normalized (lowercased, every run of non-alphanumerics
+    folded to one hyphen, trimmed); the fingerprint covers the section -
+    the heading line through the line before the next same-or-higher-level
+    heading, or EOF - under the W7.1 normalization. Fenced code blocks
+    never carry headings. RED rides the proposal exactly as stated."""
+
+    def test_a_section_part_binds_and_classifies_fresh(self):
+        self.write_store([self.block([self.cite("SEC-alpha")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("UNBOUND", res.stdout)
+        res = self.bind()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(
+            self.store_source()["fingerprints"],
+            [self.fp(self.DOC_LINES[4:8])],
+            "the fingerprint covers the heading line through the line "
+            "before the next same-level heading")
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("[DL-90] doc.md:SEC-alpha FRESH", res.stdout)
+
+    def test_an_unknown_section_fails_loudly_named(self):
+        self.write_store([self.block([self.cite("SEC-nope")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("SEC_UNKNOWN", res.stdout)
+        self.assertIn("SEC-nope", res.stdout)
+        before = self.store_bytes()
+        res = self.bind()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("MATRIX_REFUSED", res.stderr)
+        self.assertEqual(self.store_bytes(), before,
+                         "a refused bind writes nothing")
+
+    def test_a_duplicate_heading_slug_is_ambiguous(self):
+        self.write_doc([
+            "# Guide", "", "## Alpha", "first alpha body", "",
+            "## Beta", "beta body", "", "## Alpha", "second alpha body",
+        ])
+        self.write_store([self.block([self.cite("SEC-alpha")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("SEC_AMBIGUOUS", res.stdout)
+        self.assertIn("2 places", res.stdout)
+        self.assertIn("doc.md:3", res.stdout)
+        self.assertIn("doc.md:9", res.stdout)
+
+    def test_heading_rewording_reddens_the_anchor(self):
+        self.write_store([self.block([self.cite("SEC-alpha")])])
+        self.assertEqual(self.bind().returncode, 0,
+                         "the anchor binds while the heading stands")
+        self.write_doc([
+            "# Guide", "", "## Alpha renamed", "alpha body one",
+            "alpha body two", "", "## Beta", "beta body", "", "## Gamma",
+            "gamma body",
+        ])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("SEC_UNKNOWN", res.stdout,
+                      "a reworded heading is a new slug - loud, with the "
+                      "rebind remedy")
+
+    def test_section_content_drift_is_gone(self):
+        self.write_store([self.block([self.cite("SEC-alpha")])])
+        self.assertEqual(self.bind().returncode, 0)
+        drifted = list(self.DOC_LINES)
+        drifted[5] = "alpha body one EDITED"
+        self.write_doc(drifted)
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("GONE", res.stdout)
+        self.assertIn("--bind", res.stdout,
+                      "the printed remedy names the review path")
+
+    def test_a_fenced_heading_like_line_is_not_a_heading(self):
+        self.write_store([self.block([
+            self.cite("SEC-fenced-fake-heading")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("SEC_UNKNOWN", res.stdout)
+        # the fence lives INSIDE Beta's span: its fingerprint covers the
+        # fenced block verbatim
+        self.write_store([self.block([self.cite("SEC-beta")])])
+        self.assertEqual(self.bind().returncode, 0)
+        self.assertEqual(
+            self.store_source()["fingerprints"],
+            [self.fp(self.DOC_LINES[8:15])])
+
+    def test_slug_normalization_and_the_h1_span(self):
+        self.write_doc([
+            "# Guide", "", "intro", "",
+            "## Delta — `thing` handling", "delta body", "",
+            "## Gamma", "gamma body",
+        ])
+        doc = ["# Guide", "", "intro", "",
+               "## Delta — `thing` handling", "delta body", "",
+               "## Gamma", "gamma body"]
+        self.write_store([self.block([
+            self.cite("SEC-delta-thing-handling")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("UNBOUND", res.stdout)
+        self.assertEqual(self.bind().returncode, 0)
+        self.assertEqual(
+            self.store_source()["fingerprints"],
+            [self.fp(["## Delta — `thing` handling", "delta body", ""])],
+            "the slug folds the em dash and the backticks; the span runs "
+            "to the next same-level heading")
+        # an H1 anchor spans to EOF (no same-or-higher-level heading after)
+        self.write_store([self.block([self.cite("SEC-guide")])])
+        self.assertEqual(self.bind().returncode, 0)
+        self.assertEqual(
+            self.store_source()["fingerprints"], [self.fp(doc)],
+            "the H1 section runs to the end of the document")
+
+
+class TestSymbolAnchors(_AnchorTree):
+    """Proposal (b): the code and test symbol anchor. A part of the form
+    SYM-<dotted name> cites a symbol of a Python file (top-level def/class
+    or one level of nesting - Class.method); extraction is stdlib ast;
+    the fingerprint covers the symbol's full source span - the FIRST
+    DECORATOR line through end_lineno - under the W7.1 normalization.
+    RED rides the proposal exactly as stated."""
+
+    def _cite_py(self, spec, fingerprints=None):
+        return self.cite(spec, fingerprints, path=self.PY_REL)
+
+    def test_a_symbol_part_binds_and_classifies_fresh(self):
+        self.write_store([self.block([self._cite_py("SYM-plain")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("UNBOUND", res.stdout)
+        res = self.bind()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(
+            self.store_source()["fingerprints"],
+            [self.fp(self.PY_CLEAN[0:2])],
+            "the fingerprint covers the symbol span")
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("[DL-90] sym.py:SYM-plain FRESH", res.stdout)
+
+    def test_a_renamed_symbol_fails_loudly_named(self):
+        self.write_store([self.block([self._cite_py("SYM-plain")])])
+        self.assertEqual(self.bind().returncode, 0)
+        renamed = list(self.PY_CLEAN)
+        renamed[0] = "def plain_renamed(a):"
+        self.write_py(renamed)
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("SYM_UNKNOWN", res.stdout)
+        before = self.store_bytes()
+        res = self.run_tool("--rebind")
+        self.assertEqual(res.returncode, 2)
+        self.assertEqual(self.store_bytes(), before,
+                         "a refusal writes nothing")
+
+    def test_a_redefined_symbol_is_ambiguous(self):
+        self.write_py(self.PY_DUP)
+        self.write_store([self.block([self._cite_py("SYM-dup")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("SYM_AMBIGUOUS", res.stdout)
+        self.assertIn("2 places", res.stdout)
+        self.assertIn("sym.py:1", res.stdout)
+        self.assertIn("sym.py:4", res.stdout)
+
+    def test_a_method_is_cited_dotted_and_a_class_by_name(self):
+        self.write_store([self.block([
+            self._cite_py("SYM-K.method"), self._cite_py("SYM-K")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        # the count pins the PART lines, not the summary token (the same
+        # lesson as the JSON summary key in the W7.2 leg)
+        self.assertEqual(res.stdout.count("UNBOUND (no fingerprint)"), 2)
+        res = self.bind()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(
+            self.store_source(0)["fingerprints"],
+            [self.fp(self.PY_CLEAN[9:11])],
+            "the method span is its own lines")
+        self.assertEqual(
+            self.store_source(0, 1)["fingerprints"],
+            [self.fp(self.PY_CLEAN[8:11])],
+            "the class span covers its body")
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_decorators_are_covered_by_the_fingerprint(self):
+        self.write_store([self.block([self._cite_py("SYM-decorated")])])
+        self.assertEqual(self.bind().returncode, 0)
+        self.assertEqual(
+            self.store_source()["fingerprints"],
+            [self.fp(self.PY_CLEAN[3:7])],
+            "the span starts at the FIRST DECORATOR line, not at the def")
+        self.assertNotEqual(
+            self.store_source()["fingerprints"][0],
+            self.fp(self.PY_CLEAN[5:7]),
+            "the def-only span must not hash the same")
+
+    def test_a_symbol_part_on_a_non_python_file_is_loud(self):
+        self.write_store([self.block([
+            self.cite("SYM-plain", path=self.DOC_REL)])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("SYM_UNKNOWN", res.stdout)
+
+
+class TestNavigationHints(_AnchorTree):
+    """Proposal (c): line numbers demoted to navigation hints. The optional
+    @L<n> suffix on an ANCHOR part is a hint: --check never validates it,
+    so a stale hint never reddens a wave; the part label renders the raw
+    part (hint included), so a hint-less store prints byte-identically to
+    the W7.1/W7.2 output. A hint on a line range or a malformed @ suffix
+    is outside the grammar - loud. RED rides the proposal as stated."""
+
+    def test_a_stale_hint_never_reddens(self):
+        self.write_store([self.block([self.cite("SEC-alpha@L999")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("UNBOUND", res.stdout)
+        self.assertEqual(self.bind().returncode, 0)
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("[DL-90] doc.md:SEC-alpha@L999 FRESH", res.stdout)
+
+    def test_the_json_carries_the_hint_or_null(self):
+        self.write_store([self.block([self.cite("SEC-alpha")])])
+        self.assertEqual(self.bind().returncode, 0)
+        payload = json.loads(self.check("--json").stdout)
+        self.assertIsNone(payload["parts"][0]["hint"])
+        self.write_store([self.block([self.cite("SEC-alpha@L5")])])
+        self.assertEqual(self.bind().returncode, 0)
+        payload = json.loads(self.check("--json").stdout)
+        self.assertEqual(payload["parts"][0]["hint"], 5)
+
+    def test_malformed_anchors_and_hints_are_loud(self):
+        for spec in ("SEC-", "SYM-", "SYM-plain@L", "SYM-plain@X",
+                     "5@L5", "SEC-alpha@"):
+            with self.subTest(part=spec):
+                self.write_store([self.block([self.cite(spec)])])
+                res = self.check()
+                self.assertEqual(res.returncode, 2)
+                self.assertIn("OUT_OF_RANGE", res.stdout)
+
+
+class TestAnchorSchema(_AnchorTree):
+    """Proposal (e): no schema bump - the anchor forms live INSIDE the
+    opaque part strings, the loader's count-and-hex validation is
+    unchanged, and an older reader degrades loud (OUT_OF_RANGE), never
+    silent. Plus the identity-anchor pass-through of --rebind (proposals
+    a/b: an anchor never relocates - its identity IS the resolution) and
+    the mixed-part classification. RED rides as stated."""
+
+    def test_anchor_parts_load_under_110_and_the_count_lock_holds(self):
+        self.write_store(
+            [self.block([self.cite("SEC-alpha,SYM-plain")])],
+            schema="1.1.0")
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertEqual(res.stdout.count("UNBOUND"), 2)
+        # the fingerprint count lock still binds anchor parts: two parts,
+        # one fingerprint, refused
+        self.write_store(
+            [self.block([self.cite("SEC-alpha,SYM-plain", ["a" * 64])])],
+            schema="1.1.0")
+        res = self.check()
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("MATRIX_UNREADABLE", res.stderr)
+
+    def test_the_summary_gains_anchor_keys_only_when_nonzero(self):
+        self.write_store([self.block([self.cite("SEC-nope")])])
+        payload = json.loads(self.check("--json").stdout)
+        self.assertEqual(payload["summary"], {
+            "FRESH": 0, "MOVED": 0, "AMBIGUOUS": 0,
+            "GONE": 0, "UNBOUND": 0, "OUT_OF_RANGE": 0,
+            "SEC_UNKNOWN": 1,
+        })
+        self.write_store([self.block([self.cite("SEC-alpha")])])
+        self.assertEqual(self.bind().returncode, 0)
+        payload = json.loads(self.check("--json").stdout)
+        self.assertEqual(set(payload["summary"]), {
+            "FRESH", "MOVED", "AMBIGUOUS", "GONE", "UNBOUND",
+            "OUT_OF_RANGE"},
+            "an anchor-free summary keeps the six-key shape W7.1 locked")
+
+    def test_rebind_passes_anchor_parts_through_untouched(self):
+        self.write_store([self.block([self.cite("SEC-alpha")])])
+        self.assertEqual(self.bind().returncode, 0)
+        before = self.store_source()
+        res = self.run_tool("--rebind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("nothing to rebind", res.stdout)
+        after = self.store_source()
+        self.assertEqual(after["lines"], before["lines"])
+        self.assertEqual(after["fingerprints"], before["fingerprints"])
+
+    def test_mixed_parts_classify_per_part(self):
+        self.write_store([self.block([self.cite(
+            "1,SEC-alpha",
+            [self.fp(["# Guide"]), self.fp(self.DOC_LINES[4:8])])])])
+        res = self.check("--json")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(
+            [p["classification"] for p in payload["parts"]],
+            ["FRESH", "FRESH"])
+
+
 class TestAssemblyUnchanged(_ResolverTree):
     """Contract 6: without the three flags the assembly is exactly as
     today — the provenance prints path:lines, with no fingerprints in the
@@ -1590,8 +2016,8 @@ class TestLiveCitationLock(unittest.TestCase):
                         continue  # a whole-file citation is in range
                     for part in str(spec).split(","):
                         part = part.strip()
-                        if part.startswith("OBS-"):
-                            continue  # W7.2 ID citation — the resolver classifies it; the range lock owns line spans
+                        if part.startswith(("OBS-", "SEC-", "SYM-")):
+                            continue  # W7.2 ID + W7.3 anchor citations — the resolver classifies them; the range lock owns line spans
                         bounds = [int(x) for x in part.split("-")]
                         self.assertGreaterEqual(
                             bounds[0], 1, f"span {part!r} below line 1")
