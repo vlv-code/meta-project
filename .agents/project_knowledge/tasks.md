@@ -701,10 +701,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 38, report to the owner
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 04:22] Step 530: A38 W6 commit leg - 5f7bac7 (the W6 code) + e0285d4 (the knowledge tail) landed locally; the ag-main Assignment 26 closure stays unstaged; no push, no tag, no release
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 12:40] **Assignment 39:** W6 aftercare: the dev push of the five local commits and the hook installer fix - a stale dispatcher hook is refreshed by --install-hook (Red Zone edit confirmed by the owner)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 12:40] **Assignment 39:** W6 aftercare: the dev push of the five local commits and the hook installer fix - a stale dispatcher hook is refreshed by --install-hook (Red Zone edit confirmed by the owner)
   - plan: docs/decisions_and_roadmap.md
   - mode: route
-  - status: open — 6 of 7 tasks closed
+  - status: closed — 8 of 8 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 12:40] Step 531: Routing: the dev push to the GitHub Steward by packet (route mode) - five commits, a plain push, CI verified
   - goal: Land the accepted W6 work on origin/dev on the owner's word and know the CI verdict
   - decided: n/a
@@ -731,12 +731,43 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Wait for the verdict (watcher plus WaitSessions), egress cross-check, flip the weak_spots entry to RESOLVED, then the Steward commit packet carrying the hook files and the knowledge tail
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 13:10] Step 536: A39 independent acceptance of the hook installer fix - RED replay 3 of 4 exact, contract matrix 12/12 incl. the live inspector, gates green; verdict PASS (one note)
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 13:11] Step 537: Routing: the hook installer commit to the GitHub Steward by packet (route mode) - the code commit with its Decision-RTL and the knowledge tail with the RESOLVED flip, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 13:11] Step 537: Routing: the hook installer commit to the GitHub Steward by packet (route mode) - the code commit with its Decision-RTL and the knowledge tail with the RESOLVED flip, no push
   - goal: Land the accepted hook fix on dev locally, carrying the uncommitted zc tail, without touching another installation's rows
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 39, then W7.1 (Assignment 40) to the Lead Developer
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 13:20] Step 538: A39 hook installer commit leg - 492df37 (the Red-Zone code) + c7fbc9d (the knowledge tail) landed locally, no push
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 13:21] **Assignment 40:** W7.1: the instruction-matrix citation resolver with fingerprints - --check validates every cited fragment, --bind backfills, --rebind relocates (owner's word 2026-12-20)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: open — 4 of 5 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 13:21] Step 539: Routing: W7.1 implementation to the Lead Developer by packet (route mode) - the citation resolver with fingerprints, RED first
+  - goal: Make the matrix citations content-checked: --check classifies every cited fragment FRESH/MOVED/GONE/AMBIGUOUS/UNBOUND/OUT_OF_RANGE, --bind backfills, --rebind relocates
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, then the Guardian acceptance, then the Steward commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 13:22] Step 540: W7.1: citation resolver with fingerprints - --check classifies every cited fragment, --bind backfills, --rebind relocates
+  - goal: Schema 1.1.0 (fingerprints per lines-part, loader fail-closed), fragment normalization (LF, trailing whitespace stripped, per-part sha256), --check read-only classifier (FRESH/MOVED/AMBIGUOUS/GONE/UNBOUND/OUT_OF_RANGE, exit 0 only all-FRESH else 2), --bind atomic backfill refusing overwrite and OUT_OF_RANGE, --rebind pure-relocation writer refusing GONE/AMBIGUOUS/UNBOUND/OUT_OF_RANGE and splits, assembly unchanged; one-time live backfill of the 44-part store; gates: pattern run, battery, boundary, dist_battery; three files only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED tests captured on current code (no --check, no fingerprints), then the implementation, then the live bind + check, then the four gates, then step close + report + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 13:46] Step 541: Routing: W7.1 acceptance to the Quality Guardian by packet (route mode) - RED replay, the contract matrix in a temp tree, rulings on the four deviations
+  - goal: Close the matrix-citation finding with an independent verdict before the Steward commits the resolver and the backfilled store
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the verdict (watcher plus WaitSessions), egress cross-check, then the Steward commit packet carrying the three files and the knowledge tail
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 14:04] Step 542: W7.1 citation-resolver independent acceptance - RED replay exact (31F+1E, 3 guards green by design), contract matrix 12/12, store additions-only with 44 fingerprints, gates green; verdict PASS, four deviations ruled acceptable
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:04] Step 543: Routing: the W7.1 commit to the GitHub Steward by packet (route mode) - the resolver, the tests and the backfilled store plus the knowledge tail, no push
+  - goal: Land the accepted citation resolver on dev locally, carrying the knowledge tail
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 40, then the compaction sequence and the W7.2 decision with the owner
 
 
 
