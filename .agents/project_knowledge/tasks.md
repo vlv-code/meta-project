@@ -179,11 +179,11 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 40, then the compaction sequence and the W7.2 decision with the owner
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 14:13] Step 544: A40 W7.1 commit leg - 145bbf5 (the citation resolver trio) + 4ae4dcc (the knowledge tail) landed locally, no push
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:16] **Assignment 41:** W7 bridge: the compaction apply under the owner's confirmation and the DL-27/28 rebind (fingerprint a1091d1ae7fb07fe)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:16] **Assignment 41:** W7 bridge: the compaction apply under the owner's confirmation and the DL-27/28 rebind (fingerprint a1091d1ae7fb07fe)
   - plan: docs/decisions_and_roadmap.md
   - mode: route
-  - status: open — 6 of 8 tasks closed
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:16] Step 545: Compaction apply under the owner's confirmation (fingerprint a1091d1ae7fb07fe) and the DL-27/28 rebind - 20 observation rows archived (11 kept: 10 plus one pinned), 26 ledger units rotated (A38-A40 kept, the ag-main A26 unit archived per the owner's word), --check showed exactly the three predicted MOVED parts, --rebind relocated them, --check FRESH=44 rc 0
+  - status: closed — 9 of 9 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:16] Step 545: Compaction apply under the owner's confirmation (fingerprint a1091d1ae7fb07fe) and the DL-27/28 rebind - 20 observation rows archived (11 kept: 10 plus one pinned), 26 ledger units rotated (A38-A40 kept, the ag-main A26 unit archived per the owner's word), --check showed exactly the three predicted MOVED parts, --rebind relocated them, --check FRESH=44 rc 0
   - goal: Land the W6 gate's first real apply and prove the resolver's relocation path on the predicted failure
   - decided: n/a
   - done: n/a
@@ -215,12 +215,55 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Wait for the verdict (watcher plus WaitSessions), egress cross-check, then the Steward leg: three commits (lock fix, compaction, sanction), the push and CI; then close Assignment 41 and start W7.2
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 14:41] Step 551: A41 independent acceptance of the observational-source lock family fix - red replayed exact, six pins red-without-helper/green-with, glob traps hold, gates green; verdict PASS
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:41] Step 552: Routing: the A41 commit leg to the GitHub Steward by packet (route mode) - the lock fix, the compaction and rebind, the fresh sanction, then the push of seven commits and CI
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:41] Step 552: Routing: the A41 commit leg to the GitHub Steward by packet (route mode) - the lock fix, the compaction and rebind, the fresh sanction, then the push of seven commits and CI
   - goal: Land the whole bridge locally and push it on the owner's word with CI verified
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 41, then W7.2 (Assignment 42)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 16:33] Step 553: A41 commit leg resumed - 94de9d1 (the lock fix) + b7309f1 (the compaction and rebind) + 0b15a03 (the fresh sanction) committed; dev pushed e0285d4..0b15a03; CI and sync-dist green
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 16:37] **Assignment 42:** Assignment 42: W7.2 - observation record IDs [OBS-NNNN] in record_obs.py, ID citations for DL-27/28 in the matrix resolver, one-time backfill under owner confirmation, and the stale-comment one-liner
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: open — 11 of 12 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 16:37] Step 554: Routing: W7.2 leg 1 to the Lead Developer by packet (route mode) - observation IDs, resolver ID citations, backfill dry-run; STOP before apply
+  - goal: W7.2 implementation leg 1: record_obs.py IDs, resolver ID-citation mode, backfill dry-run only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Owner confirmation of the backfill dry-run, then leg 2 (apply + DL-27/28 switch to IDs), Guardian acceptance, Steward commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 17:07] Step 555: W7.2 leg 1: observation IDs, resolver ID citations, backfill dry-run captured — STOPPED before apply
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:09] Step 556: Adjudication: W7.2 leg-1 rulings and the egress cross-check
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:13] Step 557: Routing: W7.2 leg 2 to the Lead Developer by packet (route mode) - the owner's Apply now confirmed the backfill; apply + DL-27/28 switch to ID citations + FRESH=44
+  - goal: Leg 2: backfill apply under the owner's confirmation, then the DL-27/28 citation switch and the live FRESH check
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, then the Guardian acceptance packet, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 17:21] Step 558: W7.2 leg 2: apply + the DL-27/28 ID switch complete — FRESH=44 rc 0; gates 31 green, matrix/battery red on the single diagnosed range-lock parse (guard proposed)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:23] Step 559: Adjudication: the range-lock guard for the OBS-NNNN citation form is ACCEPTED as proposed; no new tests required
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:23] Step 560: Routing: W7.2 leg 3 to the Lead Developer by packet (route mode) - the ruled two-line range-lock guard and the green gates
+  - goal: Apply the ACCEPTED guard to tests/test_matrix_assemble.py and return the battery to green
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, then the Guardian acceptance packet over the whole W7.2 change set, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 17:30] Step 561: W7.2 leg 3: the ruled range-lock guard applied as proposed — all three gates green (73/73, 1993/397 0F/0E, boundary 14 files rc 0)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:31] Step 562: Routing: the W7.2 acceptance to the Quality Guardian by packet (route mode) - the whole wave over HEAD 0b15a03, read-only
+  - goal: Independent acceptance of the complete W7.2 change set before the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On PASS: the knowledge tail (architecture sentences, roadmap status) and the Steward commit leg; push separately on the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 17:39] Step 563: W7.2 whole-wave independent acceptance - all reds replayed exact, backfill byte-proven (174 ids in place), 16 probes green, gates exact (31/73/1993/14); verdict PASS, all seven ruling targets acceptable
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:47] Step 564: Knowledge tail: the W7.2 sentences placed (DL-32), the range-lock lesson recorded as OBS-0175, the battery re-run green
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:47] Step 565: Routing: the W7.2 commit leg to the GitHub Steward by packet (route mode) - three local commits, no push (the owner's word is separate)
+  - goal: The three-commit landing of the accepted W7.2 wave
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the commits, the owner's push word, then Assignment 42 closure
 
 
 
