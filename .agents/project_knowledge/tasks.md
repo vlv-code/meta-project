@@ -193,10 +193,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Egress cross-check of the push and CI, then the Assignment 44 closure
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 21:36] Step 586: A44 compaction push leg - dev pushed dbd31e5..36c46c0 (the single commit) under the owner's word; CI 50637300985 success; sync-dist correctly not triggered (paths-ignore), main unchanged
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:39] **Assignment 45:** Assignment 45: the aliasing fix - compact_memory.py write-target validation (the weak_spots follow-up of 2026-12-20, should-fix): RED first, the STALE_INPUT refusal, nothing replaced
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:39] **Assignment 45:** Assignment 45: the aliasing fix - compact_memory.py write-target validation (the weak_spots follow-up of 2026-12-20, should-fix): RED first, the STALE_INPUT refusal, nothing replaced
   - plan: .agents/project_knowledge/weak_spots.md
   - mode: route
-  - status: open — 6 of 7 tasks closed
+  - status: closed — 9 of 9 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:39] Step 587: Routing: the aliasing fix to the Lead Developer by packet (route mode) - RED first on the live reproduction, then the pre-write validation
   - goal: The should-fix of the silent chunk loss under rc 0
   - decided: n/a
@@ -217,13 +217,67 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: route the Steward commit leg
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:10] Step 592: route the A45 commit leg to the GitHub Steward (two commits - fix then tail, no push)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:10] Step 592: route the A45 commit leg to the GitHub Steward (two commits - fix then tail, no push)
   - goal: the Steward commits the aliasing fix and the knowledge tail in two conventional commits, the four dirty rows riding the tail commit, the ag-main profile never staged
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: egress cross-check the commit report, then the owner's push word
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 23:23] Step 593: A45 commit leg - gates green (battery 2021 rc 0, boundary 10 files rc 0, ag-main grep 0); the fix + the tail commit in two local commits, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:24] Step 594: route the A45 push leg to the GitHub Steward (git push origin dev, 36c46c0..0ff130e, owner's word received)
+  - goal: origin/dev carries the fix + tail; CI and sync-dist green; the resulting main SHA reported
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close Assignment 45 and launch W8
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 23:36] Step 595: A45 push leg - dev pushed 36c46c0..0ff130e (the fix + the tail) under the owner's word; CI 50650199847 + sync-dist 50650199719 both success; main -> 0846647
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:37] **Assignment 46:** Assignment 46: W8 lane W8.2 - the handoff queue addressed to the installation, not to the role (two installations of one role; roadmap 12.7 W8 item 2)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: open — 6 of 7 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:37] Step 596: route the W8.2 implementation leg to the Lead Developer (RED-first)
+  - goal: the installation-addressed handoff queue lands RED-first with the roadmap's named test, backward-compatible with the live relay
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 23:52] Step 597: W8.2 implementation leg - the handoff queue addressed to the installation: RED-first, --to-actor/--actor addressing, the named two-installation test
+  - goal: Implement the W8.2 fix clauses RED-first in scripts/handoff_channel.py with the named test in tests/test_handoff_channel.py
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Gates, ledger done, report packet to the dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:53] Step 598: route the W8.2 acceptance to the Quality Guardian (read-only, the 15 pins and the named two-installation test)
+  - goal: an independent verdict on the installation-addressed handoff queue: the red replayed, the pins as contracts, the design adjudication reviewed, the blast-radius map verified
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on PASS - the A46 knowledge tail, the Steward commit leg, the checkpoint report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 23:55] Step 599: A46 W8.2 installation-addressing acceptance - red replay, 15 pin contracts, blast radius, gates
+  - goal: Independent read-only acceptance of the A46 W8.2 installation-addressed handoff queue: red replay, 15 pin contracts, blast radius, gates
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the A46 acceptance batteries, then close this step and send the verdict packet — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:13] Step 600: A46 knowledge tail - the W8.2 entry RESOLVED with the design adjudication and the naming deferral, the architecture addressing sentence
+  - goal: the weak_spots entry carries the fix, the independent ACCEPT and the deferred naming; the architecture entry names --to-actor/--actor
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: battery re-run on the tail tree, then the Steward commit leg
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:18] Step 601: route the A46 commit leg to the GitHub Steward (two commits - fix then tail, NO push, batched at W8 close)
+  - goal: the Steward commits the installation-addressed relay and the knowledge tail in two conventional commits, the dirty rows riding the tail commit, the ag-main profile never staged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the commit report, then the checkpoint report to the owner and the A47 launch
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 00:24] Step 602: A46 commit leg - the installation-addressed handoff queue + the knowledge tail, two local commits, no push
+  - goal: commit the W8.2 fix pair and the knowledge tail per the packet split; gates green; egress = the ag-main profile only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: stage + commit per the split; the SHAs and numbers go to the report packet
 
 
 
