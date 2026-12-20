@@ -6,6 +6,7 @@ Verifies observation table rotation, task completion archiving, dry-run mode, an
 import ast
 import contextlib
 from datetime import datetime
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -1084,6 +1085,220 @@ class TestCompactMemoryCLI(unittest.TestCase):
             with self.assertRaises(TypeError):
                 with compact_memory.file_lock(lock_path, cleanup=True):
                     pass
+
+
+class TestWriteTargetValidation(unittest.TestCase):
+    """Assignment 45 (the weak_spots should-fix): an input named exactly
+    like an archive target of its own plan puts the SAME path twice in the
+    plan's write list — the archive append and the primary replace land on
+    one path, the fixed-order replaces let the primary's replace win, and
+    the chunk is lost under rc 0 (the worst failure mode of the tool). The
+    plan's write targets must be pairwise distinct AND disjoint from the
+    inputs, validated BEFORE any write: collision = STALE_INPUT refusal,
+    nothing replaced, in both modes (rework 1's discipline: an invalid plan
+    is invalid in both modes).
+    Identity is the RESOLVED path. Hard-link identity between an input and
+    an archive target is NOT the same family (rework 2 owns the two
+    inputs) and does not lose data under the fixed write order: the first
+    os.replace breaks the link before the second write lands (verified)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.month = datetime.now().strftime("%Y%m")
+        self.obs_file = self.root / "observations.md"
+        self.obs_file.write_text(SAMPLE_OBSERVATIONS, encoding="utf-8")
+        self.tasks_file = self.root / "tasks.md"
+        self.tasks_file.write_text(SAMPLE_TASKS, encoding="utf-8")
+        self.archive_dir = self.root / "archive"
+        self.archive_dir.mkdir()
+
+    def _run(self, obs=None, tasks=None, extra=()):
+        argv = [
+            "--observations",
+            str(obs) if obs is not None else str(self.obs_file),
+            "--tasks",
+            str(tasks) if tasks is not None else str(self.tasks_file),
+            "--archive-dir", str(self.archive_dir),
+            "--max-observations", "4", "--keep-observations", "2",
+            "--max-completed-tasks", "3", "--keep-completed-tasks", "1",
+        ]
+        # Extra flags only (--dry-run, --expect): both input paths stay
+        # pinned above, so the call-site hygiene scanner (which resolves
+        # the argv assignment statically) sees a safe apply-mode call.
+        argv.extend(extra)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compact_memory.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def _tree_state(self):
+        return {
+            str(p.relative_to(self.root)):
+                hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(self.root.rglob("*")) if p.is_file()
+        }
+
+    def _lock_files(self):
+        return sorted(
+            str(p.relative_to(self.root)) for p in self.root.rglob("*.lock")
+        )
+
+    def _assert_refusal(self, rc, err, target_name, before, after):
+        self.assertEqual(rc, 1, "a colliding plan must refuse with rc 1")
+        self.assertIn("STALE_INPUT", err)
+        self.assertIn(target_name, err, "the refusal must name the target")
+        self.assertEqual(before, after, "the refusal must leave every file byte-identical")
+
+    def test_tasks_input_named_like_its_archive_target_is_refused(self):
+        """Alias form 1: --tasks IS the plan's tasks-archive target — the
+        completed-task chunk used to be archived and then overwritten by
+        the primary's replace on the same path, rc 0."""
+        alias = self.archive_dir / "tasks_archive.md"
+        alias.write_text(SAMPLE_TASKS, encoding="utf-8")
+        before = self._tree_state()
+        rc, _out, err = self._run(tasks=alias)
+        self._assert_refusal(rc, err, "tasks_archive.md", before, self._tree_state())
+        self.assertEqual(self._lock_files(), [], "the refusal precedes any lock")
+
+    def test_observations_input_named_like_its_month_archive_target_is_refused(self):
+        """Alias form 2: --observations IS its month-archive target — the
+        compacted rows used to be archived and then overwritten by the
+        primary's replace on the same path, rc 0."""
+        alias = self.archive_dir / f"observations_{self.month}.md"
+        alias.write_text(SAMPLE_OBSERVATIONS, encoding="utf-8")
+        before = self._tree_state()
+        rc, _out, err = self._run(obs=alias)
+        self._assert_refusal(
+            rc, err, f"observations_{self.month}.md", before, self._tree_state()
+        )
+        self.assertEqual(self._lock_files(), [], "the refusal precedes any lock")
+
+    def test_an_archive_target_named_like_an_input_is_refused(self):
+        """The disjointness clause, not just pairwise distinctness: --tasks
+        named like the OBSERVATIONS archive target. The tasks input holds no
+        completed block, so the tasks half does not rotate and the write
+        list holds only the archive target — pairwise distinct, yet the
+        input file itself would be written by the archive append."""
+        alias = self.archive_dir / f"observations_{self.month}.md"
+        alias.write_text(SAMPLE_OBSERVATIONS, encoding="utf-8")
+        before = self._tree_state()
+        rc, _out, err = self._run(tasks=alias)
+        self._assert_refusal(
+            rc, err, f"observations_{self.month}.md", before, self._tree_state()
+        )
+        self.assertEqual(self._lock_files(), [], "the refusal precedes any lock")
+
+    def test_an_input_named_like_the_other_halves_archive_target_is_refused(self):
+        """The pairwise rule across halves: --tasks named like the
+        OBSERVATIONS archive target with BOTH halves rotating — the obs
+        append and the tasks primary replace land on one path and the
+        observation chunk is lost (the form-1 mechanism, cross-half)."""
+        alias = self.archive_dir / f"observations_{self.month}.md"
+        alias.write_text(SAMPLE_TASKS, encoding="utf-8")
+        before = self._tree_state()
+        rc, _out, err = self._run(tasks=alias)
+        self._assert_refusal(
+            rc, err, f"observations_{self.month}.md", before, self._tree_state()
+        )
+        self.assertEqual(self._lock_files(), [], "the refusal precedes any lock")
+
+    def test_a_colliding_plan_is_refused_in_dry_run_too(self):
+        """The dry-run is the confirmation surface: a plan apply would
+        refuse must not be blessed here. The validation is pure, so the
+        strictly-read-only dry-run guarantee holds (no write, no lock)."""
+        alias = self.archive_dir / "tasks_archive.md"
+        alias.write_text(SAMPLE_TASKS, encoding="utf-8")
+        before = self._tree_state()
+        rc, _out, err = self._run(tasks=alias, extra=["--dry-run"])
+        self._assert_refusal(rc, err, "tasks_archive.md", before, self._tree_state())
+        self.assertEqual(self._lock_files(), [], "dry-run is read-only: no lock either")
+
+    def test_a_colliding_plan_is_refused_before_the_fingerprint_gate(self):
+        """Validity precedes confirmation: a colliding plan carrying a
+        WRONG --expect refuses naming the TARGET, not the fingerprint —
+        the plan is invalid no matter what the confirmation says."""
+        alias = self.archive_dir / "tasks_archive.md"
+        alias.write_text(SAMPLE_TASKS, encoding="utf-8")
+        before = self._tree_state()
+        rc, _out, err = self._run(tasks=alias, extra=["--expect", "0" * 16])
+        self._assert_refusal(rc, err, "tasks_archive.md", before, self._tree_state())
+        self.assertNotIn(
+            "plan fingerprint", err,
+            "the target refusal must precede the fingerprint gate",
+        )
+
+    def test_a_plan_that_turns_colliding_under_the_locks_is_refused(self):
+        """The second validation site: the under-locks re-read can turn a
+        benign first plan into a colliding one (a half that did not rotate
+        then now does), and without --expect no fingerprint gate would
+        notice. The plan that EXECUTES is the plan that was validated;
+        nothing is replaced (the locks release — never unlinked, Lane A —
+        and no archive is founded)."""
+        short_tasks = """# Current and Active Project Tasks
+
+## Active Objective
+- Task: Drift objective
+
+## Execution Plan and Checklist
+- [x] [agent-meta @ 2026-11-01 10:00] Step 1: Alpha completed
+- [x] [agent-meta @ 2026-11-02 10:00] Step 2: Beta completed
+- [ ] [agent-meta @ 2026-11-05 10:00] Step 5: Epsilon in progress
+
+## Delegated Subtasks
+- None
+"""
+        alias = self.archive_dir / "tasks_archive.md"
+        alias.write_text(SAMPLE_TASKS, encoding="utf-8")
+        real_read = compact_memory._read_input
+        tasks_reads = []
+
+        def fake_read(path, label):
+            if label == "tasks":
+                tasks_reads.append(str(path))
+                # First read: 2 completed rows, no tasks rotation. The
+                # under-locks re-read: 4 completed rows, rotation on — the
+                # archive target and the primary are now the same path.
+                return short_tasks if len(tasks_reads) == 1 else SAMPLE_TASKS
+            return real_read(path, label)
+
+        with mock.patch.object(compact_memory, "_read_input", fake_read):
+            rc, _out, err = self._run(tasks=alias)
+        self.assertEqual(rc, 1, "the colliding EXECUTED plan must refuse")
+        self.assertIn("STALE_INPUT", err)
+        self.assertIn("tasks_archive.md", err)
+        self.assertEqual(
+            alias.read_text(encoding="utf-8"), SAMPLE_TASKS,
+            "the archive target must not be replaced",
+        )
+        self.assertEqual(
+            self.obs_file.read_text(encoding="utf-8"), SAMPLE_OBSERVATIONS,
+            "the observations primary must not be replaced either",
+        )
+        self.assertFalse(
+            (self.archive_dir / f"observations_{self.month}.md").exists(),
+            "no archive may be founded by a refused plan",
+        )
+
+    def test_a_legitimate_plan_with_distinct_targets_is_unaffected(self):
+        """The no-false-positive pin: the standard layout rotates exactly
+        as before — the validation refuses collisions and nothing else."""
+        rc, _out, err = self._run()
+        self.assertEqual(rc, 0)
+        self.assertNotIn("STALE_INPUT", err)
+        obs_text = self.obs_file.read_text(encoding="utf-8")
+        self.assertIn("comp6", obs_text)
+        self.assertNotIn("comp1", obs_text)
+        obs_archive = self.archive_dir / f"observations_{self.month}.md"
+        self.assertTrue(obs_archive.is_file())
+        self.assertIn("comp1", obs_archive.read_text(encoding="utf-8"))
+        tasks_archive = self.archive_dir / "tasks_archive.md"
+        self.assertTrue(tasks_archive.is_file())
+        self.assertIn("Alpha completed", tasks_archive.read_text(encoding="utf-8"))
+        tasks_text = self.tasks_file.read_text(encoding="utf-8")
+        self.assertNotIn("Alpha completed", tasks_text)
+        self.assertIn("Epsilon in progress", tasks_text)
 
 
 class TestCheckpointNeverCompacted(unittest.TestCase):
