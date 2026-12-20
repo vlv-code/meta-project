@@ -14,6 +14,15 @@ stderr the refusal, the repo's CLI idiom. W7.1 adds the citation resolver:
 alone, atomically (a temp file beside it, then the replace), and never any
 cited document. Zero dependencies (stdlib only); Python 3.10+.
 
+W7.2 leg 1 (packet h-7dd04cb37ce4) adds the ID-citation mode: a part of
+the form ``OBS-NNNN`` (bare, inside the comma-separated lines list) cites
+an observation record BY ID - the check resolves it to its row (the cited
+file first, then the month-archive family in name order) and classifies
+the resolved row under the same fingerprint normalization; an id in no
+observational source fails loud and named (``ID_UNKNOWN``), a collision
+fails ``ID_AMBIGUOUS``, and relocation is inherent for ids (a row the
+compaction rotated into an archive still resolves and stays ``FRESH``).
+
 The blocks hold references, not copies: every block carries its owner, its
 revision and its sources, and exceptions and prohibitions travel with their
 conditions inside the block text (roadmap 12.2). The assembly is additive -
@@ -26,6 +35,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -44,6 +54,12 @@ GONE_REMEDY = (
     "review the block, bump its revision, drop the stale fingerprints of "
     "that part, run --bind again"
 )
+# W7.2 leg 1 (packet h-7dd04cb37ce4, item 3): the ID-citation mode. A part
+# of the form OBS-NNNN (bare, four or more digits) cites an observation
+# record by id; the two id classes join the summary ONLY when non-zero, so
+# a store without id citations keeps the six-key summary shape W7.1 locked.
+_OBS_ID_PART_RE = re.compile(r"^OBS-(\d{4,})$")
+_OBS_ARCHIVE_GLOB = "observations_*.md"
 
 
 def _is_full_hex(value: Any) -> bool:
@@ -434,6 +450,105 @@ def _find_fingerprint(lines: List[str], fp: str, count: int) -> List[Tuple[int, 
     return hits
 
 
+def _parse_id_part(spec: str) -> Optional[int]:
+    """The number of an ID part (bare OBS-NNNN, four or more digits); None
+    when the part is not an ID citation."""
+    match = _OBS_ID_PART_RE.match(spec)
+    return int(match.group(1)) if match else None
+
+
+def _find_id_places(repo_root: Path, cited_rel: str,
+                    number: int) -> List[Tuple[str, int]]:
+    """Every place carrying [OBS-NNNN] for the cited number: the cited file
+    first, then — for a cited path under the knowledge root — the month
+    archive family in name order (the W7.1 MOVED-search rule, narrowed to
+    the observations glob). The cited file is never double-counted when it
+    is itself an archive member. Each place is (repo-relative path, 1-based
+    line number)."""
+    literal = f"[OBS-{number:04d}]"
+    places: List[Tuple[str, int]] = []
+    cited = repo_root / cited_rel
+    if cited.is_file():
+        cited_text = _read_source_text(cited)
+        if cited_text is not None:
+            for line_no, line in enumerate(cited_text.splitlines(), 1):
+                if literal in line:
+                    places.append((cited_rel.replace("\\", "/"), line_no))
+    cited_norm = cited_rel.replace("\\", "/")
+    if cited_norm.startswith(ARCHIVE_ROOT_REL):
+        archive_dir = repo_root / ".agents" / "project_knowledge" / "archive"
+        if archive_dir.is_dir():
+            for md_file in sorted(archive_dir.glob(_OBS_ARCHIVE_GLOB)):
+                md_rel = md_file.relative_to(repo_root).as_posix()
+                if md_rel == cited_norm:
+                    continue  # the cited file was already searched
+                md_text = _read_source_text(md_file)
+                if md_text is None:
+                    continue
+                for line_no, line in enumerate(md_text.splitlines(), 1):
+                    if literal in line:
+                        places.append((md_rel, line_no))
+    return places
+
+
+def _classify_id_part(block_id: str, path_rel: str, spec: str,
+                      number: int, fingerprint: Optional[str],
+                      repo_root: Path) -> dict:
+    """The classification of one ID part: resolve the id to its row(s),
+    then classify the resolved row under the W7.1 vocabulary — no place at
+    all: ID_UNKNOWN (the loud named failure); several places: ID_AMBIGUOUS
+    (the collision); one place: UNBOUND without a fingerprint, FRESH when
+    the row hashes to the stored fingerprint (the same normalization over
+    the RESOLVED row content), GONE when it does not (the content drifted
+    under the id). Relocation is inherent: the place may differ from the
+    cited path whenever the compaction rotated the row — still FRESH, with
+    the resolved place reported."""
+    places = _find_id_places(repo_root, path_rel, number)
+    if not places:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint, "ID_UNKNOWN",
+            reason=(
+                f"no observation source carries the id {spec} (searched the "
+                "cited file and the month archive family)"
+            ),
+        )
+    if len(places) > 1:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint,
+            "ID_AMBIGUOUS",
+            places=[{"path": p, "start": n, "end": n} for p, n in places],
+            reason=f"{len(places)} places carry the id {spec}",
+        )
+    loc_path, line_no = places[0]
+    location = {"path": loc_path, "start": line_no, "end": line_no}
+    if fingerprint is None:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, None, "UNBOUND",
+            location=location, reason="no fingerprint for the part",
+        )
+    text = _read_source_text(repo_root / loc_path)
+    lines = text.splitlines() if text is not None else []
+    row = lines[line_no - 1] if 1 <= line_no <= len(lines) else None
+    if row is None:  # defensive: the row vanished between search and read
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint, "ID_UNKNOWN",
+            location=location,
+            reason=(
+                f"the resolved row at {_format_loc(location)} vanished"
+            ),
+        )
+    if _fingerprint(row.rstrip(" \t")) == fingerprint:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint, "FRESH",
+            location=location,
+        )
+    return _check_entry(
+        block_id, path_rel, spec, None, None, fingerprint, "GONE",
+        location=location,
+        reason="the resolved row no longer hashes to the stored fingerprint",
+    )
+
+
 def _check_entry(block_id: str, path: str, part: Optional[str],
                  start: Optional[int], end: Optional[int],
                  fingerprint: Optional[str], classification: str,
@@ -458,7 +573,9 @@ def _classify_source(block_id: str, source: Dict[str, Any],
     cited file first (every window of the same line count), then, for a
     cited path under the knowledge root, every *.md of the archive family
     in name order. One place -> MOVED with the place; two or more ->
-    AMBIGUOUS; none -> GONE."""
+    AMBIGUOUS; none -> GONE. An ID part (OBS-NNNN, W7.2 leg 1) is
+    classified by _classify_id_part instead — its resolution is independent
+    of the cited file's existence."""
     path_rel = source["path"]
     entries: List[dict] = []
 
@@ -475,23 +592,29 @@ def _classify_source(block_id: str, source: Dict[str, Any],
     parts = _parts_of(source["lines"])
     fingerprints = source.get("fingerprints") or []
     text = _read_source_text(repo_root / path_rel)
-    if text is None:
-        for i, spec in enumerate(part_specs):
-            entries.append(_check_entry(
-                block_id, path_rel, spec, None, None,
-                fingerprints[i].lower() if i < len(fingerprints) else None,
-                "OUT_OF_RANGE",
-                reason="the source file is missing",
-            ))
-        return entries
-    lines = text.splitlines()
+    lines = text.splitlines() if text is not None else None
 
-    for i, (spec, (start, end)) in enumerate(zip(part_specs, parts)):
+    for i, spec in enumerate(part_specs):
         fp = (
             fingerprints[i].lower()
             if i < len(fingerprints) and _is_full_hex(fingerprints[i])
             else None
         )
+        # W7.2 leg 1: an ID part resolves on its own — a missing cited file
+        # does not kill it (the archive family still carries the search),
+        # the relocation-inherent design.
+        id_number = _parse_id_part(spec)
+        if id_number is not None:
+            entries.append(_classify_id_part(
+                block_id, path_rel, spec, id_number, fp, repo_root))
+            continue
+        if lines is None:
+            entries.append(_check_entry(
+                block_id, path_rel, spec, None, None, fp, "OUT_OF_RANGE",
+                reason="the source file is missing",
+            ))
+            continue
+        start, end = parts[i]
         if start is None or end is None:
             entries.append(_check_entry(
                 block_id, path_rel, spec, None, None, fp, "OUT_OF_RANGE",
@@ -584,7 +707,14 @@ def _classify_store(store: Dict[str, Any], repo_root: Path) -> List[dict]:
 def _summary_counts(parts: List[dict]) -> Dict[str, int]:
     counts = {name: 0 for name in SUMMARY_CLASSES}
     for entry in parts:
-        counts[entry["classification"]] += 1
+        classification = entry["classification"]
+        if classification in counts:
+            counts[classification] += 1
+        else:
+            # W7.2: the id classes join the summary only when non-zero —
+            # a store without id citations keeps the six-key summary shape
+            # W7.1 locked.
+            counts[classification] = 1
     return counts
 
 
@@ -624,14 +754,25 @@ def _print_check(parts: List[dict], as_json: bool) -> None:
             print(f"[{entry['block']}] {label} AMBIGUOUS "
                   f"({len(entry['places'])} places: {rendered})")
         elif cls == "GONE":
-            print(f"[{entry['block']}] {label} GONE (not found anywhere)")
+            # the reason carries the W7.1 wording ("not found anywhere")
+            # for line parts and the drift wording for id parts
+            print(f"[{entry['block']}] {label} GONE ({entry['reason']})")
         elif cls == "UNBOUND":
             print(f"[{entry['block']}] {label} UNBOUND (no fingerprint)")
+        elif cls == "ID_UNKNOWN":
+            print(f"[{entry['block']}] {label} ID_UNKNOWN ({entry['reason']})")
+        elif cls == "ID_AMBIGUOUS":
+            rendered = ", ".join(_format_loc(p) for p in entry["places"])
+            print(f"[{entry['block']}] {label} ID_AMBIGUOUS "
+                  f"({len(entry['places'])} places: {rendered})")
         elif cls == "OUT_OF_RANGE":
             print(f"[{entry['block']}] {label} OUT_OF_RANGE ({entry['reason']})")
         else:
             print(f"[{entry['block']}] {label} FRESH")
-    print("summary: " + " ".join(f"{name}={counts[name]}" for name in SUMMARY_CLASSES))
+    names = list(SUMMARY_CLASSES) + [
+        name for name in counts if name not in SUMMARY_CLASSES
+    ]
+    print("summary: " + " ".join(f"{name}={counts[name]}" for name in names))
     if counts["GONE"]:
         print(f"remedy (GONE): {GONE_REMEDY}")
 
@@ -664,21 +805,33 @@ def _cmd_bind(store_path: Path, repo_root: Path) -> int:
     """--bind: the backfill — the first of the two writers. Computes and
     writes the fingerprints of every UNBOUND part; never overwrites an
     existing fingerprint (a changed source takes the review path of GONE);
-    refuses, writing nothing, when any part is OUT_OF_RANGE."""
+    refuses, writing nothing, when any part is OUT_OF_RANGE. W7.2: an ID
+    part binds from its RESOLVED row (the same normalization); an
+    unresolvable ID part (ID_UNKNOWN / ID_AMBIGUOUS) refuses the whole
+    bind writing nothing."""
     try:
         raw = _load_raw_store(store_path)
         store = _parse_raw(raw, store_path)
     except MatrixUnreadable as exc:
         return _refuse("MATRIX_UNREADABLE", str(exc))
     parts = _classify_store(store, repo_root)
-    stale = [p for p in parts if p["classification"] == "OUT_OF_RANGE"]
+    stale = [p for p in parts
+             if p["classification"] in ("OUT_OF_RANGE", "ID_UNKNOWN",
+                                        "ID_AMBIGUOUS")]
     if stale:
         named = ", ".join(
             f"[{p['block']}] {p['path']}:{p['part']}" for p in stale
         )
+        kinds = sorted({p["classification"] for p in stale})
+        # the W7.1 wording stays byte-identical for a store whose stale
+        # parts are all OUT_OF_RANGE; id classes join the naming
+        kinds_text = (
+            "OUT_OF_RANGE" if kinds == ["OUT_OF_RANGE"]
+            else ", ".join(kinds)
+        )
         return _refuse(
             "MATRIX_REFUSED",
-            f"cannot bind: {len(stale)} cited part(s) are OUT_OF_RANGE "
+            f"cannot bind: {len(stale)} cited part(s) are {kinds_text} "
             f"({named}); resolve them first — bind writes nothing",
         )
     bound = 0
@@ -691,7 +844,37 @@ def _cmd_bind(store_path: Path, repo_root: Path) -> int:
             text = _read_source_text(repo_root / source["path"])
             lines = text.splitlines() if text is not None else []
             fingerprints: List[str] = []
-            for start, end in _parts_of(source["lines"]):
+            part_specs = [p.strip() for p in source["lines"].split(",")]
+            for spec, (start, end) in zip(
+                part_specs, _parts_of(source["lines"])
+            ):
+                # W7.2 leg 1: an id part binds from its RESOLVED row — the
+                # same normalization over the row content
+                id_number = _parse_id_part(spec)
+                if id_number is not None:
+                    places = _find_id_places(repo_root, source["path"],
+                                             id_number)
+                    if len(places) != 1:
+                        return _refuse(  # unreachable: refused above
+                            "MATRIX_REFUSED",
+                            f"cannot bind {source['path']}: the id part "
+                            f"{spec} resolves to {len(places)} place(s)",
+                        )
+                    loc_path, line_no = places[0]
+                    row_text = _read_source_text(repo_root / loc_path)
+                    row_lines = (
+                        row_text.splitlines() if row_text is not None else []
+                    )
+                    if line_no > len(row_lines):
+                        return _refuse(
+                            "MATRIX_REFUSED",
+                            f"cannot bind {source['path']}: the id part "
+                            f"{spec} has no row to hash",
+                        )
+                    fingerprints.append(
+                        _fingerprint(row_lines[line_no - 1].rstrip(" \t"))
+                    )
+                    continue
                 if start is None or end is None:
                     return _refuse(  # unreachable: OUT_OF_RANGE refused above
                         "MATRIX_REFUSED",
@@ -722,7 +905,9 @@ def _cmd_rebind(store_path: Path, repo_root: Path) -> int:
     fragment is identical by definition), only path and lines change. It
     refuses, writing nothing, when ANY part is GONE, AMBIGUOUS, UNBOUND or
     OUT_OF_RANGE, and when the parts of one source would end up in two
-    files (split that source by hand)."""
+    files (split that source by hand). W7.2: ID parts pass a rebind
+    untouched (relocation is inherent for them — the resolution search IS
+    the relocation handling) and never join the split check."""
     try:
         raw = _load_raw_store(store_path)
         store = _parse_raw(raw, store_path)
@@ -746,10 +931,22 @@ def _cmd_rebind(store_path: Path, repo_root: Path) -> int:
             f"[{e['block']}] {e['path']}:{e['part']} {e['classification']}"
             for e in red
         )
+        # the W7.1 wording stays byte-identical for a store whose red parts
+        # carry no id class; the id classes join the naming
+        kinds_text = "GONE, AMBIGUOUS, UNBOUND or OUT_OF_RANGE"
+        id_classes = sorted(
+            {e["classification"] for e in red}
+            & {"ID_UNKNOWN", "ID_AMBIGUOUS"}
+        )
+        if id_classes:
+            kinds_text = (
+                "GONE, AMBIGUOUS, UNBOUND, OUT_OF_RANGE, "
+                + ", ".join(id_classes)
+            )
         return _refuse(
             "MATRIX_REFUSED",
-            f"cannot rebind: {len(red)} part(s) are GONE, AMBIGUOUS, UNBOUND "
-            f"or OUT_OF_RANGE ({named}); rebind relocates pure moves only — "
+            f"cannot rebind: {len(red)} part(s) are {kinds_text} "
+            f"({named}); rebind relocates pure moves only — "
             "nothing was written",
         )
 
@@ -764,7 +961,11 @@ def _cmd_rebind(store_path: Path, repo_root: Path) -> int:
         for entry in entries:
             if entry["classification"] == "FRESH":
                 new_parts.append(entry["part"])
-                new_paths.add(source["path"])
+                if entry["start"] is not None:
+                    # a line part pins the source to its cited path; an ID
+                    # part does not — relocation is inherent for ids, so an
+                    # id part never joins the split check
+                    new_paths.add(source["path"])
             else:
                 loc = entry["location"]
                 new_parts.append(
@@ -835,22 +1036,27 @@ def main(argv: Optional[List[str]] = None) -> int:
     resolver.add_argument("--check", action="store_true",
                           help="Read-only freshness lock: classify every "
                                "cited part (FRESH / MOVED / AMBIGUOUS / GONE "
-                               "/ UNBOUND / OUT_OF_RANGE), one line per part "
-                               "plus the summary; exit 0 only when every "
-                               "part is FRESH, else 2 (an unreadable store "
-                               "stays 1). Writes nothing.")
+                               "/ UNBOUND / OUT_OF_RANGE — plus ID_UNKNOWN / "
+                               "ID_AMBIGUOUS for OBS-NNNN id citations), one "
+                               "line per part plus the summary; exit 0 only "
+                               "when every part is FRESH, else 2 (an "
+                               "unreadable store stays 1). Writes nothing.")
     resolver.add_argument("--bind", action="store_true",
                           help="Backfill (writer 1): compute and write the "
-                               "fingerprints of every UNBOUND part; refuses "
-                               "an OUT_OF_RANGE part writing nothing; never "
-                               "overwrites an existing fingerprint; sets "
-                               "schema_version 1.1.0")
+                               "fingerprints of every UNBOUND part (an id "
+                               "part binds from its resolved row); refuses "
+                               "an OUT_OF_RANGE or unresolvable id part "
+                               "writing nothing; never overwrites an "
+                               "existing fingerprint; sets schema_version "
+                               "1.1.0")
     resolver.add_argument("--rebind", action="store_true",
                           help="Relocate (writer 2): move the MOVED parts to "
                                "their found places (path and lines; the "
-                               "fingerprint is unchanged by a relocation); "
-                               "refuses GONE / AMBIGUOUS / UNBOUND / "
-                               "OUT_OF_RANGE and splits across two files, "
+                               "fingerprint is unchanged by a relocation; id "
+                               "parts pass through untouched — relocation is "
+                               "inherent for them); refuses GONE / AMBIGUOUS "
+                               "/ UNBOUND / OUT_OF_RANGE / ID_UNKNOWN / "
+                               "ID_AMBIGUOUS and splits across two files, "
                                "writing nothing")
     args = parser.parse_args(argv)
 
