@@ -627,10 +627,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - status: closed — 1 of 1 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:36] Step 516: Restructure W7 in roadmap 12.7 into the three stable-ID iterations and align the matrix weak-spot entry
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:39] **Assignment 38:** W6: the rotation confirmation covers the whole operation (R1) - both plans before the first write, one fingerprint, the expect gate before any write, convergence for the observations half
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:39] **Assignment 38:** W6: the rotation confirmation covers the whole operation (R1) - both plans before the first write, one fingerprint, the expect gate before any write, convergence for the observations half
   - plan: docs/decisions_and_roadmap.md
   - mode: route
-  - status: open — 12 of 13 tasks closed
+  - status: closed — 14 of 14 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 01:39] Step 517: W6 RED - the full-operation gate tests (wrong expect leaves observations and archive byte-identical, observation-only change, month change, retention change, unreadable tasks, convergence without duplicates, re-apply no-op, coverage named)
   - goal: the contracts of roadmap 12.7 W6 written red before any implementation exists
   - decided: tests live in a new class of tests/test_compact_memory.py; every call pins both input paths (the call-site hygiene lock)
@@ -693,12 +693,50 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: Wait for the verdict (watcher plus WaitSessions), egress cross-check, then the Steward commit packet
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 04:07] Step 528: W6 re-acceptance of rework 1 and 2 - finding 1 closed; identity matrix 13/13, RED replay per-guard, gates green; verdict PASS
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 04:09] Step 529: Routing: W6 commit to the GitHub Steward by packet (route mode) - two local commits, the ag-main Assignment 26 rows stay unstaged, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 04:09] Step 529: Routing: W6 commit to the GitHub Steward by packet (route mode) - two local commits, the ag-main Assignment 26 rows stay unstaged, no push
   - goal: Land W6 on dev locally: the code commit with its Decision-RTL and the knowledge tail, without touching another installation's uncommitted rows
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 38, report to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 04:22] Step 530: A38 W6 commit leg - 5f7bac7 (the W6 code) + e0285d4 (the knowledge tail) landed locally; the ag-main Assignment 26 closure stays unstaged; no push, no tag, no release
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 12:40] **Assignment 39:** W6 aftercare: the dev push of the five local commits and the hook installer fix - a stale dispatcher hook is refreshed by --install-hook (Red Zone edit confirmed by the owner)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: open — 6 of 7 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 12:40] Step 531: Routing: the dev push to the GitHub Steward by packet (route mode) - five commits, a plain push, CI verified
+  - goal: Land the accepted W6 work on origin/dev on the owner's word and know the CI verdict
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, then the hook installer fix by packet to the Lead Developer
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 12:49] Step 532: A39 push leg - dev pushed 2223f4d..e0285d4 (the five commits), both triggered runs green, no deviations
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 12:51] Step 533: Routing: the hook installer fix to the Lead Developer by packet (route mode) - a marked hook is refreshed when it differs from the current template, RED first (Red Zone, owner-confirmed)
+  - goal: Make the inspector's stale-hook advisory true: --install-hook refreshes an older dispatcher hook instead of answering already-configured on the marker alone
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, then the Guardian acceptance, then the Steward commit carrying the uncommitted zc tail
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 12:52] Step 534: A39: hook installer refreshes a stale dispatcher hook (Red Zone, owner-confirmed) - samefile-free content comparison + meta-stale preservation, RED first
+  - goal: install_git_hook and its docstring only (Red Zone) plus tests/test_check_boundaries.py: a marked hook whose content differs from DISPATCHER_TEMPLATE after line-ending normalization is refreshed in place (exec bit kept, stale content preserved once to pre-commit.meta-stale, message names it), a current marked hook stays a byte- and mtime-identical no-op, legacy-meta companion untouched by refresh, unmarked hooks keep today's behavior; gates: pattern run, full battery, boundary --diff HEAD --allow-red-zone
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED captured on current code (expected: already configured, equality and meta-stale assertions fail), then the in-function fix, then GREEN and the three gates, then step close + report + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 13:02] Step 535: Routing: the hook installer fix acceptance to the Quality Guardian by packet (route mode) - RED replay, the contract matrix, rulings on the two disclosures
+  - goal: Close the hook installer finding with an independent verdict before the Steward commits it
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the verdict (watcher plus WaitSessions), egress cross-check, flip the weak_spots entry to RESOLVED, then the Steward commit packet carrying the hook files and the knowledge tail
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 13:10] Step 536: A39 independent acceptance of the hook installer fix - RED replay 3 of 4 exact, contract matrix 12/12 incl. the live inspector, gates green; verdict PASS (one note)
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 13:11] Step 537: Routing: the hook installer commit to the GitHub Steward by packet (route mode) - the code commit with its Decision-RTL and the knowledge tail with the RESOLVED flip, no push
+  - goal: Land the accepted hook fix on dev locally, carrying the uncommitted zc tail, without touching another installation's rows
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 39, then W7.1 (Assignment 40) to the Lead Developer
 
 
 
