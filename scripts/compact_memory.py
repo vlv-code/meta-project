@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.compact_memory import ...)
@@ -1097,6 +1097,99 @@ def _plan_writes(
     return writes, after
 
 
+def _write_targets(
+    plan: dict, archive_dir: Path, obs_path: Path, tasks_path: Path
+) -> List[Tuple[str, Path, bool]]:
+    """The (label, resolved target, is-archive-target) of every file the
+    plan writes — the same target set ``_plan_writes`` produces, minus the
+    interrupted-run convergence skips (they only ever REMOVE a write; a
+    plan is validated on its shape, not on one run's luck). Pure — no
+    reads, no writes — so the dry-run stays strictly read-only and a
+    refusal leaves no trace.
+    """
+    targets: List[Tuple[str, Path, bool]] = []
+    observations = plan["observations"]
+    if observations is not None:
+        targets.append((
+            "the observations archive",
+            (archive_dir / observations["archive_file"]).resolve(),
+            True,
+        ))
+        targets.append(("the observations primary", obs_path.resolve(), False))
+    tasks = plan["tasks"]
+    if tasks is not None:
+        targets.append((
+            "the tasks archive",
+            (archive_dir / tasks["archive_file"]).resolve(),
+            True,
+        ))
+        targets.append(("the tasks primary", tasks_path.resolve(), False))
+    return targets
+
+
+def _check_write_targets(
+    plan: dict, archive_dir: Path, obs_path: Path, tasks_path: Path
+) -> bool:
+    """The plan's write targets are pairwise distinct AND disjoint from the
+    inputs (Assignment 45, the weak_spots should-fix). Channel 1 — the
+    double write: an input named exactly like an archive target of its own
+    plan puts the SAME path twice in ``_plan_writes``' list, the archive
+    append and the primary replace land on one path, the fixed-order
+    replaces let the primary's replace win, and the chunk is lost under
+    rc 0 (the worst failure mode of the tool). Channel 2 — the input
+    write: an archive target that IS an input file is written by the plan
+    even when that input's own half does not rotate (the write list then
+    holds only the archive target — pairwise-distinct, yet the input file
+    is replaced by the append). Refuse BEFORE any write; identity is the
+    RESOLVED path (rework 1's discipline — a relative and an absolute
+    spelling of one path are one path). Hard-link identity between an
+    input and an archive target is NOT probed: it is rework 2's family
+    (which owns the two inputs), and under the fixed write order the first
+    ``os.replace`` breaks the link before the second write lands —
+    verified lossless. Returns False (envelope printed, nothing written)
+    on a collision.
+    """
+    targets = _write_targets(plan, archive_dir, obs_path, tasks_path)
+    # Channel 1: pairwise distinct — the same path twice is the loss.
+    seen: Dict[Path, str] = {}
+    for label, target, _is_archive in targets:
+        if target in seen:
+            sys.stderr.write(_error_envelope(
+                "STALE_INPUT",
+                str(target),
+                "the plan's write targets are not pairwise distinct: "
+                f"{seen[target]} and {label} are one path",
+                "write targets that are pairwise distinct — an input is "
+                "never also an archive target of its own plan",
+                f"{target} would be written twice: the archive append and "
+                "the primary replace land on one path and the primary's "
+                "replace wins, losing the archived chunk",
+                "name the input away from the archive targets (or move "
+                "--archive-dir), then re-run --dry-run and confirm the plan",
+            ) + "\n")
+            return False
+        seen[target] = label
+    # Channel 2: disjoint from the inputs — an archive target that is an
+    # input file would be written while its input half never rotates.
+    inputs = {obs_path.resolve(), tasks_path.resolve()}
+    for label, target, is_archive in targets:
+        if is_archive and target in inputs:
+            sys.stderr.write(_error_envelope(
+                "STALE_INPUT",
+                str(target),
+                f"{label} is one of the input files",
+                "write targets that are pairwise distinct and disjoint "
+                "from the inputs — an input is never also an archive "
+                "target of the plan",
+                f"{target} is both an input and a write target: the "
+                "archive append would land on the input file itself",
+                "name the input away from the archive targets (or move "
+                "--archive-dir), then re-run --dry-run and confirm the plan",
+            ) + "\n")
+            return False
+    return True
+
+
 def _apply(
     plan: dict, archive_dir: Path, obs_path: Path, tasks_path: Path
 ) -> bool:
@@ -1310,6 +1403,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         locations=locations,
     )
 
+    # Assignment 45 (the weak_spots should-fix): the write targets must be
+    # pairwise distinct BEFORE anything is written — here, before the
+    # dry-run branch and before any lock or write. The dry-run is the
+    # confirmation surface: a plan apply would refuse must not be blessed
+    # here (an invalid plan is invalid in both modes — rework 1's
+    # discipline), and the check is pure, so the read-only guarantee
+    # holds. Validity precedes the --expect gate: a colliding plan is
+    # invalid no matter what the confirmation says.
+    if not _check_write_targets(plan, archive_dir, obs_path, tasks_path):
+        return 1
+
     if args.dry_run:
         # Audit §9: --dry-run is strictly read-only — not even a .lock file
         # is created; every lock and every write lives in write mode only.
@@ -1380,6 +1484,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "(the plan already ran, or its inputs changed).\n"
                 )
             return 0
+        # The same validation on the plan that EXECUTES: the under-locks
+        # re-read can turn a benign first plan into a colliding one (a half
+        # that did not rotate then now does), and without --expect no
+        # fingerprint gate would notice. Nothing has been written yet; the
+        # locks release (never unlinked — the Lane A protocol) and the
+        # refusal stands before the confirmation gate.
+        if not _check_write_targets(plan, archive_dir, obs_path, tasks_path):
+            return 1
         if args.expect is not None and plan["fingerprint"] != args.expect:
             sys.stderr.write(_error_envelope(
                 "STALE_INPUT",
