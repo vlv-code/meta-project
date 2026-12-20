@@ -135,6 +135,44 @@ def _wave_u_module():
     return wu
 
 
+# ---------------------------------------------------------------------------
+# A41 (packet h-ea322983eb53): the observational-source lock family. The
+# month archive is the preserved observational history and a W7-carried
+# path by design (--rebind relocated the cited parts exactly as the
+# resolver contract prescribes), so the observational half of the
+# harness-surface lock accepts the FAMILY — the primary OR any
+# archive/observations_*.md — while the weak_spots half stays strict on
+# the primary. The helper answers the whole lock as a question, so the
+# pins can turn its rejections against synthetic sets
+# (TestObservationalSourceLockFamily).
+# ---------------------------------------------------------------------------
+
+OBSERVATIONS_PRIMARY = ".agents/project_knowledge/observations.md"
+WEAK_SPOTS_PRIMARY = ".agents/project_knowledge/weak_spots.md"
+_OBSERVATIONS_ARCHIVE_PREFIX = ".agents/project_knowledge/archive/observations_"
+
+
+def _is_observations_family(path: str) -> bool:
+    """True for the primary observations.md or any month archive of the
+    family (.agents/project_knowledge/archive/observations_*.md)."""
+    return path == OBSERVATIONS_PRIMARY or (
+        path.startswith(_OBSERVATIONS_ARCHIVE_PREFIX) and path.endswith(".md")
+    )
+
+
+def _observational_sources_hold(sources) -> bool:
+    """The observational half of the harness-surface source lock (roadmap
+    12.2), as a question: at least one cited path in the observations
+    family AND the weak_spots primary cited. It REJECTS the code-only set
+    (the failure mode the lock exists for), an observations-family set
+    without weak_spots, and the empty set; it ACCEPTS the pre-apply shape
+    (primary cited) and the post-apply shape (month archive cited)."""
+    return (
+        any(_is_observations_family(path) for path in sources)
+        and WEAK_SPOTS_PRIMARY in sources
+    )
+
+
 class _StoreBuilder:
     """A synthetic block store for the assembler unit tests."""
 
@@ -492,12 +530,109 @@ class LocksDiffHarness(unittest.TestCase):
         # Roadmap 12.2: observations.md and weak_spots.md are first-class
         # sources of the R-blocks - the harness-surface fact class was found
         # only by probes and lives nowhere in the instruction docs.
+        # A41: the expectation moved, not the rebind - the observational
+        # half accepts the FAMILY (the primary OR any month archive, the
+        # preserved observational history a sanctioned --rebind relocated
+        # the cited parts to), the weak_spots half stays strict on the
+        # primary. The helper's rejections are pinned adversarially in
+        # TestObservationalSourceLockFamily.
         sources = {
             s["path"] if isinstance(s, dict) else s
             for e in self.payload["provenance"] for s in e["sources"]
         }
-        self.assertIn(".agents/project_knowledge/observations.md", sources)
-        self.assertIn(".agents/project_knowledge/weak_spots.md", sources)
+        self.assertTrue(
+            _observational_sources_hold(sources),
+            f"the observational sources are missing from the harness-surface "
+            f"provenance union ({len(sources)} paths: {sorted(sources)})",
+        )
+        self.assertIn(WEAK_SPOTS_PRIMARY, sources)
+
+
+class TestObservationalSourceLockFamily(unittest.TestCase):
+    """A41 (packet h-ea322983eb53) pins — the six cases of the
+    observational-source helper's contract, adversarially. REJECT: the
+    empty set, a code-only source set (the failure mode the lock exists
+    for), an observations-family set without weak_spots. ACCEPT: the
+    pre-apply shape (the primary cited), the post-apply shape (the month
+    archive cited) and the family beyond the current month. The two
+    accepted shapes also run through synthetic _StoreBuilder payloads
+    assembled through the CLI, so the union computation from the
+    provenance payload is pinned, not only the predicate."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def _union_through_a_store(self, paths) -> set:
+        """The lock's own union computation over a synthetic store: build,
+        assemble through --json, extract the provenance union."""
+        blocks = [
+            _StoreBuilder.block("DL-90", sources=[
+                {"path": path, "lines": "1-2"} for path in paths
+            ]),
+        ]
+        _StoreBuilder.write(self.root, blocks)
+        res = _run("--json", "--store", str(self.root / "blocks.json"),
+                   repo_root=self.root)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        payload = json.loads(res.stdout)
+        return {
+            s["path"] if isinstance(s, dict) else s
+            for e in payload["provenance"] for s in e["sources"]
+        }
+
+    def test_rejects_the_empty_set(self):
+        self.assertFalse(_observational_sources_hold(set()))
+
+    def test_rejects_a_code_only_source_set(self):
+        # the failure mode the lock exists for: the harness-surface fact
+        # class found only by probes, cited by nothing observational
+        code_only = {
+            "AGENTS.md",
+            "scripts/record_step.py",
+            "skills/relay-handoff/references/dispatcher-loop.md",
+        }
+        self.assertFalse(_observational_sources_hold(code_only))
+
+    def test_rejects_an_observations_family_set_without_weak_spots(self):
+        for sources in (
+            {".agents/project_knowledge/archive/observations_202612.md"},
+            {OBSERVATIONS_PRIMARY},
+            {".agents/project_knowledge/archive/observations_202611.md",
+             OBSERVATIONS_PRIMARY},
+        ):
+            with self.subTest(sources=sorted(sources)):
+                self.assertFalse(_observational_sources_hold(sources))
+
+    def test_accepts_the_pre_apply_shape(self):
+        # direct: the primary cited — the pre-compaction shape
+        primary_shape = {OBSERVATIONS_PRIMARY, WEAK_SPOTS_PRIMARY}
+        self.assertTrue(_observational_sources_hold(primary_shape))
+        # ... and through a synthetic store's assembled provenance union
+        union = self._union_through_a_store(sorted(primary_shape))
+        self.assertEqual(union, primary_shape)
+        self.assertTrue(_observational_sources_hold(union))
+
+    def test_accepts_the_post_apply_shape(self):
+        # direct: the month archive cited — the post-rebind shape
+        archive_shape = {
+            ".agents/project_knowledge/archive/observations_202612.md",
+            WEAK_SPOTS_PRIMARY,
+        }
+        self.assertTrue(_observational_sources_hold(archive_shape))
+        # ... and through a synthetic store's assembled provenance union
+        union = self._union_through_a_store(sorted(archive_shape))
+        self.assertEqual(union, archive_shape)
+        self.assertTrue(_observational_sources_hold(union))
+
+    def test_accepts_the_family_beyond_the_current_month(self):
+        # the family is the glob, not the month: a prior month's archive
+        # satisfies the observational half exactly like the current one
+        self.assertTrue(_observational_sources_hold({
+            ".agents/project_knowledge/archive/observations_202611.md",
+            WEAK_SPOTS_PRIMARY,
+        }))
 
 
 class ConventionsBlocksTest(unittest.TestCase):
