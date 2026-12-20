@@ -614,10 +614,10 @@
       "sources": [
         {
           "path": ".agents/project_knowledge/archive/observations_202612.md",
-          "lines": "115,121",
+          "lines": "OBS-0150,OBS-0156",
           "fingerprints": [
-            "f20b93cff54352f125b13435440ab55779f954249f9f7c3390c5bb53ced2b798",
-            "7d80fc92f885791270596f3bde962ae9557bbb06c2abf0ea8150c316de13c009"
+            "ab61f8c52769fa30bc66fda10eaf807d2fe8832450d58dd51c90303968e8e209",
+            "45834122c82a6aad52638a2386622919b8c706e4454567131df08b02eacb2d24"
           ]
         },
         {
@@ -644,9 +644,9 @@
       "sources": [
         {
           "path": ".agents/project_knowledge/archive/observations_202612.md",
-          "lines": "120",
+          "lines": "OBS-0155",
           "fingerprints": [
-            "e886350445be1f67de1246b3b673869a4dc2a5e2862c68804719960a30f4bd1c"
+            "5846bbd3e1afd40177689fbb6920af4fadf63f2d1770bb8bbee53e62c7539ed5"
           ]
         },
         {
