@@ -23,6 +23,17 @@ observational source fails loud and named (``ID_UNKNOWN``), a collision
 fails ``ID_AMBIGUOUS``, and relocation is inherent for ids (a row the
 compaction rotated into an archive still resolves and stays ``FRESH``).
 
+W7.3 leg 1 (packet h-0493f3caca5b) adds the anchor grammar: a part is a
+line range, an id, a document section anchor ``SEC-<slug>`` (the heading
+text normalized; the fingerprint covers the section), or a code/test
+symbol anchor ``SYM-<dotted name>`` (stdlib ast; the span starts at the
+first decorator line and runs through end_lineno) - each anchor kind
+carrying the optional ``@L<n>`` navigation hint, which never classifies:
+a stale hint never reddens a wave. Unknown sections and symbols fail
+loud and named (``SEC_UNKNOWN`` / ``SYM_UNKNOWN``), duplicates fail
+``SEC_AMBIGUOUS`` / ``SYM_AMBIGUOUS``. No schema bump: the forms live
+inside the opaque part strings.
+
 The blocks hold references, not copies: every block carries its owner, its
 revision and its sources, and exceptions and prohibitions travel with their
 conditions inside the block text (roadmap 12.2). The assembly is additive -
@@ -33,6 +44,7 @@ is free by construction.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import re
@@ -60,6 +72,15 @@ GONE_REMEDY = (
 # a store without id citations keeps the six-key summary shape W7.1 locked.
 _OBS_ID_PART_RE = re.compile(r"^OBS-(\d{4,})$")
 _OBS_ARCHIVE_GLOB = "observations_*.md"
+# W7.3 leg 1 (packet h-0493f3caca5b): the anchor grammar constants. A slug
+# folds the heading text (lowercase; every run of non-alphanumerics to one
+# hyphen, trimmed); a dotted symbol name is one level of nesting at most.
+_SEC_PART_RE = re.compile(r"^SEC-([a-z0-9]+(?:-[a-z0-9]+)*)$")
+_SYM_PART_RE = re.compile(
+    r"^SYM-([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)$")
+_HINT_RE = re.compile(r"^L(\d+)$")
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(\S.*?)\s*$")
+_FENCE_MARK_RE = re.compile(r"^(`{3,}|~{3,})")
 
 
 def _is_full_hex(value: Any) -> bool:
@@ -450,11 +471,124 @@ def _find_fingerprint(lines: List[str], fp: str, count: int) -> List[Tuple[int, 
     return hits
 
 
-def _parse_id_part(spec: str) -> Optional[int]:
-    """The number of an ID part (bare OBS-NNNN, four or more digits); None
-    when the part is not an ID citation."""
-    match = _OBS_ID_PART_RE.match(spec)
-    return int(match.group(1)) if match else None
+def _parse_part(spec: str) -> Tuple[str, Any, Optional[int]]:
+    """The W7.3 part grammar. Returns (kind, value, hint): kind is
+    "line" (value = the (start, end) pair), "id" (value = the number,
+    W7.2), "sec" (value = the slug), "sym" (value = the dotted name), or
+    "bad" (value = the spec as written) for anything the grammar does not
+    carry — a bad part keeps the W7.1 behaviour: (None, None) from
+    _parts_of, OUT_OF_RANGE in the classification, refusal in the writers.
+    The @L<n> navigation hint rides the ANCHOR kinds only: a hint on a
+    line range, or a malformed @ suffix, is bad (loud)."""
+    base, at_sign = spec, None
+    if "@" in spec:
+        base, _, tail = spec.partition("@")
+        hint = _HINT_RE.match(tail)
+        if not hint or not base:
+            return ("bad", spec, None)
+        at_sign = int(hint.group(1))
+    match = _OBS_ID_PART_RE.match(base)
+    if match:
+        return ("id", int(match.group(1)), at_sign)
+    match = _SEC_PART_RE.match(base)
+    if match:
+        return ("sec", match.group(1), at_sign)
+    match = _SYM_PART_RE.match(base)
+    if match:
+        return ("sym", match.group(1), at_sign)
+    try:
+        if "-" in base:
+            head, tail = base.split("-", 1)
+            start, end = int(head), int(tail)
+        else:
+            start = end = int(base)
+    except ValueError:
+        return ("bad", spec, None)
+    if at_sign is not None:
+        # a hint on a line range is outside the grammar (the range IS the
+        # navigation) — loud, never silently dropped
+        return ("bad", spec, None)
+    return ("line", (start, end), at_sign)
+
+
+def _slugify(heading_text: str) -> str:
+    """The section identity: the heading text lowercased, every run of
+    non-alphanumerics folded to one hyphen, trimmed (an em dash and
+    backticks fold like any other punctuation)."""
+    return re.sub(r"[^a-z0-9]+", "-", heading_text.lower()).strip("-")
+
+
+def _document_sections(lines: List[str]) -> List[dict]:
+    """The heading sections of a markdown document, in order: each
+    {level, lineno, slug, start, end} — the span runs from the heading
+    line to the line before the next same-or-higher-level heading, or EOF
+    (an H1 section therefore runs to the end of the document). Fenced
+    code blocks never carry headings: a heading-like line inside a fence
+    is body text."""
+    headings: List[dict] = []
+    in_fence = False
+    fence_mark = ""
+    for idx, line in enumerate(lines, 1):
+        stripped = line.lstrip()
+        fence = _FENCE_MARK_RE.match(stripped)
+        if fence:
+            mark = fence.group(1)[0]
+            if not in_fence:
+                in_fence, fence_mark = True, mark
+            elif mark == fence_mark:
+                in_fence = False
+            continue  # a fence line is never a heading
+        if in_fence:
+            continue
+        heading = _HEADING_RE.match(line)
+        if heading:
+            headings.append({
+                "level": len(heading.group(1)), "lineno": idx,
+                "slug": _slugify(heading.group(2)),
+            })
+    for pos, head in enumerate(headings):
+        end = len(lines)
+        for later in headings[pos + 1:]:
+            if later["level"] <= head["level"]:
+                end = later["lineno"] - 1
+                break
+        head["start"] = head["lineno"]
+        head["end"] = end
+    return headings
+
+
+def _python_symbols(lines: List[str]) -> Optional[dict]:
+    """{dotted name: [(start, end), ...]} for a Python source — the
+    top-level defs, classes and their direct methods (one level of
+    nesting; deeper nesting is outside the grammar and cites as
+    SYM_UNKNOWN). The span of a decorated symbol starts at its FIRST
+    DECORATOR line (ast's node.lineno skips decorators on Python 3.8+ —
+    verified on 3.14) and runs through end_lineno. Several spans under one
+    name are the redefinition the classifier reports ambiguous. None when
+    the text does not parse."""
+    try:
+        tree = ast.parse("\n".join(lines))
+    except (SyntaxError, ValueError):
+        return None
+    symbols: Dict[str, List[Tuple[int, int]]] = {}
+
+    def span_of(node) -> Tuple[int, int]:
+        start = node.lineno
+        for deco in node.decorator_list:
+            start = min(start, deco.lineno)
+        return (start, node.end_lineno)
+
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                             ast.ClassDef)):
+            symbols.setdefault(node.name, []).append(span_of(node))
+            if isinstance(node, ast.ClassDef):
+                for sub in node.body:
+                    if isinstance(sub, (ast.FunctionDef,
+                                         ast.AsyncFunctionDef)):
+                        dotted = f"{node.name}.{sub.name}"
+                        symbols.setdefault(dotted, []).append(span_of(sub))
+    return symbols
 
 
 def _find_id_places(repo_root: Path, cited_rel: str,
@@ -493,7 +627,7 @@ def _find_id_places(repo_root: Path, cited_rel: str,
 
 def _classify_id_part(block_id: str, path_rel: str, spec: str,
                       number: int, fingerprint: Optional[str],
-                      repo_root: Path) -> dict:
+                      repo_root: Path, hint: Optional[int] = None) -> dict:
     """The classification of one ID part: resolve the id to its row(s),
     then classify the resolved row under the W7.1 vocabulary — no place at
     all: ID_UNKNOWN (the loud named failure); several places: ID_AMBIGUOUS
@@ -511,6 +645,7 @@ def _classify_id_part(block_id: str, path_rel: str, spec: str,
                 f"no observation source carries the id {spec} (searched the "
                 "cited file and the month archive family)"
             ),
+            hint=hint,
         )
     if len(places) > 1:
         return _check_entry(
@@ -518,6 +653,7 @@ def _classify_id_part(block_id: str, path_rel: str, spec: str,
             "ID_AMBIGUOUS",
             places=[{"path": p, "start": n, "end": n} for p, n in places],
             reason=f"{len(places)} places carry the id {spec}",
+            hint=hint,
         )
     loc_path, line_no = places[0]
     location = {"path": loc_path, "start": line_no, "end": line_no}
@@ -525,6 +661,7 @@ def _classify_id_part(block_id: str, path_rel: str, spec: str,
         return _check_entry(
             block_id, path_rel, spec, None, None, None, "UNBOUND",
             location=location, reason="no fingerprint for the part",
+            hint=hint,
         )
     text = _read_source_text(repo_root / loc_path)
     lines = text.splitlines() if text is not None else []
@@ -536,16 +673,154 @@ def _classify_id_part(block_id: str, path_rel: str, spec: str,
             reason=(
                 f"the resolved row at {_format_loc(location)} vanished"
             ),
+            hint=hint,
         )
     if _fingerprint(row.rstrip(" \t")) == fingerprint:
         return _check_entry(
             block_id, path_rel, spec, None, None, fingerprint, "FRESH",
-            location=location,
+            location=location, hint=hint,
         )
     return _check_entry(
         block_id, path_rel, spec, None, None, fingerprint, "GONE",
         location=location,
         reason="the resolved row no longer hashes to the stored fingerprint",
+        hint=hint,
+    )
+
+
+def _classify_section_part(block_id: str, path_rel: str, spec: str,
+                           slug: str, fingerprint: Optional[str],
+                           repo_root: Path,
+                           hint: Optional[int] = None) -> dict:
+    """The classification of one section anchor (W7.3, proposal a): the
+    heading sections of the cited document — none carries the slug:
+    SEC_UNKNOWN (the loud named failure — a reworded heading is a new
+    slug); several: SEC_AMBIGUOUS (the duplicate heading); one section:
+    UNBOUND / FRESH / GONE under the W7.1 vocabulary over the section's
+    normalized fragment (heading line through the line before the next
+    same-or-higher-level heading, or EOF). A section anchor cites a
+    section OF the cited document — there is no cross-file search; a
+    missing cited file stays OUT_OF_RANGE."""
+    text = _read_source_text(repo_root / path_rel)
+    lines = text.splitlines() if text is not None else None
+    if lines is None:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint,
+            "OUT_OF_RANGE",
+            reason="the source file is missing", hint=hint,
+        )
+    matches = [s for s in _document_sections(lines) if s["slug"] == slug]
+    if not matches:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint,
+            "SEC_UNKNOWN",
+            reason=(
+                f"the cited document carries no heading with the anchor "
+                f"{spec} (a reworded heading is a new slug — rebind it)"
+            ),
+            hint=hint,
+        )
+    if len(matches) > 1:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint,
+            "SEC_AMBIGUOUS",
+            places=[{"path": path_rel, "start": s["lineno"],
+                     "end": s["lineno"]} for s in matches],
+            reason=f"{len(matches)} headings carry the slug {slug}",
+            hint=hint,
+        )
+    head = matches[0]
+    location = {"path": path_rel, "start": head["start"],
+                "end": head["end"]}
+    if fingerprint is None:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, None, "UNBOUND",
+            location=location, reason="no fingerprint for the part",
+            hint=hint,
+        )
+    fragment = _fragment(lines, head["start"], head["end"])
+    if fragment is not None and _fingerprint(fragment) == fingerprint:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint, "FRESH",
+            location=location, hint=hint,
+        )
+    return _check_entry(
+        block_id, path_rel, spec, None, None, fingerprint, "GONE",
+        location=location,
+        reason="the section content no longer hashes to the stored "
+               "fingerprint",
+        hint=hint,
+    )
+
+
+def _classify_symbol_part(block_id: str, path_rel: str, spec: str,
+                          name: str, fingerprint: Optional[str],
+                          repo_root: Path,
+                          hint: Optional[int] = None) -> dict:
+    """The classification of one symbol anchor (W7.3, proposal b): the
+    ast-collected spans of the dotted name — none: SYM_UNKNOWN (the loud
+    named failure — a rename, or a file that does not parse as Python);
+    several: SYM_AMBIGUOUS (the redefinition); one span: UNBOUND / FRESH /
+    GONE under the W7.1 vocabulary over the span's normalized fragment
+    (the first decorator line through end_lineno)."""
+    text = _read_source_text(repo_root / path_rel)
+    lines = text.splitlines() if text is not None else None
+    if lines is None:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint,
+            "OUT_OF_RANGE",
+            reason="the source file is missing", hint=hint,
+        )
+    symbols = _python_symbols(lines)
+    if symbols is None:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint,
+            "SYM_UNKNOWN",
+            reason=(
+                f"the cited file {path_rel} does not parse as Python — a "
+                "symbol anchor needs one"
+            ),
+            hint=hint,
+        )
+    spans = symbols.get(name, [])
+    if not spans:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint,
+            "SYM_UNKNOWN",
+            reason=(
+                f"the cited file carries no symbol {name} (renamed, or "
+                "never there)"
+            ),
+            hint=hint,
+        )
+    if len(spans) > 1:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint,
+            "SYM_AMBIGUOUS",
+            places=[{"path": path_rel, "start": s, "end": e}
+                    for s, e in spans],
+            reason=f"{len(spans)} places define the symbol {name}",
+            hint=hint,
+        )
+    start, end = spans[0]
+    location = {"path": path_rel, "start": start, "end": end}
+    if fingerprint is None:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, None, "UNBOUND",
+            location=location, reason="no fingerprint for the part",
+            hint=hint,
+        )
+    fragment = _fragment(lines, start, end)
+    if fragment is not None and _fingerprint(fragment) == fingerprint:
+        return _check_entry(
+            block_id, path_rel, spec, None, None, fingerprint, "FRESH",
+            location=location, hint=hint,
+        )
+    return _check_entry(
+        block_id, path_rel, spec, None, None, fingerprint, "GONE",
+        location=location,
+        reason="the symbol span no longer hashes to the stored fingerprint",
+        hint=hint,
     )
 
 
@@ -554,12 +829,13 @@ def _check_entry(block_id: str, path: str, part: Optional[str],
                  fingerprint: Optional[str], classification: str,
                  location: Optional[dict] = None,
                  places: Optional[list] = None,
-                 reason: Optional[str] = None) -> dict:
+                 reason: Optional[str] = None,
+                 hint: Optional[int] = None) -> dict:
     return {
         "block": block_id, "path": path, "part": part, "start": start,
         "end": end, "fingerprint": fingerprint,
         "classification": classification, "location": location,
-        "places": places, "reason": reason,
+        "places": places, "reason": reason, "hint": hint,
     }
 
 
@@ -575,7 +851,9 @@ def _classify_source(block_id: str, source: Dict[str, Any],
     in name order. One place -> MOVED with the place; two or more ->
     AMBIGUOUS; none -> GONE. An ID part (OBS-NNNN, W7.2 leg 1) is
     classified by _classify_id_part instead — its resolution is independent
-    of the cited file's existence."""
+    of the cited file's existence. A section anchor (SEC-<slug>, W7.3) and
+    a symbol anchor (SYM-<dotted name>, W7.3) classify through their own
+    classifiers; the @L<n> navigation hint never classifies."""
     path_rel = source["path"]
     entries: List[dict] = []
 
@@ -602,12 +880,25 @@ def _classify_source(block_id: str, source: Dict[str, Any],
         )
         # W7.2 leg 1: an ID part resolves on its own — a missing cited file
         # does not kill it (the archive family still carries the search),
-        # the relocation-inherent design.
-        id_number = _parse_id_part(spec)
-        if id_number is not None:
+        # the relocation-inherent design. W7.3: section and symbol anchors
+        # resolve the same way — their identity IS the heading / the
+        # symbol, so a missing cited file is OUT_OF_RANGE for them like
+        # any other part. The @L<n> hint never classifies.
+        kind, value, hint = _parse_part(spec)
+        if kind == "id":
             entries.append(_classify_id_part(
-                block_id, path_rel, spec, id_number, fp, repo_root))
+                block_id, path_rel, spec, value, fp, repo_root, hint))
             continue
+        if kind == "sec":
+            entries.append(_classify_section_part(
+                block_id, path_rel, spec, value, fp, repo_root, hint))
+            continue
+        if kind == "sym":
+            entries.append(_classify_symbol_part(
+                block_id, path_rel, spec, value, fp, repo_root, hint))
+            continue
+        # "line" and "bad" ride the W7.1 path below: parts[i] carries the
+        # pair ((None, None) for a bad part -> OUT_OF_RANGE, unchanged)
         if lines is None:
             entries.append(_check_entry(
                 block_id, path_rel, spec, None, None, fp, "OUT_OF_RANGE",
@@ -749,22 +1040,21 @@ def _print_check(parts: List[dict], as_json: bool) -> None:
         cls = entry["classification"]
         if cls == "MOVED":
             print(f"[{entry['block']}] {label} MOVED -> {_format_loc(entry['location'])}")
-        elif cls == "AMBIGUOUS":
+        elif cls.endswith("AMBIGUOUS"):
+            # AMBIGUOUS (line parts) and the SEC_/SYM_ collisions render
+            # through one branch — the class name carries the spelling
             rendered = ", ".join(_format_loc(p) for p in entry["places"])
-            print(f"[{entry['block']}] {label} AMBIGUOUS "
+            print(f"[{entry['block']}] {label} {cls} "
                   f"({len(entry['places'])} places: {rendered})")
         elif cls == "GONE":
             # the reason carries the W7.1 wording ("not found anywhere")
-            # for line parts and the drift wording for id parts
+            # for line parts and the drift wording for the anchors
             print(f"[{entry['block']}] {label} GONE ({entry['reason']})")
         elif cls == "UNBOUND":
             print(f"[{entry['block']}] {label} UNBOUND (no fingerprint)")
-        elif cls == "ID_UNKNOWN":
-            print(f"[{entry['block']}] {label} ID_UNKNOWN ({entry['reason']})")
-        elif cls == "ID_AMBIGUOUS":
-            rendered = ", ".join(_format_loc(p) for p in entry["places"])
-            print(f"[{entry['block']}] {label} ID_AMBIGUOUS "
-                  f"({len(entry['places'])} places: {rendered})")
+        elif cls.endswith("UNKNOWN"):
+            # the loud named failures: ID_UNKNOWN, SEC_UNKNOWN, SYM_UNKNOWN
+            print(f"[{entry['block']}] {label} {cls} ({entry['reason']})")
         elif cls == "OUT_OF_RANGE":
             print(f"[{entry['block']}] {label} OUT_OF_RANGE ({entry['reason']})")
         else:
@@ -808,7 +1098,9 @@ def _cmd_bind(store_path: Path, repo_root: Path) -> int:
     refuses, writing nothing, when any part is OUT_OF_RANGE. W7.2: an ID
     part binds from its RESOLVED row (the same normalization); an
     unresolvable ID part (ID_UNKNOWN / ID_AMBIGUOUS) refuses the whole
-    bind writing nothing."""
+    bind writing nothing. W7.3: a section or symbol anchor binds from its
+    resolved span; an unresolvable anchor (SEC_UNKNOWN / SEC_AMBIGUOUS /
+    SYM_UNKNOWN / SYM_AMBIGUOUS) refuses the whole bind writing nothing."""
     try:
         raw = _load_raw_store(store_path)
         store = _parse_raw(raw, store_path)
@@ -817,7 +1109,9 @@ def _cmd_bind(store_path: Path, repo_root: Path) -> int:
     parts = _classify_store(store, repo_root)
     stale = [p for p in parts
              if p["classification"] in ("OUT_OF_RANGE", "ID_UNKNOWN",
-                                        "ID_AMBIGUOUS")]
+                                        "ID_AMBIGUOUS", "SEC_UNKNOWN",
+                                        "SEC_AMBIGUOUS", "SYM_UNKNOWN",
+                                        "SYM_AMBIGUOUS")]
     if stale:
         named = ", ".join(
             f"[{p['block']}] {p['path']}:{p['part']}" for p in stale
@@ -849,11 +1143,12 @@ def _cmd_bind(store_path: Path, repo_root: Path) -> int:
                 part_specs, _parts_of(source["lines"])
             ):
                 # W7.2 leg 1: an id part binds from its RESOLVED row — the
-                # same normalization over the row content
-                id_number = _parse_id_part(spec)
-                if id_number is not None:
+                # same normalization over the row content. W7.3: section
+                # and symbol anchors bind from their resolved spans.
+                kind, value, _hint = _parse_part(spec)
+                if kind == "id":
                     places = _find_id_places(repo_root, source["path"],
-                                             id_number)
+                                             value)
                     if len(places) != 1:
                         return _refuse(  # unreachable: refused above
                             "MATRIX_REFUSED",
@@ -874,6 +1169,46 @@ def _cmd_bind(store_path: Path, repo_root: Path) -> int:
                     fingerprints.append(
                         _fingerprint(row_lines[line_no - 1].rstrip(" \t"))
                     )
+                    continue
+                if kind == "sec":
+                    matches = [s for s in _document_sections(lines)
+                               if s["slug"] == value]
+                    if len(matches) != 1:
+                        return _refuse(  # unreachable: refused above
+                            "MATRIX_REFUSED",
+                            f"cannot bind {source['path']}: the section "
+                            f"anchor {spec} resolves to {len(matches)} "
+                            "heading(s)",
+                        )
+                    head = matches[0]
+                    fragment = _fragment(lines, head["start"], head["end"])
+                    if fragment is None:
+                        return _refuse(
+                            "MATRIX_REFUSED",
+                            f"cannot bind {source['path']}: the section "
+                            f"anchor {spec} has no span to hash",
+                        )
+                    fingerprints.append(_fingerprint(fragment))
+                    continue
+                if kind == "sym":
+                    symbols = _python_symbols(lines) or {}
+                    spans = symbols.get(value, [])
+                    if len(spans) != 1:
+                        return _refuse(  # unreachable: refused above
+                            "MATRIX_REFUSED",
+                            f"cannot bind {source['path']}: the symbol "
+                            f"anchor {spec} resolves to {len(spans)} "
+                            "span(s)",
+                        )
+                    span_start, span_end = spans[0]
+                    fragment = _fragment(lines, span_start, span_end)
+                    if fragment is None:
+                        return _refuse(
+                            "MATRIX_REFUSED",
+                            f"cannot bind {source['path']}: the symbol "
+                            f"anchor {spec} has no span to hash",
+                        )
+                    fingerprints.append(_fingerprint(fragment))
                     continue
                 if start is None or end is None:
                     return _refuse(  # unreachable: OUT_OF_RANGE refused above
@@ -907,7 +1242,9 @@ def _cmd_rebind(store_path: Path, repo_root: Path) -> int:
     OUT_OF_RANGE, and when the parts of one source would end up in two
     files (split that source by hand). W7.2: ID parts pass a rebind
     untouched (relocation is inherent for them — the resolution search IS
-    the relocation handling) and never join the split check."""
+    the relocation handling) and never join the split check. W7.3: the
+    same holds for section and symbol anchors — their identity IS the
+    resolution; a stale @L<n> hint never enters a rebind plan."""
     try:
         raw = _load_raw_store(store_path)
         store = _parse_raw(raw, store_path)
@@ -934,14 +1271,17 @@ def _cmd_rebind(store_path: Path, repo_root: Path) -> int:
         # the W7.1 wording stays byte-identical for a store whose red parts
         # carry no id class; the id classes join the naming
         kinds_text = "GONE, AMBIGUOUS, UNBOUND or OUT_OF_RANGE"
-        id_classes = sorted(
+        # the W7.1 wording stays byte-identical for a store whose red parts
+        # carry no id/anchor class; the W7.2 id classes and the W7.3 anchor
+        # classes join the naming
+        extra_classes = sorted(
             {e["classification"] for e in red}
-            & {"ID_UNKNOWN", "ID_AMBIGUOUS"}
+            - {"GONE", "AMBIGUOUS", "UNBOUND", "OUT_OF_RANGE"}
         )
-        if id_classes:
+        if extra_classes:
             kinds_text = (
                 "GONE, AMBIGUOUS, UNBOUND, OUT_OF_RANGE, "
-                + ", ".join(id_classes)
+                + ", ".join(extra_classes)
             )
         return _refuse(
             "MATRIX_REFUSED",
@@ -1037,27 +1377,31 @@ def main(argv: Optional[List[str]] = None) -> int:
                           help="Read-only freshness lock: classify every "
                                "cited part (FRESH / MOVED / AMBIGUOUS / GONE "
                                "/ UNBOUND / OUT_OF_RANGE — plus ID_UNKNOWN / "
-                               "ID_AMBIGUOUS for OBS-NNNN id citations), one "
-                               "line per part plus the summary; exit 0 only "
-                               "when every part is FRESH, else 2 (an "
-                               "unreadable store stays 1). Writes nothing.")
+                               "ID_AMBIGUOUS for OBS-NNNN ids and "
+                               "SEC_UNKNOWN / SEC_AMBIGUOUS / SYM_UNKNOWN / "
+                               "SYM_AMBIGUOUS for SEC- / SYM- anchors; "
+                               "anchors carry the optional @L<n> navigation "
+                               "hint, which never classifies), one line per "
+                               "part plus the summary; exit 0 only when "
+                               "every part is FRESH, else 2 (an unreadable "
+                               "store stays 1). Writes nothing.")
     resolver.add_argument("--bind", action="store_true",
                           help="Backfill (writer 1): compute and write the "
                                "fingerprints of every UNBOUND part (an id "
-                               "part binds from its resolved row); refuses "
-                               "an OUT_OF_RANGE or unresolvable id part "
-                               "writing nothing; never overwrites an "
-                               "existing fingerprint; sets schema_version "
-                               "1.1.0")
+                               "part binds from its resolved row; a section "
+                               "or symbol anchor from its resolved span); "
+                               "refuses an OUT_OF_RANGE or unresolvable id/"
+                               "anchor part writing nothing; never "
+                               "overwrites an existing fingerprint; sets "
+                               "schema_version 1.1.0")
     resolver.add_argument("--rebind", action="store_true",
                           help="Relocate (writer 2): move the MOVED parts to "
                                "their found places (path and lines; the "
-                               "fingerprint is unchanged by a relocation; id "
-                               "parts pass through untouched — relocation is "
-                               "inherent for them); refuses GONE / AMBIGUOUS "
-                               "/ UNBOUND / OUT_OF_RANGE / ID_UNKNOWN / "
-                               "ID_AMBIGUOUS and splits across two files, "
-                               "writing nothing")
+                               "fingerprint is unchanged by a relocation; "
+                               "id, section and symbol anchor parts pass "
+                               "through untouched — relocation is inherent "
+                               "for them); refuses the red classes and "
+                               "splits across two files, writing nothing")
     args = parser.parse_args(argv)
 
     store_path = _resolve_store_path(args.store, args.repo_root)

@@ -37,9 +37,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "24-34",
+          "lines": "SEC-preconditions-refuse-otherwise",
           "fingerprints": [
-            "5237b285eb9262a0467488b26b2b610abb411f03166da0813164e1090e0c1c52"
+            "57978b877afd16773732b72af987dcdcef61e2d10b5ec4618f22a02c6c5fc66e"
           ]
         }
       ],
@@ -60,9 +60,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "36-72",
+          "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "9875fe14eb5b9f0ee997c18680d193707faabf5f4e2c0e70597e8bc09e889450"
+            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
           ]
         }
       ],
@@ -81,9 +81,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "73-90",
+          "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "9cb51f3b1bd706d8cfefbb1d914f0a234c562d5039b2a328c94807fde420b7cf"
+            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
           ]
         }
       ],
@@ -102,9 +102,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "91-96",
+          "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "5a204b06bbc49ceccb860f955cdd00276fd170490b1078a00473161e9486ae59"
+            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
           ]
         }
       ],
@@ -123,9 +123,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "97-109",
+          "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "363a2a333625665aafc643759a6290aec460e4b75d1ab06a02af66a6268fa936"
+            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
           ]
         }
       ],
@@ -144,9 +144,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "111-113",
+          "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "fb25bb543e56e83083af1fc041b32829d0cb0be5e681cf1ea7e9770b6188a472"
+            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a"
           ]
         }
       ],
@@ -167,9 +167,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "115-149",
+          "lines": "SEC-the-loop-on-the-antigravity-carrier",
           "fingerprints": [
-            "7a11b7021a4d6822dea56e64a569f1600797c9572f152c6d2d8b7bd14641034e"
+            "1dd199ed0222c74af6359171e998fc74fdbd583746cc391f6bca04dc5448ad85"
           ]
         }
       ],
@@ -192,23 +192,23 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "151-159",
+          "lines": "SEC-the-loop-on-the-antigravity-carrier",
           "fingerprints": [
-            "f7ae77b97163c1cf6bf9bd8964d6cc9ba13bc26fc822aa815e17ebc2dcb793fc"
+            "1dd199ed0222c74af6359171e998fc74fdbd583746cc391f6bca04dc5448ad85"
           ]
         },
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "208-209",
+          "lines": "SEC-the-loop-on-the-antigravity-carrier",
           "fingerprints": [
-            "b6570e6a1fe97d0d4d7553bc31a20c656fdf7460de5882854109cf28d26b8f4a"
+            "1dd199ed0222c74af6359171e998fc74fdbd583746cc391f6bca04dc5448ad85"
           ]
         },
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "220-234",
+          "lines": "SEC-the-loop-on-the-antigravity-carrier",
           "fingerprints": [
-            "cb6c147abf558fb863904c87168ea25468d98eda597bfe197c956867824aa353"
+            "1dd199ed0222c74af6359171e998fc74fdbd583746cc391f6bca04dc5448ad85"
           ]
         }
       ],
@@ -229,9 +229,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "236-254",
+          "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "c49bee356923e6e63bd55e6a2330007321acaa2888e0eff3f4bfe5e7b767d1a9"
+            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
           ]
         }
       ],
@@ -254,9 +254,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "255-258",
+          "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "0acc18977945536758a4b8fcb8d54c35bd88b189c2c1a4f2ca8b7c1ed46fa8b3"
+            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
           ]
         }
       ],
@@ -279,9 +279,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "259-267",
+          "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "39b7628dbe4186c3a599db0f086e072d430205fd84b38eccab53d9da33f574a7"
+            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
           ]
         }
       ],
@@ -304,9 +304,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "268-272",
+          "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "29d026250247717021895dc3a5337ee1175a4394effe9f02216a86ad4df9d578"
+            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
           ]
         }
       ],
@@ -329,9 +329,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "273-278",
+          "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "1fe958a914ee7b447e57e8dcffa725614a4ed4cc619e3e5233bbd82cc4c0dd32"
+            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
           ]
         }
       ],
@@ -350,9 +350,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "280-290",
+          "lines": "SEC-wait-budget",
           "fingerprints": [
-            "9ae6e40e349e731ec505422984a6043eb9d7504c3454edbd885f3f0858bac3e0"
+            "0b1d15b1257bfad7a19833e91eeb8aca5633ee2e1c6c9d0b5442f2ce2a34bf52"
           ]
         }
       ],
@@ -373,9 +373,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "292-298",
+          "lines": "SEC-stopped-early",
           "fingerprints": [
-            "214c4eaeeed99ca84a76bdcd0a937e6362977ea5b5704ef6bd4499f362d8f6b5"
+            "443ffc18cb23df5667e999f1ef57c16ea1d33c71fa3ed1a02bf2b5fd7f5a5b10"
           ]
         }
       ],
@@ -396,9 +396,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "300-323",
+          "lines": "SEC-recovery-ladder",
           "fingerprints": [
-            "840a4e36463d108fa470cf3a60a298131690d227fb628e45cf44e71642539913"
+            "f593df1a250428b11d69c2c9e0326f89c70b5f8a2cf890b1e4eb5c395edd9ff4"
           ]
         }
       ],
@@ -417,9 +417,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "325-330",
+          "lines": "SEC-one-task-in-flight",
           "fingerprints": [
-            "dc9ee8e918f1a24e5afa94214388550397440369057f8e82e0ad3661c96c57fc"
+            "174110579f358c0eb5fd2ebe47c6b870b3139427e206426a2a5eeb93e5ce35e4"
           ]
         }
       ],
@@ -438,9 +438,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "332-336",
+          "lines": "SEC-result-extraction",
           "fingerprints": [
-            "62e4da32b311447193b6a2000b3333f9bddb389f3d79b5a015b4272cdf3f4607"
+            "62ff07a3d18cbe9870e6debd59d27ac756e2c70ec38a510a70cab2e642e923aa"
           ]
         }
       ],
@@ -459,9 +459,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "340-344",
+          "lines": "SEC-rules",
           "fingerprints": [
-            "8f78eaef5b026b565612a0affa969e2431c41f44eb7836ff06084cec3a259772"
+            "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
       ],
@@ -480,9 +480,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "345-350",
+          "lines": "SEC-rules",
           "fingerprints": [
-            "ab10e6f15d81cf967cb4a1ded00ad9a32da2bf08ef75658bbbf09f12376cc2f5"
+            "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
       ],
@@ -503,9 +503,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "351-357",
+          "lines": "SEC-rules",
           "fingerprints": [
-            "f3b202d450f2aa230cef778b8eb5640179ca65e978ff53b6c5e0cbd7bd86d24d"
+            "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
       ],
@@ -526,9 +526,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "358-361",
+          "lines": "SEC-rules",
           "fingerprints": [
-            "2232c222750f5d16a6e4d5f7f46b71f2c0caf4bb1867e58a6a02516b3974abaa"
+            "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
       ],
@@ -549,9 +549,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "362-367",
+          "lines": "SEC-rules",
           "fingerprints": [
-            "3bd672112004544095bc3089b22ad7e0ede8257b026b4378a46ef6f5386181f2"
+            "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
       ],
@@ -572,9 +572,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "368-370",
+          "lines": "SEC-rules",
           "fingerprints": [
-            "6b2a2bf1f270d26622efccafa3ef0a45bafecdaa58c14da4f2514ed1db5af354"
+            "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
       ],
@@ -593,9 +593,9 @@
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "371-375",
+          "lines": "SEC-rules",
           "fingerprints": [
-            "fc040741a079e30c0de0e13da39f9bb8f33afd63a25d2d19b350b90e33356ace"
+            "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
       ],
@@ -622,10 +622,10 @@
         },
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
-          "lines": "82-85,368-370",
+          "lines": "SEC-the-loop-one-task-in-flight,SEC-rules",
           "fingerprints": [
-            "32e184c5435c7da468df56689e113725fe9171dbff05af248ae6e66587ea7ace",
-            "6b2a2bf1f270d26622efccafa3ef0a45bafecdaa58c14da4f2514ed1db5af354"
+            "b38e4dadeadad82978582a21d1e1da1b84a7f64c8eac26045cfdc5c03fb92b7a",
+            "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
       ],
@@ -730,9 +730,9 @@
         },
         {
           "path": "tests/test_docs_invariants.py",
-          "lines": "138-163",
+          "lines": "SYM-TestChangelogFormatting",
           "fingerprints": [
-            "ecded72325e85fc7cff60e064af2bd7e7298fea2cd8aafc30c5eb07a9615e90e"
+            "b5d340e73dd24558dcf3e7d801070c07aa28882cf044224fbcca409e87fe0268"
           ]
         }
       ],
@@ -759,7 +759,7 @@
         },
         {
           "path": "scripts/check_boundaries.py",
-          "lines": "481-535",
+          "lines": "SYM-check_architecture_drift",
           "fingerprints": [
             "222f6ebb2d4e8e55c27f766b8bd7c4d15ac7c22cfff7fa1f731d03f78d4a92d1"
           ]
