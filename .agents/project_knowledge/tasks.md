@@ -223,10 +223,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 41, then W7.2 (Assignment 42)
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 16:33] Step 553: A41 commit leg resumed - 94de9d1 (the lock fix) + b7309f1 (the compaction and rebind) + 0b15a03 (the fresh sanction) committed; dev pushed e0285d4..0b15a03; CI and sync-dist green
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 16:37] **Assignment 42:** Assignment 42: W7.2 - observation record IDs [OBS-NNNN] in record_obs.py, ID citations for DL-27/28 in the matrix resolver, one-time backfill under owner confirmation, and the stale-comment one-liner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 16:37] **Assignment 42:** Assignment 42: W7.2 - observation record IDs [OBS-NNNN] in record_obs.py, ID citations for DL-27/28 in the matrix resolver, one-time backfill under owner confirmation, and the stale-comment one-liner
   - plan: docs/decisions_and_roadmap.md
   - mode: route
-  - status: open — 11 of 12 tasks closed
+  - status: closed — 15 of 15 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 16:37] Step 554: Routing: W7.2 leg 1 to the Lead Developer by packet (route mode) - observation IDs, resolver ID citations, backfill dry-run; STOP before apply
   - goal: W7.2 implementation leg 1: record_obs.py IDs, resolver ID-citation mode, backfill dry-run only
   - decided: n/a
@@ -258,12 +258,55 @@ Before starting work, every agent MUST review the active task list and, if neces
   - next: On PASS: the knowledge tail (architecture sentences, roadmap status) and the Steward commit leg; push separately on the owner's word
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 17:39] Step 563: W7.2 whole-wave independent acceptance - all reds replayed exact, backfill byte-proven (174 ids in place), 16 probes green, gates exact (31/73/1993/14); verdict PASS, all seven ruling targets acceptable
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:47] Step 564: Knowledge tail: the W7.2 sentences placed (DL-32), the range-lock lesson recorded as OBS-0175, the battery re-run green
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:47] Step 565: Routing: the W7.2 commit leg to the GitHub Steward by packet (route mode) - three local commits, no push (the owner's word is separate)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:47] Step 565: Routing: the W7.2 commit leg to the GitHub Steward by packet (route mode) - three local commits, no push (the owner's word is separate)
   - goal: The three-commit landing of the accepted W7.2 wave
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: Egress cross-check of the commits, the owner's push word, then Assignment 42 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 17:54] Step 566: A42 W7.2 commit leg - 85928af (the implementation quad) + 69198e4 (the backfill apply and the ID-citation switch) + dd86d2c (the knowledge tail) landed locally, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:07] Step 567: Routing: the W7.2 push leg to the GitHub Steward by packet (route mode) - the owner's Push now; three commits, no Red Zone in the range
+  - goal: The plain push of dev (0b15a03..dd86d2c) and the CI watch
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the push and CI, then the Assignment 42 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 19:16] Step 568: A42 W7.2 push leg - dev pushed 0b15a03..dd86d2c (the three commits) under the owner's word; CI 50623090256 and sync-dist 50623090158 both success
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:43] **Assignment 43:** Assignment 43: W7.3 - anchors: document section anchors with fingerprints, code symbol anchors, line numbers demoted to navigation hints; the blast-radius map first (the OBS-0175 lesson)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: open — 9 of 10 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:43] Step 569: Routing: W7.3 leg 1 to the Lead Developer by packet (route mode) - the blast-radius map first, the anchor design proposal, fixture-backed implementation; no live writes
+  - goal: W7.3 design and implementation on synthetic fixtures; the live store migration rides a later leg after the rulings
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, the design rulings, then the migration leg (dry-run, owner gate where the roadmap mandates one), Guardian acceptance, Steward commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 19:57] Step 570: W7.3 leg 1: the anchor grammar implemented fixture-backed (SEC-/SYM-/@L hints) — blast-radius map and proposal a-f in the report for ruling; gates 93/31/2013/6 all rc 0; store + knowledge frozen-verified
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:59] Step 571: Adjudication: the W7.3 design rulings a-f and the DL-30 migration exception
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:59] Step 572: Routing: W7.3 leg 2 to the Lead Developer by packet (route mode) - the store migration under the Step 571 rulings: dry-run map first, apply only when clean, parts that do not map hold as line citations
+  - goal: The live migration of the 30 dispatcher-loop parts to SEC anchors and DL-31/32 to SYM anchors, with --check FRESH=44
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, the knowledge tail, the Guardian acceptance, then the Steward commit leg; the push waits for the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 20:07] Step 573: W7.3 leg 2: the store migration applied — 31 parts anchored (29 SEC- over 10 H2 slugs + 2 SYM-), 1 HOLD reported (DL-01 3-22, precision first), FRESH=44 rc 0, gates 93/31/2013/8 all rc 0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:08] Step 574: Ruling: the DL-01 HOLD is ACCEPTED - the precision principle stands, no anchor forced
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:08] Step 575: Routing: the W7.3 acceptance to the Quality Guardian by packet (route mode) - the whole wave over dd86d2c: the anchor grammar, the two guards and the store migration, read-only
+  - goal: Independent acceptance of the complete W7.3 change set before the knowledge tail and the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On PASS: the knowledge tail (architecture sentence, weak_spots status, roadmap block), then the Steward commit leg; the push waits for the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 20:24] Step 576: W7.3 whole-wave independent acceptance - red replayed exact (19F+1 green by design), grammar probes 15/15, both guards mutation-proven, migration 30/9 field-proven, gates exact (93/31/2013/401/8, dist 0F); verdict PASS, all ruling targets acceptable
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:31] Step 577: Knowledge tail: the W7.3 sentence placed, the matrix weak-spot RESOLVED, the roadmap block added, the battery re-run green
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:31] Step 578: Routing: the W7.3 commit leg to the GitHub Steward by packet (route mode) - three local commits, no push (the owner's word is separate)
+  - goal: The three-commit landing of the accepted W7.3 wave
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the commits, the owner's push word, then the Assignment 43 closure
 
 
 
