@@ -279,10 +279,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: stage + commit per the split; the SHAs and numbers go to the report packet
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:26] **Assignment 47:** Assignment 47: W8 lane W8.3 - Wave U mode and permissions: the open Assignment's mode: line is the single source, the first packet no longer elevates (roadmap 12.7 W8 item 3)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:26] **Assignment 47:** Assignment 47: W8 lane W8.3 - Wave U mode and permissions: the open Assignment's mode: line is the single source, the first packet no longer elevates (roadmap 12.7 W8 item 3)
   - plan: docs/decisions_and_roadmap.md
   - mode: route
-  - status: open — 14 of 15 tasks closed
+  - status: closed — 15 of 15 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:26] Step 603: route the W8.3 implementation leg to the Lead Developer (RED-first, blast-radius map before any code)
   - goal: the guard's mode resolution loses the packet source - an open Assignment's mode: line is the single source, the installation's interaction_mode stays the confirmed basis, route is the default; the forge path closed
   - decided: n/a
@@ -361,7 +361,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: gates (contracts 93/12, battery 2039/403, boundary 31), mirror drift 0, report packet quoting h-08c3a2e3c383, doorbell
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:10] Step 616: route the A47 commit leg to the GitHub Steward (two commits - the unit then the tail, NO push, batched at W8 close)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:10] Step 616: route the A47 commit leg to the GitHub Steward (two commits - the unit then the tail, NO push, batched at W8 close)
   - goal: the Steward commits the W8.3 unit (code, pins, texts, README, store, mirrors, prompts, competencies) and the knowledge tail in two conventional commits, the dirty rows riding the tail commit, the ag-main profile never staged
   - decided: n/a
   - done: n/a
@@ -373,6 +373,77 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: close Assignment 47 and batch the W8 pushes at the wave close under the owner's word
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:18] **Assignment 48:** Assignment 48: W8 lane W8.5 - first deployment: the initiated_by field for the init report and the strict manage admission (roadmap 12.7 W8 item 5)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: open — 9 of 11 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:18] Step 618: route the W8.5 implementation leg to the Lead Developer (RED-first, blast-radius map before code)
+  - goal: the init report carries the initiated_by field for the invoking operator and the manage admission stays strict for the first-deployment case
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 02:19] Step 619: A48 W8.5 first deployment - the initiated_by field for the init report and the strict manage admission, RED-first after the blast-radius map
+  - goal: The init report records the invoking operator's actor id in initiated_by, distinct from the signing identity; additive schema, format-verified and admission-free, the signer keeps the strict active-bound admission
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: blast-radius map and HARD-STOP verdict, RED pins, implementation, gates, report quoting h-0a976838b940
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:31] Step 620: route the W8.5 acceptance to the Quality Guardian (read-only, the five-file unit)
+  - goal: an independent verdict on the initiated_by field: the red replayed, the four pins as contracts, the manage admission untouched, the additive schema proven
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on PASS - the knowledge tail, the Steward commit leg, the checkpoint report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-21 02:32] Step 621: A48 W8.5 initiated_by acceptance - red replay, pins, gates, design ruling
+  - goal: Independent read-only acceptance of the W8.5 initiated_by unit: red replay, pin contracts, code/schema/text reads, gates, design ruling
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the W8.5 acceptance batteries, close this step, send the verdict packet quoting h-0a11c546a1e9 — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:39] Step 622: A48 knowledge tail - the point (1) closure note in the Wave S live-run entry, the architecture sentence for the initiated_by field
+  - goal: the knowledge surfaces carry the W8.5 truth: the field, the admission-free branch placement, point (2) staying open for W10
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: battery on the tail tree, then the Steward commit leg
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:44] Step 623: route the A48 commit leg to the GitHub Steward (two commits - the initiated_by unit then the tail, NO push, batched at W8 close)
+  - goal: the Steward commits the five-file unit and the knowledge tail in two conventional commits, the dirty rows riding the tail commit, the ag-main profile never staged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the commit report, then the checkpoint report and the A48 close, then A49
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 02:49] Step 624: A48 commit leg - the initiated_by unit (5 files) + the knowledge tail committed locally, NO push, batched at W8 close
+  - goal: commit the final W8.5 tree per packet h-3ef64faad9b3
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close Assignment 48 and batch the W8 pushes at the wave close under the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 02:50] Step 625: A48 commit leg STOP - commit 1 REFUSED by the pre-commit privacy hook: CREDENTIAL BLOCK, tests/test_first_deployment_intake.py:38 (the SECRET_INITIATOR fixture line carries no PRIVACY-WAIVE marker; digest8 13f14d93, rc 1 deterministic). Gates all green before it (grep 0, boundary 12 rc 0, battery 2043/403 rc 0, Step 624 recorded per the packet ordering - its close summary prematures the commits, noted here). Nothing committed, hook not bypassed, no file edited; the 5 unit files stand staged in the index. Awaiting adjudication
+  - goal: adjudicate the privacy BLOCK: the sanctioned fixture-only fix is a PRIVACY-WAIVE: CREDENTIAL marker on line 38 itself (predicate satisfied - tests/ prefix; precedent test_hooks.py:3069), which is the dev-lead's file content, outside my staging+commit authority
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: after an adjudicated fix: re-run the privacy check, then the two-commit split per packet h-3ef64faad9b3
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:51] Step 626: route the line-38 PRIVACY-WAIVE marker to the Lead Developer (option (a) of the STOP report - the fixture is the dev-lead's unit; the committer stays out of file edits)
+  - goal: the one-token marker appended to the finding's own line, the module green, the definitive --staged WAIVED-INLINE verification riding the Steward's re-stage
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the Steward resumes the parked commit leg exactly per the original packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 02:52] Step 627: A48 line-38 marker mini-fix - the PRIVACY-WAIVE: CREDENTIAL marker on the SECRET_INITIATOR fixture line, option (a) of the commit-leg STOP
+  - goal: The finding's own line carries the sanctioned marker; comment-only, the fixture value untouched, the git index never touched
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: module 9/9 + worktree privacy verification via --audit-tree + a fresh read-only --staged evidence run, report quoting h-b5b99fc80ad4, doorbell
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:54] Step 628: route the A48 commit-leg RESUME to the GitHub Steward (re-stage, the definitive --staged privacy check, the two-commit split per the original packet)
+  - goal: the parked leg completes: commit 1 the unit (privacy WAIVED-INLINE rc 0), commit 2 the tail, the egress = the ag-main profile only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the completion report, then the checkpoint report and the A48 close
 
 
 
