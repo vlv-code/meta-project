@@ -5,9 +5,14 @@ selection engine for the R-block store (skills/relay-handoff/references/matrix/)
 It selects blocks by role / situation / phase, resolves ``requires``
 transitively (an unknown id or a cycle is refused fail-closed, never
 partially assembled), and PRINTS the assembled text plus a provenance list
-(block id -> source lines). It never writes: no prompt, guide, template or
-store file is touched - stdout carries the assembly, stderr the refusal, the
-repo's CLI idiom. Zero dependencies (stdlib only); Python 3.10+.
+(block id -> source lines). The assembly path never writes: no prompt,
+guide, template or store file is touched - stdout carries the assembly,
+stderr the refusal, the repo's CLI idiom. W7.1 adds the citation resolver:
+``--check`` is the read-only freshness lock over every cited fragment
+(FRESH / MOVED / AMBIGUOUS / GONE / UNBOUND / OUT_OF_RANGE), and
+``--bind`` / ``--rebind`` are the only two writers - they touch the store
+alone, atomically (a temp file beside it, then the replace), and never any
+cited document. Zero dependencies (stdlib only); Python 3.10+.
 
 The blocks hold references, not copies: every block carries its owner, its
 revision and its sources, and exceptions and prohibitions travel with their
@@ -19,6 +24,7 @@ is free by construction.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -28,6 +34,45 @@ DEFAULT_STORE_REL = (
     "skills/relay-handoff/references/matrix/dispatcher-loop.blocks.json"
 )
 REQUIRED_STR_KEYS = ("id", "phase", "text", "owner")
+# W7.1 (packet h-9b3fdc5a213c): the citation resolver. The fingerprint hex
+# alphabet and the archive-family search root of the --check classifier.
+_FP_HEX = frozenset("0123456789abcdefABCDEF")
+ARCHIVE_ROOT_REL = ".agents/project_knowledge/"
+SUMMARY_CLASSES = ("FRESH", "MOVED", "AMBIGUOUS", "GONE", "UNBOUND",
+                   "OUT_OF_RANGE")
+GONE_REMEDY = (
+    "review the block, bump its revision, drop the stale fingerprints of "
+    "that part, run --bind again"
+)
+
+
+def _is_full_hex(value: Any) -> bool:
+    """One full sha256 hex string (64 characters, any hex case)."""
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(c in _FP_HEX for c in value)
+    )
+
+
+def _parts_of(lines_spec: str) -> List[Tuple[Optional[int], Optional[int]]]:
+    """The comma-separated parts of a lines citation as (start, end) pairs
+    — a single line n is n-n. An unparseable part is (None, None): the
+    check classifies it OUT_OF_RANGE, the writers refuse it, nothing
+    crashes on a malformed citation."""
+    parts: List[Tuple[Optional[int], Optional[int]]] = []
+    for raw in lines_spec.split(","):
+        raw = raw.strip()
+        try:
+            if "-" in raw:
+                head, tail = raw.split("-", 1)
+                parts.append((int(head), int(tail)))
+            else:
+                number = int(raw)
+                parts.append((number, number))
+        except ValueError:
+            parts.append((None, None))
+    return parts
 
 
 class MatrixUnreadable(RuntimeError):
@@ -45,15 +90,42 @@ def _refuse(kind: str, message: str) -> int:
 
 def _as_source(raw: Any, where: str) -> Dict[str, Any]:
     """One provenance entry: a bare repo-relative path, or a
-    {"path": ..., "lines": ...} object. Lines stay None when the source is
-    cited as a whole."""
+    {"path": ..., "lines": ..., "fingerprints": [...]} object. Lines stay
+    None when the source is cited as a whole. Fingerprints (store schema
+    1.1.0, W7.1) carry exactly one full sha256 hex per comma-separated
+    part of lines, in order; the loader is fail-closed on a count mismatch,
+    a non-hex entry or fingerprints without lines. A lines citation WITHOUT
+    fingerprints still loads (schema 1.0.0 backward compatibility) and the
+    check classifies its parts UNBOUND."""
     if isinstance(raw, str):
-        return {"path": raw, "lines": None}
+        return {"path": raw, "lines": None, "fingerprints": None}
     if isinstance(raw, dict) and isinstance(raw.get("path"), str):
         lines = raw.get("lines")
         if lines is not None and not isinstance(lines, str):
             raise MatrixUnreadable(f"{where}: sources lines must be a string")
-        return {"path": raw["path"], "lines": lines}
+        fingerprints = raw.get("fingerprints")
+        if fingerprints is not None:
+            if lines is None:
+                raise MatrixUnreadable(
+                    f"{where}: fingerprints without lines — a whole-file "
+                    "citation carries none"
+                )
+            if not isinstance(fingerprints, list) or not all(
+                _is_full_hex(f) for f in fingerprints
+            ):
+                raise MatrixUnreadable(
+                    f"{where}: fingerprints must be a list of full sha256 "
+                    "hex strings"
+                )
+            parts = _parts_of(lines)
+            if len(fingerprints) != len(parts):
+                raise MatrixUnreadable(
+                    f"{where}: fingerprints count {len(fingerprints)} does "
+                    f"not match the {len(parts)} part(s) of lines "
+                    f"{lines!r}"
+                )
+        return {"path": raw["path"], "lines": lines,
+                "fingerprints": fingerprints}
     raise MatrixUnreadable(f"{where}: a source must be a path string or a path object")
 
 
@@ -103,15 +175,11 @@ def _validate_block(raw: Any, index: int) -> Dict[str, Any]:
     }
 
 
-def _load_store(store_path: Path) -> Dict[str, Any]:
-    try:
-        raw_text = store_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise MatrixUnreadable(f"cannot read the store {store_path}: {exc}") from exc
-    try:
-        raw = json.loads(raw_text)
-    except json.JSONDecodeError as exc:
-        raise MatrixUnreadable(f"the store is not valid JSON: {exc}") from exc
+def _parse_raw(raw: Any, store_path: Path) -> Dict[str, Any]:
+    """The validation half of the load: a parsed store document in, the
+    normalized selection view out. Shared by the assembly reader and the
+    two writers, so a store the writers accept is a store the assembly
+    reads (one validation, one behaviour)."""
     if not isinstance(raw, dict) or not isinstance(raw.get("blocks"), list):
         raise MatrixUnreadable("the store must be an object with a 'blocks' list")
     blocks: List[Dict[str, Any]] = []
@@ -128,6 +196,34 @@ def _load_store(store_path: Path) -> Dict[str, Any]:
         "store": raw.get("store") if isinstance(raw.get("store"), str) else store_path.stem,
         "blocks": blocks,
     }
+
+
+def _load_store(store_path: Path) -> Dict[str, Any]:
+    try:
+        raw_text = store_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise MatrixUnreadable(f"cannot read the store {store_path}: {exc}") from exc
+    try:
+        raw = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise MatrixUnreadable(f"the store is not valid JSON: {exc}") from exc
+    return _parse_raw(raw, store_path)
+
+
+def _load_raw_store(store_path: Path) -> dict:
+    """The RAW store document for the two writers (W7.1): --bind and
+    --rebind mutate the document the assembly would read and write it back
+    atomically — the raw dict keeps every key and its order, so the store's
+    format survives byte for byte apart from the additions."""
+    try:
+        raw_text = store_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise MatrixUnreadable(f"cannot read the store {store_path}: {exc}") from exc
+    try:
+        raw = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise MatrixUnreadable(f"the store is not valid JSON: {exc}") from exc
+    return raw
 
 
 def _select(blocks: List[Dict[str, Any]], role: Optional[str],
@@ -204,13 +300,19 @@ def _render(blocks: List[Dict[str, Any]]) -> str:
 
 
 def _provenance(blocks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    # The assembly is unchanged by the resolver (contract 6): the
+    # provenance dicts stay exactly as today — path and lines, no
+    # fingerprints in the text footer nor in the JSON.
     return [
         {
             "id": block["id"],
             "phase": block["phase"],
             "owner": block["owner"],
             "revision": block["revision"],
-            "sources": block["sources"],
+            "sources": [
+                {k: v for k, v in source.items() if k != "fingerprints"}
+                for source in block["sources"]
+            ],
         }
         for block in blocks
     ]
@@ -283,6 +385,421 @@ def _utf8_pipes() -> None:
             pass
 
 
+# ---------------------------------------------------------------------------
+# W7.1 (packet h-9b3fdc5a213c): the citation resolver — --check (the
+# read-only freshness lock), --bind (the backfill) and --rebind (the pure
+# relocations). A citation is only a reference until its fragment is
+# fingerprinted: the pending observation rotation proved a range lock keeps
+# passing while the cited lines move to another row, a blank line and the
+# archive notice. The fingerprint is the contract-2 fragment (LF endings,
+# trailing spaces and tabs removed) hashed over its UTF-8 bytes — and a
+# composite citation is NEVER compared as one glued fragment: every
+# comma-separated part is its own fragment, its own fingerprint.
+# ---------------------------------------------------------------------------
+
+def _read_source_text(path: Path) -> Optional[str]:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _fragment(lines: List[str], start: int, end: int) -> Optional[str]:
+    """The fragment of a part (1-based, inclusive): each line with its
+    trailing spaces and tabs removed, joined with LF. None when the part
+    is outside the text."""
+    if start < 1 or end < start or end > len(lines):
+        return None
+    return "\n".join(line.rstrip(" \t") for line in lines[start - 1:end])
+
+
+def _fingerprint(fragment: str) -> str:
+    return hashlib.sha256(fragment.encode("utf-8")).hexdigest()
+
+
+def _find_fingerprint(lines: List[str], fp: str, count: int) -> List[Tuple[int, int]]:
+    """Every window of `count` lines whose normalized text hashes to the
+    STORED fingerprint — the MOVED search inside one file. The search is
+    keyed by the fingerprint, never by the text now at the cited place: the
+    content moved, and the stored fragment is what must be found (the line
+    count of the part is the stored fragment's line count — a relocation
+    moves the lines as they are)."""
+    hits: List[Tuple[int, int]] = []
+    for start in range(1, len(lines) - count + 2):
+        window = "\n".join(
+            line.rstrip(" \t") for line in lines[start - 1:start - 1 + count]
+        )
+        if _fingerprint(window) == fp:
+            hits.append((start, start + count - 1))
+    return hits
+
+
+def _check_entry(block_id: str, path: str, part: Optional[str],
+                 start: Optional[int], end: Optional[int],
+                 fingerprint: Optional[str], classification: str,
+                 location: Optional[dict] = None,
+                 places: Optional[list] = None,
+                 reason: Optional[str] = None) -> dict:
+    return {
+        "block": block_id, "path": path, "part": part, "start": start,
+        "end": end, "fingerprint": fingerprint,
+        "classification": classification, "location": location,
+        "places": places, "reason": reason,
+    }
+
+
+def _classify_source(block_id: str, source: Dict[str, Any],
+                     repo_root: Path) -> List[dict]:
+    """The classification of one source's parts. A whole-file citation only
+    needs its path (FRESH when the file exists, OUT_OF_RANGE when it does
+    not); a lines citation is classified per part: OUT_OF_RANGE (missing
+    file, malformed part, below 1, past the end, inverted) first, then
+    UNBOUND (no fingerprint), then FRESH, then the MOVED search — the
+    cited file first (every window of the same line count), then, for a
+    cited path under the knowledge root, every *.md of the archive family
+    in name order. One place -> MOVED with the place; two or more ->
+    AMBIGUOUS; none -> GONE."""
+    path_rel = source["path"]
+    entries: List[dict] = []
+
+    if source["lines"] is None:
+        exists = (repo_root / path_rel).is_file()
+        entries.append(_check_entry(
+            block_id, path_rel, None, None, None, None,
+            "FRESH" if exists else "OUT_OF_RANGE",
+            reason=None if exists else "the source file is missing",
+        ))
+        return entries
+
+    part_specs = [p.strip() for p in source["lines"].split(",")]
+    parts = _parts_of(source["lines"])
+    fingerprints = source.get("fingerprints") or []
+    text = _read_source_text(repo_root / path_rel)
+    if text is None:
+        for i, spec in enumerate(part_specs):
+            entries.append(_check_entry(
+                block_id, path_rel, spec, None, None,
+                fingerprints[i].lower() if i < len(fingerprints) else None,
+                "OUT_OF_RANGE",
+                reason="the source file is missing",
+            ))
+        return entries
+    lines = text.splitlines()
+
+    for i, (spec, (start, end)) in enumerate(zip(part_specs, parts)):
+        fp = (
+            fingerprints[i].lower()
+            if i < len(fingerprints) and _is_full_hex(fingerprints[i])
+            else None
+        )
+        if start is None or end is None:
+            entries.append(_check_entry(
+                block_id, path_rel, spec, None, None, fp, "OUT_OF_RANGE",
+                reason=f"the part {spec!r} is not a line range",
+            ))
+            continue
+        if start < 1 or end < start or end > len(lines):
+            entries.append(_check_entry(
+                block_id, path_rel, spec, start, end, fp, "OUT_OF_RANGE",
+                reason=(
+                    f"the part {spec!r} is outside the file "
+                    f"({len(lines)} lines)"
+                ),
+            ))
+            continue
+        if fp is None:
+            entries.append(_check_entry(
+                block_id, path_rel, spec, start, end, None, "UNBOUND",
+                reason="no fingerprint for the part",
+            ))
+            continue
+        fragment = _fragment(lines, start, end)
+        if fragment is not None and _fingerprint(fragment) == fp:
+            entries.append(_check_entry(
+                block_id, path_rel, spec, start, end, fp, "FRESH",
+            ))
+            continue
+        if fragment is None:  # unreachable after the range guards; defensive
+            entries.append(_check_entry(
+                block_id, path_rel, spec, start, end, fp, "OUT_OF_RANGE",
+                reason=f"the part {spec!r} has no fragment",
+            ))
+            continue
+        # the search space: the cited file first (every window of the
+        # part's line count), then — for a cited path under the knowledge
+        # root — every *.md of the archive family in name order. Each place
+        # carries its path: the cited hits report the cited spelling, the
+        # archive hits the repo-relative path.
+        place_count = end - start + 1
+        places: List[Tuple[str, int, int]] = [
+            (path_rel, hit_start, hit_end)
+            for hit_start, hit_end in _find_fingerprint(lines, fp, place_count)
+        ]
+        cited_rel = path_rel.replace("\\", "/")
+        if cited_rel.startswith(ARCHIVE_ROOT_REL):
+            archive_dir = repo_root / ".agents" / "project_knowledge" / "archive"
+            if archive_dir.is_dir():
+                for md_file in sorted(archive_dir.glob("*.md")):
+                    md_text = _read_source_text(md_file)
+                    if md_text is None:
+                        continue
+                    md_rel = md_file.relative_to(repo_root).as_posix()
+                    for hit_start, hit_end in _find_fingerprint(
+                        md_text.splitlines(), fp, place_count
+                    ):
+                        places.append((md_rel, hit_start, hit_end))
+        if not places:
+            entries.append(_check_entry(
+                block_id, path_rel, spec, start, end, fp, "GONE",
+                reason="not found anywhere",
+            ))
+        elif len(places) == 1:
+            loc_path, loc_start, loc_end = places[0]
+            entries.append(_check_entry(
+                block_id, path_rel, spec, start, end, fp, "MOVED",
+                location={"path": loc_path, "start": loc_start,
+                          "end": loc_end},
+            ))
+        else:
+            entries.append(_check_entry(
+                block_id, path_rel, spec, start, end, fp, "AMBIGUOUS",
+                places=[
+                    {"path": p, "start": s, "end": e} for p, s, e in places
+                ],
+                reason=f"{len(places)} places hold the fragment",
+            ))
+        # the cited place never joins the search: FRESH short-circuited, so
+        # the fragment differs at the cited range by construction
+    return entries
+
+
+def _classify_store(store: Dict[str, Any], repo_root: Path) -> List[dict]:
+    parts: List[dict] = []
+    for block in store["blocks"]:
+        for source in block["sources"]:
+            parts.extend(_classify_source(block["id"], source, repo_root))
+    return parts
+
+
+def _summary_counts(parts: List[dict]) -> Dict[str, int]:
+    counts = {name: 0 for name in SUMMARY_CLASSES}
+    for entry in parts:
+        counts[entry["classification"]] += 1
+    return counts
+
+
+def _format_loc(loc: dict) -> str:
+    start, end = loc["start"], loc["end"]
+    return f"{loc['path']}:{start}" if start == end else f"{loc['path']}:{start}-{end}"
+
+
+def _print_check(parts: List[dict], as_json: bool) -> None:
+    counts = _summary_counts(parts)
+    if as_json:
+        print(json.dumps({
+            "parts": parts,
+            "summary": counts,
+            "all_fresh": all(
+                p["classification"] == "FRESH" for p in parts
+            ),
+            "remedy": GONE_REMEDY if counts["GONE"] else None,
+        }, ensure_ascii=False, indent=2))
+        return
+    for entry in parts:
+        if entry["start"] is not None and entry["end"] is not None:
+            label = _format_loc({
+                "path": entry["path"],
+                "start": entry["start"],
+                "end": entry["end"],
+            })
+        elif entry["part"] is not None:
+            label = f"{entry['path']}:{entry['part']}"
+        else:
+            label = entry["path"]
+        cls = entry["classification"]
+        if cls == "MOVED":
+            print(f"[{entry['block']}] {label} MOVED -> {_format_loc(entry['location'])}")
+        elif cls == "AMBIGUOUS":
+            rendered = ", ".join(_format_loc(p) for p in entry["places"])
+            print(f"[{entry['block']}] {label} AMBIGUOUS "
+                  f"({len(entry['places'])} places: {rendered})")
+        elif cls == "GONE":
+            print(f"[{entry['block']}] {label} GONE (not found anywhere)")
+        elif cls == "UNBOUND":
+            print(f"[{entry['block']}] {label} UNBOUND (no fingerprint)")
+        elif cls == "OUT_OF_RANGE":
+            print(f"[{entry['block']}] {label} OUT_OF_RANGE ({entry['reason']})")
+        else:
+            print(f"[{entry['block']}] {label} FRESH")
+    print("summary: " + " ".join(f"{name}={counts[name]}" for name in SUMMARY_CLASSES))
+    if counts["GONE"]:
+        print(f"remedy (GONE): {GONE_REMEDY}")
+
+
+def _cmd_check(store_path: Path, repo_root: Path, as_json: bool) -> int:
+    """--check: the read-only freshness lock. Writes nothing — the store
+    and every source stay byte-identical (locked by the tests)."""
+    try:
+        store = _load_store(store_path)
+    except MatrixUnreadable as exc:
+        return _refuse("MATRIX_UNREADABLE", str(exc))
+    parts = _classify_store(store, repo_root)
+    _print_check(parts, as_json)
+    return 0 if all(p["classification"] == "FRESH" for p in parts) else 2
+
+
+def _write_store_atomic(store_path: Path, raw: dict) -> None:
+    """The atomic writer of the two resolver commands: a temp file beside
+    the store, then the replace — and the store's format byte for byte
+    apart from the additions (indent 2, ensure_ascii=False, LF, a trailing
+    newline)."""
+    text = json.dumps(raw, ensure_ascii=False, indent=2) + "\n"
+    tmp_path = store_path.with_name(store_path.name + ".tmp")
+    with open(tmp_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    tmp_path.replace(store_path)
+
+
+def _cmd_bind(store_path: Path, repo_root: Path) -> int:
+    """--bind: the backfill — the first of the two writers. Computes and
+    writes the fingerprints of every UNBOUND part; never overwrites an
+    existing fingerprint (a changed source takes the review path of GONE);
+    refuses, writing nothing, when any part is OUT_OF_RANGE."""
+    try:
+        raw = _load_raw_store(store_path)
+        store = _parse_raw(raw, store_path)
+    except MatrixUnreadable as exc:
+        return _refuse("MATRIX_UNREADABLE", str(exc))
+    parts = _classify_store(store, repo_root)
+    stale = [p for p in parts if p["classification"] == "OUT_OF_RANGE"]
+    if stale:
+        named = ", ".join(
+            f"[{p['block']}] {p['path']}:{p['part']}" for p in stale
+        )
+        return _refuse(
+            "MATRIX_REFUSED",
+            f"cannot bind: {len(stale)} cited part(s) are OUT_OF_RANGE "
+            f"({named}); resolve them first — bind writes nothing",
+        )
+    bound = 0
+    for block_raw, block in zip(raw["blocks"], store["blocks"]):
+        for source_raw, source in zip(block_raw["sources"], block["sources"]):
+            if source["lines"] is None or not isinstance(source_raw, dict):
+                continue
+            if source_raw.get("fingerprints"):
+                continue  # an existing fingerprint is never overwritten
+            text = _read_source_text(repo_root / source["path"])
+            lines = text.splitlines() if text is not None else []
+            fingerprints: List[str] = []
+            for start, end in _parts_of(source["lines"]):
+                if start is None or end is None:
+                    return _refuse(  # unreachable: OUT_OF_RANGE refused above
+                        "MATRIX_REFUSED",
+                        f"cannot bind {source['path']}: a malformed part",
+                    )
+                fragment = _fragment(lines, start, end)
+                if fragment is None:
+                    return _refuse(
+                        "MATRIX_REFUSED",
+                        f"cannot bind {source['path']}: the part "
+                        f"{start}-{end} is outside the file",
+                    )
+                fingerprints.append(_fingerprint(fragment))
+            source_raw["fingerprints"] = fingerprints
+            bound += len(fingerprints)
+            print(f"[{block['id']}] bound {len(fingerprints)} fingerprint(s) "
+                  f"for {source['path']}:{source['lines']}")
+    if bound == 0:
+        print("nothing to bind: every cited part already carries a fingerprint")
+    raw["schema_version"] = "1.1.0"
+    _write_store_atomic(store_path, raw)
+    return 0
+
+
+def _cmd_rebind(store_path: Path, repo_root: Path) -> int:
+    """--rebind: the second writer, for pure relocations. For every MOVED
+    part it writes the new location — the part keeps its fingerprint (the
+    fragment is identical by definition), only path and lines change. It
+    refuses, writing nothing, when ANY part is GONE, AMBIGUOUS, UNBOUND or
+    OUT_OF_RANGE, and when the parts of one source would end up in two
+    files (split that source by hand)."""
+    try:
+        raw = _load_raw_store(store_path)
+        store = _parse_raw(raw, store_path)
+    except MatrixUnreadable as exc:
+        return _refuse("MATRIX_UNREADABLE", str(exc))
+
+    # Pass 1: classify every part; any red class refuses the whole rebind.
+    groups: List[Tuple[str, dict, List[dict]]] = []
+    red: List[dict] = []
+    for block_raw, block in zip(raw["blocks"], store["blocks"]):
+        for source_raw, source in zip(block_raw["sources"], block["sources"]):
+            entries = _classify_source(block["id"], source, repo_root)
+            groups.append((source_raw if isinstance(source_raw, dict) else None,
+                           source, entries))
+            red.extend(
+                e for e in entries
+                if e["classification"] not in ("FRESH", "MOVED")
+            )
+    if red:
+        named = ", ".join(
+            f"[{e['block']}] {e['path']}:{e['part']} {e['classification']}"
+            for e in red
+        )
+        return _refuse(
+            "MATRIX_REFUSED",
+            f"cannot rebind: {len(red)} part(s) are GONE, AMBIGUOUS, UNBOUND "
+            f"or OUT_OF_RANGE ({named}); rebind relocates pure moves only — "
+            "nothing was written",
+        )
+
+    # Pass 2: the plan, with the split check per source.
+    plans: List[Tuple[dict, List[Tuple[dict, dict]], List[str]]] = []
+    for source_raw, source, entries in groups:
+        if source["lines"] is None or source_raw is None:
+            continue
+        new_parts: List[str] = []
+        new_paths: set = set()
+        moves: List[Tuple[dict, dict]] = []
+        for entry in entries:
+            if entry["classification"] == "FRESH":
+                new_parts.append(entry["part"])
+                new_paths.add(source["path"])
+            else:
+                loc = entry["location"]
+                new_parts.append(
+                    f"{loc['start']}" if loc["start"] == loc["end"]
+                    else f"{loc['start']}-{loc['end']}"
+                )
+                new_paths.add(loc["path"])
+                moves.append((entry, loc))
+        if len(new_paths) > 1:
+            named = ", ".join(sorted(new_paths))
+            return _refuse(
+                "MATRIX_REFUSED",
+                f"cannot rebind {source['path']}: its parts would end up in "
+                f"{len(new_paths)} files ({named}); split that source by "
+                "hand — nothing was written",
+            )
+        if moves:
+            plans.append((source_raw, moves, new_parts))
+
+    # Pass 3: mutate the raw document, print, write atomically.
+    relocated = 0
+    for source_raw, moves, new_parts in plans:
+        for entry, loc in moves:
+            print(f"[{entry['block']}] relocated {entry['path']}:{entry['part']}"
+                  f" -> {_format_loc(loc)}")
+            relocated += 1
+        source_raw["path"] = moves[0][1]["path"]
+        source_raw["lines"] = ",".join(new_parts)
+    if relocated == 0:
+        print("nothing to rebind: every cited part is already in place")
+    raw["schema_version"] = "1.1.0"
+    _write_store_atomic(store_path, raw)
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     _utf8_pipes()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -290,9 +807,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     phases = _store_phase_names(_resolve_store_path(pre_store, pre_repo))
     parser = argparse.ArgumentParser(
         prog="matrix_assemble.py",
-        description="Read-only matrix assembler: select R-blocks by role/"
-                    "situation/phase, resolve requires, print the assembly "
-                    "and its provenance. Never writes.",
+        description="Matrix assembler: select R-blocks by role/situation/"
+                    "phase, resolve requires, print the assembly and its "
+                    "provenance. The resolver modes: --check (read-only "
+                    "freshness lock), --bind / --rebind (the two atomic "
+                    "store writers).",
     )
     parser.add_argument("--store", default=None,
                         help="Block store JSON (absolute, or relative to the "
@@ -310,10 +829,45 @@ def main(argv: Optional[List[str]] = None) -> int:
                            if phases else ""))
     parser.add_argument("--json", action="store_true",
                         help="Emit the assembly, selection and provenance as "
-                             "one JSON object")
+                             "one JSON object (under --check: the same "
+                             "structure for the classification)")
+    resolver = parser.add_mutually_exclusive_group()
+    resolver.add_argument("--check", action="store_true",
+                          help="Read-only freshness lock: classify every "
+                               "cited part (FRESH / MOVED / AMBIGUOUS / GONE "
+                               "/ UNBOUND / OUT_OF_RANGE), one line per part "
+                               "plus the summary; exit 0 only when every "
+                               "part is FRESH, else 2 (an unreadable store "
+                               "stays 1). Writes nothing.")
+    resolver.add_argument("--bind", action="store_true",
+                          help="Backfill (writer 1): compute and write the "
+                               "fingerprints of every UNBOUND part; refuses "
+                               "an OUT_OF_RANGE part writing nothing; never "
+                               "overwrites an existing fingerprint; sets "
+                               "schema_version 1.1.0")
+    resolver.add_argument("--rebind", action="store_true",
+                          help="Relocate (writer 2): move the MOVED parts to "
+                               "their found places (path and lines; the "
+                               "fingerprint is unchanged by a relocation); "
+                               "refuses GONE / AMBIGUOUS / UNBOUND / "
+                               "OUT_OF_RANGE and splits across two files, "
+                               "writing nothing")
     args = parser.parse_args(argv)
 
     store_path = _resolve_store_path(args.store, args.repo_root)
+
+    # W7.1: the resolver modes are mutually exclusive and take precedence
+    # over the assembly (contract 6: without the three flags the assembly
+    # is exactly as today).
+    if args.check:
+        repo_root = Path(args.repo_root) if args.repo_root else Path.cwd()
+        return _cmd_check(store_path, repo_root, as_json=args.json)
+    if args.bind:
+        repo_root = Path(args.repo_root) if args.repo_root else Path.cwd()
+        return _cmd_bind(store_path, repo_root)
+    if args.rebind:
+        repo_root = Path(args.repo_root) if args.repo_root else Path.cwd()
+        return _cmd_rebind(store_path, repo_root)
 
     try:
         store = _load_store(store_path)
