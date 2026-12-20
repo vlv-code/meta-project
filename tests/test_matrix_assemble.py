@@ -383,7 +383,7 @@ class MatrixAssemblerTest(unittest.TestCase):
         res = self._run_store()
         self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
         self.assertEqual(digest(), before, "the assembler must not touch the tree")
-        # and the CLI offers no write path at all
+        # and the assembly path itself carries no write flag: the resolver's write modes are the separate gated --bind / --rebind subcommands
         help_res = _run("--help", repo_root=self.root)
         self.assertEqual(help_res.returncode, 0)
         self.assertNotIn("--out", help_res.stdout)
@@ -1222,6 +1222,294 @@ class TestRebind(_ResolverTree):
         self.assertEqual(self.store_bytes(), before, "a refusal writes nothing")
 
 
+# ---------------------------------------------------------------------------
+# W7.2 leg 1 (packet h-7dd04cb37ce4, item 3): the resolver's ID-citation
+# mode — a part of the form OBS-NNNN cites an observation record BY ID.
+# RED written before the implementation exists. Synthetic fixtures only:
+# the repository's block store is NEVER touched by this suite.
+# ---------------------------------------------------------------------------
+
+class _ObsCitationTree(unittest.TestCase):
+    """A temp tree carrying the observational family — the live primary and
+    the month archives under .agents/project_knowledge/ — with a synthetic
+    store at the root, driven through the resolver CLI exactly like
+    _ResolverTree."""
+
+    OBS_REL = ".agents/project_knowledge/observations.md"
+    ARCHIVE_202611_REL = (
+        ".agents/project_knowledge/archive/observations_202611.md")
+    ARCHIVE_202612_REL = (
+        ".agents/project_knowledge/archive/observations_202612.md")
+    ROW1 = "| 2026-11-05 | [init] | a.py | old | done [OBS-0001] |"
+    ROW2 = "| 2026-12-01 | [runtime] | b.py | mid | done [OBS-0002] |"
+    ROW7 = ("| 2026-12-18 | [env] | hooks.json | matcher semantics "
+            "| pinned by the harness [OBS-0007] |")
+    ROW8 = "| 2026-12-19 | [runtime] | scripts/x.py | boom | fixed [OBS-0008] |"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.pk = self.root / ".agents" / "project_knowledge"
+        self.archive_dir = self.pk / "archive"
+        self.archive_dir.mkdir(parents=True)
+        self.store_path = self.root / "blocks.json"
+        self.write_live([self.ROW7, self.ROW8])
+        self.write_archive("observations_202611.md", [self.ROW1])
+        self.write_archive("observations_202612.md", [self.ROW2])
+
+    def write_live(self, rows):
+        (self.pk / "observations.md").write_text(
+            "# Agent Observations Base\n\n"
+            + "".join(r + "\n" for r in rows), encoding="utf-8")
+
+    def write_archive(self, name, rows):
+        (self.archive_dir / name).write_text(
+            "# Archived\n\n" + "".join(r + "\n" for r in rows),
+            encoding="utf-8")
+
+    def write_store(self, blocks, *, schema="1.0.0"):
+        store = {"schema_version": schema, "store": "synthetic",
+                 "blocks": blocks}
+        self.store_path.write_text(
+            json.dumps(store, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8", newline="\n")
+
+    def block(self, sources, block_id="DL-90"):
+        return _StoreBuilder.block(block_id, sources=sources)
+
+    def cite(self, lines_spec, fingerprints=None, path=None):
+        source = {"path": path or self.OBS_REL}
+        if lines_spec is not None:
+            source["lines"] = lines_spec
+        if fingerprints is not None:
+            source["fingerprints"] = fingerprints
+        return source
+
+    def run_tool(self, *extra):
+        return _run(*extra, "--store", str(self.store_path),
+                    repo_root=self.root)
+
+    def check(self, *extra):
+        return self.run_tool("--check", *extra)
+
+    def store_bytes(self):
+        return self.store_path.read_bytes()
+
+    def store_source(self, block_index=0, source_index=0):
+        store = json.loads(self.store_path.read_text(encoding="utf-8"))
+        return store["blocks"][block_index]["sources"][source_index]
+
+
+class TestIdCitations(_ObsCitationTree):
+    """The W7.2 leg 1 resolver contract: a part of the form OBS-NNNN (bare,
+    inside the comma-separated lines list) cites an observation record BY
+    ID — the check resolves the id to its row (the cited file first, then
+    the month-archive family in name order) and classifies the resolved
+    row; the fingerprint covers the RESOLVED row under the W7.1
+    normalization (LF, trailing spaces and tabs stripped, sha256); an id in
+    no observational source fails loud and named (ID_UNKNOWN), a collision
+    fails ID_AMBIGUOUS; relocation is inherent for ids — a row the
+    compaction rotated into an archive still resolves and stays FRESH."""
+
+    def test_an_id_part_resolves_to_its_row_and_classifies_fresh(self):
+        self.write_store([self.block([
+            self.cite("OBS-0007", [_oracle_fp([self.ROW7])])])])
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn(
+            f"[DL-90] {self.OBS_REL}:OBS-0007 FRESH", res.stdout)
+
+    def test_an_unbound_id_part_binds_from_the_resolved_row(self):
+        self.write_store([self.block([self.cite("OBS-0007")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("UNBOUND", res.stdout)
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(
+            self.store_source()["fingerprints"], [_oracle_fp([self.ROW7])],
+            "the bind hashes the resolved row")
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("FRESH", res.stdout)
+
+    def test_an_id_in_no_observation_source_fails_loudly_named(self):
+        self.write_store([self.block([self.cite("OBS-9999")])])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("ID_UNKNOWN", res.stdout)
+        self.assertIn("OBS-9999", res.stdout)
+        before = self.store_bytes()
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("MATRIX_REFUSED", res.stderr)
+        self.assertEqual(self.store_bytes(), before,
+                         "a refused bind writes nothing")
+
+    def test_a_collided_id_is_ambiguous(self):
+        self.write_store([self.block([
+            self.cite("OBS-0007", [_oracle_fp([self.ROW7])])])])
+        # a manual edit plants the same id in a second place
+        self.write_archive("observations_202612.md", [self.ROW2, self.ROW7])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("ID_AMBIGUOUS", res.stdout)
+        self.assertIn("2 places", res.stdout)
+        before = self.store_bytes()
+        res = self.run_tool("--bind")
+        self.assertEqual(res.returncode, 2)
+        self.assertEqual(self.store_bytes(), before,
+                         "a refused bind writes nothing")
+
+    def test_an_id_citation_survives_the_rotation_fresh(self):
+        """The W7.2 value proposition: the compaction rotates the row from
+        the live primary into a month archive — an ID citation resolves in
+        the archive and stays FRESH (relocation is inherent: no MOVED, no
+        rebind round), and the resolved place is reported."""
+        self.write_store([self.block([
+            self.cite("OBS-0008", [_oracle_fp([self.ROW8])])])])
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        # the rotation: ROW8 leaves the live primary, lands in the archive
+        self.write_live([self.ROW7])
+        self.write_archive("observations_202612.md", [self.ROW2, self.ROW8])
+        res = self.check("--json")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        # no MOVED, no rebind round: the part is FRESH and everything is
+        # (the raw-stdout wording cannot carry the assertion — the JSON
+        # summary names every class, MOVED among them, at zero)
+        self.assertEqual(payload["parts"][0]["classification"], "FRESH")
+        self.assertTrue(payload["all_fresh"])
+        self.assertEqual(payload["summary"]["MOVED"], 0)
+        self.assertEqual(
+            payload["parts"][0]["location"]["path"],
+            self.ARCHIVE_202612_REL,
+            "the resolved place is reported")
+
+    def test_content_drift_under_an_id_is_gone(self):
+        self.write_store([self.block([
+            self.cite("OBS-0007", [_oracle_fp([self.ROW7])])])])
+        edited = self.ROW7.replace("matcher semantics", "matcher EDITED")
+        self.write_live([edited, self.ROW8])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("GONE", res.stdout)
+        self.assertIn("--bind", res.stdout,
+                      "the printed remedy names the review path")
+
+    def test_malformed_id_parts_stay_out_of_range(self):
+        for spec in ("OBS-", "OBS-abc", "obs-0007", "OBS-7"):
+            with self.subTest(part=spec):
+                self.write_store([self.block([self.cite(spec)])])
+                res = self.check()
+                self.assertEqual(res.returncode, 2)
+                self.assertIn("OUT_OF_RANGE", res.stdout)
+
+    def test_mixed_line_and_id_parts_classify_per_part(self):
+        self.write_store([self.block([self.cite(
+            "1,OBS-0007",
+            [_oracle_fp(["# Agent Observations Base"]),
+             _oracle_fp([self.ROW7])])])])
+        res = self.check("--json")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(
+            [p["classification"] for p in payload["parts"]],
+            ["FRESH", "FRESH"])
+        # no id class was reached: the summary keeps its six base keys
+        self.assertEqual(set(payload["summary"]), {
+            "FRESH", "MOVED", "AMBIGUOUS", "GONE", "UNBOUND",
+            "OUT_OF_RANGE"})
+
+    def test_the_summary_gains_id_keys_only_when_nonzero(self):
+        self.write_store([self.block([self.cite(
+            "OBS-0007,OBS-9999",
+            [_oracle_fp([self.ROW7]), _oracle_fp([self.ROW7])])])])
+        res = self.check("--json")
+        self.assertEqual(res.returncode, 2)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["summary"], {
+            "FRESH": 1, "MOVED": 0, "AMBIGUOUS": 0,
+            "GONE": 0, "UNBOUND": 0, "OUT_OF_RANGE": 0,
+            "ID_UNKNOWN": 1,
+        })
+        res = self.check()
+        self.assertIn("ID_UNKNOWN=1", res.stdout,
+                      "the text summary carries the id class too")
+
+    def test_id_resolution_honors_the_row_normalization(self):
+        self.write_store([self.block([
+            self.cite("OBS-0007", [_oracle_fp([self.ROW7])])])])
+        # the same row spelled CRLF with trailing spaces and tabs
+        live = self.pk / "observations.md"
+        text = live.read_text(encoding="utf-8")
+        text = text.replace(self.ROW7, self.ROW7 + "  \t")
+        live.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("FRESH", res.stdout)
+
+    def test_an_archive_cited_id_part_resolves_once(self):
+        """Citing an archive file directly: the row is found in the cited
+        file itself and the family scan does not double-count it."""
+        self.write_store([self.block([self.cite(
+            "OBS-0002", [_oracle_fp([self.ROW2])],
+            path=self.ARCHIVE_202612_REL)])])
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("FRESH", res.stdout)
+
+    def test_rebind_leaves_id_parts_untouched(self):
+        self.write_store([self.block([
+            self.cite("OBS-0007", [_oracle_fp([self.ROW7])])])])
+        res = self.run_tool("--rebind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("nothing to rebind", res.stdout)
+        source = self.store_source()
+        self.assertEqual(source["lines"], "OBS-0007")
+        self.assertEqual(source["path"], self.OBS_REL)
+        self.assertEqual(source["fingerprints"], [_oracle_fp([self.ROW7])],
+                         "the id part and its fingerprint are untouched")
+
+    def test_rebind_relocates_line_parts_and_keeps_id_parts(self):
+        """A mixed source: the line part relocates (rebind rewrites it),
+        the id part passes through untouched and never joins the split
+        check (relocation is inherent for ids)."""
+        self.write_store([self.block([self.cite(
+            "4,OBS-0007",
+            [_oracle_fp([self.ROW8]), _oracle_fp([self.ROW7])])])])
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        # the rotation shifts the live rows: part "4" now sits on ROW7,
+        # and ROW8 (the stored fragment) moved to line 3
+        self.write_live([self.ROW8, self.ROW7, "| extra | row |"])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("MOVED", res.stdout)
+        res = self.run_tool("--rebind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        source = self.store_source()
+        self.assertEqual(source["lines"], "3,OBS-0007")
+        self.assertEqual(
+            source["fingerprints"],
+            [_oracle_fp([self.ROW8]), _oracle_fp([self.ROW7])],
+            "the fingerprints are unchanged by a relocation")
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_rebind_refuses_an_unknown_id_writing_nothing(self):
+        self.write_store([self.block([self.cite("OBS-9999")])])
+        before = self.store_bytes()
+        res = self.run_tool("--rebind")
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("MATRIX_REFUSED", res.stderr)
+        self.assertIn("ID_UNKNOWN", res.stderr)
+        self.assertEqual(self.store_bytes(), before,
+                         "a refusal writes nothing")
+
+
 class TestAssemblyUnchanged(_ResolverTree):
     """Contract 6: without the three flags the assembly is exactly as
     today — the provenance prints path:lines, with no fingerprints in the
@@ -1302,6 +1590,8 @@ class TestLiveCitationLock(unittest.TestCase):
                         continue  # a whole-file citation is in range
                     for part in str(spec).split(","):
                         part = part.strip()
+                        if part.startswith("OBS-"):
+                            continue  # W7.2 ID citation — the resolver classifies it; the range lock owns line spans
                         bounds = [int(x) for x in part.split("-")]
                         self.assertGreaterEqual(
                             bounds[0], 1, f"span {part!r} below line 1")
