@@ -76,12 +76,13 @@ from its Assignment row (step 1).
    ```bash
    python scripts/handoff_channel.py send --from-actor <dispatcher actor_id> --to-role <role_id> \
      --subject "<single line>" --body-file <body.md> [--facts-json <facts>] [--plan-ref <ref>] \
-     [--mode route|chain] [--roster <roster.json>] [--kind rework] [--attempt <fix round>]
+     [--to-actor <role actor_id>] [--mode route|chain] [--roster <roster.json>] \
+     [--kind rework] [--attempt <fix round>]
    ```
    A `chain` task names its roster: the role chats of the task, copied from
    the launch record. The store refuses a session id that differs from the
    record and a target outside the roster.
-3. Push its text into the role chat: `read --role <role_id> --packet <id>` for
+3. Push its text into the role chat: `read --role <role_id> --packet <id> [--actor <actor_id>]` for
    the text, then `SendToSession` (`start_now` when the chat is idle, queued
    when it is busy; `OpenSession` the chat once first when the host answers
    `proto.sessionNotFound`).
@@ -242,7 +243,7 @@ counterpart of the SessionStart banner hint (packet h-9e4356c41ae9).
 
 - The dispatcher launches it as a BACKGROUND task at EVERY routing batch:
   `python scripts/handoff_channel.py watch --role agent-intake-dispatcher
-  --interval-seconds 20 --json`. It exits on the first new packet (or
+  [--actor <dispatcher actor_id>] --interval-seconds 20 --json`. It exits on the first new packet (or
   `--expect N`). The three output formats are not interchangeable and a
   reader picks one before parsing: with `--json`, stdout carries one JSON
   object (role, new[], pending_total, timed_out, expect,
@@ -329,13 +330,52 @@ tasks only.
 Never two roles editing one working tree at once: the next packet goes out
 after the previous role reported. Under `chain` the same rule binds the
 roster — one role of the task edits at a time. Read-only packets (reviews,
-audits) may overlap only when the user asks for it.
+audits) may overlap only when the user asks for it. The send carries the
+check: `handoff_channel.py send` reports the target role's open ledger rows
+in its envelope (`target_open_rows` under `--json`, one stderr line in human
+mode) when the target already holds work — an advisory the dispatcher
+resolves before the push, never a refusal.
 
 ## Result extraction
 
 - Tool turns are empty-text messages: command output is not visible to the
   dispatcher. Ask the role to put the numbers and test ids in its reply.
 - A missing or truncated result is reported as missing, never reconstructed.
+
+## The commit discipline — one working tree
+
+Two roles can share one working tree; a commit by one must never sweep the
+in-flight hunks of another. Agreed by the owner on 2026-12-08; the rules bind
+every role that edits here and whoever commits.
+
+1. **A spec and the text it locks land in one commit.** The contract and its
+   wording are one atomic unit — never a text commit followed by a spec
+   commit, or the reverse.
+2. **The battery runs on the STAGED tree, not the working tree.** A
+   working-tree run proves the editor's state; the commit carries the index:
+   ```bash
+   git write-tree                                        # the staged snapshot's identity
+   git archive <tree-id> | tar -x -C <fresh-temp-dir>    # the snapshot, extracted fresh
+   (cd <fresh-temp-dir> && python tests/run_parallel.py)  # the battery, inside the snapshot
+   ```
+   The snapshot is self-contained: the tests locate the repository through
+   `__file__`, the tracked `.agents/` content rides the archive, and the
+   ignored runtime state stays out (the relay tests are fixture-based). It
+   carries no git metadata — the git-metadata tests skip there by their
+   guards — and the working-tree battery and CI remain their runners.
+3. **Read the staged diff hunk by hunk and commit only your own hunks.** A
+   hunk that is not the unit's is a foreign edit: report it, never stage it
+   silently.
+4. **A role that starts editing while another role is committing says so in
+   the ledger first.** The row is the warning; the commit leg reads the
+   ledger before it stages.
+
+Recording and re-verification: the commit body carries the trailers
+`Verified-tree: <tree-id>` and `Verified-head: <sha>`. Immediately before the
+commit the two one-liners run again — `git write-tree` and `git rev-parse HEAD`
+— and either differing from the recorded values sends the battery around again.
+The tree ID is the snapshot's exact identity; the packets' porcelain re-check
+stays complementary: it watches the worktree's hygiene, the tree ID the index's.
 
 ## Rules
 

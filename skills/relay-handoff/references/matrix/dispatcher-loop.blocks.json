@@ -47,7 +47,7 @@
     },
     {
       "id": "DL-03",
-      "revision": 2,
+      "revision": 3,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -62,7 +62,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
+            "315b9cfbba10341fc0bbb0a1b6c8831e51e2291422e6fd3d4bc3e9359cae7e5c"
           ]
         }
       ],
@@ -70,20 +70,20 @@
     },
     {
       "id": "DL-04",
-      "revision": 2,
+      "revision": 3,
       "phase": "loop",
       "applies_to": {
         "roles": [],
         "situations": []
       },
       "requires": [],
-      "text": "2. Store the packet:\n   ```bash\n   python scripts/handoff_channel.py send --from-actor <dispatcher actor_id> --to-role <role_id> \\\n     --subject \"<single line>\" --body-file <body.md> [--facts-json <facts>] [--plan-ref <ref>] \\\n     [--mode route|chain] [--roster <roster.json>] [--kind rework] [--attempt <fix round>]\n   ```\n   A `chain` task names its roster: the role chats of the task, copied from\n   the launch record. The store refuses a session id that differs from the\n   record and a target outside the roster.\n3. Push its text into the role chat: `read --role <role_id> --packet <id>` for\n   the text, then `SendToSession` (`start_now` when the chat is idle, queued\n   when it is busy; `OpenSession` the chat once first when the host answers\n   `proto.sessionNotFound`).\n4. Mark it delivered — the sender-side counterpart of the receiver's `ack`:\n   ```bash\n   python scripts/handoff_channel.py delivered --from-actor <dispatcher actor_id> --role <role_id> \\\n     --packet <packet_id> --via zcode-session\n   ```",
+      "text": "2. Store the packet:\n   ```bash\n   python scripts/handoff_channel.py send --from-actor <dispatcher actor_id> --to-role <role_id> \\\n     --subject \"<single line>\" --body-file <body.md> [--facts-json <facts>] [--plan-ref <ref>] \\\n     [--to-actor <role actor_id>] [--mode route|chain] [--roster <roster.json>] \\\n     [--kind rework] [--attempt <fix round>]\n   ```\n   A `chain` task names its roster: the role chats of the task, copied from\n   the launch record. The store refuses a session id that differs from the\n   record and a target outside the roster.\n3. Push its text into the role chat: `read --role <role_id> --packet <id> [--actor <actor_id>]` for\n   the text, then `SendToSession` (`start_now` when the chat is idle, queued\n   when it is busy; `OpenSession` the chat once first when the host answers\n   `proto.sessionNotFound`).\n4. Mark it delivered — the sender-side counterpart of the receiver's `ack`:\n   ```bash\n   python scripts/handoff_channel.py delivered --from-actor <dispatcher actor_id> --role <role_id> \\\n     --packet <packet_id> --via zcode-session\n   ```",
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
+            "315b9cfbba10341fc0bbb0a1b6c8831e51e2291422e6fd3d4bc3e9359cae7e5c"
           ]
         }
       ],
@@ -91,7 +91,7 @@
     },
     {
       "id": "DL-05",
-      "revision": 2,
+      "revision": 3,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -104,7 +104,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
+            "315b9cfbba10341fc0bbb0a1b6c8831e51e2291422e6fd3d4bc3e9359cae7e5c"
           ]
         }
       ],
@@ -112,7 +112,7 @@
     },
     {
       "id": "DL-06",
-      "revision": 2,
+      "revision": 3,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -125,7 +125,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
+            "315b9cfbba10341fc0bbb0a1b6c8831e51e2291422e6fd3d4bc3e9359cae7e5c"
           ]
         }
       ],
@@ -133,7 +133,7 @@
     },
     {
       "id": "DL-07",
-      "revision": 2,
+      "revision": 3,
       "phase": "loop",
       "applies_to": {
         "roles": [],
@@ -146,7 +146,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight",
           "fingerprints": [
-            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa"
+            "315b9cfbba10341fc0bbb0a1b6c8831e51e2291422e6fd3d4bc3e9359cae7e5c"
           ]
         }
       ],
@@ -216,7 +216,7 @@
     },
     {
       "id": "DL-10",
-      "revision": 1,
+      "revision": 2,
       "phase": "watch",
       "applies_to": {
         "roles": [],
@@ -225,13 +225,13 @@
         ]
       },
       "requires": [],
-      "text": "## Receiving-side watch (route mode)\n\nThe packet store has one wake primitive: `watch` — the receiver-side\ncounterpart of the SessionStart banner hint (packet h-9e4356c41ae9).\n\n- The dispatcher launches it as a BACKGROUND task at EVERY routing batch:\n  `python scripts/handoff_channel.py watch --role agent-intake-dispatcher\n  --interval-seconds 20 --json`. It exits on the first new packet (or\n  `--expect N`). The three output formats are not interchangeable and a\n  reader picks one before parsing: with `--json`, stdout carries one JSON\n  object (role, new[], pending_total, timed_out, expect,\n  known_ids_filtered) and nothing else, each new[] entry the full packet;\n  with `--json --summary-only` (A24, packet h-61282833e503) the envelope is\n  the same but each new[] entry carries only the agreed metadata set\n  (packet_id, kind, from.role, authority, subject, in_reply_to,\n  created_at, body_chars, attempt when present) - never body, facts or\n  roster; without `--json`, one compact line per packet (packet id | kind |\n  subject | body chars) plus the `[WATCH]` summary line, byte-identically\n  with or without `--summary-only`.",
+      "text": "## Receiving-side watch (route mode)\n\nThe packet store has one wake primitive: `watch` — the receiver-side\ncounterpart of the SessionStart banner hint (packet h-9e4356c41ae9).\n\n- The dispatcher launches it as a BACKGROUND task at EVERY routing batch:\n  `python scripts/handoff_channel.py watch --role agent-intake-dispatcher\n  [--actor <dispatcher actor_id>] --interval-seconds 20 --json`. It exits on the first new packet (or\n  `--expect N`). The three output formats are not interchangeable and a\n  reader picks one before parsing: with `--json`, stdout carries one JSON\n  object (role, new[], pending_total, timed_out, expect,\n  known_ids_filtered) and nothing else, each new[] entry the full packet;\n  with `--json --summary-only` (A24, packet h-61282833e503) the envelope is\n  the same but each new[] entry carries only the agreed metadata set\n  (packet_id, kind, from.role, authority, subject, in_reply_to,\n  created_at, body_chars, attempt when present) - never body, facts or\n  roster; without `--json`, one compact line per packet (packet id | kind |\n  subject | body chars) plus the `[WATCH]` summary line, byte-identically\n  with or without `--summary-only`.",
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
+            "0bb4425248c9f1afd76829d36914035707f284bf71dadb877ffa46d6044e1555"
           ]
         }
       ],
@@ -239,7 +239,7 @@
     },
     {
       "id": "DL-11",
-      "revision": 1,
+      "revision": 2,
       "phase": "watch",
       "applies_to": {
         "roles": [],
@@ -256,7 +256,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
+            "0bb4425248c9f1afd76829d36914035707f284bf71dadb877ffa46d6044e1555"
           ]
         }
       ],
@@ -264,7 +264,7 @@
     },
     {
       "id": "DL-12",
-      "revision": 1,
+      "revision": 2,
       "phase": "watch",
       "applies_to": {
         "roles": [],
@@ -281,7 +281,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
+            "0bb4425248c9f1afd76829d36914035707f284bf71dadb877ffa46d6044e1555"
           ]
         }
       ],
@@ -289,7 +289,7 @@
     },
     {
       "id": "DL-13",
-      "revision": 1,
+      "revision": 2,
       "phase": "watch",
       "applies_to": {
         "roles": [],
@@ -306,7 +306,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
+            "0bb4425248c9f1afd76829d36914035707f284bf71dadb877ffa46d6044e1555"
           ]
         }
       ],
@@ -314,7 +314,7 @@
     },
     {
       "id": "DL-14",
-      "revision": 1,
+      "revision": 2,
       "phase": "watch",
       "applies_to": {
         "roles": [],
@@ -331,7 +331,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-receiving-side-watch-route-mode",
           "fingerprints": [
-            "d3d0d88bbb1ed068320e0ed95dfa21313606806ce78b811e7eb61ba8549e9315"
+            "0bb4425248c9f1afd76829d36914035707f284bf71dadb877ffa46d6044e1555"
           ]
         }
       ],
@@ -406,20 +406,20 @@
     },
     {
       "id": "DL-18",
-      "revision": 1,
+      "revision": 2,
       "phase": "single-task",
       "applies_to": {
         "roles": [],
         "situations": []
       },
       "requires": [],
-      "text": "## One task in flight\n\nNever two roles editing one working tree at once: the next packet goes out\nafter the previous role reported. Under `chain` the same rule binds the\nroster — one role of the task edits at a time. Read-only packets (reviews,\naudits) may overlap only when the user asks for it.",
+      "text": "## One task in flight\n\nNever two roles editing one working tree at once: the next packet goes out\nafter the previous role reported. Under `chain` the same rule binds the\nroster — one role of the task edits at a time. Read-only packets (reviews,\naudits) may overlap only when the user asks for it. The send carries the\ncheck: `handoff_channel.py send` reports the target role's open ledger rows\nin its envelope (`target_open_rows` under `--json`, one stderr line in human\nmode) when the target already holds work — an advisory the dispatcher\nresolves before the push, never a refusal.",
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-one-task-in-flight",
           "fingerprints": [
-            "174110579f358c0eb5fd2ebe47c6b870b3139427e206426a2a5eeb93e5ce35e4"
+            "cf2e3c9732bac5b0d3bdb701f9291f1d4770f9060b0e60adcc4826040579756a"
           ]
         }
       ],
@@ -603,7 +603,7 @@
     },
     {
       "id": "DL-27",
-      "revision": 2,
+      "revision": 3,
       "phase": "harness-surface",
       "applies_to": {
         "roles": [],
@@ -624,7 +624,7 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-one-task-in-flight,SEC-rules",
           "fingerprints": [
-            "99bccc0e7c782e4057d384eb41afba1b617caebd941555f642d30a73fd469bfa",
+            "315b9cfbba10341fc0bbb0a1b6c8831e51e2291422e6fd3d4bc3e9359cae7e5c",
             "faa25b42590a5a6d567141a02781e0bc59d3b24a83bb122a240b6df06a3e7195"
           ]
         }
@@ -662,7 +662,7 @@
     },
     {
       "id": "DL-29",
-      "revision": 1,
+      "revision": 2,
       "phase": "harness-surface",
       "applies_to": {
         "roles": [],
@@ -675,7 +675,7 @@
           "path": ".agents/project_knowledge/weak_spots.md",
           "lines": "24",
           "fingerprints": [
-            "b70f0486938056876c3f3ac2c728a0127d4ab1d5bc7ab4c3ca07b08dd994c0d8"
+            "7cc593e86db9de28f00aa4a1ec63365874464ab026b5f99d147ca6acf0071676"
           ]
         }
       ],

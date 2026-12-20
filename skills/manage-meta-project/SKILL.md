@@ -50,6 +50,7 @@ Identity-less repositories — `.agents/meta-project.json` with `roles: {}` — 
    python scripts/manage_reports.py init --action create \
      --installation <installation_id> --harness <harness_id> \
      --actor <invoking-agent-actor_id> --status completed \
+     --initiated-by <invoking-operator-actor_id> \
      --scenario-file <scenario.json>
    ```
 2. **Manage adds roles + bindings per Phase 5** (materialize profiles, register `roles.<role_id>` with bindings for the active installation).

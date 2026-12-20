@@ -1134,6 +1134,50 @@ def _require_receiver_identity(
 # ---------------------------------------------------------------------------
 # Subcommand: send / list / read / ack
 # ---------------------------------------------------------------------------
+# W8 lane B (Assignment 49, W8.4): the one-task-in-flight send advisory.
+# The discipline's rows live in the ledger (.agents/project_knowledge/
+# tasks.md); its glyph grammar carries [>] in-flight, [?] probe, [ ] planned
+# and [x] closed. The advisory maps the grammar's OPEN glyphs — the Q8
+# intent clause of the adjudication maps the third ([ ]) — and never a
+# closed row. An Assignment row belongs to the dispatcher (opened by the
+# intake dispatcher alone) and never fires the advisory of a send to a role.
+_LEDGER_REL = ".agents/project_knowledge/tasks.md"
+_OPEN_ROW_RE = re.compile(r"^-\s*\[(?:[>]|\?|\s)\]")
+_ASSIGNMENT_RE = re.compile(r"\]\s+\*\*Assignment\s+\d")
+
+
+def _target_open_rows(repo_root: Path, role_id: str) -> List[str]:
+    """The target role's open ledger rows — the one-task-in-flight advisory.
+
+    Best-effort and fail-open by contract: an absent, unreadable or
+    undecodable ledger yields no rows (a check must never break the send it
+    annotates), and the caller's rc, write and output shapes never depend on
+    the result. A row matches when it opens with an open glyph at column 0
+    (indented grammar examples are body text), carries the target role's
+    author bracket (``::<role_id> @ `` — the role is the last part of every
+    actor id, so the marker is installation-agnostic: both installations of
+    a role share the one ledger) and is not an Assignment row. Ledger order
+    is kept; both row formats match (``- [>] [actor @ ts] Step N:`` and
+    ``- [?] PROBE: [actor @ ts] …``), because the marker is a substring of
+    either.
+    """
+    try:
+        text = (repo_root / _LEDGER_REL).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return []
+    marker = f"::{role_id} @ "
+    rows: List[str] = []
+    for line in text.splitlines():
+        if not _OPEN_ROW_RE.match(line):
+            continue
+        if marker not in line:
+            continue
+        if _ASSIGNMENT_RE.search(line):
+            continue
+        rows.append(line)
+    return rows
+
+
 def _cmd_send(args: argparse.Namespace) -> int:
     repo_root = _require_repo_root(args.repo_root)
     registry = _load_and_validate_registry(repo_root)
@@ -1262,6 +1306,13 @@ def _cmd_send(args: argparse.Namespace) -> int:
         return 0
 
     written_path = _atomic_write_packet(inbox_dir, filename, packet)
+    # W8 lane B (Assignment 49, W8.4): the one-task-in-flight advisory rides
+    # AFTER the write — the packet is queued either way, and what the
+    # dispatcher sees it resolves before the push. Present-only-when-it-fires
+    # (the W8.2 precedent), rc-neutral, fail-open: an absent or unreadable
+    # ledger yields no advisory, never a broken send. A dry run never advises
+    # (the packet is not written; its envelope stays today's).
+    open_rows = _target_open_rows(repo_root, to_role)
     if args.json:
         result: Dict[str, Any] = {
             "ok": True,
@@ -1279,11 +1330,21 @@ def _cmd_send(args: argparse.Namespace) -> int:
             result["mode"] = mode
         if attempt is not None:
             result["attempt"] = attempt
+        if open_rows:
+            # W8.4: additive — the clean send result stays byte-identical.
+            result["target_open_rows"] = open_rows
         print(json.dumps(result, ensure_ascii=False))
     else:
         print(
             f"[OK] Packet {packet_id} queued for {to_role} ({authority}): {written_path}"
         )
+        if open_rows:
+            print(
+                f"[ADVISORY] target {to_role} holds {len(open_rows)} open ledger "
+                f"row(s) in {_LEDGER_REL} - the one-task-in-flight check; "
+                "resolve before the push",
+                file=sys.stderr,
+            )
     return 0
 
 

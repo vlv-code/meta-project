@@ -4033,5 +4033,176 @@ class TestInstallationAddressing(HandoffFixtureTest):
         )
 
 
+# ---------------------------------------------------------------------------
+# W8 lane B (Assignment 49, W8.4): the one-task-in-flight send advisory —
+# best-effort, fail-open, present-only-when-it-fires, rc-neutral
+# ---------------------------------------------------------------------------
+class TestSendOpenRowsAdvisory(HandoffFixtureTest):
+    """The send advisory of the one-task-in-flight discipline: after the
+    packet is written, `send` best-effort reads the ledger for the TARGET
+    role's open rows — [>] in-flight, [?] probe and [ ] planned fire (the
+    grammar's open glyphs; the Q8 intent clause maps the third), a closed
+    [x] never fires, and an Assignment row belongs to the dispatcher and
+    never fires. Under --json the additive `target_open_rows` key is
+    present ONLY when it fires (the W8.2 precedent — a clean send stays
+    byte-identical); in human mode the advisory is one stderr line and the
+    stdout [OK] shape is untouched. The rc never changes; an absent or
+    unreadable ledger yields no advisory (a check must never break the send
+    it annotates); the reads stay untouched; a dry run never advises."""
+
+    LEDGER_REL = ".agents/project_knowledge/tasks.md"
+    TS = "2026-12-21 03:00"
+    BETA_ACTOR = f"{PROJECT_ID}::claude-code::cc-main::agent-beta"
+    GAMMA_ACTOR = f"{PROJECT_ID}::claude-code::cc-main::agent-gamma"
+
+    def setUp(self) -> None:
+        super().setUp()
+        _build_repo(self.root, handoff_relay="enabled")
+
+    def _ledger(self, rows: List[str]) -> None:
+        _write_text(
+            self.root / self.LEDGER_REL,
+            "# Tasks\n\n" + "\n".join(rows) + "\n",
+        )
+
+    def _send(self, *flags: str, subject: str = "Advisory packet"):
+        return _run_cli([
+            "send",
+            "--from-actor", ACTOR_ALPHA,
+            "--to-role", "agent-beta",
+            "--subject", subject,
+            "--body", "Body text",
+            *flags,
+        ], cwd=self.root)
+
+    # -- the advisory fires on the target's open rows ----------------------
+
+    def test_open_rows_of_the_target_fire_the_advisory(self):
+        self._ledger([
+            f"- [>] [{self.BETA_ACTOR} @ {self.TS}] Step 700: in-flight work",
+            f"- [?] PROBE: [{self.BETA_ACTOR} @ {self.TS}] Hypothesis statement",
+            f"- [ ] FIX: [{self.BETA_ACTOR} @ {self.TS}] Verified fix target",
+            f"- [x] [{self.BETA_ACTOR} @ {self.TS}] Step 699: closed, never fires",
+            f"- [>] [{self.GAMMA_ACTOR} @ {self.TS}] Step 701: another role",
+            f"- [>] [{self.BETA_ACTOR} @ {self.TS}] **Assignment 7:** an Assignment row",
+        ])
+        res = self._send("--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertIn(
+            "target_open_rows", out,
+            "the advisory key must be present when the target holds open rows",
+        )
+        self.assertEqual(
+            out["target_open_rows"],
+            [
+                f"- [>] [{self.BETA_ACTOR} @ {self.TS}] Step 700: in-flight work",
+                f"- [?] PROBE: [{self.BETA_ACTOR} @ {self.TS}] Hypothesis statement",
+                f"- [ ] FIX: [{self.BETA_ACTOR} @ {self.TS}] Verified fix target",
+            ],
+            "the open glyphs fire in ledger order; [x], another role's rows "
+            "and Assignment rows never fire",
+        )
+
+    # -- a clean send stays byte-identical (the additive contract) ---------
+
+    def test_a_send_without_open_target_rows_keeps_the_today_envelope(self):
+        res = self._send("--json")  # no ledger at all: the fixture default
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertEqual(
+            set(out.keys()),
+            {"ok", "packet_id", "path", "authority", "to_role", "kind"},
+        )
+        self.assertNotIn("[ADVISORY]", res.stderr)
+        # A ledger the target holds nothing open in: the same envelope.
+        self._ledger([
+            f"- [x] [{self.BETA_ACTOR} @ {self.TS}] Step 698: closed",
+            f"- [>] [{self.GAMMA_ACTOR} @ {self.TS}] Step 701: another role",
+        ])
+        res2 = self._send("--json")
+        self.assertEqual(res2.returncode, 0, res2.stderr)
+        out2 = json.loads(res2.stdout)
+        self.assertEqual(
+            set(out2.keys()),
+            {"ok", "packet_id", "path", "authority", "to_role", "kind"},
+        )
+        self.assertNotIn("[ADVISORY]", res2.stderr)
+
+    def test_human_mode_adds_exactly_one_stderr_line(self):
+        self._ledger([
+            f"- [>] [{self.BETA_ACTOR} @ {self.TS}] Step 700: in-flight work",
+            f"- [>] [{self.BETA_ACTOR} @ {self.TS}] Step 701: another row",
+        ])
+        res = self._send()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(res.stdout.startswith("[OK] Packet "), res.stdout)
+        self.assertNotIn("[ADVISORY]", res.stdout)
+        lines = [ln for ln in res.stderr.splitlines() if ln.strip()]
+        self.assertEqual(len(lines), 1, res.stderr)
+        self.assertEqual(
+            lines[0],
+            "[ADVISORY] target agent-beta holds 2 open ledger row(s) in "
+            ".agents/project_knowledge/tasks.md - the one-task-in-flight "
+            "check; resolve before the push",
+        )
+
+    # -- fail-open, refusals, reads, dry run --------------------------------
+
+    def test_an_unreadable_ledger_yields_no_advisory(self):
+        ledger = self.root / self.LEDGER_REL
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        ledger.write_bytes(
+            f"- [>] [{self.BETA_ACTOR} @ {self.TS}] Step 700\n".encode("utf-8")
+            + b"\xff\xfe not decodable\n"
+        )
+        res = self._send("--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertNotIn("target_open_rows", out)
+        self.assertEqual(
+            set(out.keys()),
+            {"ok", "packet_id", "path", "authority", "to_role", "kind"},
+        )
+        self.assertTrue(Path(out["path"]).is_file(), "the packet still lands")
+
+    def test_a_refused_send_keeps_its_rc_and_shape(self):
+        self._ledger([
+            f"- [>] [{self.BETA_ACTOR} @ {self.TS}] Step 700: open row",
+        ])
+        res = self._send("--json", subject="x" * 201)
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self.assertNotIn("[ADVISORY]", res.stderr)
+
+    def test_the_reads_do_not_carry_the_advisory(self):
+        self._ledger([
+            f"- [>] [{self.BETA_ACTOR} @ {self.TS}] Step 700: open row",
+        ])
+        res = self._send("--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        pid = json.loads(res.stdout)["packet_id"]
+        rd = _run_cli(
+            ["read", "--role", "agent-beta", "--packet", pid, "--json"],
+            cwd=self.root,
+        )
+        self.assertEqual(rd.returncode, 0, rd.stderr)
+        self.assertNotIn("target_open_rows", rd.stdout)
+        ls = _run_cli(["list", "--role", "agent-beta", "--json"], cwd=self.root)
+        self.assertEqual(ls.returncode, 0, ls.stderr)
+        self.assertNotIn("target_open_rows", ls.stdout)
+
+    def test_a_dry_run_never_advises(self):
+        self._ledger([
+            f"- [>] [{self.BETA_ACTOR} @ {self.TS}] Step 700: open row",
+        ])
+        res = self._send("--dry-run", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertTrue(out["dry_run"])
+        self.assertNotIn("target_open_rows", out)
+        self._assert_no_handoffs()
+
+
 if __name__ == "__main__":
     unittest.main()
