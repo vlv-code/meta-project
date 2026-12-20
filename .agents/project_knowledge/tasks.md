@@ -374,10 +374,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: close Assignment 47 and batch the W8 pushes at the wave close under the owner's word
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:18] **Assignment 48:** Assignment 48: W8 lane W8.5 - first deployment: the initiated_by field for the init report and the strict manage admission (roadmap 12.7 W8 item 5)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:18] **Assignment 48:** Assignment 48: W8 lane W8.5 - first deployment: the initiated_by field for the init report and the strict manage admission (roadmap 12.7 W8 item 5)
   - plan: docs/decisions_and_roadmap.md
   - mode: route
-  - status: open — 9 of 11 tasks closed
+  - status: closed — 11 of 11 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:18] Step 618: route the W8.5 implementation leg to the Lead Developer (RED-first, blast-radius map before code)
   - goal: the init report carries the initiated_by field for the invoking operator and the manage admission stays strict for the first-deployment case
   - decided: n/a
@@ -408,7 +408,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: battery on the tail tree, then the Steward commit leg
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:44] Step 623: route the A48 commit leg to the GitHub Steward (two commits - the initiated_by unit then the tail, NO push, batched at W8 close)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:44] Step 623: route the A48 commit leg to the GitHub Steward (two commits - the initiated_by unit then the tail, NO push, batched at W8 close)
   - goal: the Steward commits the five-file unit and the knowledge tail in two conventional commits, the dirty rows riding the tail commit, the ag-main profile never staged
   - decided: n/a
   - done: n/a
@@ -438,12 +438,83 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: module 9/9 + worktree privacy verification via --audit-tree + a fresh read-only --staged evidence run, report quoting h-b5b99fc80ad4, doorbell
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:54] Step 628: route the A48 commit-leg RESUME to the GitHub Steward (re-stage, the definitive --staged privacy check, the two-commit split per the original packet)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:54] Step 628: route the A48 commit-leg RESUME to the GitHub Steward (re-stage, the definitive --staged privacy check, the two-commit split per the original packet)
   - goal: the parked leg completes: commit 1 the unit (privacy WAIVED-INLINE rc 0), commit 2 the tail, the egress = the ag-main profile only
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: egress cross-check the completion report, then the checkpoint report and the A48 close
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:57] **Assignment 49:** Assignment 49: W8 lane B - the procedure cluster (W8.1 staged-tree verification + W8.4 one-task-in-flight) and the naming tail (the W8.2 flags in the references, the AGENTS section 5, the optional Phase 0.5 flag)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: open — 9 of 11 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:57] Step 629: route the A49 scoping leg to the Lead Developer (read-only map of the W8.1/W8.4 landing surfaces + the naming-tail blast radius)
+  - goal: the map and the design proposals for the three W8 items before any implementation - the matrix and twin surfaces await my adjudication
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: adjudicate the map, route the implementation legs
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 02:59] Step 630: A49 scoping leg - the read-only map of the W8.1 commit discipline, the W8.4 one-task-in-flow enforcement points and the W8.2 naming-tail blast radius, with design proposals and adjudication questions
+  - goal: Three maps + minimal-sufficient design proposals + the adjudication questions, read-only, no file edits beyond the ledger
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: report packet quoting h-3f2f9e3ce85f to the dispatcher, doorbell; implementation legs route after the adjudication
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:02] Step 631: route the A49 implementation leg to the Lead Developer (unit T - the naming tail + the W8.1 section; unit C - the W8.4 send advisory, RED-first)
+  - goal: all three W8 lane-B surfaces land per the adjudicated map: the codified commit discipline, the one-task-in-flight advisory, the named W8.2 flags - with the store ending FRESH=44
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of the final tree, then the Steward commit leg and the W8 close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 03:03] Step 632: A49 implementation leg - unit T (the W8.1 section + the naming tail + one store remediation pass) then unit C (the W8.4 send advisory, RED-first, + the doc line + the DL-18 remediation)
+  - goal: The adjudicated map lands: the commit discipline section, the W8.2 flags named on every CLI surface, the Phase 0.5 example line, the store remediated through the tool path to FRESH=44, and the send-side one-task advisory with its pins
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: unit T gates then unit C RED-first, then all gates, report quoting h-fcdb786d857c, doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:21] Step 633: route the A49 acceptance to the Quality Guardian (read-only, the whole 14-file tree - units T+C, both disclosures for review)
+  - goal: an independent verdict on the commit-discipline section, the naming tail, the store remediations and the send advisory
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on PASS - the knowledge tail, the battery, the Steward commit leg, the W8 close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-21 03:22] Step 634: A49 W8-B acceptance - red replay, 7 pins, store passes, gates, disclosure rulings
+  - goal: Independent read-only acceptance of the whole A49 unit: commit discipline section, naming tail, send advisory - red replay, pin contracts, store passes, gates, two disclosure rulings
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the A49 acceptance batteries, close this step, send the verdict packet quoting h-07e5fb68dd4e — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:30] Step 635: A49 knowledge tail - the W8.1 entry RESOLVED, the dependency-(6) closure note, the architecture sentences, and the DL-29 remediation its in-place edit forces
+  - goal: the knowledge surfaces carry the W8 lane-B truth; the store ends FRESH=44 after the tail's own GONE_REMEDY
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: battery on the tail tree, then the Steward commit leg and the W8 close
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:38] Step 636: A49 commit-leg routing - the Steward packet (the proposed 12+5 split, the staged-tree batteries, NO push)
+  - goal: Route the A49 commit leg to the Steward: the two-commit proposal with the DL-29 store coupling that forces weak_spots into commit 1, the first live application of the commit-discipline section, the tail battery result, the no-push boundary
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Steward report: the egress cross-check (git log/status, ag-main untouched, nothing pushed), then close A49 and the W8-close push word to the owner
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 03:40] Step 637: A49 commit leg - the W8 unit (11 files per porcelain reconciliation - the packet's 12 label is an off-by-one against its own enumeration) + the tail (5 files), first live application of the one-working-tree commit discipline: staged-tree battery per commit, Verified-tree/Verified-head trailers, two-one-liner trigger; NO push
+  - goal: execute the A49 split per packet h-f0ae2a71958a under the new discipline
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after both commits; W8 batch pushes at the wave close under the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:48] Step 638: A49 commit-leg fix routing - the git-metadata tests skip in a .git-less snapshot (dev-lead mini-leg, RED = the Steward's 13F capture)
+  - goal: Route the test-side fix for the 13 snapshot-environment failures to the dev-lead: skip guards when .git is absent, the recipe unchanged (option (a); (b) rejected - the owner rule names the git-archive recipe), the guards ride commit 1, the index untouched
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the dev-lead GREEN: review the diff read-only, then the Steward resume packet (the adjudication, the re-stage 11+fix files, the fresh battery #1, the split 11+5+fix), then egress cross-check and close A49
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 03:51] Step 639: A49 commit-leg fix - the git-metadata tests skip in a .git-less snapshot (guards on the three RED sites, the 8th skip identified, overlay + worktree GREEN evidence, the caveat sentence under its grep condition)
+  - goal: The Steward's staged-tree battery (#1, tree eab22939) runs red only because the archive snapshot carries no git metadata; the recipe stays unchanged and the suite tolerates it
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: guard edits, probe (i) overlay snapshot, probe (ii) worktree battery, report packet quoting h-0ec308b5fad8, doorbell
 
 
 
