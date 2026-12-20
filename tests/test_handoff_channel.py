@@ -3494,5 +3494,544 @@ class TestWatchSubcommand(HandoffFixtureTest):
         self.assertIn("new-conversation", combined)
 
 
+# ---------------------------------------------------------------------------
+# W8.2 (Assignment 46): the handoff queue addressed to the INSTALLATION,
+# not to the role (the Assignment 12 triage entry, weak_spots :61)
+# ---------------------------------------------------------------------------
+ACTOR_DISPATCHER_AG = f"{PROJECT_ID}::antigravity::ag-main::agent-intake-dispatcher"
+ACTOR_DISPATCHER_ZC = f"{PROJECT_ID}::zcode::zc-main::agent-intake-dispatcher"
+ACTOR_ALPHA_ZC = f"{PROJECT_ID}::zcode::zc-main::agent-alpha"
+ACTOR_GHOST_ZC = f"{PROJECT_ID}::zcode::zc-main::agent-ghost"
+
+PROFILE_ALPHA_ZC = ".agents/team/agent-alpha-zc/profile.md"
+PROFILE_DISPATCHER_AG = ".agents/team/agent-intake-dispatcher/profile.md"
+PROFILE_DISPATCHER_ZC = ".agents/team/agent-intake-dispatcher-zc/profile.md"
+
+ORCHESTRATION_HOSTED = {
+    "native_orchestrator": True,
+    "dispatcher_binding": "orchestrator-hosted",
+    "interaction_mode": "route",
+}
+
+
+def _profile_text_for(
+    role_id: str, actor_id: str, harness_id: str, installation_id: str
+) -> str:
+    return (
+        "---\n"
+        f'name: "{role_id}"\n'
+        f'role_id: "{role_id}"\n'
+        f'harness_id: "{harness_id}"\n'
+        f'installation_id: "{installation_id}"\n'
+        f'actor_id: "{actor_id}"\n'
+        "---\n"
+        f"# Agent Role Passport: {role_id}\n"
+    )
+
+
+def _build_two_install_repo(root: Path) -> None:
+    """The W8.2 fixture — the live registry's shape in a temp directory: two
+    ACTIVE installations (ag-main on antigravity, zc-main on zcode) with the
+    dispatcher role bound on BOTH (two active recipients of one role sharing
+    one inbox view — the defect), plus the alpha sender on zc-main. The
+    orchestration blocks mirror the live declaration so the zcode-session
+    provider precondition holds on zc-main."""
+    reg: Dict[str, Any] = {
+        "schema_version": "1.1.0",
+        "project_id": PROJECT_ID,
+        "installations": {
+            "ag-main": {
+                "harness_id": "antigravity",
+                "status": "active",
+                "orchestration": dict(ORCHESTRATION_HOSTED),
+            },
+            "zc-main": {
+                "harness_id": "zcode",
+                "status": "active",
+                "orchestration": dict(ORCHESTRATION_HOSTED),
+            },
+        },
+        "roles": {
+            "agent-alpha": {
+                "bindings": {
+                    "zc-main": {
+                        "actor_id": ACTOR_ALPHA_ZC,
+                        "status": "active",
+                        "profile_path": PROFILE_ALPHA_ZC,
+                    },
+                }
+            },
+            "agent-intake-dispatcher": {
+                "bindings": {
+                    "ag-main": {
+                        "actor_id": ACTOR_DISPATCHER_AG,
+                        "status": "active",
+                        "profile_path": PROFILE_DISPATCHER_AG,
+                    },
+                    "zc-main": {
+                        "actor_id": ACTOR_DISPATCHER_ZC,
+                        "status": "active",
+                        "profile_path": PROFILE_DISPATCHER_ZC,
+                    },
+                }
+            },
+        },
+        "scenario": {
+            "profile": "active_development",
+            "delegation_level": "controlled",
+            "handoff_relay": "enabled",
+        },
+    }
+    _write_text(root / REGISTRY_REL, json.dumps(reg, indent=2) + "\n")
+    _write_text(
+        root / PROFILE_ALPHA_ZC,
+        _profile_text_for("agent-alpha", ACTOR_ALPHA_ZC, "zcode", "zc-main"),
+    )
+    _write_text(
+        root / PROFILE_DISPATCHER_AG,
+        _profile_text_for(
+            "agent-intake-dispatcher", ACTOR_DISPATCHER_AG, "antigravity", "ag-main"
+        ),
+    )
+    _write_text(
+        root / PROFILE_DISPATCHER_ZC,
+        _profile_text_for(
+            "agent-intake-dispatcher", ACTOR_DISPATCHER_ZC, "zcode", "zc-main"
+        ),
+    )
+    _write_text(
+        root / BOUNDARIES_REL,
+        "# Boundaries\n\n## Green Zone\n- `scripts/**`\n",
+    )
+
+
+class TestInstallationAddressing(HandoffFixtureTest):
+    """W8.2: the handoff queue is addressed to a ROLE, not to an
+    installation — two installations of one role share one inbox view, and
+    the delivery protocol, not the store, is all that stands between a
+    restart and a double take. The fix: the send addresses with --to-actor
+    and RECORDS the full recipient actor_id in the packet; the receiver
+    commands declare their identity with --actor and the store then enforces
+    the addressing. Everything unaddressed — the single-installation case,
+    the live relay's shared view, the legacy packets — keeps today's
+    behavior byte for byte."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        _build_two_install_repo(self.root)
+
+    def _send(self, *flags: str, subject: str = "Addressed packet",
+              body: str = "Body text") -> tuple:
+        res = _run_cli([
+            "send",
+            "--from-actor", ACTOR_ALPHA_ZC,
+            "--to-role", "agent-intake-dispatcher",
+            "--subject", subject,
+            "--body", body,
+            *flags,
+        ], cwd=self.root)
+        self.assertEqual(res.returncode, 0, f"stderr={res.stderr}")
+        match = re.search(r"h-[0-9a-f]+", res.stdout)
+        self.assertIsNotNone(match, f"no packet id in {res.stdout!r}")
+        return res, match.group(0)
+
+    def _packet_file(self, role: str, pid: str) -> Path:
+        for folder in ("inbox", "delivered"):
+            directory = self.root / ".agents" / "handoffs" / role / folder
+            for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                if doc.get("packet_id") == pid:
+                    return path
+        raise AssertionError(f"packet {pid} not found under {role}/")
+
+    # -- clause 2: the send records the full recipient actor_id -----------
+
+    def test_addressed_send_records_the_full_recipient_actor_id(self):
+        res, pid = self._send("--to-actor", ACTOR_DISPATCHER_ZC, "--json")
+        out = json.loads(res.stdout)
+        self.assertEqual(out["packet_id"], pid)
+        self.assertEqual(out["to_actor"], ACTOR_DISPATCHER_ZC)
+        self.assertEqual(out["to_installation"], "zc-main")
+        pkt = json.loads(
+            self._packet_file("agent-intake-dispatcher", pid)
+            .read_text(encoding="utf-8")
+        )
+        self.assertEqual(pkt["to"], {
+            "role": "agent-intake-dispatcher",
+            "actor_id": ACTOR_DISPATCHER_ZC,
+            "installation": "zc-main",
+        })
+        # The addressing is additive INSIDE `to`: the top-level key set, the
+        # schema version and every other field stay exactly as today.
+        self.assertEqual(set(pkt), EXPECTED_PACKET_KEYS)
+        self.assertEqual(pkt["schema_version"], "1.0.0")
+
+    def test_addressed_dry_run_shows_the_recording_without_writing(self):
+        res = _run_cli([
+            "send",
+            "--from-actor", ACTOR_ALPHA_ZC,
+            "--to-role", "agent-intake-dispatcher",
+            "--subject", "Dry run",
+            "--body", "Dry body",
+            "--to-actor", ACTOR_DISPATCHER_ZC,
+            "--dry-run", "--json",
+        ], cwd=self.root)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertTrue(out["dry_run"])
+        self.assertEqual(out["packet"]["to"]["actor_id"], ACTOR_DISPATCHER_ZC)
+        self.assertEqual(out["to_actor"], ACTOR_DISPATCHER_ZC)
+        self._assert_no_handoffs()
+
+    # -- clause 1: one installation / no addressing -> today's bytes ------
+
+    def test_unaddressed_send_keeps_the_wave_s_packet_shape(self):
+        # The single-installation regression, on the shared fixture: the
+        # unaddressed packet stays key for key the Wave S shape (the pin at
+        # TestSendContract is the contract; this documents the clause).
+        single = self.root / "single"
+        _build_repo(single, handoff_relay="enabled")
+        res = _run_cli([
+            "send",
+            "--from-actor", ACTOR_ALPHA,
+            "--to-role", "agent-beta",
+            "--subject", "Plain",
+            "--body", "Plain body",
+            "--json",
+        ], cwd=single)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertNotIn("to_actor", out)
+        self.assertNotIn("to_installation", out)
+        pkt = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+        self.assertEqual(set(pkt), EXPECTED_PACKET_KEYS)
+        self.assertEqual(pkt["to"], {"role": "agent-beta"})
+        self.assertEqual(pkt["schema_version"], "1.0.0")
+
+    def test_two_active_recipients_without_addressing_keep_today_behavior(self):
+        # The live relay's path: two active recipients, no --to-actor — the
+        # packet queues as today, role-addressed (the shared view stays).
+        res, pid = self._send("--json")
+        out = json.loads(res.stdout)
+        self.assertNotIn("to_actor", out)
+        pkt = json.loads(
+            self._packet_file("agent-intake-dispatcher", pid)
+            .read_text(encoding="utf-8")
+        )
+        self.assertEqual(pkt["to"], {"role": "agent-intake-dispatcher"})
+
+    # -- adversarial: --to-actor validation --------------------------------
+
+    def test_to_actor_unknown_refuses(self):
+        res = _run_cli([
+            "send",
+            "--from-actor", ACTOR_ALPHA_ZC,
+            "--to-role", "agent-intake-dispatcher",
+            "--subject", "Ghost",
+            "--body", "x",
+            "--to-actor", ACTOR_GHOST_ZC,
+        ], cwd=self.root)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+    def test_to_actor_of_another_role_refuses(self):
+        res = _run_cli([
+            "send",
+            "--from-actor", ACTOR_ALPHA_ZC,
+            "--to-role", "agent-intake-dispatcher",
+            "--subject", "Wrong role",
+            "--body", "x",
+            "--to-actor", ACTOR_ALPHA_ZC,
+        ], cwd=self.root)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+    def test_to_actor_on_an_inactive_binding_refuses(self):
+        reg_path = self.root / REGISTRY_REL
+        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        reg["roles"]["agent-intake-dispatcher"]["bindings"]["zc-main"]["status"] = "planned"
+        _write_text(reg_path, json.dumps(reg, indent=2) + "\n")
+        res = _run_cli([
+            "send",
+            "--from-actor", ACTOR_ALPHA_ZC,
+            "--to-role", "agent-intake-dispatcher",
+            "--subject", "Inactive",
+            "--body", "x",
+            "--to-actor", ACTOR_DISPATCHER_ZC,
+        ], cwd=self.root)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+    # -- the named test (mandatory) ----------------------------------------
+
+    def test_named_two_installations_wait_and_the_recipient_restarts_between_read_and_ack(self):
+        # Phase 1: the send addresses the zc-main dispatcher and records it.
+        _res, pid = self._send("--to-actor", ACTOR_DISPATCHER_ZC, "--json")
+        pkt = json.loads(
+            self._packet_file("agent-intake-dispatcher", pid)
+            .read_text(encoding="utf-8")
+        )
+        self.assertEqual(pkt["to"]["actor_id"], ACTOR_DISPATCHER_ZC)
+
+        # Phase 2: BOTH dispatchers wait simultaneously (the mid-poll Popen
+        # idiom). The packet is already in the inbox: the zc-main watch
+        # surfaces it on the first poll; the ag-main watch never sees it —
+        # the store's addressing, not the protocol, keeps the other chat out.
+        ag_proc = subprocess.Popen(
+            [sys.executable, "-X", "utf8", str(SCRIPT_PATH),
+             "watch", "--role", "agent-intake-dispatcher",
+             "--actor", ACTOR_DISPATCHER_AG,
+             "--interval-seconds", "1", "--timeout-minutes", "0.05"],
+            cwd=str(self.root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        try:
+            zc = _run_cli([
+                "watch", "--role", "agent-intake-dispatcher",
+                "--actor", ACTOR_DISPATCHER_ZC,
+                "--interval-seconds", "1", "--timeout-minutes", "1",
+            ], cwd=self.root, timeout=60)
+            ag_out, ag_err = ag_proc.communicate(timeout=60)
+        finally:
+            if ag_proc.poll() is None:
+                ag_proc.kill()
+        self.assertEqual(zc.returncode, 0, zc.stderr)
+        self.assertIn(pid, zc.stdout)
+        self.assertEqual(ag_proc.returncode, 0, ag_err)
+        self.assertNotIn(pid, ag_out)
+        self.assertIn("no new packet(s)", ag_out)
+        # The watcher's own view: the packet addressed elsewhere is not
+        # its pending (the filtered count; the keys stay the locked ones).
+        self.assertIn("(inbox pending: 0)", ag_out)
+
+        # Phase 3: the recipient reads; the other installation is turned
+        # away by the STORE — and the packet stays pending (no partial move).
+        read_zc = _run_cli(
+            ["read", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_ZC],
+            cwd=self.root,
+        )
+        self.assertEqual(read_zc.returncode, 0, read_zc.stderr)
+        self.assertEqual(read_zc.stdout.strip(), "Body text")
+        read_ag = _run_cli(
+            ["read", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_AG],
+            cwd=self.root,
+        )
+        self.assertEqual(read_ag.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", read_ag.stderr)
+        self.assertIn(ACTOR_DISPATCHER_ZC, read_ag.stderr)
+        ack_ag = _run_cli(
+            ["ack", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_AG],
+            cwd=self.root,
+        )
+        self.assertEqual(ack_ag.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", ack_ag.stderr)
+        self.assertEqual(
+            self._packet_file("agent-intake-dispatcher", pid).parent.name,
+            "inbox",
+            "a refused take must not move the packet",
+        )
+
+        # Phase 4: THE RESTART — between the read and the ack. Every CLI
+        # call is a fresh process (the store is the only memory), and the
+        # ack-hygiene restart rule holds: the known id never re-triggers.
+        watch_restart = _run_cli([
+            "watch", "--role", "agent-intake-dispatcher",
+            "--actor", ACTOR_DISPATCHER_ZC, "--known-ids", pid,
+            "--interval-seconds", "1", "--timeout-minutes", "0.05",
+        ], cwd=self.root, timeout=60)
+        self.assertEqual(watch_restart.returncode, 0, watch_restart.stderr)
+        self.assertNotIn(pid, watch_restart.stdout)
+
+        # Phase 5: the ack lands after the restart — no loss, no double take.
+        ack = _run_cli(
+            ["ack", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_ZC],
+            cwd=self.root,
+        )
+        self.assertEqual(ack.returncode, 0, ack.stderr)
+        delivered = (
+            self.root / ".agents" / "handoffs" / "agent-intake-dispatcher"
+            / "delivered" / self._packet_file("agent-intake-dispatcher", pid).name
+        )
+        self.assertTrue(delivered.is_file())
+        pkt = json.loads(delivered.read_text(encoding="utf-8"))
+        self.assertEqual(pkt["to"]["actor_id"], ACTOR_DISPATCHER_ZC)
+
+        # Phase 6: after the ack the intake state is verified (clause 3):
+        # the other installation's ack refuses (not pending), its read
+        # refuses (the addressing follows the packet), and the recipient
+        # still reads its own packet from delivered/ — nothing was lost.
+        ack_ag2 = _run_cli(
+            ["ack", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_AG],
+            cwd=self.root,
+        )
+        self.assertEqual(ack_ag2.returncode, 2)
+        self.assertIn("not pending", ack_ag2.stderr)
+        read_ag2 = _run_cli(
+            ["read", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_AG],
+            cwd=self.root,
+        )
+        self.assertEqual(read_ag2.returncode, 2)
+        read_zc2 = _run_cli(
+            ["read", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_ZC],
+            cwd=self.root,
+        )
+        self.assertEqual(read_zc2.returncode, 0, read_zc2.stderr)
+        self.assertEqual(read_zc2.stdout.strip(), "Body text")
+
+    # -- the store enforces the addressing for declared identities ---------
+
+    def test_watch_with_identity_skips_a_packet_addressed_to_another(self):
+        _res, pid = self._send("--to-actor", ACTOR_DISPATCHER_ZC)
+        res = _run_cli([
+            "watch", "--role", "agent-intake-dispatcher",
+            "--actor", ACTOR_DISPATCHER_AG,
+            "--interval-seconds", "1", "--timeout-minutes", "0.05", "--json",
+        ], cwd=self.root, timeout=60)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["new"], [])
+        self.assertEqual(payload["pending_total"], 0)
+        self.assertTrue(payload["timed_out"])
+        self.assertEqual(payload["expect"], 1)
+        self.assertEqual(payload["known_ids_filtered"], 0)
+        self.assertEqual(payload["role"], "agent-intake-dispatcher")
+        # The addressed packet is still pending for its own watcher.
+        res_zc = _run_cli([
+            "watch", "--role", "agent-intake-dispatcher",
+            "--actor", ACTOR_DISPATCHER_ZC,
+            "--interval-seconds", "1", "--timeout-minutes", "1", "--json",
+        ], cwd=self.root, timeout=60)
+        self.assertEqual(res_zc.returncode, 0, res_zc.stderr)
+        payload_zc = json.loads(res_zc.stdout)
+        self.assertEqual([e["packet_id"] for e in payload_zc["new"]], [pid])
+        self.assertEqual(payload_zc["pending_total"], 1)
+
+    def test_a_legacy_unaddressed_packet_stays_readable_by_any_identity(self):
+        _res, pid = self._send()  # unaddressed: the legacy shape
+        for actor in (ACTOR_DISPATCHER_AG, ACTOR_DISPATCHER_ZC):
+            res = _run_cli(
+                ["read", "--role", "agent-intake-dispatcher",
+                 "--packet", pid, "--actor", actor],
+                cwd=self.root,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), "Body text")
+        # And either identity may ack it — there is no addressing to enforce.
+        res_ack = _run_cli(
+            ["ack", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_AG],
+            cwd=self.root,
+        )
+        self.assertEqual(res_ack.returncode, 0, res_ack.stderr)
+
+    def test_an_unknown_receiver_identity_refuses(self):
+        _res, pid = self._send()
+        for cmd in (
+            ["read", "--role", "agent-intake-dispatcher", "--packet", pid,
+             "--actor", ACTOR_GHOST_ZC],
+            ["ack", "--role", "agent-intake-dispatcher", "--packet", pid,
+             "--actor", ACTOR_GHOST_ZC],
+            ["watch", "--role", "agent-intake-dispatcher",
+             "--actor", ACTOR_GHOST_ZC, "--interval-seconds", "1",
+             "--timeout-minutes", "0.05"],
+        ):
+            res = _run_cli(cmd, cwd=self.root, timeout=60)
+            self.assertEqual(res.returncode, 2, f"{cmd[0]}: {res.stderr}")
+            self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        # The refused attempts left the packet untouched.
+        self.assertEqual(
+            self._packet_file("agent-intake-dispatcher", pid).parent.name,
+            "inbox",
+        )
+
+    def test_a_receiver_identity_of_another_role_refuses(self):
+        _res, pid = self._send()
+        res = _run_cli(
+            ["read", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_ALPHA_ZC],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+
+    def test_an_addressed_packet_keeps_its_addressing_after_the_ack(self):
+        _res, pid = self._send("--to-actor", ACTOR_DISPATCHER_ZC)
+        ack = _run_cli(
+            ["ack", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_ZC],
+            cwd=self.root,
+        )
+        self.assertEqual(ack.returncode, 0, ack.stderr)
+        # The recipient reads its own packet from delivered/...
+        read_zc = _run_cli(
+            ["read", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_ZC],
+            cwd=self.root,
+        )
+        self.assertEqual(read_zc.returncode, 0, read_zc.stderr)
+        # ...the other installation cannot — the addressing follows the packet.
+        read_ag = _run_cli(
+            ["read", "--role", "agent-intake-dispatcher",
+             "--packet", pid, "--actor", ACTOR_DISPATCHER_AG],
+            cwd=self.root,
+        )
+        self.assertEqual(read_ag.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", read_ag.stderr)
+        # And a reader with NO declared identity still sees it: today's
+        # surface (the live role chats read without --actor) is unchanged.
+        read_plain = _run_cli(
+            ["read", "--role", "agent-intake-dispatcher", "--packet", pid],
+            cwd=self.root,
+        )
+        self.assertEqual(read_plain.returncode, 0, read_plain.stderr)
+
+    # -- clause 3: the redelivery verification documents the current refusals
+
+    def test_ack_on_an_unknown_packet_id_refuses_loudly(self):
+        # Clause 3 documents the CURRENT behavior: an unknown id refuses
+        # loudly (rc 2 + envelope), never silently — with or without an
+        # identity; the store verifies the packet id on every redelivery.
+        res = _run_cli(
+            ["ack", "--role", "agent-intake-dispatcher",
+             "--packet", "h-deadbeef0000"],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self._assert_no_handoffs()
+
+    def test_delivered_on_an_unknown_packet_id_refuses_loudly(self):
+        # The sender-side half of clause 3: the same loud refusal behind the
+        # provider gate (zcode-session on the orchestrator-hosted zc-main),
+        # and the refused call leaves the real pending packet untouched.
+        _res, pid = self._send()
+        res = _run_cli(
+            ["delivered", "--from-actor", ACTOR_ALPHA_ZC,
+             "--role", "agent-intake-dispatcher",
+             "--packet", "h-deadbeef0000", "--via", "zcode-session"],
+            cwd=self.root,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("[HANDOFF_RELAY_REFUSED]", res.stderr)
+        self.assertIn("unknown packet", res.stderr)
+        self.assertEqual(
+            self._packet_file("agent-intake-dispatcher", pid).parent.name,
+            "inbox",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -314,6 +314,49 @@ def _require_admitted_actor(
     return binding, role_id, inst_id
 
 
+def _require_addressed_actor(
+    registry: Dict[str, Any], actor_id: str, role_id: str, flag_name: str
+) -> Tuple[Dict[str, Any], str, str]:
+    """W8.2 (Assignment 46): resolve an actor_id for ADDRESSING — the send's
+    ``--to-actor`` (the recipient of the packet) or a receiver command's
+    ``--actor`` (the identity the caller declares). The actor must be a
+    binding of ``role_id`` on an ACTIVE installation with an ACTIVE binding —
+    the same admission the sender's own ``--from-actor`` pays
+    (``evaluate_actor_admission``). Fail closed: unknown actor, an actor of
+    another role and a not-admitted binding all refuse before anything else
+    happens. Returns (binding, role_id, installation_id)."""
+    actor_clean = actor_id.strip()
+    located = locate_binding(registry, actor_clean)
+    if located is None:
+        raise HandoffRelayRefusal(
+            REGISTRY_REF,
+            f"unknown actor_id for {flag_name}",
+            f"'{actor_clean}' present as a binding in {REGISTRY_REF}",
+            f"no roles.<role>.bindings.<installation> entry matches '{actor_clean}'",
+            "fix the flag, or register the binding via manage-meta-project",
+        )
+    binding, bound_role, inst_id = located
+    if bound_role != role_id:
+        raise HandoffRelayRefusal(
+            REGISTRY_REF,
+            f"{flag_name} names an actor of another role",
+            f"a binding of role '{role_id}'",
+            f"actor '{actor_clean}' belongs to role '{bound_role}'",
+            f"address the actor bound to '{role_id}' (or drop the flag to "
+            "keep today's role addressing)",
+        )
+    denial = evaluate_actor_admission(registry, dict(binding, installation_id=inst_id))
+    if denial:
+        raise HandoffRelayRefusal(
+            REGISTRY_REF,
+            denial,
+            "an 'active' binding on an 'active' installation",
+            f"admission denied for '{actor_clean}'",
+            "activate the binding/installation via manage-meta-project, then re-run",
+        )
+    return binding, bound_role, inst_id
+
+
 def _require_valid_role(
     registry: Dict[str, Any], role_id: str, flag_name: str
 ) -> str:
@@ -929,6 +972,8 @@ def _build_packet(
     from_actor: str,
     from_installation: str,
     to_role: str,
+    to_actor: Optional[str] = None,
+    to_installation: Optional[str] = None,
     skill: Optional[str],
     authority: str,
     plan_ref: Optional[str],
@@ -941,12 +986,22 @@ def _build_packet(
     mode: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], str]:
     """The packet and its file name. The Wave U fields (``roster``,
-    ``attempt``, ``mode``) are written only when supplied: a packet that
+    ``attempt``, ``mode``) and the W8.2 addressing (``to_actor``,
+    ``to_installation``) are written only when supplied: a packet that
     names none of them is the Wave S packet, key for key."""
     ts = now if now is not None else datetime.datetime.now(datetime.timezone.utc)
     created_at = ts.strftime("%Y-%m-%dT%H:%M:%SZ")
     file_prefix = ts.strftime("%Y%m%dT%H%M%SZ")
     filename = f"{file_prefix}-{packet_id}.json"
+    # W8.2: the addressing is additive INSIDE `to` — the mirror of the
+    # `from` side. A packet that names no recipient actor keeps the
+    # unaddressed shape, key for key: the single-installation bytes and the
+    # live relay's shared view are untouched, and old packets (no
+    # `to.actor_id`) stay readable by every identity of the role.
+    to: Dict[str, Any] = {"role": to_role}
+    if to_actor is not None:
+        to["actor_id"] = to_actor
+        to["installation"] = to_installation
     packet: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "kind": kind,
@@ -957,7 +1012,7 @@ def _build_packet(
             "actor_id": from_actor,
             "installation": from_installation,
         },
-        "to": {"role": to_role},
+        "to": to,
         "skill": skill,
         "authority": authority,
         "plan_ref": plan_ref,
@@ -1047,6 +1102,35 @@ def _find_packet(
     return None
 
 
+def _addressed_to_other(packet: Dict[str, Any], actor_id: str) -> Optional[str]:
+    """W8.2: the actor a packet is addressed to when it names one other than
+    ``actor_id``. ``None`` when the packet carries no recipient actor_id —
+    the legacy/unaddressed shape, readable and takeable by every identity of
+    the role exactly as today — or when it names ``actor_id`` itself."""
+    to = packet.get("to")
+    if not isinstance(to, dict):
+        return None
+    recipient = to.get("actor_id")
+    if isinstance(recipient, str) and recipient and recipient != actor_id:
+        return recipient
+    return None
+
+
+def _require_receiver_identity(
+    args: argparse.Namespace, registry: Dict[str, Any], role_id: str
+) -> Optional[str]:
+    """The declared receiver identity (``--actor``) resolved and admitted —
+    fail closed on unknown / another-role / not-admitted (``_require_addressed_
+    actor``). ``None`` when no identity is declared: every receiver command
+    keeps today's surface and semantics for a caller that names no identity.
+    """
+    raw = (getattr(args, "actor", None) or "").strip()
+    if not raw:
+        return None
+    _require_addressed_actor(registry, raw, role_id, "--actor")
+    return raw
+
+
 # ---------------------------------------------------------------------------
 # Subcommand: send / list / read / ack
 # ---------------------------------------------------------------------------
@@ -1056,6 +1140,26 @@ def _cmd_send(args: argparse.Namespace) -> int:
     _require_relay_enabled(registry)
     _, from_role, from_inst = _require_admitted_actor(registry, args.from_actor)
     to_role = _require_valid_role(registry, args.to_role, "--to-role")
+    # W8.2 (Assignment 46): --to-actor addresses the packet to ONE
+    # installation of the target role and records the full recipient
+    # actor_id in it — the mirror of the `from` side. Resolution is
+    # fail-closed against the registry (unknown actor, another role's actor,
+    # a not-admitted binding: all refuse before any read, lock or write).
+    # Without the flag the packet keeps today's role addressing key for
+    # key: the single-installation case and the live relay's shared view of
+    # two active installations are byte-compatible (the Wave U precedent —
+    # the field lands only when supplied). An automatic pick between two
+    # active recipients is deliberately NOT performed: every role of a live
+    # registry is bound on every active installation, so a silent choice
+    # would reroute live traffic to an arbitrary installation.
+    to_actor: Optional[str] = None
+    to_installation: Optional[str] = None
+    raw_to_actor = (getattr(args, "to_actor", None) or "").strip()
+    if raw_to_actor:
+        _addr_binding, _addr_role, to_installation = _require_addressed_actor(
+            registry, raw_to_actor, to_role, "--to-actor"
+        )
+        to_actor = raw_to_actor
     skill = _validate_skill(repo_root, args.skill)
     subject = _validate_subject(args.subject)
     body = _resolve_body(args.body, args.body_file)
@@ -1120,6 +1224,8 @@ def _cmd_send(args: argparse.Namespace) -> int:
         from_actor=args.from_actor.strip(),
         from_installation=from_inst,
         to_role=to_role,
+        to_actor=to_actor,
+        to_installation=to_installation,
         skill=skill,
         authority=authority,
         plan_ref=plan_ref,
@@ -1135,21 +1241,21 @@ def _cmd_send(args: argparse.Namespace) -> int:
 
     if args.dry_run:
         if args.json:
-            print(
-                json.dumps(
-                    {
-                        "ok": True,
-                        "dry_run": True,
-                        "packet_id": packet_id,
-                        "path": str(target_path),
-                        "authority": authority,
-                        "to_role": to_role,
-                        "kind": kind,
-                        "packet": packet,
-                    },
-                    ensure_ascii=False,
-                )
-            )
+            dry_result: Dict[str, Any] = {
+                "ok": True,
+                "dry_run": True,
+                "packet_id": packet_id,
+                "path": str(target_path),
+                "authority": authority,
+                "to_role": to_role,
+                "kind": kind,
+                "packet": packet,
+            }
+            if to_actor is not None:
+                # W8.2: additive — the unaddressed dry-run output is today's.
+                dry_result["to_actor"] = to_actor
+                dry_result["to_installation"] = to_installation
+            print(json.dumps(dry_result, ensure_ascii=False))
         else:
             print(f"[DRY-RUN] Target path: {target_path}")
             print(json.dumps(packet, indent=2, ensure_ascii=False))
@@ -1165,6 +1271,10 @@ def _cmd_send(args: argparse.Namespace) -> int:
             "to_role": to_role,
             "kind": kind,
         }
+        if to_actor is not None:
+            # W8.2: additive — the unaddressed send result is today's.
+            result["to_actor"] = to_actor
+            result["to_installation"] = to_installation
         if mode is not None:
             result["mode"] = mode
         if attempt is not None:
@@ -1264,6 +1374,11 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     registry = _load_and_validate_registry(repo_root)
     _require_relay_enabled(registry)
     role_id = _require_valid_role(registry, args.role, "--role")
+    # W8.2: the declared receiver identity (--actor) — the poll skips the
+    # packets addressed to another installation of this role, and the
+    # pending count becomes this watcher's own view. No identity keeps
+    # today's surface and today's count.
+    actor = _require_receiver_identity(args, registry, role_id)
     inbox_dir, _ = _role_dirs(repo_root, role_id)
 
     known: set = set()
@@ -1285,10 +1400,17 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         pending_total = 0
         new: List[Dict[str, Any]] = []
         for path in _iter_packet_files(inbox_dir):
-            pending_total += 1
             pkt = _read_packet_file(path)
             if pkt is None:
-                continue  # a concurrent ack may have moved it mid-list
+                # The pending count precedes the read today (a file a
+                # concurrent ack moved mid-list still counted); it stays.
+                pending_total += 1
+                continue
+            if actor is not None and _addressed_to_other(pkt, actor) is not None:
+                # W8.2: addressed to another installation of this role —
+                # not this watcher's pending, never this watcher's new.
+                continue
+            pending_total += 1
             pid = str(pkt.get("packet_id") or "")
             if pid and pid in known:
                 continue
@@ -1373,6 +1495,10 @@ def _cmd_read(args: argparse.Namespace) -> int:
     role_id = _require_valid_role(registry, args.role, "--role")
     packet_id = (args.packet or "").strip()
 
+    # W8.2: the declared receiver identity (--actor), resolved and admitted
+    # before anything is read; no identity keeps today's surface.
+    actor = _require_receiver_identity(args, registry, role_id)
+
     out_raw = getattr(args, "out", None)
     path_only = bool(getattr(args, "path_only", False))
     if out_raw is not None and path_only:
@@ -1395,6 +1521,20 @@ def _cmd_read(args: argparse.Namespace) -> int:
             "run 'list --include-delivered' to inspect available packet ids",
         )
     src_path, packet = found
+    # W8.2: the addressing follows the packet — inbox or delivered alike, a
+    # packet addressed to another installation is not this identity's to
+    # read. An unaddressed (legacy) packet stays readable by every identity.
+    if actor is not None:
+        addressed = _addressed_to_other(packet, actor)
+        if addressed is not None:
+            raise HandoffRelayRefusal(
+                f"{HANDOFFS_REF}/{role_id}",
+                f"packet '{packet_id}' is addressed to '{addressed}', not to '{actor}'",
+                f"the packet addressed to '{actor}' (or carrying no recipient actor_id)",
+                f"to.actor_id '{addressed}'",
+                "only the addressed installation may take this packet; run "
+                "'list --include-delivered' to inspect available packet ids",
+            )
     if path_only:
         print(str(src_path.resolve()))
         return 0
@@ -1451,6 +1591,10 @@ def _cmd_ack(args: argparse.Namespace) -> int:
     role_id = _require_valid_role(registry, args.role, "--role")
     packet_id = (args.packet or "").strip()
 
+    # W8.2: the declared receiver identity (--actor), resolved and admitted
+    # before the store is touched; no identity keeps today's surface.
+    actor = _require_receiver_identity(args, registry, role_id)
+
     inbox_dir, delivered_dir = _role_dirs(repo_root, role_id)
     found_pending = _find_packet(inbox_dir, packet_id)
     if found_pending is None:
@@ -1471,6 +1615,21 @@ def _cmd_ack(args: argparse.Namespace) -> int:
             "run 'list' to see pending packet ids",
         )
     src_path, _ = found_pending
+    # W8.2: the store enforces the addressing — a packet addressed to
+    # another installation is not this identity's to take, and the refusal
+    # leaves it pending (no partial move). Clause 3: the packet id and the
+    # intake state were verified above (unknown / not pending refuse loud).
+    if actor is not None:
+        addressed = _addressed_to_other(found_pending[1], actor)
+        if addressed is not None:
+            raise HandoffRelayRefusal(
+                f"{HANDOFFS_REF}/{role_id}",
+                f"packet '{packet_id}' is addressed to '{addressed}', not to '{actor}'",
+                f"the packet addressed to '{actor}' (or carrying no recipient actor_id)",
+                f"to.actor_id '{addressed}'",
+                "only the addressed installation may take this packet; the "
+                "packet stays pending in the inbox",
+            )
     delivered_dir.mkdir(parents=True, exist_ok=True)
     dest_path = delivered_dir / src_path.name
     os.replace(src_path, dest_path)
@@ -3168,6 +3327,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_send = sub.add_parser("send", help="Queue a handoff packet for a target role")
     p_send.add_argument("--from-actor", required=True, help="Qualified sender actor_id")
     p_send.add_argument("--to-role", required=True, help="Target role id")
+    p_send.add_argument(
+        "--to-actor",
+        default=None,
+        help="Qualified recipient actor_id (W8.2): address the packet to ONE "
+             "installation of the target role; the packet records the full "
+             "recipient actor_id and installation",
+    )
     p_send.add_argument("--skill", default=None, help="Optional skill directory name")
     p_send.add_argument("--subject", required=True, help="Single-line subject (1..200 chars)")
     p_send.add_argument("--body", default=None, help="Packet body text (1..16384 chars)")
@@ -3231,6 +3397,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_watch.add_argument("--role", required=True, help="Role id whose inbox is watched")
     p_watch.add_argument(
+        "--actor",
+        default=None,
+        help="Your qualified actor_id (W8.2): the poll skips the packets "
+             "addressed to another installation of the role, and the pending "
+             "count becomes this watcher's own view",
+    )
+    p_watch.add_argument(
         "--known-ids",
         default=None,
         help="CSV of packet ids already read; they never trigger the exit "
@@ -3269,6 +3442,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_read = sub.add_parser("read", help="Print the body of a handoff packet")
     p_read.add_argument("--role", required=True, help="Role id")
     p_read.add_argument("--packet", required=True, help="Packet id (h-...)")
+    p_read.add_argument(
+        "--actor",
+        default=None,
+        help="Your qualified actor_id (W8.2): enforce the packet's "
+             "installation addressing — a packet addressed to another "
+             "installation refuses",
+    )
     p_read.add_argument("--repo-root", default=None, help="Repository root path")
     p_read.add_argument(
         "--json", action="store_true", help="Print the whole packet, not only its body"
@@ -3287,6 +3467,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_ack = sub.add_parser("ack", help="Move a pending packet from inbox/ to delivered/")
     p_ack.add_argument("--role", required=True, help="Role id")
     p_ack.add_argument("--packet", required=True, help="Packet id (h-...)")
+    p_ack.add_argument(
+        "--actor",
+        default=None,
+        help="Your qualified actor_id (W8.2): enforce the packet's "
+             "installation addressing — a packet addressed to another "
+             "installation refuses and stays pending",
+    )
     p_ack.add_argument("--repo-root", default=None, help="Repository root path")
 
     p_delivered = sub.add_parser(
