@@ -697,10 +697,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: close this step after the verification; the W10 lane closes
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 15:34] **Assignment 55:** Assignment 55: W11 - layers without physical split - scoping + implementation plan (owner word 2026-12-21)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 15:34] **Assignment 55:** Assignment 55: W11 - layers without physical split - scoping + implementation plan (owner word 2026-12-21)
   - plan: docs/decisions_and_roadmap.md
   - mode: route
-  - status: open — 8 of 10 tasks closed
+  - status: closed — 12 of 12 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 15:34] Step 666: W11 scoping leg - import map + transfer-participant register from dev-lead
   - goal: W11 scoping report: full import map, register of all transfer participants with every consumer and import form, layer label proposal for the 69 manifest components, first-transfer candidate with churn evidence
   - decided: n/a
@@ -749,18 +749,94 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Run the gates and replays, rule the three disclosures, send the verdict packet quoting h-63bd1cc17747, ring the report doorbell
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:27] Step 674: Routing: W11 commit leg to the Steward on branch w11-layers (two local commits, NO push NO merge)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:27] Step 674: Routing: W11 commit leg to the Steward on branch w11-layers (two local commits, NO push NO merge)
   - goal: the Steward commits the W11 wave on w11-layers: commit 1 feat(layers) 3 files (the manifest labels + test_layer_boundaries + docs/layering.md), commit 2 docs(knowledge) tail 7 files; the staged-tree batteries 2094/412 on both, the trailers, the ag-main profile never staged
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: the wave close - no push no merge (owner пока); the stale ag-main line awaits a separate owner ruling
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 16:29] Step 675: A55 W11 commit leg on branch w11-layers - the layers unit (3 files: the manifest layer field, test_layer_boundaries, docs/layering) + the knowledge tail (7 files + the guardian-zc riding telemetry as the 8th - the packet's count missed it, disclosed), first live discipline application on a branch; NO push NO merge (owner пока), ag-main never staged
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 16:29] Step 675: A55 W11 commit leg on branch w11-layers - the layers unit (3 files: the manifest layer field, test_layer_boundaries, docs/layering) + the knowledge tail (7 files + the guardian-zc riding telemetry as the 8th - the packet's count missed it, disclosed), first live discipline application on a branch; NO push NO merge (owner пока), ag-main never staged
   - goal: execute the W11 split per packet h-83c58d352c07 under the discipline section verbatim, staged-tree batteries 2094/412
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: close this step after both commits; the W11 wave stays local until the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:45] Step 676: Routing: ag-main telemetry leftover commit - owner ruling «закывай» 2026-12-21
+  - goal: the Steward commits the ag-main dispatcher profile line (the Assignment-26 close telemetry the agent forgot) as its own attributed commit on w11-layers; the owner ruling sanctions staging the ag-main profile for this one line
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close Assignment 55 (the W11 wave is complete on the branch); the merge/push awaits the owner word (пока)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 16:46] Step 677: A55 ag-main telemetry leftover leg - commit the ONE forgotten Assignment-26 close line (owner ruling «закывай» 2026-12-21, the sanction to stage ag-main for this line only); own-hunks-only: the ag-main file alone staged, the riding artifacts (tasks.md, steward-zc, dispatcher-zc) stay dirty; staged-tree battery, trailer, trigger; NO push NO merge
+  - goal: commit the attributed one-line telemetry on w11-layers per packet h-0b078b6c74c2
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after the commit; its rows and telemetry ride the next tail
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:59] **Assignment 56:** Assignment 56: w11-layers branch push - the owner word «пушни пока» 2026-12-21 (push the branch, NO merge)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:59] Step 678: Routing: w11-layers branch push to the Steward (owner word «пушни пока»)
+  - goal: the Steward pushes origin/w11-layers (the 3 W11 commits), the fence check over dev..w11-layers, verify origin/w11-layers=135ccb9, report; NO merge NO force
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close the push leg; the wave stays parked on the branch (dev untouched)
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 00:33] **Assignment 57:** Assignment 57: W11.1 audit remediation - the 2026-12-22 auditor review of w11-layers@135ccb9 (owner word: все делаем)
+  - plan: n/a
+  - mode: route
+  - status: open — 6 of 8 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 00:33] Step 679: Routing: W11.1 Leg 1 (Unit A - check + inventory hardening) to dev-lead
+  - goal: the dev-lead verifies the audit findings on the real tree + implements Unit A (the import-parsing bypass fix in both checks, the drift-pin duplicate rejection, the recursive inventory, the nested-package path recognition) TDD RED-first; the 54/14 unmodified-tree invariant holds
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Leg 2 (Unit B docs/layering.md public version + Unit C pre-transfer prep), then the Guardian acceptance + the Steward commit leg on w11-layers
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-22 00:38] Step 680: A57 W11.1 Leg 1 (Unit A): check + inventory hardening - A1 import parsing, A2 drift-pin duplicates, A3 recursive inventory, A4 nested-package paths
+  - goal: Remediate the audit findings per packet h-f79af82abdca: reproduce each finding RED on the real tree first, then fix - the from-scripts-import bypass in both lock modules behind one shared path-resolution helper (last-word match removed, relative imports forbidden by census+pin, Privacy leaf checked against sys.stdlib_module_names), duplicate-row rejection in the drift pin, recursive script inventory covering the three states, nested-package path preservation for the future _adapters layout; the grandfather list (14) and the tally pin (27/31/4/7) must not change and the real tree must stay 54 edges / 14 violations / 21 sources
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: probes, RED tests in both modules, the shared helper, GREEN, 54/14 proof, quick check + full battery, report quoting h-f79af82abdca + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 00:47] Step 681: Routing: W11.1 Leg 2 (Unit B docs/layering.md public version + Unit C consumer pinning) to dev-lead
+  - goal: the dev-lead turns docs/layering.md into the public reference version (working log out, row 22 fixed, section-3 counts clarified, structural rulings into the register) and pins the current consumers of detect_host_harness + HOST_HARNESS_SIGNATURES; drift pin stays green, 54/14 unchanged, manifest untouched
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of all W11.1 units, then the Steward commit leg on w11-layers (staged-tree battery discipline); merge/push only under separate owner words
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-22 00:49] Step 682: A57 W11.1 Leg 2 (Unit B + Unit C): docs/layering.md public version + the detection-consumer pin
+  - goal: Execute audit §2 (B1 keep/remove split - zero owner quotes, zero packet ids, zero executor records in the delivered doc; B2 the hooks.json row sub-area fix; B3 the §3 count without the double count; B4 the structural rulings into §7 reference-style) and the pinning part of «Дополнительная проверка» (C1 - a bounded data pin over the real consumers of detect_host_harness and HOST_HARNESS_SIGNATURES, TDD RED-first, the empty table's capture IS the survey) - the Leg 1 edits ride uncommitted, no commit, no push, no merge
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: survey, pin RED capture, fill, doc rewrite, grep proofs, layer module + 54/14 re-proof, battery on the 2106/414 baseline, matrix, boundary, close the step, report quoting h-7cdf7f614881 + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 00:57] Step 683: Routing: W11.1 acceptance (Units A + B + C) to the Quality Guardian
+  - goal: the Guardian independently reproduces the audit acceptance items (both import forms identical + rejected, last-word phantom gone, 54/14, greps 0/0/0/0, pin survey vs table, battery 2108/415) against the uncommitted W11.1 worktree on w11-layers; the verdict gates the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: adjudicate the verdict; on PASS route the Steward commit leg (staged-tree battery discipline, own-hunks-only); on FAIL or NOTES adjudicate or return to dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-22 00:59] Step 684: Step: A57 W11.1 acceptance - V1-V9 independent reproduction of the audit remediation on w11-layers
+  - goal: Independent acceptance of W11.1 Units A+B+C: import-form parity and the shared resolver, the 54/14 invariant, Privacy-leaf external names, drift-pin duplicates, recursive inventory and nested forms, the public doc and its four greps, the detection-consumer pin, and the gates
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Probe V1-V8 with synthetic fixtures in temp dirs, re-run the gates, rule the disclosed deviations, send the verdict packet quoting h-3aaf62b807c7, ring the doorbell
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 01:05] Step 685: Routing: W11.1 commit leg (two commits on w11-layers) to the GitHub Steward
+  - goal: the Steward lands the accepted W11.1 remediation as commit 1 (the three test files + the public register, staged-tree battery 2108/415) + commit 2 (the ledger tail), no push and no merge - those stay under separate owner words
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify the commit report, close Step 685 and Assignment 57, report the wave complete to the owner with merge/push pending their word
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 01:07] Step 686: A57 W11.1 audit-remediation commit leg - commit 1 the remediation (4 files: the shared resolver tests/_layer_graph.py, test_layer_boundaries, test_manifests_and_packaging, docs/layering public version) + commit 2 the ledger tail (tasks.md + the 4 zc profiles); NOTE: the packet predicted my step as 685 but the dispatcher's routing occupies 685 in the ledger - this step resolves to 686, disclosed per the count-note precedent; NO push NO merge NO tag NO release, origin/w11-layers stays 135ccb9
+  - goal: land the Guardian-verified W11.1 tree (h-5310bf27c16b, 2108/415) as two commits on w11-layers under the discipline section verbatim
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after commit 2; the close artifacts ride the next tail; the merge/push wait for the owner's separate words
 
 
 
