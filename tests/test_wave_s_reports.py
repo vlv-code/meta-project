@@ -345,6 +345,38 @@ class TestLaunchSection(unittest.TestCase):
         errors = _errors(_manage_report(_launch(role_attempts=0)), "manage")
         self.assertTrue(_named(errors, ROLE, "attempts"), errors)
 
+    def test_the_observed_model_field_is_additive(self):
+        # W10 (Assignment 53, ruling 10): observed_model — the observed
+        # modelName when non-empty, else the token 'unknown'. Additive both
+        # directions: absent passes (old records read as they are) and a
+        # present, well-shaped value passes; the field is never equalized
+        # against the requested model.
+        self.assertEqual(
+            _errors(_manage_report(_launch(role_observed_model="unknown")), "manage"),
+            [],
+        )
+        self.assertEqual(
+            _errors(_manage_report(_launch(role_observed_model=MODEL)), "manage"),
+            [],
+        )
+        self.assertEqual(_errors(_manage_report(_launch()), "manage"), [])
+
+    def test_a_malformed_observed_model_is_refused_and_named(self):
+        # The defect pin: at HEAD any present observed_model is refused as an
+        # unsupported field; once the field is additive, only the malformed
+        # shape is refused — and the refusal names the shape, not the closed
+        # key set.
+        for observed in ("", "   ", " padded", "padded ", 5, None, "x" * 4097):
+            with self.subTest(observed=observed):
+                errors = _errors(
+                    _manage_report(_launch(role_observed_model=observed)), "manage"
+                )
+                self.assertTrue(_named(errors, ROLE, "observed_model"), errors)
+                self.assertFalse(
+                    any("unsupported field" in e for e in errors),
+                    f"the field must be allowed, only the shape refused: {errors}",
+                )
+
 
 class TestBindingsTableSingleSource(unittest.TestCase):
     def test_one_table_object_shared_by_all_three_modules(self):

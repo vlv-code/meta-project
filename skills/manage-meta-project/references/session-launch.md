@@ -29,6 +29,16 @@ One launch algorithm, three callers. It brings a role chat to life on this harne
 6. Not activated and the chat is idle: one `SendToSession(sessionId, "продолжай: <what is missing>")`, then step 4 again. Once.
 7. `needs_attention`: stop. The chat waits for the user; list it under manual actions.
 
+### Session states and the readiness gate
+
+Three states, each with its own evidence:
+
+1. **Created** — `CreateSession` returned. The `session_id` recorded in `launch.roles` is the record of this state; the record is the source of the chat's id, never a registry listing and never a title.
+2. **Accepting messages** — `OpenSession` on that exact recorded id succeeded. The readiness gate before the first `SendToSession`, the step-6 nudge included: the host refuses a send to a not-yet-opened chat with `proto.sessionNotFound`, and the runtime loads lazily on open.
+3. **Role confirmed** — the `ACTIVATED |` verdict line arrived and `activation` is `verified`.
+
+On `proto.sessionNotFound` for a recorded chat: the exact `session_id` from the RECORD, `OpenSession` on it, then the same send repeated — bounded at three rounds in total. Exhaustion is not a retry problem: the role records `needs_attention` and the launch stops. A retry opens the recorded chat, never creates — creation is once per launch batch, and no chat is flooded.
+
 ### Activation block
 
 ```
@@ -118,6 +128,7 @@ A mode change on a live installation (`set_orchestration`) needs no relaunch —
 ## Rules
 
 - The launcher must never approve a permission for another chat: the session tools cannot do it, and a role must not be hurried past a gate.
+- A child chat's permission mode is inherited at creation — a harness fact, not a launcher choice. Confirmation neither changes nor approves it: the chat keeps its own mode, and the never-approve rule above stands.
 - One launch per role at a time. Every chat of a deployment is created by the agent running manage.
 - Record every attempt: session id, model, verdict.
 - The telemetry row `Role initialization | Role activated` in the profile stays what it always was — deployment paperwork written at materialization. The live fact of activation is the verdict line in the manage report.
@@ -133,6 +144,7 @@ A mode change on a live installation (`set_orchestration`) needs no relaunch —
     "agent-dev-lead": {
       "session_id": "sess_...",
       "model": "<model id>",
+      "observed_model": "<observed modelName or unknown>",
       "activation": "verified",
       "attempts": 1,
       "detail": "ACTIVATED | <actor_id> | identity=0 errors | state=HEALTHY_REGISTERED | session_tools=SendToSession, OpenSession, WaitSessions, ReadSession"
@@ -144,6 +156,8 @@ A mode change on a live installation (`set_orchestration`) needs no relaunch —
 - `interaction_mode` is the mode actually launched, `route` or `chain`; it has to equal the effective mode the local registry resolves — `python scripts/manage_reports.py manage --action create` refuses a mismatch.
 - `activation` is one of `verified`, `needs_attention`, `failed`, `skipped`. A `skipped` role carries no `session_id`.
 - `models` and `roles` cover the same roles, each role's `model` equals its default, and every launched role is bound on the report's installation.
+- `observed_model` is optional and additive: the `modelName` actually observed for the chat when the host reports a non-empty one, else the token `unknown`. Antigravity has no model list and `get-conversation-metadata` returns an empty `modelName` — «неизвестно» is the prose, `unknown` is the token the record carries. The requested model stays in `model`; the observed one never replaces it, and the engine does not distinguish a placeholder from a real id.
+- On a successful activation (`verified`) whose `observed_model` differs from `model`, the role's `detail` names both and the discrepancy — surfaced, never silent. The refusal path is unchanged: a refused model records `failed` with the refusal text and names the model to the user.
 - `python scripts/manage_reports.py manage --action create` refuses a malformed section (`validate_launch_section` in `scripts/_report_models.py`).
 - Session ids are host-local: verify that the chat still exists before using it.
 - The latest report is the source of the model defaults: `python scripts/manage_reports.py latest --installation <installation_id> --type manage --json`.

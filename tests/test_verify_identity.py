@@ -1275,5 +1275,48 @@ class TestCheckActorAndJsonOutput(unittest.TestCase):
                         self.assertTrue(payload["errors"])
 
 
+class TestAdmissionRoutingSource(unittest.TestCase):
+    """W10 (Assignment 53, ruling 3): evaluate_actor_admission IS the one
+    admission decision — every CLI consumer routes through it. The
+    characterization pin: green on HEAD by design where the routing holds
+    (the A48 additive-guard precedent, disclosed not hidden)."""
+
+    CONSUMERS = (
+        "record_step.py",
+        "handoff_channel.py",
+        "manage_reports.py",
+        "update_meta_project.py",
+        "_update_merge.py",
+        "_report_intake.py",
+    )
+
+    def test_every_consumer_routes_through_the_shared_admission(self):
+        offenders = []
+        for name in self.CONSUMERS:
+            text = (REPO_ROOT / "scripts" / name).read_text(encoding="utf-8")
+            if "evaluate_actor_admission" not in text:
+                offenders.append(f"{name}: no evaluate_actor_admission reference")
+        self.assertEqual(
+            offenders,
+            [],
+            "admission consumers not routing through "
+            "verify_identity.evaluate_actor_admission",
+        )
+
+    def test_no_private_copy_of_the_admission_decision(self):
+        offenders = []
+        for py_file in sorted((REPO_ROOT / "scripts").glob("*.py")):
+            if py_file.name == "verify_identity.py":
+                continue
+            for line in py_file.read_text(encoding="utf-8").splitlines():
+                if line.lstrip().startswith("def evaluate_actor_admission"):
+                    offenders.append(f"{py_file.name}: defines its own admission")
+        self.assertEqual(
+            offenders,
+            [],
+            "a private copy of the admission decision outside verify_identity",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1665,5 +1665,55 @@ class TestModeLineTexts(AssignmentFixtureTest):
         self.assertIn("7. **Assignments", live)
 
 
+class TestConcurrentWriterRefusal(AssignmentFixtureTest):
+    """W10 (Assignment 53, A3): the changed-refusal path of the write flow —
+    a concurrent modification between the read and the lock refuses the
+    write ("nothing was written; re-run"); the concurrent text survives
+    untouched and nothing of the refused command lands. The pin for the
+    refuse-and-rerun guard (characterization: green on HEAD by design)."""
+
+    def test_a_concurrent_modification_refuses_the_write(self) -> None:
+        self._build(LEGACY_CLOSED)
+        real_lock = record_step.file_lock
+        tasks_path = self.tasks_path
+        concurrent_line = (
+            "- [x] [acme/app::zcode::zc-main::agent-dev-lead @ 2026-12-10 16:30] "
+            "Step 99: written between the read and the lock\n"
+        )
+
+        class _MutatingLock:
+            """The real lock, plus a concurrent writer at acquisition."""
+
+            def __enter__(self):
+                self._cm = real_lock(
+                    tasks_path.with_name(tasks_path.name + ".lock"), blocking=True
+                )
+                self._cm.__enter__()
+                with open(tasks_path, "a", encoding="utf-8", newline="\n") as handle:
+                    handle.write(concurrent_line)
+                return self
+
+            def __exit__(self, *exc):
+                return self._cm.__exit__(*exc)
+
+        record_step.file_lock = lambda path, blocking=True: _MutatingLock()
+        try:
+            code, out, err = self._run(
+                DEV, "--open", "--title", "Concurrent check",
+                "--goal", "g", "--next", "n", "--at", OPEN_AT,
+            )
+        finally:
+            record_step.file_lock = real_lock
+
+        self.assertEqual(code, 2, f"stdout={out} stderr={err}")
+        self.assertIn("[RECORD_STEP_REFUSED]", err)
+        self.assertIn("changed while the row was being prepared", err)
+        after = tasks_path.read_text(encoding="utf-8")
+        # The refusal wrote nothing of its own: the concurrent line survived
+        # and no row of the refused command landed.
+        self.assertIn(concurrent_line, after)
+        self.assertNotIn("Concurrent check", after)
+
+
 if __name__ == "__main__":
     unittest.main()
