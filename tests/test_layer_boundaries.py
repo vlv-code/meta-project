@@ -38,11 +38,17 @@ zones stay `check_boundaries.py`'s axis.
 import ast
 import json
 import re
+import sys
 import unittest
 from collections import Counter
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tests import _layer_graph  # noqa: E402  (the shared W11 resolution helper, A57)
+
 MANIFEST_PATH = REPO_ROOT / "templates" / "release_manifest.json"
 LAYERING_DOC = REPO_ROOT / "docs" / "layering.md"
 
@@ -125,55 +131,16 @@ VIOLATIONS = [  # (src_path, dst_path, reason)
 ]
 
 
-def _module_to_component(module, by_path):
-    """Map an imported module name to a manifest component path, if any.
-
-    The ADR #22 dual-mirror idiom, re-implemented to keep this module
-    self-contained: the package-style ``scripts._privacy`` and the
-    direct-script bare ``_privacy`` resolve to the same component;
-    anything else (stdlib — ``__future__`` included — third-party, a
-    package without a file component) returns None.
-    """
-    rel = module.replace(".", "/")
-    for candidate in (f"{rel}.py", rel):
-        if candidate in by_path:
-            return candidate
-    tail = rel.rsplit("/", 1)[-1]
-    prefixed = f"scripts/{tail}.py"
-    return prefixed if prefixed in by_path else None
-
-
-def _import_edges(requirer, source, by_path):
-    """Every import edge of one component file, at ANY ast depth.
-
-    Static ``Import`` / ``ImportFrom`` (relative imports skipped — not
-    component edges) plus the dynamic ``_load_shared("name")`` calls of
-    the hooks, whose constant string argument is the component name.
-    """
-    edges = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:  # relative import: not a component edge
-                continue
-            names = [node.module or ""]
-        elif (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "_load_shared"
-            and node.args
-            and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, str)
-        ):
-            names = [node.args[0].value]
-        else:
-            continue
-        for name in names:
-            target = _module_to_component(name, by_path)
-            if target and target != requirer:
-                edges.add((requirer, target))
-    return edges
+# Resolution + scan live in ONE shared helper since the A57 remediation
+# (audit §1: one helper for both test modules) — tests/_layer_graph.py
+# serves this module and the declaration lock in
+# tests/test_manifests_and_packaging.py. The contract: both mirror forms,
+# package+submodule candidates (`from scripts import X` included), nested
+# paths preserved, dotted foreign names refused (the last-word match is
+# gone), relative imports skipped and pinned absent, the _load_shared
+# edges behind a flag — all documented in the helper's docstring.
+_module_to_component = _layer_graph.module_to_component
+_import_edges = _layer_graph.import_edges
 
 
 def scan_component_edges(by_path):
@@ -225,6 +192,36 @@ def _doc_layer_table(doc_text):
     for match in DOC_ROW.finditer(doc_text):
         table[match.group("path").strip().strip("`")] = match.group("layer")
     return table
+
+
+def doc_drift_findings(doc_text, manifest_layers):
+    """(mismatches, duplicates) between the doc's classification table and
+    the manifest's layer field.
+
+    ``mismatches`` — (path, manifest layer, doc layer) for every component
+    whose two layers differ (either side absent). ``duplicates`` —
+    (path, first layer, second layer) for a component path stated in more
+    than one table row: the parse keys by path, so a second row silently
+    overwrote the first and the pin PASSED (audit §2, line 46 — the
+    auditor's experiment). A duplicate is a finding, never an overwrite.
+    """
+    pairs = [
+        (m.group("path").strip().strip("`"), m.group("layer"))
+        for m in DOC_ROW.finditer(doc_text)
+    ]
+    table = {}
+    duplicates = []
+    for path, layer in pairs:
+        if path in table:
+            duplicates.append((path, table[path], layer))
+        else:
+            table[path] = layer
+    mismatches = sorted(
+        (path, manifest_layers.get(path), table.get(path))
+        for path in set(manifest_layers) | set(table)
+        if manifest_layers.get(path) != table.get(path)
+    )
+    return mismatches, duplicates
 
 
 class TestLayerLabels(unittest.TestCase):
@@ -306,6 +303,142 @@ class TestPrivacyLeaf(unittest.TestCase):
                     f"{src} imports {dst} — the Privacy leaf is not a leaf",
                 )
 
+    def test_the_leaf_rejects_external_import_names(self):
+        """Audit §1 last bullet (W11.1 review, 2026-12-22): the synthetic
+        third-party import passed the profile tests because the scan
+        looked only at KNOWN components. The promise is «stdlib + the
+        two Privacy modules» — every stated import name is checked
+        against sys.stdlib_module_names too (the shared helper carries
+        the scan)."""
+        from tests import _layer_graph
+
+        by_path = {"scripts/_privacy.py": {}, "scripts/manage_reports.py": {}}
+        external = _layer_graph.unscoped_external_names(
+            "import requests\nfrom scripts import manage_reports\n", by_path
+        )
+        self.assertEqual(
+            {"requests"},
+            external,
+            "the external name must be flagged; the component-resolvable "
+            "form belongs to the edge scan, not to this check",
+        )
+
+    def test_the_privacy_components_state_no_external_names(self):
+        from tests import _layer_graph
+
+        _, _, by_path = _load_manifest()
+        for path in sorted(PRIVACY_COMPONENTS):
+            source = (REPO_ROOT / path).read_text(encoding="utf-8")
+            self.assertEqual(
+                set(),
+                _layer_graph.unscoped_external_names(source, by_path),
+                f"{path} states an import name outside stdlib and the leaf",
+            )
+
+
+class TestImportFormParity(unittest.TestCase):
+    """Audit §1 (W11.1 review): one import written two ways, only one
+    checked. ``from scripts import manage_reports`` keeps the bound name
+    in ``node.names`` — reading only ``node.module`` (the value
+    ``scripts``) dropped the edge, and the bypass passed the full
+    battery. The parity contract: EVERY form that binds a component
+    yields the SAME detected edge — ``as`` aliases, multiple names,
+    function-local imports included — with NO dependence on a paired
+    fallback import. And a dotted FOREIGN package yields no edge at all:
+    the last-word match that minted phantom edges is removed."""
+
+    BY_PATH = {
+        "scripts/_privacy.py": {},
+        "scripts/manage_reports.py": {},
+        "scripts/record_obs.py": {},
+        "scripts/_adapters/harness.py": {},
+    }
+    REQUIRER = "scripts/_privacy.py"
+    TARGET = "scripts/manage_reports.py"
+
+    CASES = (
+        ("direct-package", "from scripts import manage_reports\n"),
+        ("direct-package-alias", "from scripts import manage_reports as mr\n"),
+        (
+            "direct-package-multi",
+            "from scripts import record_obs, manage_reports\n",
+            {
+                ("scripts/_privacy.py", "scripts/record_obs.py"),
+                ("scripts/_privacy.py", "scripts/manage_reports.py"),
+            },
+        ),
+        ("dotted-module", "from scripts.manage_reports import validate_report\n"),
+        ("bare-mirror", "from manage_reports import validate_report\n"),
+        ("plain-import", "import scripts.manage_reports\n"),
+        (
+            "function-local",
+            "def w11_test_import():\n"
+            "    from scripts import manage_reports\n"
+            "    return manage_reports.__name__\n",
+        ),
+    )
+
+    def test_every_form_yields_the_same_detected_edge(self):
+        for name, source, *expected in self.CASES:
+            want = expected[0] if expected else {(self.REQUIRER, self.TARGET)}
+            with self.subTest(form=name):
+                self.assertEqual(
+                    want,
+                    _import_edges(self.REQUIRER, source, self.BY_PATH),
+                    "the form must yield the same edge as the direct form, "
+                    "independent of any paired fallback import",
+                )
+
+    def test_a_dotted_foreign_package_yields_no_edge(self):
+        source = (
+            "import other_package.manage_reports\n"
+            "from other_package import manage_reports\n"
+            "import other_package._privacy\n"
+        )
+        self.assertEqual(
+            set(),
+            _import_edges(self.REQUIRER, source, self.BY_PATH),
+            "a foreign dotted name must not resolve through the last word",
+        )
+
+    def test_the_nested_package_forms_preserve_the_path(self):
+        """Audit §3 last bullet: the forms of the future scripts/_adapters/
+        layout must keep the nested package path — all of them yield an
+        EMPTY edge set today."""
+        cases = (
+            ("dynamic _load_shared", 'x = _load_shared("_adapters.harness")\n'),
+            ("dotted bare module", "from _adapters.harness import detect\n"),
+            ("package + submodule", "from scripts._adapters import harness\n"),
+            ("full dotted module", "from scripts._adapters.harness import detect\n"),
+        )
+        by_path = {"scripts/_adapters/harness.py": {}}
+        for label, source in cases:
+            with self.subTest(form=label):
+                self.assertEqual(
+                    {("hooks/dispatch.py", "scripts/_adapters/harness.py")},
+                    _import_edges("hooks/dispatch.py", source, by_path),
+                )
+
+    def test_no_component_uses_a_relative_import(self):
+        """The census of 2026-12-22 (audit §1): NO component uses a
+        relative import — so the recorded decision is FORBID, not
+        resolve: the scanner skips relative forms (node.level > 0) and
+        this pin keeps the skip from becoming a blind spot. A component
+        that grows one reddens here and forces an explicit decision."""
+        _, _, by_path = _load_manifest()
+        offenders = []
+        for path in sorted(by_path):
+            tree = ast.parse((REPO_ROOT / path).read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.level:
+                    offenders.append(f"{path}:{node.lineno}")
+        self.assertEqual(
+            [],
+            offenders,
+            "relative imports in components are forbidden by the A57 "
+            "decision — resolve them explicitly or remove them",
+        )
+
 
 class TestRegisterDocDrift(unittest.TestCase):
     """The drift pin (follow-up ruling 2, packet h-e3816aa23f1f):
@@ -321,21 +454,43 @@ class TestRegisterDocDrift(unittest.TestCase):
             "docs/layering.md — the durable classification register — "
             "is missing",
         )
-        doc_table = _doc_layer_table(LAYERING_DOC.read_text(encoding="utf-8"))
+        doc_text = LAYERING_DOC.read_text(encoding="utf-8")
         _, layers, _ = _load_manifest()
         manifest_table = {
             path: layer for path, layer in layers.items() if layer
         }
-        mismatches = sorted(
-            (path, manifest_table.get(path), doc_table.get(path))
-            for path in set(manifest_table) | set(doc_table)
-            if manifest_table.get(path) != doc_table.get(path)
+        mismatches, duplicates = doc_drift_findings(doc_text, manifest_table)
+        self.assertEqual(
+            [],
+            duplicates,
+            "docs/layering.md carries a duplicate classification row — "
+            "the same component path in two rows (path, first layer, "
+            "second layer)",
         )
         self.assertEqual(
             [],
             mismatches,
             "docs/layering.md disagrees with the manifest layer field — "
             "(path, manifest layer, doc layer)",
+        )
+
+    def test_duplicate_rows_are_rejected(self):
+        """Audit §2 (line 46): the parse keys the table by path — a second
+        row for the same component with a DIFFERENT layer silently
+        overwrote the first and the pin PASSED. The fixture is the
+        audit's experiment: the duplicate must be a finding, not an
+        overwrite."""
+        text = (
+            "| 1 | `scripts/a.py` | adapter | x |\n"
+            "| 1 | `scripts/a.py` | core | x |\n"
+        )
+        mismatches, duplicates = doc_drift_findings(
+            text, {"scripts/a.py": "core"}
+        )
+        self.assertEqual(
+            [("scripts/a.py", "adapter", "core")],
+            duplicates,
+            "the same path in two rows is a duplicate finding",
         )
 
 
@@ -426,6 +581,133 @@ class TestMutationProof(unittest.TestCase):
             },
             edges,
         )
+
+
+# ---------------------------------------------------------------------------
+# C1 — the detection-consumer pin (audit «Дополнительная проверка», lines
+# 65-67 of the W11.1 review): exactly the two names the register moves at
+# the first transfer — detect_host_harness and HOST_HARNESS_SIGNATURES.
+# The audit explicitly calls a full per-symbol allowlist overkill; the pin
+# is BOUNDED to these two, the list shrinks at transfer time (staleness is
+# symmetric — a vanished consumer reddens too), and the mechanism is the
+# data-pin precedent (the grandfather list, the ADJUDICATED_TALLY): a NEW
+# consumer site reddens the pin and forces an explicit update.
+#
+# Usage = code, surveyed by AST over scripts/, hooks/ and tests/: import
+# aliases, Name references, Attribute attributes — plus EXACT string
+# constants in production sources only (hooks/dispatch's getattr fallback
+# is a real resolution site; test-module reason text, comments, docstrings
+# and method names are never consumers). The source-scan pins that name
+# the tokens as TEXT (test_verify_identity's TestSingleHostDetectionSource)
+# stay register participants of the transfer (docs/layering.md §5, the
+# path-referencing pins) — the suite itself catches them when the tokens
+# move; this pin is the code-consumer inventory.
+# ---------------------------------------------------------------------------
+
+DETECTION_NAMES = ("detect_host_harness", "HOST_HARNESS_SIGNATURES")
+
+# file -> the detection names it uses as code. TDD: shipped EMPTY; the
+# failure output of the empty run WAS the survey of the real tree (the
+# capture of 2026-12-22, C:/tmp/a57_c1_red.txt); filled from it. The
+# transfer SHRINKS this list: each moved consumer leaves the table and
+# the staleness leg of the pin reddens until it does.
+DETECTION_CONSUMERS = {
+    "hooks/dispatch.py": ("detect_host_harness",),
+    "hooks/install.py": ("detect_host_harness",),
+    "scripts/_common.py": ("HOST_HARNESS_SIGNATURES",),
+    "scripts/inspect_meta_project.py": (
+        "HOST_HARNESS_SIGNATURES",
+        "detect_host_harness",
+    ),
+    "scripts/verify_identity.py": ("detect_host_harness",),
+    "tests/test_inspect_meta_project.py": ("detect_host_harness",),
+    "tests/test_verify_identity.py": ("detect_host_harness",),
+}
+
+
+def _detection_usage(source, production):
+    """The detection names one source uses as code (see the block above)."""
+    used = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            used.update(
+                alias.name
+                for alias in node.names
+                if alias.name in DETECTION_NAMES
+            )
+        elif isinstance(node, ast.Name) and node.id in DETECTION_NAMES:
+            used.add(node.id)
+        elif isinstance(node, ast.Attribute) and node.attr in DETECTION_NAMES:
+            used.add(node.attr)
+        elif (
+            production
+            and isinstance(node, ast.Constant)
+            and node.value in DETECTION_NAMES
+        ):
+            used.add(node.value)
+    return used
+
+
+def _detection_consumer_table():
+    """The surveyed file -> names table over scripts/, hooks/ and tests/."""
+    table = {}
+    for directory in ("scripts", "hooks", "tests"):
+        for path in sorted((REPO_ROOT / directory).rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            used = _detection_usage(
+                path.read_text(encoding="utf-8"),
+                production=directory in ("scripts", "hooks"),
+            )
+            if used:
+                table[
+                    path.relative_to(REPO_ROOT).as_posix()
+                ] = tuple(sorted(used))
+    return table
+
+
+class TestDetectionConsumerPin(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.surveyed = _detection_consumer_table()
+
+    def test_the_consumer_pin_matches_the_survey(self):
+        expected = {
+            path: set(names) for path, names in DETECTION_CONSUMERS.items()
+        }
+        actual = {path: set(names) for path, names in self.surveyed.items()}
+        changed = sorted(
+            path
+            for path in set(expected) | set(actual)
+            if expected.get(path) != actual.get(path)
+        )
+        if changed:
+            lines = [
+                f"  {path}: pin={sorted(expected.get(path) or [])} "
+                f"tree={sorted(actual.get(path) or [])}"
+                for path in changed
+            ]
+            self.fail(
+                "the detection-consumer pin disagrees with the tree — a "
+                "consumer moved (new site, lost site or changed names); "
+                "update DETECTION_CONSUMERS explicitly; the transfer "
+                "shrinks the list:\n" + "\n".join(lines)
+            )
+
+    def test_the_survey_finds_the_register_participants(self):
+        """The four detection consumers of the register (verify_identity,
+        inspect_meta_project, the two hooks) must be in the survey — the
+        pin's floor: if the scan itself ever stopped seeing them, the pin
+        above could pass on an empty table."""
+        for path in (
+            "scripts/verify_identity.py",
+            "scripts/inspect_meta_project.py",
+            "hooks/dispatch.py",
+            "hooks/install.py",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(path, self.surveyed)
+                self.assertIn("detect_host_harness", self.surveyed[path])
 
 
 if __name__ == "__main__":

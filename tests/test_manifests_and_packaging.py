@@ -19,6 +19,8 @@ ROOT_DIR = REPO_ROOT
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tests import _layer_graph  # noqa: E402  (the shared W11 resolution helper, A57)
+
 MANIFEST_PATH = REPO_ROOT / "templates" / "release_manifest.json"
 RELEASE_MANIFEST = MANIFEST_PATH
 CLAUDE_PLUGIN_MANIFEST = REPO_ROOT / ".claude-plugin" / "plugin.json"
@@ -80,6 +82,21 @@ CLAUDE_PLUGIN_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 def _component_paths(components):
     """Paths as the engine sees them."""
     return [str(c.get("path", "")) for c in components if str(c.get("path", ""))]
+
+
+def recursive_tree_scripts(repo_root: Path) -> "list[str]":
+    """Every .py file under ``scripts/`` at ANY depth, posix-relative to
+    the repo root (A57 audit §3: the non-recursive ``glob("*.py")``
+    missed a nested ``scripts/_adapters/harness.py`` — skipped while
+    undeclared, misreported as MISSING once declared). ``__pycache__``
+    is never source. The fate of a future ``__init__.py``: treated like
+    any other .py — a manifest component (kind script) or an explicit
+    DIST_ONLY_SCRIPTS entry; the lock admits no silent third state."""
+    return sorted(
+        path.relative_to(repo_root).as_posix()
+        for path in (repo_root / "scripts").rglob("*.py")
+        if "__pycache__" not in path.parts
+    )
 
 
 def _script_inventory_delta(components, tree_scripts, dist_only=frozenset()):
@@ -164,10 +181,7 @@ class TestScriptInventoryLock(unittest.TestCase):
         cls.components = (
             json.loads(MANIFEST_PATH.read_text(encoding="utf-8")).get("components") or []
         )
-        cls.tree_scripts = sorted(
-            path.relative_to(REPO_ROOT).as_posix()
-            for path in (REPO_ROOT / "scripts").glob("*.py")
-        )
+        cls.tree_scripts = recursive_tree_scripts(REPO_ROOT)
 
     def _declared_scripts(self):
         by_path = {str(c.get("path", "")): c for c in self.components}
@@ -241,6 +255,44 @@ class TestScriptInventoryLock(unittest.TestCase):
             [{"path": "scripts/a.py", "kind": "resource"}], ["scripts/a.py"]
         )
         self.assertEqual(delta, ([], [], ["scripts/a.py"]))
+
+    def test_the_inventory_walks_nested_directories(self):
+        """Audit §3 (line 50): the inventory used the non-recursive
+        glob("*.py") — a nested scripts/_adapters/harness.py was skipped
+        while undeclared, and misreported as MISSING once declared. The
+        builder walks recursively; __pycache__ is never source."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts" / "_adapters").mkdir(parents=True)
+            (root / "scripts" / "__pycache__").mkdir()
+            (root / "scripts" / "a.py").write_text("")
+            (root / "scripts" / "_adapters" / "harness.py").write_text("")
+            (root / "scripts" / "__pycache__" / "stray.py").write_text("")
+            self.assertEqual(
+                ["scripts/_adapters/harness.py", "scripts/a.py"],
+                recursive_tree_scripts(root),
+            )
+
+    def test_the_three_nested_states(self):
+        """Audit line 52: «файл есть, декларации нет» / «заявлен и
+        существует» / «заявлен и отсутствует» — the delta sees all three
+        at nested depth (the pure comparison; the builder feeds it the
+        recursive walk)."""
+        nested = {"path": "scripts/_adapters/harness.py", "kind": "script"}
+        declared = [{"path": "scripts/a.py", "kind": "script"}, nested]
+        delta = _script_inventory_delta(
+            declared, ["scripts/a.py", "scripts/_adapters/harness.py"]
+        )
+        self.assertEqual(delta, ([], [], []))
+        delta = _script_inventory_delta(
+            [{"path": "scripts/a.py", "kind": "script"}],
+            ["scripts/a.py", "scripts/_adapters/harness.py"],
+        )
+        self.assertEqual(delta, (["scripts/_adapters/harness.py"], [], []))
+        delta = _script_inventory_delta(declared, ["scripts/a.py"])
+        self.assertEqual(delta, ([], ["scripts/_adapters/harness.py"], []))
 
     def test_detector_exempts_only_the_listed_dist_only_script(self):
         components = [{"path": "scripts/a.py", "kind": "script"}]
@@ -786,19 +838,15 @@ class TestWaveZ3HooksManifestAndPackaging(unittest.TestCase):
 def _module_to_component(module: str, by_path: dict) -> Optional[str]:
     """Map an imported module name to a manifest component path, if any.
 
-    Handles both import forms of the ADR #22 mirror pattern: the
-    package-style ``scripts._privacy`` and the direct-script bare
-    ``_privacy`` (the fallback leg resolves to the same component).
-    Returns None for anything that is not a manifest component (stdlib,
-    third-party, or a package name without a file component).
+    Delegates to the SHARED resolution helper since the A57 remediation
+    (audit §1: one helper for both test modules) — tests/_layer_graph.py
+    carries the contract: both ADR #22 mirror forms, the
+    ``from scripts import X`` package-submodule class, nested-package
+    paths preserved, dotted foreign names refused (the last-word match
+    that minted phantom edges is gone), relative imports yielding no
+    edge (the census found none; the layer lock pins their absence).
     """
-    rel = module.replace(".", "/")
-    for candidate in (f"{rel}.py", rel):
-        if candidate in by_path:
-            return candidate
-    tail = rel.rsplit("/", 1)[-1]
-    prefixed = f"scripts/{tail}.py"
-    return prefixed if prefixed in by_path else None
+    return _layer_graph.module_to_component(module, by_path)
 
 
 def _import_edges(
@@ -811,22 +859,15 @@ def _import_edges(
     deferred import, and a module-top-level-only view of the source never
     sees it — that is the class the packet asked the lock to gain
     (h-f33867db1673, WS3).
+
+    The declaration lock keeps its STATIC-ONLY scope through the shared
+    helper (``include_load_shared=False``): the dynamic ``_load_shared``
+    edges stay out of the declaration question — a separate parity
+    question, not an audit finding (A57 scope).
     """
-    edges: Set[Tuple[str, str]] = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:  # relative import: not a manifest edge
-                continue
-            names = [node.module or ""]
-        else:
-            continue
-        for name in names:
-            target = _module_to_component(name, by_path)
-            if target and target != requirer:
-                edges.add((requirer, target))
-    return edges
+    return _layer_graph.import_edges(
+        requirer, source, by_path, include_load_shared=False
+    )
 
 
 class TestImporterEdgeLock(unittest.TestCase):
@@ -915,6 +956,49 @@ class TestImporterEdgeLock(unittest.TestCase):
                 "(module-level try/except ImportError) - they must be "
                 "declared optional_requires, never hard requires",
             )
+
+
+class TestImporterEdgeLockForms(unittest.TestCase):
+    """Audit §1 in the declaration lock: the ``from scripts import X``
+    form must yield the SAME declared edge the lock checks — a component
+    that grows the form without declaring the companion reddens the
+    lock — and a dotted foreign package must NOT mint a phantom edge
+    through the last word. Since this remediation the lock and the layer
+    lock share ONE resolution helper (tests/_layer_graph.py)."""
+
+    BY_PATH = {
+        "scripts/_privacy.py": {},
+        "scripts/manage_reports.py": {},
+        "scripts/_adapters/harness.py": {},
+    }
+
+    def test_the_direct_package_form_is_captured(self):
+        edges = _import_edges(
+            "scripts/_privacy.py",
+            "from scripts import manage_reports\n",
+            self.BY_PATH,
+        )
+        self.assertEqual(
+            {("scripts/_privacy.py", "scripts/manage_reports.py")}, edges
+        )
+
+    def test_a_dotted_foreign_package_yields_no_edge(self):
+        edges = _import_edges(
+            "scripts/_privacy.py",
+            "import other_package.manage_reports\n",
+            self.BY_PATH,
+        )
+        self.assertEqual(set(), edges)
+
+    def test_the_nested_package_form_is_captured(self):
+        edges = _import_edges(
+            "hooks/dispatch.py",
+            "from scripts._adapters import harness\n",
+            self.BY_PATH,
+        )
+        self.assertEqual(
+            {("hooks/dispatch.py", "scripts/_adapters/harness.py")}, edges
+        )
 
 
 if __name__ == '__main__':
