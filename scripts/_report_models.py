@@ -83,10 +83,14 @@ GIT_STATE_UNAVAILABLE_REASON = "git state unavailable"
 # sets below and reuses VALID_DISPATCHER_BINDINGS for launch.binding. Wave U
 # adds the optional launch.interaction_mode echo (absent = route; whether
 # the echo matches the registry is checked at save time, not here).
+# W10 (Assignment 53) adds the optional launch.roles.<id>.observed_model:
+# the model actually observed, else the token 'unknown'; additive both
+# directions (an absent key passes), never equalized against the requested
+# model, and the engine does not distinguish a placeholder from a real id.
 VALID_NATIVE_SESSION_STATUSES = {"available", "unavailable", "untested"}
 VALID_LAUNCH_ACTIVATIONS = {"verified", "needs_attention", "failed", "skipped"}
 LAUNCH_FIELDS = ("binding", "models", "roles", "interaction_mode")
-LAUNCH_ROLE_FIELDS = ("session_id", "model", "activation", "attempts", "detail")
+LAUNCH_ROLE_FIELDS = ("session_id", "model", "activation", "attempts", "detail", "observed_model")
 MAX_MODEL_ID_LENGTH = 4096
 
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -691,6 +695,16 @@ def validate_launch_section(
                 errors.append(
                     f"launch.roles[{name!r}].detail must be a string, "
                     f"got {record['detail']!r}"
+                )
+            if "observed_model" in record and not _is_valid_model_id(
+                record["observed_model"]
+            ):
+                errors.append(
+                    f"launch.roles[{name!r}].observed_model must be a "
+                    f"non-empty string of 1..{MAX_MODEL_ID_LENGTH} characters "
+                    f"without surrounding whitespace — the token 'unknown' "
+                    f"when the host reports no model — got "
+                    f"{record['observed_model']!r}"
                 )
 
     if isinstance(bindings, dict) and isinstance(roles, dict):

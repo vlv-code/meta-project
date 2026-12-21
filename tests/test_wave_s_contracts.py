@@ -316,6 +316,72 @@ class TestLaunchReference(unittest.TestCase):
             "session-launch.md",
         )
 
+    def test_the_three_session_states_and_the_readiness_gate(self):
+        # W10 (Assignment 53, ruling 7): the three contract states stage in
+        # the reference — created (the recorded session_id), accepting
+        # messages (OpenSession ok — the readiness gate before the first
+        # SendToSession), role confirmed (the verdict line + activation).
+        # The sessionNotFound discipline: the exact recorded id, a bounded
+        # readiness retry, exhaustion to needs_attention, and no flooding.
+        _assert_phrases(
+            self,
+            self.text,
+            [
+                "Session states and the readiness gate",
+                "**Created** — `CreateSession` returned",
+                "The `session_id` recorded in `launch.roles` is the record of this state",
+                "**Accepting messages** — `OpenSession` on that exact recorded id succeeded",
+                "The readiness gate before the first `SendToSession`",
+                "**Role confirmed** — the `ACTIVATED |` verdict line arrived",
+                "the exact `session_id` from the RECORD",
+                "bounded at three rounds in total",
+                "the role records `needs_attention` and the launch stops",
+                "A retry opens the recorded chat, never creates",
+                "creation is once per launch batch",
+            ],
+            "session-launch.md",
+        )
+
+    def test_the_inherited_permission_mode_is_not_a_confirmation_choice(self):
+        # W10 (Assignment 53, ruling 8-i): the child chat's permission mode
+        # is inherited at creation — a harness fact, not a launcher choice;
+        # confirmation neither changes nor approves it; the launcher-never-
+        # approves rule stands. No new field.
+        _assert_phrases(
+            self,
+            self.text,
+            [
+                "A child chat's permission mode is inherited at creation",
+                "Confirmation neither changes nor approves it",
+                "the never-approve rule above stands",
+            ],
+            "session-launch.md",
+        )
+
+    def test_the_observed_model_field_and_the_detection_rule(self):
+        # W10 (Assignment 53, rulings 9/10): the launch section documents the
+        # additive observed_model field (the observed modelName or the token
+        # 'unknown' — the contract's «неизвестно» is the prose), the
+        # requested model stays in `model`, and on a successful activation
+        # the requested-vs-observed discrepancy is surfaced in the detail,
+        # never silent. The refusal path is unchanged.
+        _assert_phrases(
+            self,
+            self.text,
+            [
+                "`observed_model` is optional and additive",
+                "else the token `unknown`",
+                "«неизвестно» is the prose, `unknown` is the token the record carries",
+                "The requested model stays in `model`; the observed one never replaces it",
+                "the engine does not distinguish a placeholder from a real id",
+                "whose `observed_model` differs from `model`",
+                "names both and the discrepancy — surfaced, never silent",
+                "The refusal path is unchanged",
+                '"observed_model": "<observed modelName or unknown>"',
+            ],
+            "session-launch.md",
+        )
+
     def test_declared_in_the_release_manifest(self):
         manifest = json.loads(
             (REPO_ROOT / "templates" / "release_manifest.json").read_text(encoding="utf-8")

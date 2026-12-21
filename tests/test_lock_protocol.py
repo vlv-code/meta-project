@@ -14,6 +14,15 @@ The contract (plan section 4, Lane A):
    disappears is the window in which two writers hold two different lock
    files with the same name (the auditor's Linux stress: 200/300 records
    survived; the same code with the unlink disabled: 300/300).
+4. W10 (Assignment 53): the ledger writers serialise on one name —
+   tasks.md.lock through file_lock — and record_step.py is the sole
+   recounter: every one of its writes re-tallies every Assignment of the
+   live ledger (each write makes every line true again, whichever unit it
+   writes in). compact_memory.py shares the lock but writes no status
+   line, so a stale status waits for the next record_step write. Under
+   the lock a concurrent modification refuses the write — record_step's
+   changed-refusal overwrites nothing and writes nothing (pinned by
+   TestConcurrentWriterRefusal in tests/test_ledger_assignments.py).
 
 The pre-fix Windows stress number (recorded in the ledger row, Step 376):
 250/300 markers survived exactly once, 0 duplicated, one of six processes
