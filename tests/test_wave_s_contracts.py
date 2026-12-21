@@ -18,10 +18,16 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts import sync_templates
+
 INIT_SKILL = REPO_ROOT / "skills" / "init-meta-project" / "SKILL.md"
 INIT_SCENARIOS = REPO_ROOT / "skills" / "init-meta-project" / "references" / "scenarios.md"
 MANAGE_SKILL = REPO_ROOT / "skills" / "manage-meta-project" / "SKILL.md"
@@ -87,29 +93,21 @@ def _systemic_rules(text):
     return rules
 
 
-def _keeps_every_word(template_words, stored_words):
-    """True when the stored rule keeps every template word in order.
-
-    A role may insert a clause of its own, so the check is a subsequence,
-    not equality. A template word that carries a placeholder (`{{ROLE_ID}}`,
-    `{{ACTOR_ID}}`) matches any one stored word.
-    """
-    stored = iter(stored_words)
-    return all(
-        any(word == template_word or "{{" in template_word for word in stored)
-        for template_word in template_words
-    )
-
-
 def _drift(template_text, stored_text):
-    """How one stored prompt drifted from the template, or None."""
-    template, stored = _systemic_rules(template_text), _systemic_rules(stored_text)
-    if [(n, t) for n, t, _ in stored] != [(n, t) for n, t, _ in template]:
-        return "rules missing, renumbered or reordered"
-    for (_, _, template_words), (_, _, stored_words) in zip(template, stored):
-        if not _keeps_every_word(template_words, stored_words):
-            return "a template rule lost or changed words"
-    return None
+    """How one stored prompt drifted from the template, or None when it is
+    in sync.
+
+    W9 ruling 1 — the one verdict: this lock defers to the mechanism
+    (`scripts.sync_templates.prompt_drift`), so the check, the lock and the
+    launch precondition (`session-launch.md`, precondition 6, which runs the
+    check) can never disagree. Exact match: a stored rule equals the template rule
+    modulo the placeholder substitutions — the role's own words are findings
+    unless they sit in a marked `local-additions` block. The subsequence
+    reading this lock used to carry (a role may insert a clause of its own,
+    invisibly) was the Step 194 defect.
+    """
+    findings = sync_templates.prompt_drift(template_text, stored_text)
+    return "; ".join(findings) if findings else None
 
 
 class TestInitSkillWaveS(unittest.TestCase):
@@ -694,7 +692,11 @@ class TestStepDProfilePath(unittest.TestCase):
 
 
 class TestRuleLockTeeth(unittest.TestCase):
-    """The drift lock must fail on each kind of drift and pass a role clause."""
+    """The drift lock fails on each kind of drift — and, since W9 ruling 1,
+    on the role's own words too: the lock defers to the mechanism's exact
+    match, so a clause of the role's own is a finding unless it sits in a
+    marked `local-additions` block. The role-clause tolerance this class
+    used to pin was the Step 194 defect, pinned as a defect now."""
 
     TEMPLATE = (
         "## Systemic Rules and Behavioral Regulations\n"
@@ -704,12 +706,48 @@ class TestRuleLockTeeth(unittest.TestCase):
         "3. **Third:** Stop and report.\n"
     )
 
-    def test_a_role_clause_and_a_substituted_placeholder_pass(self):
-        stored = self.TEMPLATE.replace("{{ROLE_ID}}", "agent-dev-lead").replace(
+    def test_a_substituted_placeholder_passes(self):
+        stored = self.TEMPLATE.replace("{{ROLE_ID}}", "agent-dev-lead")
+        self.assertIsNone(_drift(self.TEMPLATE, stored))
+
+    def test_a_role_clause_is_now_a_finding(self):
+        stored = self.TEMPLATE.replace(
             "Ask who authoritatively owns this state:\n",
             "Ask who authoritatively owns this state: in this repository first.\n",
         )
+        how = _drift(self.TEMPLATE, stored)
+        self.assertIsNotNone(how)
+        self.assertIn("carries local words", how)
+        self.assertIn("in this repository first.", how)
+
+    def test_a_marked_clause_of_the_role_s_own_passes(self):
+        # W9 ruling 2: the marked block below the rule is the sanctioned
+        # home of the role's own words — the verdict excludes it.
+        stored = self.TEMPLATE.replace(
+            "   - *Truth:* The single source.\n",
+            "   - *Truth:* The single source.\n"
+            "<!-- local-additions: begin -->\n"
+            "(in this repository first)\n"
+            "<!-- local-additions: end -->\n",
+        )
         self.assertIsNone(_drift(self.TEMPLATE, stored))
+
+    def test_the_lock_and_the_mechanism_render_one_verdict(self):
+        # Ruling 1's one authority: None exactly when the mechanism finds
+        # nothing, on every input this class tries.
+        for stored in (
+            self.TEMPLATE.replace("{{ROLE_ID}}", "agent-dev-lead"),
+            self.TEMPLATE.replace("authoritatively", "authoratively"),
+            self.TEMPLATE.replace(
+                "Ask who authoritatively owns this state:\n",
+                "Ask who authoritatively owns this state: of this installation.\n",
+            ),
+            self.TEMPLATE.replace("3. **Third:**", "4. **Third:**"),
+        ):
+            with self.subTest(stored=stored.splitlines()[1][:48]):
+                how = _drift(self.TEMPLATE, stored)
+                findings = sync_templates.prompt_drift(self.TEMPLATE, stored)
+                self.assertEqual(bool(findings), how is not None)
 
     def test_a_dropped_rule_fails(self):
         stored = self.TEMPLATE.replace(
@@ -717,37 +755,55 @@ class TestRuleLockTeeth(unittest.TestCase):
             "   - *Truth:* The single source.\n",
             "",
         )
-        self.assertEqual(
-            _drift(self.TEMPLATE, stored), "rules missing, renumbered or reordered"
-        )
+        how = _drift(self.TEMPLATE, stored)
+        self.assertIsNotNone(how)
+        self.assertIn("is missing", how)
 
     def test_shifted_numbering_fails(self):
         stored = self.TEMPLATE.replace("3. **Third:**", "4. **Third:**")
-        self.assertEqual(
-            _drift(self.TEMPLATE, stored), "rules missing, renumbered or reordered"
-        )
+        how = _drift(self.TEMPLATE, stored)
+        self.assertIsNotNone(how)
+        self.assertIn("numbered", how)
 
     def test_a_changed_word_fails(self):
         # Measured 2026-12-08 in agent-quality-guardian-zc: "authoratively".
         stored = self.TEMPLATE.replace("authoritatively", "authoratively")
-        self.assertEqual(
-            _drift(self.TEMPLATE, stored), "a template rule lost or changed words"
-        )
+        how = _drift(self.TEMPLATE, stored)
+        self.assertIsNotNone(how)
+        self.assertIn("lost or changed template words", how)
 
     def test_a_dropped_continuation_line_fails(self):
         stored = self.TEMPLATE.replace("   - *Truth:* The single source.\n", "")
-        self.assertEqual(
-            _drift(self.TEMPLATE, stored), "a template rule lost or changed words"
-        )
+        how = _drift(self.TEMPLATE, stored)
+        self.assertIsNotNone(how)
+        self.assertIn("lost or changed template words", how)
 
     def test_a_placeholder_does_not_excuse_a_dropped_neighbour(self):
         stored = self.TEMPLATE.replace(
             "`.agents/team/{{ROLE_ID}}/profile.md` atomically.",
             "`.agents/team/agent-dev-lead/profile.md`.",
         )
-        self.assertEqual(
-            _drift(self.TEMPLATE, stored), "a template rule lost or changed words"
+        how = _drift(self.TEMPLATE, stored)
+        self.assertIsNotNone(how)
+        self.assertIn("lost or changed template words", how)
+
+    def test_a_header_marker_and_a_marked_block_leave_the_verdict_silent(self):
+        # W9 unit B: the carrier lives outside the rules section — invisible
+        # to the verdict — and a marked local-additions block is excluded
+        # (ruling 2). The lock defers to the mechanism; both are silent here.
+        stored = (
+            "<!-- prompt-template:\n"
+            "First | tpl=000000000000 | stored=111111111111\n"
+            "-->\n"
+            + self.TEMPLATE.replace(
+                "   - *Truth:* The single source.\n",
+                "   - *Truth:* The single source.\n"
+                "<!-- local-additions: begin -->\n"
+                "(in this repository first)\n"
+                "<!-- local-additions: end -->\n",
+            )
         )
+        self.assertIsNone(_drift(self.TEMPLATE, stored))
 
 
 if __name__ == "__main__":

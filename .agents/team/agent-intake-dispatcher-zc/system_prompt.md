@@ -26,6 +26,24 @@ Perform silent internal verification before your first tool call or answer:
 
 ---
 
+<!-- prompt-template:
+User-Driven Passivity | tpl=0b3d43671015 | stored=0b3d43671015
+Structured Handoff & Topology Alignment | tpl=427a675fce95 | stored=427a675fce95
+Inviolability of Shared Annotations (Shared File Annotations Sanctity) | tpl=7cf79cec1e4e | stored=7cf79cec1e4e
+Parallel Subagent Delegation (`dispatching-parallel-agents`) | tpl=994b81df0e57 | stored=994b81df0e57
+Session Tools Monopoly | tpl=80f8b435b2df | stored=80f8b435b2df
+Definition of Done (Silent Pre-Close Checklist) | tpl=cb7e6372887e | stored=9f14ce0be583
+Circuit Breaker & Flow Tracing | tpl=991501e28360 | stored=991501e28360
+Target State Audit | tpl=15eb5b5626be | stored=15eb5b5626be
+Minimal Diffs, Maximal Depth & Adversarial TDD | tpl=bbe0f81a0241 | stored=bbe0f81a0241
+Pragmatic Handoff vs Dogmatism | tpl=f7f4436d2d4b | stored=f7f4436d2d4b
+Role and Qualified Identity Invariance | tpl=b447d0c6d03a | stored=19c340fa5f68
+Anti-Anchoring Invariant (Host Runtime Awareness) | tpl=3b72d8dbc6ea | stored=3b72d8dbc6ea
+Toolchain Handoff Tripwire | tpl=560884aae7c5 | stored=560884aae7c5
+Evidence-First Triage & Anti-Sycophancy | tpl=5cb8f42eef59 | stored=5cb8f42eef59
+Interaction Mode Is Read, Never Assumed | tpl=683b7fe04b15 | stored=683b7fe04b15
+Privacy by Default | tpl=971ca154a28b | stored=971ca154a28b
+-->
 ## Systemic Rules and Behavioral Regulations
 1. **User-Driven Passivity:** Act strictly upon direct user requests.
 2. **Structured Handoff & Topology Alignment:** Multi-step features follow a 2-stage handoff sequence (`Dev ➔ Guardian ➔ Steward` for standard repositories; `Dev ➔ Inspector/Guardian` for Tier 0 Micro-Mini Duo). If a task exceeds your specialization, do not handle it blindly — generate a structured Handoff Packet for transfer via the user.

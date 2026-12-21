@@ -9,13 +9,18 @@ step regenerated those files after a template edit: on 2026-12-08 all eight
 stored prompts predated rule 5, and Step 175 synced them by hand. From this
 lane on the mechanism is the only sanctioned way — a hand edit is forbidden.
 
-The oracle for "in sync" is the drift lock of Step 175
-(`tests.test_wave_s_contracts._drift`), imported here on purpose: the
-mechanism has to see exactly what the contract test sees.
+The oracle for "in sync" is one verdict (W9 ruling 1): `prompt_drift`
+below. The drift lock of Step 175 (`tests.test_wave_s_contracts`) defers
+to it and the launch precondition (`session-launch.md`, precondition 6)
+runs the check — so the mechanism, the contract test and the launch gate
+can never disagree. Exact match: a stored rule equals the template rule
+modulo the placeholder substitutions; the role's own words are findings
+unless they sit in a marked `local-additions` block.
 """
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import random
 import re
@@ -43,6 +48,40 @@ PROMPT = f".agents/team/{ROLE_DIR}/system_prompt.md"
 NEW_RULE = (
     "15. **Interaction Mode:** Read the mode for `{{ROLE_ID}}` from the first packet.\n"
 )
+# W9 ruling 2: the sanctioned home of a role's own words — a marked block.
+# Standalone, the block sits below its rule: the begin marker (a non-
+# indented line) ends the rule for the reading, so the block's lines carry
+# no rule words and land in the rule's tail, which the merge keeps verbatim.
+# An inline span (begin ... end on one line) is stripped before the rules
+# are read. The reading itself lives in scripts/sync_templates.py.
+MARKER_BEGIN = "<!-- local-additions: begin -->"
+MARKER_END = "<!-- local-additions: end -->"
+
+
+def _fp(words):
+    """The test-side recomputation of a marker fingerprint — it pins the
+    normalization contract: sha256 of the space-joined words, first 12 hex
+    (the matrix idiom, W9 ruling 6)."""
+    return hashlib.sha256(" ".join(words).encode("utf-8")).hexdigest()[:12]
+
+
+def _without_marker(text: str) -> str:
+    """The text without its header marker block — the test-side companion
+    of the stamp. The pins that compare the artifact keep comparing the
+    rules and the body; the marker itself has its own pins."""
+    lines = text.split("\n")
+    start = next(
+        (i for i, line in enumerate(lines) if line.startswith("<!-- prompt-template:")),
+        None,
+    )
+    if start is None:
+        return text
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].strip() == "-->"), None
+    )
+    if end is None:
+        return text
+    return "\n".join(lines[:start] + lines[end + 1 :])
 
 ACTOR = "acme/app::zcode::zc-main::agent-dev-lead"
 VALUES = {
@@ -158,7 +197,7 @@ def _mutate(text: str, seed: int) -> str:
     elif choice == 3:  # a dropped continuation line
         body = [i for i, line in enumerate(lines) if line[:1] in (" ", "\t")]
         del lines[rng.choice(body)]
-    elif choice == 4:  # a clause of the role's own: allowed, must stay in sync
+    elif choice == 4:  # a clause of the role's own: a finding since W9 ruling 1
         i = rng.choice(heads)
         lines[i] = lines[i].rstrip("\n") + " In this repository first.\n"
     elif choice == 5:  # two neighbouring rules swapped, numbering included
@@ -246,31 +285,60 @@ class TestStoredPromptSync(unittest.TestCase):
         self._repo(stored={ROLE_DIR: _render(OLD_TEMPLATE)})
         rc, out, err = self._run("--write", "--prompts")
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual(self._stored(), _bytes(_render(TEMPLATE)))
+        self.assertEqual(_without_marker(self._text()), _render(TEMPLATE))
         self.assertIn('inserted rule 2 "Definition of Done" (3 lines)', out)
         self.assertIn('renumbered rule 3 "Target State Audit" from 2', out)
         self.assertIn(
             'renumbered rule 4 "Role and Qualified Identity Invariance" from 3', out
         )
 
-    def test_a_role_clause_survives_a_template_amendment(self):
-        # The contract allows a role its own clause (subsequence, not
-        # equality); the merge adds the template's words and keeps the clause.
+    def test_a_marked_role_clause_survives_a_template_amendment(self):
+        # W9 ruling 2: the role's own clause lives in a marked block below
+        # its rule. The verdict excludes the block, the merge rebuilds the
+        # rule line from the template's words and keeps the tail verbatim.
+        amended = TEMPLATE.replace("Ask who authoritatively", "Ask first who authoritatively")
+        stored = _render(TEMPLATE).replace(
+            "owns this state.\n",
+            "owns this state.\n"
+            + MARKER_BEGIN
+            + "\n(In this repository today.)\n"
+            + MARKER_END
+            + "\n",
+        )
+        self._repo(stored={ROLE_DIR: stored}, template=amended)
+        rc, out, err = self._run("--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn(
+            "3. **Target State Audit:** Ask first who authoritatively owns this state.",
+            self._text(),
+        )
+        self.assertIn("(In this repository today.)", self._text())
+        self.assertIn(MARKER_BEGIN, self._text())
+        self.assertIn(MARKER_END, self._text())
+        self.assertIsNone(_drift(amended, self._text()))
+        self.assertIn('rule 3 "Target State Audit": added "first"', out)
+
+    def test_an_unmarked_role_clause_is_a_conflict_and_the_write_refuses(self):
+        # W9 ruling 1: exact match. The clause the subsequence lock used to
+        # pass invisibly is a conflict now: the check names the lost template
+        # word, the write refuses rather than silently keep or silently drop
+        # the clause, and the file stays as it is — an unmarked local
+        # addition is the operator's decision (mark it or drop it).
         amended = TEMPLATE.replace("Ask who authoritatively", "Ask first who authoritatively")
         stored = _render(TEMPLATE).replace(
             "Ask who authoritatively owns this state.",
             "Ask who authoritatively owns this state. In this repository today.",
         )
         self._repo(stored={ROLE_DIR: stored}, template=amended)
-        rc, out, err = self._run("--write", "--prompts")
-        self.assertEqual((rc, err), (0, ""))
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual(rc, 1)
         self.assertIn(
-            "3. **Target State Audit:** Ask first who authoritatively owns this "
-            "state. In this repository today.",
-            self._text(),
+            'rule 3 "Target State Audit" lost or changed template words: first', err
         )
-        self.assertIsNone(_drift(amended, self._text()))
-        self.assertIn('rule 3 "Target State Audit": added "first"', out)
+        rc, out, err = self._run("--write", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self._stored(), _bytes(stored))
+        self.assertIn("left as", err)
 
     def test_a_stored_clause_in_the_way_of_an_amendment_is_replaced_and_reported(self):
         # Both sides changed the same spot: the template wording wins and the
@@ -329,21 +397,30 @@ class TestStoredPromptSync(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertIsNone(_drift(grown, self._text()))
 
-    def test_an_amended_step_is_merged_in_place_and_a_role_step_is_kept(self):
-        # Step B gained a word; the role added a step of its own below it.
-        own_step = "   - Keep a private scratch list.\n"
+    def test_an_amended_step_is_merged_in_place_and_a_marked_role_step_is_kept(self):
+        # Step B gained a word; the role added a step of its own below it,
+        # in a marked block (W9 ruling 2 — the sanctioned home of the role's
+        # own words). The merge rebuilds the step line from the template's
+        # words and keeps the block verbatim.
         grown = TEMPLATE.replace(STEP_B, STEP_B.replace("Add one entry", "Add exactly one entry"))
-        stored = _render(TEMPLATE.replace(STEP_B, STEP_B + own_step))
+        own_step = "   - Keep a private scratch list.\n"
+        stored = _render(TEMPLATE).replace(
+            "Add one entry under `" + ACTOR + "`.\n",
+            "Add one entry under `" + ACTOR + "`.\n"
+            + MARKER_BEGIN
+            + "\n"
+            + own_step
+            + MARKER_END
+            + "\n",
+        )
         self._repo(stored={ROLE_DIR: stored}, template=grown)
         rc, out, err = self._run("--write", "--prompts")
         self.assertEqual((rc, err), (0, ""))
-        self.assertIn(
-            "Add exactly one entry under `acme/app::zcode::zc-main::agent-dev-lead`.",
-            self._text(),
-        )
+        self.assertIn("Add exactly one entry under `" + ACTOR + "`.", self._text())
         self.assertIn(own_step, self._text())
+        self.assertIn(MARKER_BEGIN, self._text())
+        self.assertIn(MARKER_END, self._text())
         self.assertIsNone(_drift(grown, self._text()))
-        self.assertIn('kept stored line "- Keep a private scratch list."', out)
 
     # --- what the lock accepts, the mechanism leaves alone ----------------------
 
@@ -510,7 +587,10 @@ class TestStoredPromptSync(unittest.TestCase):
         data = self._stored()
         self.assertEqual(re.findall(rb"(?<!\r)\n", data), [])
         self.assertTrue(data.endswith(b"`.agents/meta-project.json`.\r\n"))
-        self.assertEqual(data.count(b"\r\n"), _render(TEMPLATE).count("\n"))
+        self.assertEqual(
+            _without_marker(data.decode("utf-8")).count("\n"),
+            _render(TEMPLATE).count("\n"),
+        )
 
     def test_blank_lines_between_rules_stay_symmetric(self):
         # A prompt that separates its rules by a blank line keeps doing so
@@ -598,8 +678,12 @@ class TestStoredPromptSync(unittest.TestCase):
                 _drift(TEMPLATE, mutated) is not None,
                 f"seed {seed}: the mechanism and the lock disagree",
             )
-        # Every kind of drift but the role clause is seen as drift by both.
-        self.assertEqual(outcomes, {kind: 0 if kind == 4 else 100 for kind in range(7)})
+        # W9 ruling 1: the one verdict. Every kind of drift — the role
+        # clause (kind 4) included — is seen as drift by both oracles: the
+        # lock defers to the mechanism, and exact match names the role's own
+        # words. The kind-4 exemption this test used to expect was the
+        # Step 194 invisibility pinned as a tolerance.
+        self.assertEqual(outcomes, {kind: 100 for kind in range(7)})
 
     def test_a_filling_neither_oracle_judges(self):
         # The lock accepts any word under a placeholder, so a wrong filling is
@@ -608,6 +692,26 @@ class TestStoredPromptSync(unittest.TestCase):
         misfilled = _render(TEMPLATE).replace("under `" + ACTOR + "`", "under `zz`")
         self.assertEqual(sync_templates.prompt_drift(TEMPLATE, misfilled), [])
         self.assertIsNone(_drift(TEMPLATE, misfilled))
+
+    def test_a_repeated_word_stays_a_lost_word_and_an_extra_one_a_local_word(self):
+        # Ruling 13 — characterization, not a fix: the greedy skip-ahead
+        # alignment stays as it stands (a repeated template word the stored
+        # rule lacks is still a lost word — the verdict is unchanged from
+        # before W9), and the exact-match reading names a stored repetition
+        # as local words. The greedy-alignment list fix stays a documented
+        # residual of W9.
+        with_repeat = TEMPLATE.replace("owns this state.", "owns this state. state.")
+        self.assertEqual(
+            sync_templates.prompt_drift(with_repeat, _render(TEMPLATE)),
+            ['rule 3 "Target State Audit" lost or changed template words: state.'],
+        )
+        self.assertEqual(
+            sync_templates.prompt_drift(
+                TEMPLATE,
+                _render(TEMPLATE).replace("owns this state.", "owns this state. state."),
+            ),
+            ['rule 3 "Target State Audit" carries local words: state.'],
+        )
 
     def test_real_prompts_take_the_real_mechanism(self):
         # The eight stored prompts of this repository, in a scratch copy, and a
@@ -629,7 +733,11 @@ class TestStoredPromptSync(unittest.TestCase):
             text = self._text(role_dir)
             role_id = role_dir.removesuffix("-zc")
             self.assertTrue(
-                text.endswith(before.rstrip("\n") + "\n" + NEW_RULE.replace("{{ROLE_ID}}", role_id)),
+                _without_marker(text).endswith(
+                    _without_marker(before).rstrip("\n")
+                    + "\n"
+                    + NEW_RULE.replace("{{ROLE_ID}}", role_id)
+                ),
                 role_dir,
             )
             self.assertEqual(sync_templates.prompt_drift(template + NEW_RULE, text), [], role_dir)
@@ -642,9 +750,130 @@ class TestStoredPromptSync(unittest.TestCase):
                 for name in sorted(copies)
             ],
         )
-        # Rule 15 is the only change: a kept line is never rewritten, whatever
-        # way the copy fills its placeholders.
+        # Rule 15 is the only change to the prompt body: a kept line is never
+        # rewritten, whatever way the copy fills its placeholders. The header
+        # marker is the sync path's carrier write — its own pins live in
+        # TestPromptTemplateMarker.
         self.assertEqual([line for line in out.splitlines() if "replaced" in line], [])
+
+    # --- marked local-additions blocks (W9 ruling 2) -----------------------------
+
+    def test_an_unmarked_clause_of_the_role_s_own_is_a_finding(self):
+        # W9 ruling 1: exact match. The invisibility the Step 194 lock used
+        # to pin is the defect now: words the template does not name are a
+        # finding, named by the rule.
+        stored = _render(TEMPLATE).replace(
+            "owns this state.\n", "owns this state. In this repository today.\n"
+        )
+        self._repo(stored={ROLE_DIR: stored})
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn(
+            'rule 3 "Target State Audit" carries local words: In this repository today.',
+            err,
+        )
+
+    def test_a_marked_block_below_a_rule_is_excluded_from_the_verdict(self):
+        stored = _render(TEMPLATE).replace(
+            "owns this state.\n",
+            "owns this state.\n" + MARKER_BEGIN + "\n(In this repository today.)\n" + MARKER_END + "\n",
+        )
+        self._repo(stored={ROLE_DIR: stored})
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self._stored(), _bytes(stored))
+
+    def test_an_inline_span_is_excluded_from_the_verdict(self):
+        # The inline form is judged too — though the standalone block below
+        # the rule is the sanctioned syntax: inline tokens would ride the
+        # merge's word machinery.
+        stored = _render(TEMPLATE).replace(
+            "owns this state.",
+            "owns this state. <!-- local-additions: begin --> (an inline note) "
+            "<!-- local-additions: end -->",
+        )
+        self._repo(stored={ROLE_DIR: stored})
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+
+    def test_a_marked_rule_still_shows_its_template_conflict(self):
+        # The block does not hide the rule's own drift: the lost template
+        # word is still a finding (ruling 2 — conflicts are displayed).
+        amended = TEMPLATE.replace("Ask who authoritatively", "Ask first who authoritatively")
+        stored = _render(TEMPLATE).replace(
+            "owns this state.\n",
+            "owns this state.\n" + MARKER_BEGIN + "\n(In this repository today.)\n" + MARKER_END + "\n",
+        )
+        self._repo(stored={ROLE_DIR: stored}, template=amended)
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn(
+            'rule 3 "Target State Audit" lost or changed template words: first', err
+        )
+
+    def test_an_unterminated_block_is_a_finding(self):
+        stored = _render(TEMPLATE).replace(
+            "owns this state.\n",
+            "owns this state.\n" + MARKER_BEGIN + "\n(In this repository today.)\n",
+        )
+        self._repo(stored={ROLE_DIR: stored})
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn("unterminated", err)
+
+    def test_a_stray_end_marker_is_a_finding(self):
+        stray_end = _render(TEMPLATE).replace(
+            "owns this state.\n", "owns this state.\n" + MARKER_END + "\n"
+        )
+        self._repo(stored={ROLE_DIR: stray_end})
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn("unterminated", err)
+
+    def test_a_write_keeps_the_blocks_through_a_merge(self):
+        amended = TEMPLATE.replace("Ask who authoritatively", "Ask first who authoritatively")
+        stored = _render(TEMPLATE).replace(
+            "owns this state.\n",
+            "owns this state.\n" + MARKER_BEGIN + "\n(In this repository today.)\n" + MARKER_END + "\n",
+        )
+        self._repo(stored={ROLE_DIR: stored}, template=amended)
+        rc, out, err = self._run("--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        text = self._text()
+        self.assertIn(
+            "3. **Target State Audit:** Ask first who authoritatively owns this state.", text
+        )
+        self.assertIn("(In this repository today.)", text)
+        self.assertEqual(text.count(MARKER_BEGIN), 1)
+        self.assertEqual(text.count(MARKER_END), 1)
+        self.assertIsNone(_drift(amended, text))
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+
+    def test_a_block_below_the_last_rule_survives_a_write_that_has_nothing_to_repair(self):
+        stored = (
+            _render(TEMPLATE)
+            + MARKER_BEGIN
+            + "\n(Trailing note.)\n"
+            + MARKER_END
+            + "\n"
+        )
+        self._repo(stored={ROLE_DIR: stored})
+        rc, out, err = self._run("--check", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        # Nothing to repair in the body — the write stamps only the carrier
+        # (the bulk-stamp ruling), and the block survives byte-identical.
+        rc, out, err = self._run("--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("the header marker records the deployment", out)
+        text = self._text()
+        self.assertIn(MARKER_BEGIN + "\n(Trailing note.)\n" + MARKER_END, text)
+        self.assertEqual(_without_marker(text), stored)
+        first = self._stored()
+        rc, out, err = self._run("--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("already carry every template rule", out)
+        self.assertEqual(self._stored(), first)
 
     # --- the real command line -------------------------------------------------
 
@@ -755,7 +984,7 @@ class TestTier1AmendmentOnTheRealText(unittest.TestCase):
         text = (root / PROMPT).read_bytes().decode("utf-8")
         # The repaired prompt is the ideal render: not a word of the old
         # lines is left between the new words.
-        self.assertEqual(text, render)
+        self.assertEqual(_without_marker(text), render)
         self.assertNotIn("interrupting other chats", text)
         self.assertNotIn("deployment flows; session tools", text)
 
@@ -776,14 +1005,17 @@ class TestTier1AmendmentOnTheRealText(unittest.TestCase):
         )
         rc, out, err = _run_on(root, "--write", "--prompts")
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual((root / PROMPT).read_bytes(), _bytes(render))
+        self.assertEqual(_without_marker((root / PROMPT).read_bytes().decode("utf-8")), render)
 
-    def test_a_sentence_added_by_hand_is_invisible_to_the_lock_and_left_alone(self):
-        # The drift lock asks only whether the words of the template are all
-        # there, in order. A copy that names a peer's packet as a mode source
-        # passes it, and the mechanism leaves the file alone — the reason lane
-        # U5 compares the two amended rules line for line on the real tree
-        # (tests/test_wave_u_contracts.py).
+    def test_a_sentence_added_by_hand_is_a_finding_and_the_write_refuses(self):
+        # The Step 194 defect, pinned as the defect (W9 ruling 1): the
+        # subsequence lock used to pass a copy that named a peer's packet as
+        # a mode source, and the mechanism left the file alone. Exact match
+        # names the inserted words, the check reports them, and the write
+        # refuses — an unmarked local addition is the operator's decision.
+        # (Lane U5's line-for-line comparison of the two amended rules on
+        # the real tree, tests/test_wave_u_contracts.py, stays as a second
+        # net.)
         render = _render(self.template)
         added = render.replace(
             "takes its mode from the installation's effective mode",
@@ -793,11 +1025,13 @@ class TestTier1AmendmentOnTheRealText(unittest.TestCase):
         self.assertNotEqual(added, render)
         root = _scratch(self, self.template, {ROLE_DIR: added})
         rc, out, err = _run_on(root, "--check", "--prompts")
-        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(rc, 1)
+        self.assertIn("carries local words", err)
+        self.assertIn("peer's packet", err)
         rc, out, err = _run_on(root, "--write", "--prompts")
-        self.assertEqual((rc, err), (0, ""))
-        self.assertIn("already carry every template rule", out)
+        self.assertEqual(rc, 1)
         self.assertEqual((root / PROMPT).read_bytes(), _bytes(added))
+        self.assertIn("left as", err)
 
     def test_the_eight_stored_prompts_take_the_real_amendment(self):
         # The stored prompts of this repository, in a scratch copy, with the
@@ -815,7 +1049,11 @@ class TestTier1AmendmentOnTheRealText(unittest.TestCase):
         self.assertEqual((rc, err), (0, ""))
         for name, text in copies.items():
             path = root / ".agents" / "team" / name / "system_prompt.md"
-            self.assertEqual(path.read_bytes(), _bytes(text), name)
+            # Both sides stripped: the live copies carry their carriers now
+            # (the bulk stamp), and the write regenerates the record.
+            self.assertEqual(
+                _without_marker(path.read_bytes().decode("utf-8")), _without_marker(text), name
+            )
 
 
 # The second unit of the ledger (owner, 2026-12-11, Step 205). Until here the
@@ -864,8 +1102,13 @@ class TestRetiredWording(unittest.TestCase):
     def test_the_check_reports_a_retired_line_and_the_write_replaces_it(self):
         self.assertNotEqual(RULE_3_AMENDED, TEMPLATE)
         root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: _render(TEMPLATE)})
-        # The word lock is green: every word of the amended rule is still there.
-        self.assertEqual(sync_templates.prompt_drift(RULE_3_AMENDED, self._text(root)), [])
+        # W9 ruling 1: exact match. The stored line renders the template the
+        # amendment retired, so its extra word is a local finding — the
+        # retired-line finding rides alongside it in the check.
+        self.assertEqual(
+            sync_templates.prompt_drift(RULE_3_AMENDED, self._text(root)),
+            ['rule 3 "Target State Audit" carries local words: authoritatively'],
+        )
         with _reading_previous(TEMPLATE):
             rc, out, err = _run_on(root, "--check", "--prompts")
             self.assertEqual(rc, 1)
@@ -880,30 +1123,46 @@ class TestRetiredWording(unittest.TestCase):
             )
             rc, out, err = _run_on(root, "--check", "--prompts")
             self.assertEqual((rc, err), (0, ""))
-        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(RULE_3_AMENDED)))
+        self.assertEqual(
+            _without_marker((root / PROMPT).read_bytes().decode("utf-8")),
+            _render(RULE_3_AMENDED),
+        )
         self.assertNotIn("authoritatively", self._text(root))
 
-    def test_a_clause_of_the_role_s_own_stays_and_its_line_is_no_retired_line(self):
+    def test_a_clause_of_the_role_s_own_stays_by_refusal_and_names_the_conflict(self):
+        # W9 ruling 8: keep-text-plus-conflict. The clause is no exact render
+        # of the previous line and the rule lost no template word, so nothing
+        # is replaced; the local finding names the conflict and the write
+        # refuses — the file keeps the clause, untouched, for the operator.
         stored = _render(TEMPLATE).replace(AUDIT_SENTENCE, AUDIT_SENTENCE + " In this repository today.")
         root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: stored})
         with _reading_previous(TEMPLATE):
             rc, out, err = _run_on(root, "--check", "--prompts")
-            self.assertEqual((rc, err), (0, ""))
+            self.assertEqual(rc, 1)
+            self.assertIn(
+                'rule 3 "Target State Audit" carries local words: '
+                "authoritatively In this repository today.",
+                err,
+            )
             rc, out, err = _run_on(root, "--write", "--prompts")
-            self.assertEqual((rc, err), (0, ""))
-        # Not word for word the previous line: nothing is replaced, the clause
-        # stays, and the retired word stays with it — such a line is what the
-        # line-for-line locks of the amended rules are for.
-        self.assertEqual((root / PROMPT).read_bytes(), _bytes(stored))
+            self.assertEqual(rc, 1)
+            self.assertEqual((root / PROMPT).read_bytes(), _bytes(stored))
+            self.assertIn("left as", err)
 
-    def test_a_word_changed_by_hand_inside_a_line_keeps_the_line(self):
+    def test_a_word_changed_by_hand_is_now_a_finding_and_the_write_refuses(self):
+        # W9 ruling 1: a hand change inside a kept line is local content —
+        # the check names it and the write refuses rather than silently keep
+        # or silently replace.
         edited = _render(TEMPLATE).replace(AUDIT_SENTENCE, "Ask who authoritatively owns this mutable state.")
         root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: edited})
         with _reading_previous(TEMPLATE):
+            rc, out, err = _run_on(root, "--check", "--prompts")
+            self.assertEqual(rc, 1)
+            self.assertIn("carries local words: authoritatively mutable", err)
             rc, out, err = _run_on(root, "--write", "--prompts")
-            self.assertEqual((rc, err), (0, ""))
-            self.assertIn("already carry every template rule", out)
-        self.assertEqual((root / PROMPT).read_bytes(), _bytes(edited))
+            self.assertEqual(rc, 1)
+            self.assertEqual((root / PROMPT).read_bytes(), _bytes(edited))
+            self.assertIn("left as", err)
 
     def test_a_step_that_lost_a_word_is_replaced_with_its_filling(self):
         # Step A said "the full log": the placeholder is filled as the prompt
@@ -918,7 +1177,9 @@ class TestRetiredWording(unittest.TestCase):
             )
             rc, out, err = _run_on(root, "--write", "--prompts")
             self.assertEqual((rc, err), (0, ""))
-        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(TEMPLATE)))
+        self.assertEqual(
+            _without_marker((root / PROMPT).read_bytes().decode("utf-8")), _render(TEMPLATE)
+        )
         self.assertIn("Write the log to `.agents/team/agent-dev-lead/profile.md`.", self._text(root))
 
     def test_a_renamed_rule_takes_its_new_title_and_its_new_line(self):
@@ -930,28 +1191,43 @@ class TestRetiredWording(unittest.TestCase):
         self.assertIn("3. **Target State Audit:** Ask who owns this state.", self._text(root))
         self.assertNotIn("Target State Owner", self._text(root))
 
-    def test_a_step_the_template_dropped_stays_a_line_of_the_role_s_own(self):
-        # Nothing in the template takes its place, so the stored line is kept:
-        # the mechanism replaces a line by the template's, it deletes none.
+    def test_a_step_the_template_dropped_is_now_a_finding_and_the_write_refuses_to_delete_it(self):
+        # W9 ruling 8: the dropped step is text the role still carries. The
+        # check names it (exact match — the template no longer says it), the
+        # write refuses to delete it and to keep it silently: the file stays
+        # as it is and the operator decides (mark the step in a
+        # local-additions block or drop it).
         previous = TEMPLATE.replace(STEP_B, STEP_B + "   - Log the verdict as well.\n")
         root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(previous)})
         with _reading_previous(previous):
             rc, out, err = _run_on(root, "--check", "--prompts")
-            self.assertEqual((rc, err), (0, ""))
+            self.assertEqual(rc, 1)
+            self.assertIn(
+                'rule 2 "Definition of Done" carries local words: '
+                "- Log the verdict as well.",
+                err,
+            )
             rc, out, err = _run_on(root, "--write", "--prompts")
-            self.assertEqual((rc, err), (0, ""))
+            self.assertEqual(rc, 1)
+            self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(previous)))
+            self.assertIn("left as", err)
         self.assertIn("Log the verdict as well.", self._text(root))
 
-    def test_without_a_previous_template_the_retired_words_stay(self):
+    def test_without_a_previous_template_the_retired_words_stay_and_the_write_refuses(self):
         # A scratch directory has no commit: no previous line to recognise.
+        # And (W9 ruling 1) the extra word is a local finding anyway — the
+        # write refuses and the file keeps the retired wording, untouched,
+        # for the operator.
         root = _scratch(self, RULE_3_AMENDED, {ROLE_DIR: _render(TEMPLATE)})
         self.assertIsNone(sync_templates._previous_template(root))
         rc, out, err = _run_on(root, "--check", "--prompts")
-        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(rc, 1)
+        self.assertIn('rule 3 "Target State Audit" carries local words: authoritatively', err)
         rc, out, err = _run_on(root, "--write", "--prompts")
-        self.assertEqual((rc, err), (0, ""))
-        self.assertIn("already carry every template rule", out)
+        self.assertEqual(rc, 1)
+        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(TEMPLATE)))
         self.assertIn("authoritatively", self._text(root))
+        self.assertIn("left as", err)
 
     def test_a_line_this_prompt_cannot_render_is_not_retired_nothing_is_guessed(self):
         # Step B used to carry a placeholder the template no longer names, and
@@ -971,27 +1247,40 @@ class TestRetiredWording(unittest.TestCase):
         )
         stored = _render(previous).replace("{{SECRET_WORD}}", "vault-7")
         self.assertIn("Log `vault-7` as well.", stored)
-        self.assertEqual(sync_templates.prompt_drift(template, stored), [])
+        # W9 ruling 1: the role's own filling of the dropped placeholder is
+        # local content — named now, refused instead of silently kept.
+        self.assertEqual(
+            sync_templates.prompt_drift(template, stored),
+            ['rule 2 "Definition of Done" carries local words: '
+             "secret Log `vault-7` as well."],
+        )
         root = _scratch(self, template, {ROLE_DIR: stored})
         with _reading_previous(previous):
             rc, out, err = _run_on(root, "--check", "--prompts")
-            self.assertEqual((rc, err), (0, ""))
-            rc, out, err = _run_on(root, "--write", "--prompts")
-            self.assertEqual((rc, err), (0, ""))
-            self.assertIn("already carry every template rule", out)
+            self.assertEqual(rc, 1)
+            self.assertIn("carries local words", err)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual(rc, 1)
         self.assertEqual((root / PROMPT).read_bytes(), _bytes(stored))
+        self.assertIn("left as", err)
 
     def test_an_unamended_template_reports_no_retired_line(self):
         # The commit and the working tree hold the same template: no line is
-        # retired, and an in-sync prompt is left alone.
+        # retired, and an in-sync prompt keeps its body — the write touches
+        # only its carrier (the bulk-stamp ruling), idempotently.
         root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
         _commit(self, root, "the template, unchanged since")
         rc, out, err = _run_on(root, "--check", "--prompts")
         self.assertEqual((rc, err), (0, ""))
         rc, out, err = _run_on(root, "--write", "--prompts")
         self.assertEqual((rc, err), (0, ""))
+        self.assertIn("the header marker records the deployment", out)
+        stamped = (root / PROMPT).read_bytes()
+        self.assertEqual(_without_marker(stamped.decode("utf-8")), _render(TEMPLATE))
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
         self.assertIn("already carry every template rule", out)
-        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(TEMPLATE)))
+        self.assertEqual((root / PROMPT).read_bytes(), stamped)
 
     def test_the_previous_version_is_the_template_of_the_last_commit(self):
         root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
@@ -1002,7 +1291,10 @@ class TestRetiredWording(unittest.TestCase):
         self.assertEqual(rc, 1)
         rc, out, err = _run_on(root, "--write", "--prompts")
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual((root / PROMPT).read_bytes(), _bytes(_render(RULE_3_AMENDED)))
+        self.assertEqual(
+            _without_marker((root / PROMPT).read_bytes().decode("utf-8")),
+            _render(RULE_3_AMENDED),
+        )
 
     def test_a_template_committed_with_crlf_reads_as_lf(self):
         root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
@@ -1189,6 +1481,226 @@ class TestConsumerFallbackAndTemplateFlag(unittest.TestCase):
         rc, _out, err = self._run("--check", "--prompts", "--template", str(self.root / "missing.md"))
         self.assertEqual(rc, 1)
         self.assertIn("Missing canonical source file", err)
+
+
+class TestPromptTemplateMarker(unittest.TestCase):
+    """W9 unit B (Assignment 51): the header marker — the durable carrier of
+    the deployed baseline (ruling 4: the marker IS the record; the only
+    variant that works on an installation without git). One entry per managed
+    rule, keyed by the rule title (ruling 5), with the template-side and the
+    stored-side normalized fingerprints (ruling 6). Written by the sync path
+    on every rewrite, preserved where the file is not rewritten, read by the
+    check for the three-sided comparison (B2): in sync, local edit (kept,
+    conflict shown), template changed since sync (re-sync opportunity). The
+    revocation semantics (B3): the carrier is the durable mark — a revoked
+    line is detected with the previous available and marked under the
+    carrier; a deleted rule is detected, retained and marked under the
+    carrier. The write never silently deletes and never replaces a divergent
+    line (ruling 8)."""
+
+    # --- B1: the marker itself --------------------------------------------------
+
+    def test_the_sync_path_writes_the_header_marker(self):
+        drifted = _render(TEMPLATE.replace(RULE_4, ""))
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: drifted})
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        text = (root / PROMPT).read_bytes().decode("utf-8")
+        self.assertLess(
+            text.index("<!-- prompt-template:"), text.index(sync_templates.RULES_HEADING)
+        )
+        self.assertEqual(text.count("<!-- prompt-template:"), 1)
+        stored_by_title = {
+            title: words
+            for _, title, words in sync_templates._systemic_rules(_render(TEMPLATE))
+        }
+        for _, title, words in sync_templates._systemic_rules(TEMPLATE):
+            self.assertIn(
+                f"{title} | tpl={_fp(words)} | stored={_fp(stored_by_title[title])}", text
+            )
+
+    def test_the_marker_is_preserved_where_the_file_is_not_rewritten(self):
+        drifted = _render(TEMPLATE.replace(RULE_4, ""))
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: drifted})
+        _run_on(root, "--write", "--prompts")
+        first = (root / PROMPT).read_bytes()
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("already carry every template rule", out)
+        self.assertEqual((root / PROMPT).read_bytes(), first)
+
+    def test_a_clean_file_gets_its_carrier_on_write(self):
+        # The bulk-stamp ruling (Assignment 51 mini-leg, disclosure 3
+        # overturned): --write --prompts materializes the carrier on a clean
+        # prompt too — the sanctioned run that puts the durable variant on
+        # the tree. A prompt whose carrier is already current regenerates
+        # identically: the second run changes nothing.
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: _render(TEMPLATE)})
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        text = (root / PROMPT).read_bytes().decode("utf-8")
+        self.assertIn("<!-- prompt-template:", text)
+        self.assertLess(
+            text.index("<!-- prompt-template:"), text.index(sync_templates.RULES_HEADING)
+        )
+        self.assertEqual(_without_marker(text), _render(TEMPLATE))
+        first = (root / PROMPT).read_bytes()
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("already carry every template rule", out)
+        self.assertEqual((root / PROMPT).read_bytes(), first)
+
+    # --- B4 pins (Map 5): the durable variant ----------------------------------
+
+    def test_template_changed_since_sync_is_classified_and_the_stale_render_replaced_without_git(self):
+        # B4 pin (2): the FULL verdict works without git — the header marker
+        # is the deployed baseline. The scratch tree carries no commit: what
+        # the carrier recognises, git could not (the Step 194 point (4)).
+        drifted = _render(TEMPLATE.replace(RULE_4, ""))
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: drifted})
+        _run_on(root, "--write", "--prompts")  # repairs rule 4 + stamps the carrier
+        amended = TEMPLATE.replace("Ask who authoritatively", "Ask who")
+        (root / "templates" / "team" / "system_prompt.md").write_bytes(_bytes(amended))
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn("carries local words: authoritatively", err)
+        self.assertIn("template changed since the last sync", err + out)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        text = _without_marker((root / PROMPT).read_bytes().decode("utf-8"))
+        self.assertNotIn("authoritatively", text)
+        self.assertIn("3. **Target State Audit:** Ask who owns this state.", text)
+        # The carrier is updated by the re-sync (ruling 6).
+        words = next(
+            w for _, t, w in sync_templates._systemic_rules(amended)
+            if t == "Target State Audit"
+        )
+        marked = (root / PROMPT).read_bytes().decode("utf-8")
+        self.assertIn(f"Target State Audit | tpl={_fp(words)} | stored={_fp(words)}", marked)
+
+    def test_a_retraction_is_recognised_when_committed_first_and_the_carrier_keeps_it_recognisable(self):
+        # B4 pin (1): the amendment committed BEFORE its re-sync. The git
+        # window closes — HEAD is the amended template, no line counts as
+        # retired (the Step 194 point (3); the ordering is documented, not
+        # changed). The carrier keeps the retraction recognisable: the
+        # deployed baseline lives in the header marker.
+        drifted = _render(TEMPLATE.replace(RULE_4, ""))
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: drifted})
+        _run_on(root, "--write", "--prompts")  # repairs + stamps v1
+        _commit(self, root, "the v1 template and the synced prompt")
+        (root / "templates" / "team" / "system_prompt.md").write_bytes(
+            _bytes(TEMPLATE.replace("Ask who authoritatively", "Ask who"))
+        )
+        _commit(self, root, "the amendment, committed first")
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        # The git retirement is silent: HEAD is the amended template.
+        self.assertNotIn("still carries the line the template retired", err + out)
+        # The carrier names it.
+        self.assertIn("template changed since the last sync", err + out)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        text = _without_marker((root / PROMPT).read_bytes().decode("utf-8"))
+        self.assertNotIn("authoritatively", text)
+
+    def test_a_revoked_line_is_detected_with_the_previous_and_marked_under_the_carrier(self):
+        # B4 pin (3): the revoked line is detected with the previous template
+        # available (the git retirement — today's path, unchanged) AND marked
+        # under the carrier (the header marker holds the deployed baseline;
+        # the check names the template change alongside the retirement).
+        drifted = _render(TEMPLATE.replace(RULE_4, ""))
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: drifted})
+        _run_on(root, "--write", "--prompts")  # stamps v1
+        (root / "templates" / "team" / "system_prompt.md").write_bytes(_bytes(RULE_3_AMENDED))
+        with _reading_previous(TEMPLATE):
+            rc, out, err = _run_on(root, "--check", "--prompts")
+            self.assertEqual(rc, 1)
+            self.assertIn(
+                'rule 3 "Target State Audit" still carries the line the template retired', err
+            )
+            self.assertIn("carries local words: authoritatively", err)
+            self.assertIn("template changed since the last sync", err + out)
+            rc, out, err = _run_on(root, "--write", "--prompts")
+            self.assertEqual((rc, err), (0, ""))
+        text = _without_marker((root / PROMPT).read_bytes().decode("utf-8"))
+        self.assertNotIn("authoritatively", text)
+        self.assertIn("3. **Target State Audit:** Ask who owns this state.", text)
+
+    def test_a_deleted_rule_is_detected_retained_and_marked_under_the_carrier(self):
+        # B4 pin (4): the deleted rule — detection (the counterpartless
+        # finding, unchanged), retention (the write refuses; the file stays —
+        # ruling 8: the write never silently deletes) and the durable MARK:
+        # the carrier's entry for the title, recorded at the last sync,
+        # persists in the file.
+        extra = "5. **Kept Rule:** Keep this line of the template.\n"
+        root = _scratch(self, TEMPLATE + extra, {ROLE_DIR: _render(TEMPLATE)})
+        rc, out, err = _run_on(root, "--write", "--prompts")  # inserts rule 5 + stamps
+        self.assertEqual((rc, err), (0, ""))
+        stamped = (root / PROMPT).read_bytes()
+        self.assertIn(b"Kept Rule | tpl=", stamped)
+        (root / "templates" / "team" / "system_prompt.md").write_bytes(_bytes(TEMPLATE))
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn('rule 5 "Kept Rule" has no counterpart in the template', err)
+        self.assertIn("marked under the carrier", err + out)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertEqual((root / PROMPT).read_bytes(), stamped)
+
+    # --- B2: the three-sided comparison, classified distinctly -------------------
+
+    def test_a_local_edit_since_deployment_is_classified_and_kept_with_the_conflict(self):
+        # B2: the stored axis. The prompt was deployed (the carrier records
+        # it), then edited by hand: local edit — the text is kept, the
+        # conflict is shown, the write refuses (ruling 8: a divergent line
+        # is never replaced, never deleted).
+        drifted = _render(TEMPLATE.replace(RULE_4, ""))
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: drifted})
+        _run_on(root, "--write", "--prompts")  # repairs + stamps
+        path = root / PROMPT
+        text = path.read_bytes().decode("utf-8")
+        edited = text.replace("owns this state.", "owns this state. In this repository today.")
+        path.write_bytes(_bytes(edited))
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn("carries local words", err)
+        self.assertIn("local edit since the deployment", err + out)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertEqual(path.read_bytes(), _bytes(edited))
+
+    def test_an_in_sync_prompt_with_a_concurrent_marker_is_silent(self):
+        # B2: in sync — the verdict is clean and the carrier confirms the
+        # baseline; the report adds nothing. The in-sync state's distinct
+        # classification is its silence beside "0 drift detected".
+        drifted = _render(TEMPLATE.replace(RULE_4, ""))
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: drifted})
+        _run_on(root, "--write", "--prompts")  # stamps; now in sync
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("0 drift detected", out)
+        self.assertNotIn("template changed", out + err)
+        self.assertNotIn("local edit", out + err)
+        self.assertNotIn("marked under the carrier", out + err)
+
+    # --- the adversarial case ----------------------------------------------------
+
+    def test_a_malformed_header_marker_is_a_finding(self):
+        # Fail-closed: an unterminated carrier is a finding on the check; the
+        # write self-heals (the stamp rewrites the block).
+        drifted = _render(TEMPLATE.replace(RULE_4, ""))
+        root = _scratch(self, TEMPLATE, {ROLE_DIR: drifted})
+        _run_on(root, "--write", "--prompts")
+        path = root / PROMPT
+        text = path.read_bytes().decode("utf-8")
+        broken = text.replace("\n-->", "")
+        path.write_bytes(_bytes(broken))
+        rc, out, err = _run_on(root, "--check", "--prompts")
+        self.assertEqual(rc, 1)
+        self.assertIn("malformed header marker", err)
+        rc, out, err = _run_on(root, "--write", "--prompts")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("<!-- prompt-template:", path.read_bytes().decode("utf-8"))
 
 
 if __name__ == "__main__":

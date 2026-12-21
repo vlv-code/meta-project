@@ -866,10 +866,13 @@ class TestTier1RedLine(unittest.TestCase):
             self.assertEqual(_text(path), _text(TEMPLATE_PROMPT), path.relative_to(REPO_ROOT).as_posix())
 
     def test_every_stored_prompt_carries_the_line_as_the_template_has_it(self):
-        # A launched chat sees only its stored prompt. The drift lock asks
-        # whether the words of the template are all there, in order; it does
-        # not see a sentence added by hand or one the template dropped, so
-        # the amended rule is compared line for line.
+        # A launched chat sees only its stored prompt. Since W9 (ruling 1)
+        # the drift lock defers to the mechanism's exact-match verdict: a
+        # stored rule equals the template rule modulo the placeholder
+        # substitutions, and the role's own words are findings unless they
+        # sit in a marked local-additions block. This line-for-line
+        # comparison of the amended rule stands as a second net beside that
+        # verdict.
         stored = sorted(STORED_PROMPTS_DIR.glob("*/system_prompt.md"))
         if not stored:
             self.skipTest(
