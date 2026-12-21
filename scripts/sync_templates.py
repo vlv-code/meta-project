@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -310,7 +311,9 @@ def sync_global_skills(
 # The second ledger unit (Step 205): a stored line that renders a line of
 # the template's previous version word for word is wording an amendment
 # retired — the check reports it and the write replaces it with the current
-# line. A line a hand added a word to is no exact render and stays as before.
+# line. (W9 ruling 1 tightened the verdict around it: a line a hand added a
+# word to is no exact render and no longer passes silently — it is a local
+# finding, and the write refuses.)
 PROMPT_TEMPLATE = "templates/team/system_prompt.md"
 STORED_PROMPTS_DIR = ".agents/team"
 RULES_HEADING = "## Systemic Rules and Behavioral Regulations"
@@ -321,6 +324,34 @@ STEP_LABEL_RE = re.compile(r"^\s*(- \*[^*]+:\*)")
 # leftover stored rule that keeps at least this share of its words: one rule
 # whose title changed. Below it the stored rule is a rule of the role's own.
 RENAMED_RULE_RATIO = 0.6
+# W9 (Assignment 51, ruling 2): the sanctioned home of a role's own words —
+# marked `local-additions` blocks. A standalone block sits below its rule:
+# the begin marker (a non-indented line) ends the rule for the reading, so
+# the block's lines carry no rule words and land in the rule's tail, which
+# the merge keeps verbatim. An inline span (begin ... end on one line) is
+# stripped before the line is read. A block that is not balanced is a
+# finding: an unterminated block hides where the role's words end.
+LOCAL_ADDITIONS_BEGIN_RE = re.compile(r"<!--\s*local-additions:\s*begin\s*-->")
+LOCAL_ADDITIONS_END_RE = re.compile(r"<!--\s*local-additions:\s*end\s*-->")
+LOCAL_ADDITIONS_SPAN_RE = re.compile(
+    r"<!--\s*local-additions:\s*begin\s*-->.*?<!--\s*local-additions:\s*end\s*-->",
+    re.DOTALL,
+)
+# W9 unit B (Assignment 51, rulings 4 and 6): the durable carrier of the
+# deployed baseline — the header marker. The marker IS the record: no
+# sidecar, no store, no framework lock; the only variant that works on an
+# installation without git. One entry per managed rule, keyed by the rule
+# title (ruling 5: the title is the ID), with the template-side and the
+# stored-side normalized fingerprint of the rule as the last legitimate
+# re-sync left it. Written by the sync path on every --write that processes
+# the file (a repair, or the bulk stamp of a clean prompt — the Assignment
+# 51 mini-leg ruling), preserved where the run leaves it alone, read by
+# the check for the three-sided comparison: in sync, local edit (kept,
+# conflict shown), template changed since sync (re-sync opportunity).
+PROMPT_MARKER_BEGIN = "<!-- prompt-template:"
+PROMPT_MARKER_ENTRY_RE = re.compile(
+    r"^(.+?) \| tpl=([0-9a-f]{12}) \| stored=([0-9a-f]{12})$"
+)
 
 
 class _PromptRefused(Exception):
@@ -330,20 +361,28 @@ class _PromptRefused(Exception):
 def _systemic_rules(text: str) -> Optional[List[list]]:
     """The numbered rules of one prompt: (number, title, words).
 
-    The same reading as the drift lock of tests/test_wave_s_contracts.py: a
-    rule is its heading line plus the indented lines under it, and a
-    non-indented line that is not a rule ends it. None without a section.
+    The one reading (W9 ruling 1): the drift lock of
+    tests/test_wave_s_contracts.py defers to this function, and the check,
+    the lock and the launch precondition all see this verdict. A rule is its
+    heading line plus the indented lines under it, and a non-indented line
+    that is not a rule ends it — which is also how a standalone
+    `local-additions` block stays invisible to it: the begin marker ends the
+    rule and the block's lines carry no rule words. An inline span (begin
+    ... end on one line) is stripped before the line is read; the indent
+    test runs on the raw line, so a line that starts with a span still ends
+    the rule. None without a section.
     """
     if RULES_HEADING not in text:
         return None
     section = re.split(r"\n#{1,2} ", text.split(RULES_HEADING, 1)[1], maxsplit=1)[0]
     rules, current = [], None
-    for line in section.splitlines():
+    for raw_line in section.splitlines():
+        line = LOCAL_ADDITIONS_SPAN_RE.sub(" ", raw_line)
         match = RULE_LINE_RE.match(line)
         if match:
             current = [int(match.group(1)), match.group(2), match.group(3).split()]
             rules.append(current)
-        elif current is not None and line[:1] in (" ", "\t"):
+        elif current is not None and raw_line[:1] in (" ", "\t"):
             current[2].extend(line.split())
         elif line.strip():
             current = None
@@ -384,10 +423,45 @@ def _lost_words(template_words: List[str], stored_words: List[str]) -> List[str]
     ]
 
 
+def _local_words(template_words: List[str], stored_words: List[str]) -> List[str]:
+    """The stored words a template rule does not account for (W9 ruling 1:
+    exact match — a stored rule equals the template rule modulo the
+    placeholder substitutions).
+
+    The consumption walk mirrors _align: a template word carrying a
+    placeholder consumes the stored word at the position, an equal stored
+    word is consumed, and every stored word the walk skips over or leaves
+    is the rule's local content. The caller asks only when the rule lost no
+    template word: with a word missing, the lost-words finding already names
+    the divergence, and the merge rebuilds the line from the template's
+    words anyway.
+    """
+    consumed = [False] * len(stored_words)
+    position = 0
+    for template_word in template_words:
+        if position >= len(stored_words):
+            break
+        if "{{" in template_word or stored_words[position] == template_word:
+            consumed[position] = True
+            position += 1
+            continue
+        while position < len(stored_words) and stored_words[position] != template_word:
+            position += 1
+        if position < len(stored_words):
+            consumed[position] = True
+            position += 1
+    return [word for index, word in enumerate(stored_words) if not consumed[index]]
+
+
 def prompt_drift(template_text: str, stored_text: str) -> List[str]:
     """How one stored prompt drifted from the template: a list of findings,
-    empty when the prompt keeps every rule. Same verdict as the drift lock of
-    tests/test_wave_s_contracts.py; this one names the rule."""
+    empty when the prompt keeps every rule. The one verdict (W9 ruling 1):
+    the check, the drift lock of tests/test_wave_s_contracts.py and the
+    launch precondition (`session-launch.md`, precondition 6) all read it
+    from here — the lock defers to this function. Exact match: a stored rule
+    equals the template rule modulo the placeholder substitutions; words the
+    template does not name are the role's own, and a finding unless they sit
+    in a marked `local-additions` block."""
     template_rules = _systemic_rules(template_text)
     stored_rules = _systemic_rules(stored_text)
     if template_rules is None:
@@ -395,6 +469,13 @@ def prompt_drift(template_text: str, stored_text: str) -> List[str]:
     if stored_rules is None:
         return [f'the stored prompt carries no "{RULES_HEADING}" section']
     findings: List[str] = []
+    begins = LOCAL_ADDITIONS_BEGIN_RE.findall(stored_text)
+    ends = LOCAL_ADDITIONS_END_RE.findall(stored_text)
+    if len(begins) != len(ends):
+        findings.append(
+            f"the stored prompt carries {len(begins)} local-additions begin "
+            f"markers and {len(ends)} end markers: an unterminated block"
+        )
     stored_by_title: Dict[str, Tuple[int, List[str]]] = {}
     for number, title, words in stored_rules:
         stored_by_title.setdefault(title, (number, words))
@@ -413,6 +494,12 @@ def prompt_drift(template_text: str, stored_text: str) -> List[str]:
                 f'rule {number} "{title}" lost or changed template words: '
                 + " ".join(lost)
             )
+        else:
+            local = _local_words(words, stored[1])
+            if local:
+                findings.append(
+                    f'rule {number} "{title}" carries local words: ' + " ".join(local)
+                )
     template_sequence = [(number, title) for number, title, _ in template_rules]
     stored_sequence = [(number, title) for number, title, _ in stored_rules]
     if sorted(stored_sequence) == sorted(template_sequence):
@@ -990,6 +1077,17 @@ def _merge_prompt(
     fillings, filling_conflicts = _learn_fillings(pairs)
     source = {**source, "fillings": fillings, "filling_conflicts": filling_conflicts}
     retired_of = _retired_rules(stored["rules"], previous_text)
+    # W9 unit B: the carrier — the deployed baseline. A stored rule whose
+    # fingerprint still matches the record is the verbatim render of the
+    # deployed template version; when the template has moved on, the rule
+    # is re-synced (ruling 7's invariant read against the carrier).
+    record, _malformed = _read_prompt_marker(stored_text)
+    carrier_tpl: Dict[str, List[str]] = {}
+    for _number, title, words in _systemic_rules(template_text) or []:
+        carrier_tpl.setdefault(title, words)
+    carrier_stored: Dict[str, List[str]] = {}
+    for _number, title, words in _systemic_rules(stored_text) or []:
+        carrier_stored.setdefault(title, words)
     lines, first, end = stored_section
     out = list(stored["lead"])
     # A prompt that separates its rules by blank lines keeps doing so
@@ -1006,6 +1104,30 @@ def _merge_prompt(
                 else f"inserted {label} ({count} lines)"
             )
             out.extend([""] * blanks)
+            continue
+        title = stored_rule["title"]
+        if (
+            record
+            and title in record
+            and title in carrier_stored
+            and title in carrier_tpl
+            and record[title][1] == _rule_fingerprint(carrier_stored[title])
+            and record[title][0] != _rule_fingerprint(carrier_tpl[title])
+        ):
+            # The carrier proves the stored rule is still the verbatim render
+            # of the deployed template version and the template has moved on:
+            # the rule is re-synced — the git window this needs is the one
+            # point (3) closes, and the carrier stays open (W9 unit B).
+            label = f'rule {template_rule["number"]} "{template_rule["title"]}"'
+            out.extend(
+                _render_line(line, source, label) for line in template_rule["lines"]
+            )
+            notes.append(
+                f"{label}: re-synced by the header marker — the stored rule "
+                "was the verbatim render of the deployed template version"
+            )
+            out.extend(stored_rule["tail"])
+            blanks = _trailing_blanks(stored_rule["tail"])
             continue
         merged, rule_notes = _merge_rule(
             template_rule, stored_rule, source, retired_of.get(id(stored_rule))
@@ -1053,22 +1175,170 @@ def _previous_template(
         return None
 
 
+def _rule_fingerprint(words: List[str]) -> str:
+    """The matrix idiom (W9 ruling 6): sha256 of the normalized fragment —
+    the space-joined words — truncated to 12 hex."""
+    return hashlib.sha256(" ".join(words).encode("utf-8")).hexdigest()[:12]
+
+
+def _read_prompt_marker(text: str) -> Tuple[Optional[Dict[str, Tuple[str, str]]], bool]:
+    """The header marker's record: `({title: (tpl fp, stored fp)}, malformed)`.
+    (None, False) without a marker; (None, True) when the block is there but
+    does not read — unterminated, or an entry that does not parse."""
+    lines = text.split("\n")
+    start = next(
+        (i for i, line in enumerate(lines) if line.startswith(PROMPT_MARKER_BEGIN)),
+        None,
+    )
+    if start is None:
+        return None, False
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].strip() == "-->"), None
+    )
+    if end is None:
+        return None, True
+    record: Dict[str, Tuple[str, str]] = {}
+    for line in lines[start + 1 : end]:
+        match = PROMPT_MARKER_ENTRY_RE.match(line.strip())
+        if not match:
+            return None, True
+        record[match.group(1)] = (match.group(2), match.group(3))
+    return record, False
+
+
+def _strip_prompt_marker(text: str) -> str:
+    """The text without its header marker block. An unterminated block is
+    stripped to the rules heading — the marker's territory is between its
+    opener and the heading, so what sits there is marker debris; without a
+    heading the strip runs to the end of the text."""
+    lines = text.split("\n")
+    start = next(
+        (i for i, line in enumerate(lines) if line.startswith(PROMPT_MARKER_BEGIN)),
+        None,
+    )
+    if start is None:
+        return text
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].strip() == "-->"), None
+    )
+    if end is not None:
+        stop = end + 1
+    else:
+        heading = next(
+            (
+                i
+                for i in range(start + 1, len(lines))
+                if lines[i].startswith(RULES_HEADING)
+            ),
+            None,
+        )
+        stop = len(lines) if heading is None else heading
+    return "\n".join(lines[:start] + lines[stop:])
+
+
+def _stamp_prompt_marker(text: str, template_text: str, merged_text: str) -> str:
+    """The sync path's carrier (W9 unit B, B1): the record of the deployment,
+    written on every --write that processes the file — a repair, or the
+    bulk stamp of a clean prompt whose carrier is missing or stale (the
+    Assignment 51 mini-leg ruling) — and preserved where the run leaves the
+    file alone. One entry per managed rule, keyed by the title, with the
+    template-side and the stored-side fingerprints — the recorded side
+    updates on each legitimate re-sync (ruling 6)."""
+    tpl: Dict[str, List[str]] = {}
+    for _number, title, words in _systemic_rules(template_text) or []:
+        tpl.setdefault(title, words)
+    stored: Dict[str, List[str]] = {}
+    for _number, title, words in _systemic_rules(merged_text) or []:
+        stored.setdefault(title, words)
+    entries = []
+    for title, words in tpl.items():
+        if title not in stored:
+            continue
+        entries.append(
+            f"{title} | tpl={_rule_fingerprint(words)} "
+            f"| stored={_rule_fingerprint(stored[title])}"
+        )
+    block = [PROMPT_MARKER_BEGIN] + entries + ["-->"]
+    stripped = _strip_prompt_marker(text).split("\n")
+    idx = next(
+        (i for i, line in enumerate(stripped) if line.startswith(RULES_HEADING)), None
+    )
+    if idx is None:
+        return text
+    stripped[idx:idx] = block
+    return "\n".join(stripped)
+
+
+def _classify_marker(
+    record: Optional[Dict[str, Tuple[str, str]]],
+    template_text: str,
+    stored_text: str,
+) -> List[str]:
+    """The three-sided comparison (W9 unit B, B2): what the carrier says
+    about the prompt against the current template and the current stored
+    text. In sync is the silence beside a clean verdict; a local edit keeps
+    the text and shows the conflict; a template change since the sync is a
+    re-sync opportunity. A title the record carries but the template no
+    longer names is the durable mark of a deleted rule (B3, ruling 8)."""
+    if not record:
+        return []
+    tpl_words: Dict[str, List[str]] = {}
+    for _number, title, words in _systemic_rules(template_text) or []:
+        tpl_words.setdefault(title, words)
+    stored_words: Dict[str, List[str]] = {}
+    for _number, title, words in _systemic_rules(stored_text) or []:
+        stored_words.setdefault(title, words)
+    notes: List[str] = []
+    changed = [
+        title
+        for title, words in tpl_words.items()
+        if title in record and record[title][0] != _rule_fingerprint(words)
+    ]
+    edited = [
+        title
+        for title, words in stored_words.items()
+        if title in record and record[title][1] != _rule_fingerprint(words)
+    ]
+    deleted = [title for title in record if title not in tpl_words]
+    if changed:
+        notes.append(
+            "template changed since the last sync ("
+            + ", ".join(f'"{title}"' for title in changed)
+            + ") — re-sync opportunity"
+        )
+    if edited:
+        notes.append(
+            "local edit since the deployment ("
+            + ", ".join(f'"{title}"' for title in edited)
+            + ") — the text is kept, the conflict is shown"
+        )
+    for title in deleted:
+        notes.append(
+            f'rule "{title}" is marked under the carrier: deployed at the '
+            "last sync, the template no longer carries it"
+        )
+    return notes
+
+
 def _sync_prompt(
     path: Path,
     repo_root: Path,
     template_text: str,
     write: bool,
     previous_text: Optional[str] = None,
-) -> Tuple[List[str], List[str]]:
-    """One stored prompt: (repair notes, findings). Without write only the
-    findings are collected; a repair that cannot be completed leaves the
-    file as it is and reports why. `repo_root` locates the registry the
-    `{{PROFILE_PATH}}` filling is read from (lane C11)."""
+) -> Tuple[List[str], List[str], List[str]]:
+    """One stored prompt: (repair notes, findings, carrier notes). Without
+    write only the findings are collected; a repair that cannot be completed
+    leaves the file as it is and reports why. `repo_root` locates the
+    registry the `{{PROFILE_PATH}}` filling is read from (lane C11). The
+    carrier notes classify the three-sided comparison (W9 unit B): the
+    header marker is the deployed baseline the stored text and the current
+    template are compared against."""
     raw = path.read_bytes()
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        return [], ["not UTF-8, left as it is"]
+        return [], ["not UTF-8, left as it is"], []
     # EOL contract: the stored file keeps the line ending it was written with.
     first_break = re.search(r"\r?\n", text)
     eol = first_break.group(0) if first_break else "\n"
@@ -1078,22 +1348,43 @@ def _sync_prompt(
     findings = prompt_drift(template_text, text) + _retired_drift(
         template_text, text, previous_text
     )
+    # W9 unit B: the carrier — read, classified, and (on a rewrite) written.
+    record, malformed = _read_prompt_marker(text)
+    if malformed:
+        findings.append("the stored prompt carries a malformed header marker")
+    carrier_notes = _classify_marker(record, template_text, text)
     if not findings:
-        return [], []
+        if not write:
+            return [], [], carrier_notes
+        # The bulk-stamp ruling (Assignment 51 mini-leg): --write --prompts
+        # materializes the carrier on a clean prompt too — the sanctioned
+        # run that puts the durable variant on the tree. A prompt whose
+        # carrier is already current regenerates identically and is not
+        # rewritten.
+        stamped = _stamp_prompt_marker(text, template_text, text)
+        if stamped == text:
+            return [], [], carrier_notes
+        temp = path.with_name(path.name + ".tmp")
+        temp.write_bytes(stamped.replace("\n", eol).encode("utf-8"))
+        os.replace(temp, path)
+        return ["the header marker records the deployment"], [], carrier_notes
     if not write:
-        return [], findings
+        return [], findings, carrier_notes
     try:
         source = _recover_values(template_text, text)
         _inject_profile_path(source, repo_root, template_text)
         new_text, notes = _merge_prompt(template_text, text, source, previous_text)
+        new_text = _stamp_prompt_marker(new_text, template_text, new_text)
     except _PromptRefused as refused:
-        return [], [str(refused)]
+        return [], [str(refused)], carrier_notes
     if new_text == text:
-        return [], ["still drifted after the merge"]
+        return [], ["still drifted after the merge"], carrier_notes
+    if not notes:
+        notes.append("the header marker records the deployment")
     temp = path.with_name(path.name + ".tmp")
     temp.write_bytes(new_text.replace("\n", eol).encode("utf-8"))
     os.replace(temp, path)
-    return notes, []
+    return notes, [], carrier_notes
 
 
 FALLBACK_PROMPT_TEMPLATES = (
@@ -1133,8 +1424,9 @@ def sync_stored_prompts(
     (explicit `--template` or consumer fallback chain).
     Returns what the run found: in_sync, checked (prompt files), drifted
     (files with findings as they were), repaired (files written), refused
-    (files left as they were under write), ok and fail (lines to print).
-    A distribution checkout carries no .agents/team — nothing to do.
+    (files left as they were under write), ok and fail (lines to print),
+    notes (the carrier classification lines — W9 unit B). A distribution
+    checkout carries no .agents/team — nothing to do.
     """
     result: Dict[str, Any] = {
         "in_sync": True,
@@ -1144,6 +1436,7 @@ def sync_stored_prompts(
         "refused": 0,
         "ok": [],
         "fail": [],
+        "notes": [],
     }
     resolved_template, display_label = resolve_prompt_template(repo_root, template_path)
     stored_dir = repo_root / STORED_PROMPTS_DIR
@@ -1181,7 +1474,10 @@ def sync_stored_prompts(
     previous_text = _previous_template(repo_root, previous_rel)
     for path in paths:
         name = path.relative_to(repo_root).as_posix()
-        notes, findings = _sync_prompt(path, repo_root, template_text, write, previous_text)
+        notes, findings, carrier_notes = _sync_prompt(
+            path, repo_root, template_text, write, previous_text
+        )
+        result["notes"].extend(f"{name}: {note}" for note in carrier_notes)
         if findings:
             result["drifted"] += 1
             if write:
@@ -1196,18 +1492,23 @@ def sync_stored_prompts(
 
 def _report_stored_prompts(result: Dict[str, Any], write: bool) -> int:
     total = result["checked"]
+    notes = result.get("notes", [])
     if not write:
         if result["in_sync"]:
             sys.stdout.write(
                 f"Stored role prompts: 0 drift detected. {total} file(s) carry "
                 "every template rule.\n"
             )
+            for note in notes:
+                sys.stderr.write(f"  [NOTE] {note}\n")
             return 0
         sys.stderr.write(
             f"Stored role prompts: Drift detected in {result['drifted']} file(s):\n"
         )
         for line in result["fail"]:
             sys.stderr.write(f"  [FAIL] {line}\n")
+        for note in notes:
+            sys.stderr.write(f"  [NOTE] {note}\n")
         sys.stderr.write(
             "\nRemedy: Run 'python scripts/sync_templates.py --write --prompts' "
             "to add what the template gained and to replace a line it retired.\n"
@@ -1215,6 +1516,8 @@ def _report_stored_prompts(result: Dict[str, Any], write: bool) -> int:
         return 1
     for line in result["fail"]:
         sys.stderr.write(f"  [FAIL] {line}\n")
+    for note in notes:
+        sys.stdout.write(f"  [NOTE] {note}\n")
     if result["refused"]:
         sys.stderr.write(
             f"Stored role prompts: FAILED - {result['refused']} file(s) left as "
