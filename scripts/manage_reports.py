@@ -233,6 +233,13 @@ def build_cli_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--harness", help="Harness ID (e.g. antigravity)")
     p_init.add_argument("--actor", help="Qualified actor_id")
     p_init.add_argument(
+        "--initiated-by",
+        help="Actor id of the invoking operator, recorded distinctly from "
+             "the signing --actor identity (W8.5: format-verified, "
+             "admission-free — an operator id the registry does not carry "
+             "is admissible)",
+    )
+    p_init.add_argument(
         "--project-id",
         default=None,
         help="Project ID (default: resolved from the local registry, never hardcoded)",
@@ -559,6 +566,7 @@ def main() -> int:
                 installation_id=args.installation,
                 harness_id=args.harness,
                 actor_id=args.actor,
+                initiated_by=args.initiated_by,
                 project_id=project_id,
                 status=args.status,
                 scenario=scenario or extra_data.get("scenario", {}),

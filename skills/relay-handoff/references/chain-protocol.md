@@ -22,19 +22,21 @@ recovery ladder and the human gates live there and apply here unchanged.
    task-scoped `chain` therefore reaches every role of the chain: each one
    reads the same Assignment row, so a chain of several roles needs no
    switch of the installation (both halves of owner decision U4). A task
-   without an Assignment row takes its mode from the intake dispatcher's
-   first handoff packet (`mode`); a packet that states no mode leaves the
-   installation's mode in force, and a mode stated nowhere — no Assignment
-   row, no packet mode, no declared installation mode — means `route`. There
+   without an Assignment row takes its mode from the installation's
+   effective mode; a mode stated nowhere — no Assignment row, no declared
+   installation mode — means `route`. No packet is a mode source: the `mode`
+   field of the intake dispatcher's first handoff packet is recorded metadata
+   that repeats the Assignment's line, and the guard reads no mode from any
+   packet. There
    the effective mode of the installation is read from the `interaction_mode`
    block of `python scripts/inspect_meta_project.py --json` (`mode`,
    `source`, `note`), never the raw registry key.
    The hook reads the line first: the Tier 2 guard of `hooks/dispatch.py`
    takes the mode of every session-tool call of a launched role chat from
    the `mode:` line of the newest open Assignment, read on every call, and
-   falls back in the order above — the intake dispatcher's first packet,
-   then the installation's mode; a line that is missing or malformed, or a
-   ledger that exists but cannot be read, is `route` for the guard. A role
+   falls back to the installation's effective mode; no packet is a source; a
+   line that is missing or malformed, or a ledger that exists but cannot be
+   read, is `route` for the guard. A role
    chat does not edit `.agents/project_knowledge/tasks.md` by hand: the
    ledger is written by `scripts/record_step.py` alone, a write tool called
    on it from a launched role chat is denied by the hook, and a correction
@@ -104,8 +106,8 @@ recovery ladder and the human gates live there and apply here unchanged.
 
 On Antigravity (`orchestrator-hosted`), `chain` runs over the built-in `send_message` tool (`PreToolUse`-guarded) rather than the ZCode session tools (`OpenSession`/`WaitSessions`/`ReadSession`) or `agentapi` CLI:
 
-1. **Peer-to-peer delivery:** the sender writes the packet via `python scripts/handoff_channel.py send --from-actor <actor_id> --to-role <peer_role> --subject "<subject>" --body-file <body.md> --roster <roster.json> [--mode chain]`, then wakes the target peer UUID with a compact doorbell via built-in `send_message(Recipient=<peer_uuid>, Message="...")`. There is no `OpenSession` step on Antigravity.
-2. **Receiver & ack:** the receiver cross-checks against its inbox (T1), reads the packet via `python scripts/handoff_channel.py read --role <role> --packet <id> [--json | --path-only | --out <file>]`, and acknowledges delivery via `ack` (marking the previous step or completing its own work).
+1. **Peer-to-peer delivery:** the sender writes the packet via `python scripts/handoff_channel.py send --from-actor <actor_id> --to-role <peer_role> --subject "<subject>" --body-file <body.md> --roster <roster.json> [--mode chain] [--to-actor <peer_actor_id>]`, then wakes the target peer UUID with a compact doorbell via built-in `send_message(Recipient=<peer_uuid>, Message="...")`. There is no `OpenSession` step on Antigravity.
+2. **Receiver & ack:** the receiver cross-checks against its inbox (T1), reads the packet via `python scripts/handoff_channel.py read --role <role> --packet <id> [--actor <actor_id>] [--json | --path-only | --out <file>]`, and acknowledges delivery via `ack` (the same `--actor` addressing; marking the previous step or completing its own work).
 3. **Escalation & egress:** escalation (`--kind escalation`) and final reports target the recorded `agent-intake-dispatcher` UUID (resolved from `handoff_channel.py doctor` or the roster/packet anchor) via `send_message`.
 4. **Enforced boundaries:** the dispatcher retains its monopoly on `agentapi` CLI (`new-conversation`, `send-message`) and `ConversationService` (`conv-*`) in **both** `route` and `chain` modes. The `PreToolUse` `send_message` guard admits transient subagents (UUIDs not in `launch.roles`), admits dispatcher targets, blocks direct role-to-role sends in `route` mode, and admits only active `roster` peers in `chain` mode.
 

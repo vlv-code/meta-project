@@ -505,6 +505,39 @@ def validate_interaction_mode_recommendation(
     return []
 
 
+def validate_initiated_by(value: Any) -> List[str]:
+    """
+    W8.5 (Assignment 48): the format contract of the init report's optional
+    ``initiated_by`` — the invoking operator's actor id, recorded distinctly
+    from the signing identity. Format-verified, admission-free: a full actor
+    id ``<project_id>::<harness_id>::<installation_id>::<role_id>``, four
+    non-empty parts, no whitespace. The caller on a first deployment may be
+    a just-registered role or an operator id the registry does not carry, so
+    there is no registry admission and no cross-match against the report's
+    own identifiers. The value is never echoed in a refusal: a secret riding
+    the field must surface through the privacy stage's category-only
+    message, never through a schema error.
+    """
+    if not isinstance(value, str):
+        return [
+            "Invalid 'initiated_by': expected a string actor id "
+            "<project_id>::<harness_id>::<installation_id>::<role_id>"
+        ]
+    parts = value.split("::")
+    if (
+        len(parts) != 4
+        or any(not part for part in parts)
+        or any(part != part.strip() for part in parts)
+        or any(char.isspace() for char in value)
+    ):
+        return [
+            "Invalid 'initiated_by': expected a full actor id "
+            "<project_id>::<harness_id>::<installation_id>::<role_id> "
+            "(four non-empty parts, no whitespace)"
+        ]
+    return []
+
+
 def validate_launch_section(
     launch: Any,
     bindings: Any,
@@ -816,6 +849,11 @@ def validate_report(
                 data.get("recommendations_for_manage"), scenario
             )
         )
+        # W8.5: the optional initiated_by — the invoking operator's actor id,
+        # recorded distinctly from the signing identity (additive; an absent
+        # key passes and a report that predates the field stays verifiable).
+        if "initiated_by" in data:
+            errors.extend(validate_initiated_by(data["initiated_by"]))
 
         if status == "completed" and isinstance(data.get("checks"), list):
             failed_required = [

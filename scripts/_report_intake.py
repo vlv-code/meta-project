@@ -356,13 +356,14 @@ def create_init_report(
     blockers: Optional[List[str]] = None,
     next_step_readiness: Optional[Dict[str, Any]] = None,
     run_id: Optional[str] = None,
+    initiated_by: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Helper to assemble a canonical init report dictionary."""
     git_state = get_git_state(repo_root)
     actual_run_id = run_id or generate_run_id("init")
     now_iso = _utc_now_iso()
 
-    return {
+    report: Dict[str, Any] = {
         "schema_version": "1.0.0",
         "report_type": "init",
         "project_id": project_id,
@@ -395,6 +396,12 @@ def create_init_report(
             else "Awaiting resolution",
         },
     }
+    # W8.5: the invoking operator's actor id, recorded distinctly from the
+    # signing identity when the operator names it. Additive: absent keeps
+    # the old report shape exactly — old reports stay verifiable.
+    if initiated_by is not None:
+        report["initiated_by"] = initiated_by
+    return report
 
 
 def create_manage_report(

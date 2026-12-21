@@ -1248,24 +1248,28 @@ def _chain_can_run(
 def _resolve_task_mode(
     repo_root: Path,
     context: Dict[str, Any],
-    packets: List[Dict[str, Any]],
-    anchor: Optional[Dict[str, Any]],
 ) -> str:
-    """Resolve effective task mode (open Assignment -> first packet -> installation -> route)."""
+    """Resolve effective task mode (open Assignment -> installation -> route).
+
+    W8.3: the first packet is no longer a mode source — a packet never
+    elevates by itself (the forge path of the weak-spots entry, closed: a
+    governed role chat can write a packet file into its own store, and the
+    mode must not ride on it). The Assignment's mode: line is the single
+    source when one is open; without one, the installation's effective mode
+    is the confirmed basis (rule T3); a missing or malformed line, or a
+    ledger that cannot be read, is route (fail closed, _open_assignment_mode).
+    """
     registry = context["registry"]
     installation_id = context["installation_id"]
     resolve_mode = context["resolve_mode"]
     mode = _open_assignment_mode(repo_root, context["assignment_rows"], context["assignment_mode"])
     if mode is None:
-        if anchor is not None and anchor.get("mode") in ("route", "chain"):
-            mode = anchor["mode"]
-        else:
-            resolved = resolve_mode(registry, installation_id)
-            mode = (
-                resolved.get("mode")
-                if isinstance(resolved, dict) and resolved.get("mode") in ("route", "chain")
-                else "route"
-            )
+        resolved = resolve_mode(registry, installation_id)
+        mode = (
+            resolved.get("mode")
+            if isinstance(resolved, dict) and resolved.get("mode") in ("route", "chain")
+            else "route"
+        )
     if mode == "chain" and not _chain_can_run(
         registry, context["installations"], context["installation"], installation_id, resolve_mode
     ):
@@ -1303,13 +1307,13 @@ def _session_guard_decision(
     """The deny reason for a session-tool call, or None when the call is
     admitted or the calling chat is no recorded role chat.
 
-    The mode is the one of the task (owner decision 2026-12-13, rule 15):
-    the ``mode`` line of the newest open Assignment of the ledger, read on
-    every call; without an open Assignment the ``mode`` of the dispatcher's
-    first packet in the chat's own store (rule T2); without that, the
-    installation's mode through the resolver (rule T3). Read-only throughout;
-    the payload's ``mode`` and ``permission_mode`` are the chat's permission
-    mode and are never read."""
+    The mode is the one of the task (owner decision 2026-12-13, rule 15;
+    W8.3): the ``mode`` line of the newest open Assignment of the ledger,
+    read on every call; without an open Assignment, the installation's mode
+    through the resolver (rule T3) — no packet is a source: a first packet
+    never elevates by itself. Read-only throughout; the payload's ``mode``
+    and ``permission_mode`` are the chat's permission mode and are never
+    read."""
     context, reason = _role_chat_subject(repo_root, payload, "session tools")
     if context is None:
         return reason
@@ -1331,7 +1335,8 @@ def _session_guard_decision(
         (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, dispatcher_role, installation_id)),
         None,
     )
-    mode = _resolve_task_mode(repo_root, context, packets, anchor)
+    # W8.3: the anchor feeds the roster peers below; the mode never rides on it.
+    mode = _resolve_task_mode(repo_root, context)
 
     if name not in SESSION_TARGET_TOOLS and name not in SESSION_RIDE_TOOLS:
         return SESSION_GUARD_PREFIX + (
@@ -1437,7 +1442,8 @@ def _send_message_guard_denies(
         (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, dispatcher_role, context["installation_id"])),
         None,
     )
-    mode = _resolve_task_mode(repo_root, context, packets, anchor)
+    # W8.3: the anchor feeds the roster peers below; the mode never rides on it.
+    mode = _resolve_task_mode(repo_root, context)
     if mode != "chain":
         return SEND_MESSAGE_GUARD_PREFIX + (
             "send_message to another recorded role chat is denied in route mode: packets "
@@ -2456,10 +2462,10 @@ def _agentapi_guard_denies(repo_root: Path, payload: Any, cmd_str: str) -> Optio
     conversation id of the payload (the Antigravity hook key), else the
     ANTIGRAVITY_CONVERSATION_ID of the hook environment; a caller no launch
     record names is treated as a role chat, never as the dispatcher's (fail
-    closed). The monopoly binds in route mode; the mode is read as the session
-    guard reads it — the mode line of the newest open Assignment, else the
-    dispatcher's first packet, else the installation resolver, else route.
-    Read-only throughout."""
+    closed). The monopoly is unconditional: the `agentapi` carrier commands
+    new-conversation and send-message belong to the intake dispatcher in
+    route and chain alike — this guard reads no mode, and the session
+    guard's mode order does not reach it. Read-only throughout."""
     if not _agentapi_monopoly_call(cmd_str):
         return None
     caller_id = _session_caller_id(payload)

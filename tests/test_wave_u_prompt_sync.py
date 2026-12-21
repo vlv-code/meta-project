@@ -786,9 +786,9 @@ class TestTier1AmendmentOnTheRealText(unittest.TestCase):
         # (tests/test_wave_u_contracts.py).
         render = _render(self.template)
         added = render.replace(
-            "takes its mode from the intake dispatcher's first handoff packet",
-            "takes its mode from a peer's packet (`mode`) or from the intake "
-            "dispatcher's first handoff packet",
+            "takes its mode from the installation's effective mode",
+            "takes its mode from a peer's packet (`mode`) or from the "
+            "installation's effective mode",
         )
         self.assertNotEqual(added, render)
         root = _scratch(self, self.template, {ROLE_DIR: added})

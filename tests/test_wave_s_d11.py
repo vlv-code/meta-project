@@ -49,6 +49,18 @@ def _require_live_tree(test):
         )
 
 
+def _require_git_tree(test):
+    # W8.1 commit discipline: the staged-tree battery runs on a git archive
+    # snapshot, which carries no git metadata; the guard mirrors
+    # TestDistBatteryOnTheRealRepository's (the suite idiom).
+    if not (REPO_ROOT / ".git").exists():
+        test.skipTest(
+            "git-metadata test: the tree carries no git metadata "
+            "(an archive snapshot of the staged tree); the working-tree "
+            "battery and CI run this test"
+        )
+
+
 def _assert_relay_folder_mapped(test, label, zones):
     for packet in PACKETS:
         with test.subTest(file=label, path=packet):
@@ -74,6 +86,7 @@ class TestRelayFolderIsMapped(unittest.TestCase):
 class TestRelayFolderIsIgnored(unittest.TestCase):
     def test_packets_are_ignored_by_one_scoped_rule(self):
         _require_live_tree(self)
+        _require_git_tree(self)
         for packet in PACKETS:
             with self.subTest(path=packet):
                 res = subprocess.run(

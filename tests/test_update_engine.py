@@ -2225,6 +2225,14 @@ class TestManifestReadabilityFallback(WaveE2TestCase):
         templates/release_manifest.json, no root manifest.json) is consumable
         as an update source; the updater is a first-class component."""
         self.require_engine(resolve_source, load_bundle)
+        if not (REPO_ROOT / ".git").exists():
+            # W8.1 commit discipline: the staged-tree battery runs on a git
+            # archive snapshot, which carries no git metadata.
+            self.skipTest(
+                "git-metadata test: the tree carries no git metadata "
+                "(an archive snapshot of the staged tree); the working-tree "
+                "battery and CI run this test"
+            )
         head_sha = _git_ok(REPO_ROOT, "rev-parse", "HEAD").stdout.strip()
         try:
             manifest_bytes = _git_ok(

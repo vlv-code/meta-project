@@ -2572,63 +2572,84 @@ class TestWaveUTier2GuardSubject(_Tier2GuardCase):
 
 
 class TestWaveUTier2GuardMode(_Tier2GuardCase):
-    """The mode of a task without an open Assignment: the dispatcher's first
-    packet, then the registry. The Assignment mode line is the primary source
-    since task T7b (TestWaveUTier2GuardModeLine); these fixtures carry no ledger."""
+    """The mode of a task without an open Assignment: the installation's
+    effective mode — the confirmed basis (rule T3). Since W8.3 no packet is
+    a mode source: the dispatcher's first packet — and every packet — is
+    recorded metadata, and the forge path of the weak-spots entry (a governed
+    chat writing a dispatcher-identity packet into its own store) no longer
+    elevates. The Assignment mode line is the primary source since task T7b
+    (TestWaveUTier2GuardModeLine); these fixtures carry no ledger."""
 
-    def test_a_running_chain_finishes_under_the_mode_it_started_with(self):
+    def test_the_installation_gives_the_mode_when_no_assignment_is_open(self):
+        # W8.3: no packet is a mode source. The installation's effective mode
+        # is the confirmed basis, and a mid-flight switch REACHES a task
+        # without an Assignment row (the scoped guarantee of
+        # session-launch.md); a packet can neither elevate nor demote it.
         self._repo()
         self.assertFalse((self.root / ".agents" / "project_knowledge" / "tasks.md").exists())  # no Assignment row
-        self._packet("agent-alpha", roster=self.peers, mode="chain")
-        self._set_orchestration(self.relay.ROUTE)  # the installation switches mid-flight
+        self._packet("agent-alpha", roster=self.peers, mode="route")  # a packet claiming route under a chain installation
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        self._set_orchestration(self.relay.ROUTE)  # the installation switches mid-flight
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
         self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
 
         self._repo(block=self.relay.ROUTE, launch="route")
-        self._packet("agent-alpha", roster=self.peers, mode="route")
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
         self._set_orchestration(self.relay.CHAIN)  # the mirror switch
-        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
-        # a role that got no first packet follows the installation
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        # a role that got no packet follows the installation (the launch fallback)
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.alpha}, self.beta)), "allow")
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.beta)), "deny")
 
-    def test_a_new_first_packet_replaces_an_older_chain_record(self):
+    def test_no_packet_sets_the_mode_of_a_task_without_an_assignment(self):
+        # W8.3: the records are equally inert — under a route installation no
+        # packet elevates, whatever it carries and however new it is.
         self._repo(block=self.relay.ROUTE, launch="route")
         self._packet("agent-alpha", roster=self.peers, mode="chain", created="2026-12-13T01:00:00Z")
-        self._packet("agent-alpha", created="2026-12-13T02:00:00Z")  # a new task: no mode, no roster
+        self._packet("agent-alpha", roster=self.peers, mode="chain", created="2026-12-13T02:00:00Z")
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
 
-        # the mirror: the older roster does not outlive the chain it belonged to
-        self._repo()
-        narrow = [{"role": "agent-alpha", "session_id": self.alpha}]
-        self._packet("agent-alpha", roster=narrow, mode="chain", created="2026-12-13T01:00:00Z")
-        self._packet("agent-alpha", created="2026-12-13T02:00:00Z")
-        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
-
-    def test_a_delivered_first_packet_still_gives_the_mode_and_the_roster(self):
+    def test_a_delivered_first_packet_gives_the_roster_but_never_the_mode(self):
+        # W8.3: the roster half survives — the anchor still feeds the peers
+        # under a true chain basis; the mode half dies — the installation
+        # governs: a delivered chain packet under a route installation
+        # elevates nothing, and a delivered route packet under a chain
+        # installation demotes nothing.
         self._repo(block=self.relay.ROUTE, launch="route")
         self._packet("agent-alpha", roster=self.peers, mode="chain", folder="delivered")
-        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
-        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_OWNER}, self.alpha)), "deny")
-
-    def test_a_mode_from_a_sender_that_is_not_the_recorded_dispatcher_is_ignored(self):
-        # rule T2: a peer, another actor behind the dispatcher role, a non-handoff kind,
-        # the recorded actor under another role label, and the same actor of another installation
-        self._repo(block=self.relay.ROUTE, launch="route")
-        self._packet("agent-alpha", sender="beta", roster=self.peers, mode="chain", created="2026-12-13T01:00:00Z")
-        self._packet("agent-alpha", sender="outsider", roster=self.peers, mode="chain", created="2026-12-13T02:00:00Z")
-        self._packet("agent-alpha", kind="rework", roster=self.peers, mode="chain", created="2026-12-13T03:00:00Z")
-        self._packet("agent-alpha", sender="mislabelled", roster=self.peers, mode="chain", created="2026-12-13T04:00:00Z")
-        self._packet("agent-alpha", installation="ag-main", roster=self.peers, mode="chain", created="2026-12-13T05:00:00Z")
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
+        self._repo(block=self.relay.CHAIN, launch="chain")
+        self._packet("agent-alpha", roster=self.peers, mode="route", folder="delivered")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+
+    def test_no_sender_s_packet_elevates_a_task_without_an_assignment(self):
+        # W8.3, the strengthened rule: the sender checks of T2 are moot for
+        # the mode — a chain packet from the recorded dispatcher AND from
+        # every other shape is inert under a route installation (the forge
+        # path closed at the source).
+        shapes = (
+            {"sender": "dispatcher"},
+            {"sender": "beta"},
+            {"sender": "outsider"},
+            {"sender": "mislabelled"},
+            {"kind": "rework"},
+            {"installation": "ag-main"},
+        )
+        for shape in shapes:
+            with self.subTest(shape=shape):
+                self._repo(block=self.relay.ROUTE, launch="route")
+                self._packet("agent-alpha", roster=self.peers, mode="chain", **shape)
+                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
 
     def test_a_packet_addressed_to_another_role_is_no_chain_record(self):
         self._repo(block=self.relay.ROUTE, launch="route")
         self._packet("agent-alpha", to="agent-beta", roster=self.peers, mode="chain")
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
 
-    def test_a_chain_packet_cannot_switch_an_installation_where_chain_cannot_run(self):
-        # rule T3: the binding cannot host a dispatcher, or the relay is off
+    def test_chain_runs_only_where_the_installation_declares_it_and_can_host_it(self):
+        # rule T3, unchanged by W8.3 and no longer carried by any packet:
+        # the standalone binding and the disabled relay each resolve to
+        # route on their own — the chain packet beside them stays metadata.
         for label, block, relay_policy in (
             ("standalone binding", self.relay.STANDALONE_CHAIN, "enabled"),
             ("relay disabled", self.relay.CHAIN, "disabled"),
@@ -2648,6 +2669,30 @@ class TestWaveUTier2GuardMode(_Tier2GuardCase):
         self._packet("agent-alpha", roster=self.peers, mode="chain")
         payload = self._call("SendToSession", {"sessionId": self.beta}, self.alpha, mode="route", permission_mode="route")
         self.assertEqual(self._verdict(payload), "allow")
+
+    def test_the_forge_path_a_dispatcher_identity_packet_in_the_chat_s_own_store_does_not_elevate(self):
+        # The weak-spots forge path, verbatim: a route installation, no open
+        # Assignment, and the role chat's OWN store holding a first packet
+        # from the dispatcher identity with mode: chain and the roster — a
+        # governed chat can write that file itself. W8.3: the guard reads no
+        # mode from any packet; the installation's route governs and the
+        # peer send is denied (the doorbell exception stands).
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self.assertFalse((self.root / ".agents" / "project_knowledge" / "tasks.md").exists())
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha)),
+            "allow",
+        )
+
+    def test_the_confirmed_basis_stands_alone_a_chain_installation_needs_no_packet(self):
+        # Rule T3 unchanged: the installation's effective mode is the
+        # confirmed basis — a chain installation that can run admits the
+        # launch-fallback peers with NO packet in the store at all.
+        self._repo(block=self.relay.CHAIN, launch="chain")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
 
     # -- the targets in chain mode ------------------------------------------
 
@@ -2686,14 +2731,16 @@ class TestWaveUTier2GuardTargets(_Tier2GuardCase):
         self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
 
     def test_wait_and_read_ride_a_chain_without_a_target_check_and_stay_denied_in_route(self):
-        self._repo(block=self.relay.ROUTE, launch="route")
-        self._packet("agent-alpha", roster=self.peers, mode="chain")  # a task-scoped chain
+        # W8.3: the chain rides on the installation's mode now — no packet
+        # establishes a task-scoped chain; the ride needs the installation.
+        self._repo()  # an installation where chain can run
         wait = {"operations": [{"sessionId": _TIER2_OWNER, "commandId": "cmd-1"}]}
         self.assertEqual(self._verdict(self._call("WaitSessions", wait, self.alpha)), "allow")
         self.assertEqual(self._verdict(self._call("ReadSession", {"sessionId": _TIER2_OWNER, "view": "summary"}, self.alpha)), "allow")
-        # the same two tools from a role without a chain record stay route
-        self.assertEqual(self._verdict(self._call("WaitSessions", wait, self.beta)), "deny")
-        self.assertEqual(self._verdict(self._call("ReadSession", {"sessionId": self.alpha, "view": "summary"}, self.beta)), "deny")
+        # the same two tools from a route installation stay route
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self.assertEqual(self._verdict(self._call("WaitSessions", wait, self.alpha)), "deny")
+        self.assertEqual(self._verdict(self._call("ReadSession", {"sessionId": self.alpha, "view": "summary"}, self.alpha)), "deny")
 
     def test_the_roster_restricts_the_peers_to_its_entries(self):
         self._repo()
@@ -3073,7 +3120,8 @@ class TestWaveUTier2GuardFailClosed(_Tier2GuardCase):
 
 class TestWaveUTier2GuardModeLine(_Tier2GuardCase):
     """The mode line of the open Assignment is the primary source of the task
-    mode; the dispatcher's first packet and the installation stay the fallback."""
+    mode; without an open Assignment the installation's effective mode is the
+    fallback — since W8.3 no packet is a source."""
 
     def _send(self, target=None):
         return self._call("SendToSession", {"sessionId": self.beta if target is None else target}, self.alpha)
@@ -3111,14 +3159,15 @@ class TestWaveUTier2GuardModeLine(_Tier2GuardCase):
 
     def test_a_closed_assignment_confers_nothing(self):
         # a chat that still acts after its Assignment closed is a task without an
-        # Assignment row: the dispatcher's first packet, else the installation
+        # Assignment row: the installation's effective mode (W8.3 — no packet
+        # is a source, so the dispatcher-identity packet elevates nothing)
         self._repo()
         self._ledger((2, False, "chain"))
         self.assertEqual(self._verdict(self._send()), "allow")  # the installation says chain
         self._set_orchestration(self.relay.ROUTE)
         self.assertEqual(self._verdict(self._send()), "deny")
         self._packet("agent-alpha", roster=self.peers, mode="chain")
-        self.assertEqual(self._verdict(self._send()), "allow")  # the dispatcher's first packet
+        self.assertEqual(self._verdict(self._send()), "deny")  # W8.3: the packet does not elevate
         # ... and an open Assignment still governs over a closed one
         self._ledger((2, False, "chain"), (3, True, "route"))
         self.assertEqual(self._verdict(self._send()), "deny")
@@ -3166,15 +3215,17 @@ class TestWaveUTier2GuardModeLine(_Tier2GuardCase):
                 self._ledger((3, True, "chain"))
                 self.assertEqual(self._verdict(self._send()), "deny")
 
-    def test_without_an_open_assignment_the_packet_then_the_installation_give_the_mode(self):
+    def test_without_an_open_assignment_the_installation_gives_the_mode_whatever_the_packets_say(self):
         self._repo(block=self.relay.ROUTE, launch="route")
         self._ledger((2, False, "chain"))  # nothing open: no Assignment row for the task
         self._packet("agent-alpha", roster=self.peers)  # a first packet that states no mode
         self.assertEqual(self._verdict(self._send()), "deny")  # the installation says route
+        self._packet("agent-alpha", roster=self.peers, mode="chain", created="2026-12-13T02:00:00Z")  # and one that claims chain
+        self.assertEqual(self._verdict(self._send()), "deny")  # W8.3: still the installation
         self._repo()  # ... and here it says chain
         self._ledger((2, False, "chain"))
-        self._packet("agent-alpha", roster=self.peers)
-        self.assertEqual(self._verdict(self._send()), "allow")
+        self._packet("agent-alpha", roster=self.peers, mode="route", created="2026-12-13T03:00:00Z")  # a packet claiming route
+        self.assertEqual(self._verdict(self._send()), "allow")  # the installation governs
 
 
 class TestWaveUTier2GuardLedger(_Tier2GuardCase):
@@ -3401,6 +3452,20 @@ class TestWaveUTier2GuardDeferredParity(_Tier2GuardCase):
             "unknown shape",
             self._reason(self._call("DeferredToolCall", {"input": {"sessionId": self.beta}}, self.alpha)),
         )
+
+    def test_a_wrapped_session_tool_call_keeps_the_forge_verdict(self):
+        # W8.3: the wrapper is invisible to the mode as well — a wrapped send
+        # from a chat whose own store holds a forged dispatcher-identity
+        # first packet takes the same verdict as the direct one: under a
+        # route installation with no open Assignment, both deny.
+        ledger = self.root / ".agents" / "project_knowledge" / "tasks.md"
+        ledger.unlink(missing_ok=True)  # the forge path is the task WITHOUT an Assignment
+        self._packet("agent-alpha", roster=self.peers, mode="chain")
+        tool_input = {"sessionId": self.beta}
+        direct = self._verdict(self._call("SendToSession", tool_input, self.alpha))
+        wrapped = self._verdict(self._wrapped("SendToSession", tool_input, self.alpha))
+        self.assertEqual(direct, "deny")
+        self.assertEqual(wrapped, direct)
 
 
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):

@@ -542,6 +542,15 @@ class TestPackagingFrontmatter(unittest.TestCase):
                 )
 
     def test_descriptions_byte_identical_to_head(self):
+        if not (REPO_ROOT / ".git").exists():
+            # W8.1 commit discipline: the staged-tree battery runs on a git
+            # archive snapshot, which carries no git metadata; the guard
+            # mirrors TestDistBatteryOnTheRealRepository's (the suite idiom).
+            self.skipTest(
+                "git-metadata test: the tree carries no git metadata "
+                "(an archive snapshot of the staged tree); the working-tree "
+                "battery and CI run this test"
+            )
         for skill_name in WAVE_P_SKILLS:
             skill_file = SKILLS_DIR / skill_name / "SKILL.md"
             relpath = skill_file.relative_to(ROOT_DIR).as_posix()
