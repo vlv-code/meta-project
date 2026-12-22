@@ -890,10 +890,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: apply the bump (4 plugin manifests, 2 README badges, 3 hero tokens, release manifest, CHANGELOG 1.0.4 section), staged-tree battery, commit, merge, pushes, tag, release watch; executor: this step (steward)
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:35] **Assignment 60:** Assignment 60: W12 - the physical P1/P2 transfer + the Q4 direction resolution (owner word «делай» 2026-12-22, lifting the auditor deferral «можно подождать»)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:35] **Assignment 60:** Assignment 60: W12 - the physical P1/P2 transfer + the Q4 direction resolution (owner word «делай» 2026-12-22, lifting the auditor deferral «можно подождать»)
   - plan: n/a
   - mode: route
-  - status: open — 4 of 8 tasks closed
+  - status: closed — 8 of 8 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:35] Step 693: Routing: W12 scoping (READ-ONLY) - the P1/P2 transfer register, the Q4 direction resolution design, the pin/tally shrink plans, the gates - to the Lead Developer
   - goal: the dev-lead maps the transfer from docs/layering.md §5-§7 + the audit §3 protocol, designs the Q4 injection (verify_identity/inspect_meta_project are runtime; direct adapter imports = 2 forbidden edges), plans the pin shrink + gates (full battery + mirror + single-plugin install + old-manifest readability), and reports questions for adjudication
   - decided: n/a
@@ -906,7 +906,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: probe the call chains and line numbers fresh, compose the six-deliverable report, close the step, send quoting h-898560353955 + doorbell
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:58] Step 696: Routing: W12 implementation (the P1/P2 transfer + the Q4 injection, rulings Q-A..Q-F encoded) to the Lead Developer
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:58] Step 696: Routing: W12 implementation (the P1/P2 transfer + the Q4 injection, rulings Q-A..Q-F encoded) to the Lead Developer
   - goal: dev-lead cuts w12-detection from dev tip e63f38e, executes the transfer sequence (steps 1-5 atomic + the tail docs), keeps the final suite green, runs the gates (full battery, single-plugin install, old-manifest readability, matrix, boundary), leaves everything uncommitted for the Guardian acceptance + the Steward commit leg; no push, no merge, no commits
   - decided: n/a
   - done: n/a
@@ -918,7 +918,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Cross-check done (delivered store entry matches inline); now: branch cut, region reads, TDD RED, steps 1-6, gates, report
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 11:47] Step 698: Routing: W12 transfer acceptance (independent gate reproduction + pin trajectory + injection chain + deviations 4.1-4.7) to the Quality Guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 11:47] Step 698: Routing: W12 transfer acceptance (independent gate reproduction + pin trajectory + injection chain + deviations 4.1-4.7) to the Quality Guardian
   - goal: the Guardian independently reproduces the W12 gates (battery 2115/416, graph 22/54/14, C1 survey, tally 70, drift 70, matrix, boundary, install check, old-manifest readability), verifies the injection chain + facades drop + §7 preservation, checks deviations 4.1-4.7 (dispatcher-approved: lazy_requires re-bucket, env-tier-only verify, idiom source, disclosed misses, OBS-0181, grouping, contract evolution), and issues the verdict gating the Steward commit leg
   - decided: n/a
   - done: n/a
@@ -930,18 +930,35 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Probe V1-V8, verify the Step-227 union strengthened intent, rule the claims against the report, send the verdict packet quoting h-3cf17f0147bf, ring the doorbell
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 11:58] Step 700: Routing: W12 commit leg (transfer commit A + tail commit B on w12-detection) to the GitHub Steward - verdict PASS with NOTES adjudicated (N1 scoped phrasing accepted, N2 cosmetic)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 11:58] Step 700: Routing: W12 commit leg (transfer commit A + tail commit B on w12-detection) to the GitHub Steward - verdict PASS with NOTES adjudicated (N1 scoped phrasing accepted, N2 cosmetic)
   - goal: the Steward lands the accepted W12 transfer as two commits (A = the transfer files + the register doc; B = the tail docs + knowledge + ledger), staged-tree batteries 2115/416, fence zero-Red, NO push NO merge (the wave close waits for the owner's word on the merge/push question)
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: verify the commit report, then ask the owner the merge/push word; on the word: FF merge + pushes + CI watch, close Steps 696/698/700 + Assignment 60, report the wave closed
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 11:59] Step 701: A60 W12 commit leg - transfer commit A (14 files: the detection pair moves to scripts/_adapters/harness.py, the runtime consumes it by injection) + tail commit B (15 files: the docs, the knowledge tail, the ledger) on w12-detection; NO push NO merge NO tag (the wave close waits for the owner's separate word); batteries 2115/416
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 11:59] Step 701: A60 W12 commit leg - transfer commit A (14 files: the detection pair moves to scripts/_adapters/harness.py, the runtime consumes it by injection) + tail commit B (15 files: the docs, the knowledge tail, the ledger) on w12-detection; NO push NO merge NO tag (the wave close waits for the owner's separate word); batteries 2115/416
   - goal: commit the W12 wave per routing h-20a7f58ab387 under the acceptance verdict h-507180938244 (PASS with NOTES; N1 the scoped 26/26 install-check phrasing rides in the commit message, the OBS record stands; N2 cosmetic); the owner's word «делай» 2026-12-22 covers the wave
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: stage A exactly (14 files), battery, commit; stage B exactly (15 files), battery, commit; fence zero Red; close this step; report
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 12:39] **Assignment 61:** Assignment 61: W12 wave-close on the owner word «делай» 2026-12-22 - the tail sweep, the FF merge w12-detection -> dev, the pushes, the CI + sync-dist watch
+  - plan: n/a
+  - mode: route
+  - status: open — 0 of 2 tasks closed
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 12:39] Step 702: Routing: W12 wave-close (tail sweep + merge + push + CI watch) to the GitHub Steward
+  - goal: the Steward sweeps the riding rows into a tail commit, fast-forward merges w12-detection into dev, pushes dev + the branch ref, and watches CI + sync-dist to conclusion - the wave lands on dev
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify the close report (sweep SHA, merge, pushes, run ids, main), close Step 702 + Assignment 61, report the wave closed to the owner
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 12:40] Step 703: A61 W12 wave-close - the tail sweep of the riding rows (the A60 close rows + OBS-0182), the FF merge w12-detection to dev, both plain pushes, the CI + sync-dist watch to conclusion; owner word «делай» 2026-12-22; NO release NO tag (v1.0.4 stands)
+  - goal: close the W12 wave on origin per routing h-11255e2bd394: sweep the 4 riding rows, land dev at the wave tip, push dev + w12-detection, watch the triggered runs green, report main before/after
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, sweep, battery, commit, fence, merge, pushes, close this step, CI watch, report; executor: this step (steward)
 
 
 
