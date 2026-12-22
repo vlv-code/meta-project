@@ -11,7 +11,7 @@
       "path": "scripts/_common.py",
       "kind": "script",
       "requires": [],
-      "layer": "mixed"
+      "layer": "core"
     },
     {
       "path": "scripts/_adapters/harness.py",
@@ -127,7 +127,7 @@
       "path": "scripts/sync_templates.py",
       "kind": "script",
       "requires": [],
-      "layer": "mixed"
+      "layer": "runtime"
     },
     {
       "path": "scripts/_update_bundle.py",
@@ -369,7 +369,7 @@
       "requires": [
         "skills/manage-meta-project/SKILL.md"
       ],
-      "layer": "mixed"
+      "layer": "runtime"
     },
     {
       "path": "skills/manage-meta-project/references/competencies.md",
@@ -385,7 +385,7 @@
       "requires": [
         "skills/manage-meta-project/SKILL.md"
       ],
-      "layer": "mixed"
+      "layer": "runtime"
     },
     {
       "path": "skills/record-observation/SKILL.md",
@@ -566,7 +566,7 @@
       "path": "templates/team/system_prompt.md",
       "kind": "template",
       "requires": [],
-      "layer": "mixed"
+      "layer": "runtime"
     },
     {
       "path": "templates/reports/init_report.json",

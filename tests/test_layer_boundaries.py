@@ -2,13 +2,17 @@
 
 Every component of `templates/release_manifest.json` carries a `layer`
 label — `core` / `runtime` / `adapter`, plus the interim `mixed` for the
-components whose content spans layers (Q6/Q7 of the routing packet:
-`_common`, `sync_templates`, `handoff_channel`, the system-prompt pair,
-`session-launch`; `_inspect_classifier` joined at W11 and dissolved to
-runtime at the W13a transfer, 2026-12-22 — its two inert data blocks
-moved to the core leaves `scripts/_foreign_rules.py` and
-`scripts/_harness_configs.py`, Position B: zero degradation). The field
-is additive, an absent label passes for old manifests, and the
+components whose content spans layers. The W13b transfer (2026-12-22)
+dissolved the mixed set down to its last member WITHOUT moving imports:
+`_common` wholesale➔core (Q7 resolved — the inert validation tables +
+the envelope/lock family are core, the D5 mismatch stated),
+`sync_templates`➔runtime (operational machinery, pin-only) and the docs
+38/40/65➔runtime (policy/procedure content — D5: procedural documents
+retain runtime). `_inspect_classifier` dissolved to runtime at W13a (its
+two inert data blocks moved to the core leaves `scripts/_foreign_rules.py`
+and `scripts/_harness_configs.py`, Position B: zero degradation).
+`handoff_channel` (Q6) is the last mixed — W13c splits the carrier. The
+field is additive, an absent label passes for old manifests, and the
 schema_version stays ( W8.5 precedent, Q3).
 
 The direction the owner's reference tree locks (adjudicated 2026-12-21):
@@ -87,7 +91,11 @@ PRIVACY_COMPONENTS = frozenset({"scripts/_privacy.py", "scripts/check_privacy.py
 # (scripts/_foreign_rules.py, scripts/_harness_configs.py — the P4/P5
 # blocks out of the classifier) and dissolves the classifier mixed ➔
 # runtime: core 29 / runtime 32 / adapter 5 / mixed 6 = 72.
-ADJUDICATED_TALLY = {"core": 29, "runtime": 32, "adapter": 5, "mixed": 6}
+# The W13b transfer (2026-12-22) relabels WITHOUT moving imports:
+# _common wholesale➔core, sync_templates➔runtime, the docs 38/40/65➔
+# runtime — the mixed set's last member is handoff_channel (W13c):
+# core 30 / runtime 36 / adapter 5 / mixed 1 = 72.
+ADJUDICATED_TALLY = {"core": 30, "runtime": 36, "adapter": 5, "mixed": 1}
 
 # The grandfather list — DATA, staleness RED. TDD: shipped empty; the
 # failure output of the empty run WAS the measured violation inventory;
@@ -99,45 +107,23 @@ ADJUDICATED_TALLY = {"core": 29, "runtime": 32, "adapter": 5, "mixed": 6}
 # classifier dissolved to runtime, runtime ➔ runtime is legal — and the
 # two new runtime ➔ core edges (inspect ➔ _foreign_rules, classifier ➔
 # _harness_configs) are legal on arrival.
-_MIXED_Q7 = (
-    "_common keeps the interim mixed label (Q7) — its core mechanics "
-    "(envelope, clock, lock, scenario tables) are consumed from below; "
-    "mixed ranks conservatively as adapter; per-content labels land with "
-    "the transfers"
-)
+# The W13b transfer shrank it to 1: the relabel legalized all 12
+# `_common` entries at once (runtime ➔ core, core ➔ core) — demonstrated
+# in-memory BEFORE the shrink (the staleness RED fires on exactly those
+# 12 while the list still holds them). The survivor is the F1 edge.
+# The W13b transfer retired _MIXED_Q7 with its 12 users: `_common` is
+# core now (wholesale, not split — the ruling), every `_common` edge is
+# legal, and the staleness RED is what forced the shrink (demonstrated
+# in-memory before the entries left: all 12 stale at once).
 VIOLATIONS = [  # (src_path, dst_path, reason)
-    ("scripts/_report_intake.py", "scripts/_common.py", _MIXED_Q7),
-    ("scripts/_report_models.py", "scripts/_common.py", _MIXED_Q7),
-    ("scripts/_update_merge.py", "scripts/_common.py", _MIXED_Q7),
-    ("scripts/check_boundaries.py", "scripts/_common.py", _MIXED_Q7),
-    ("scripts/compact_memory.py", "scripts/_common.py", _MIXED_Q7),
-    (
-        "scripts/inspect_meta_project.py",
-        "scripts/_common.py",
-        _MIXED_Q7 + "; the W12 transfer moved the aliased P1/P2 detection "
-        "pair to scripts/_adapters/harness.py — the remaining consumption "
-        "is the error-envelope helper",
-    ),
-    ("scripts/manage_reports.py", "scripts/_common.py", _MIXED_Q7),
-    ("scripts/record_obs.py", "scripts/_common.py", _MIXED_Q7),
-    ("scripts/record_step.py", "scripts/_common.py", _MIXED_Q7),
     (
         "scripts/record_step.py",
         "scripts/verify_identity.py",
         "the F1 engine flip — record_step is core per the tree (Ledger "
         "whole in Core); its fail-closed actor admission consumes the "
         "runtime registry; named by the routing packet; resolved at the "
-        "transfer (admission injection or a label refinement)",
-    ),
-    ("scripts/triage_incident.py", "scripts/_common.py", _MIXED_Q7),
-    ("scripts/update_meta_project.py", "scripts/_common.py", _MIXED_Q7),
-    (
-        "scripts/verify_identity.py",
-        "scripts/_common.py",
-        _MIXED_Q7 + "; Q4 resolved at the W12 transfer — the mismatch "
-        "warning consumes the injected environment value, the detection "
-        "pair lives in scripts/_adapters/harness.py; the remaining "
-        "consumption is the validation tables + envelope",
+        "transfer (admission injection or a label refinement) — the W13b "
+        "shrink left this the sole survivor",
     ),
 ]
 
@@ -260,7 +246,7 @@ class TestLayerLabels(unittest.TestCase):
             ADJUDICATED_TALLY,
             dict(sorted(tally.items())),
             "the label tally moved — a transfer landed or a label changed; "
-            "the adjudicated state is core 29 / runtime 32 / adapter 5 / mixed 6",
+            "the adjudicated state is core 30 / runtime 36 / adapter 5 / mixed 1",
         )
 
 
