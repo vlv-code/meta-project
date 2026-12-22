@@ -1,0 +1,65 @@
+name: Layer & Manifest PR Check (short)
+
+# The pre-merge signal for the layering lane (the 2026-12-22 auditor review
+# of w11-layers, lines 69-70; Assignment 58 leg 1, under the owner's word
+# «Делай» of 2026-12-22): a SHORT check on pull requests INTO dev whose
+# diff touches the layer register, the manifest or the scanners. The job
+# runs the targeted lock classes only - seconds, never the full battery.
+# ci.yml keeps owning the post-merge signal (pushes to main/dev, matrix,
+# the trusted-base boundary mechanism) and is untouched by this file; a
+# separate workflow keeps the two trigger semantics orthogonal.
+#
+# Zero third-party actions (the zero-dependency policy): the two
+# first-party setup actions carry the same pins ci.yml uses. Workflow-level
+# `paths:` only - job-level path filters do not exist natively, and the
+# policy excludes dorny/paths-filter and friends.
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      # the registry
+      - 'docs/layering.md'
+      # the manifest (the layer field lives here)
+      - 'templates/release_manifest.json'
+      # the scanners - the locks and their shared resolver
+      - 'tests/test_layer_boundaries.py'
+      - 'tests/_layer_graph.py'
+      - 'tests/test_manifests_and_packaging.py'
+      # the boundary gate and the inspection surface (in scope: their
+      # semantics interact with what the layer locks enforce)
+      - 'scripts/check_boundaries.py'
+      - 'scripts/inspect_meta_project.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  layer-lock-check:
+    name: Layer & Manifest Locks (targeted classes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # The two lock modules for the changed surfaces, as single targeted
+      # classes (68 tests, ~10 s measured on the dev machine - vs the
+      # full 415-class battery ci.yml owns). Both modules import the
+      # shared resolver via `from tests import _layer_graph`, which
+      # resolves through the repo-root namespace package with the cwd on
+      # sys.path - exactly how `python -m unittest <dotted.module>` runs
+      # them here. One version (3.12): this is a signal, not a
+      # compatibility matrix; the matrix stays ci.yml's.
+      - name: Run the layering and packaging lock classes
+        run: python -m unittest -v tests.test_layer_boundaries tests.test_manifests_and_packaging
