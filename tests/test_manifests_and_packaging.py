@@ -5,7 +5,6 @@ Consolidated from test_dwave_k.py, test_pwave_p.py, and test_pwave_f.py.
 
 from __future__ import annotations
 
-import ast
 import json
 from pathlib import Path
 import re
