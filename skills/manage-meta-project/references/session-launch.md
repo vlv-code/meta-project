@@ -73,7 +73,7 @@ two-phase launch** (`agentapi new-conversation` with `--title` and `--model`:
    - **Phase A (Bootstrap — short packet, spawn, Phase-A manage report):**
      Compose the short packet instructing direct `read_file` of
      `.agents/team/<role_id>/system_prompt.md` + `.agents/project_knowledge/`,
-     spawn each role chat via `python scripts/handoff_channel.py push
+     spawn each role chat via `python scripts/_adapters/relay.py push
      --from-actor <dispatcher actor_id> --role <role_id> --packet <packet_id> [--title "[mp:<installation_id>] <Role title>"] [--model <model>]`
      (reserved for `agent-intake-dispatcher` under `orchestrator-hosted` on
      `antigravity`; `agentapi new-conversation` returns the UUID). A missing

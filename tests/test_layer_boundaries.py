@@ -11,7 +11,9 @@ the envelope/lock family are core, the D5 mismatch stated),
 retain runtime). `_inspect_classifier` dissolved to runtime at W13a (its
 two inert data blocks moved to the core leaves `scripts/_foreign_rules.py`
 and `scripts/_harness_configs.py`, Position B: zero degradation).
-`handoff_channel` (Q6) is the last mixed — W13c splits the carrier. The
+`handoff_channel` (Q6) is the last mixed — W13c splits the carrier: the
+engine dissolves to runtime and `scripts/_adapters/relay.py` joins as the
+adapter component, so the mixed set reaches ZERO (73 components). The
 field is additive, an absent label passes for old manifests, and the
 schema_version stays ( W8.5 precedent, Q3).
 
@@ -95,7 +97,11 @@ PRIVACY_COMPONENTS = frozenset({"scripts/_privacy.py", "scripts/check_privacy.py
 # _common wholesale➔core, sync_templates➔runtime, the docs 38/40/65➔
 # runtime — the mixed set's last member is handoff_channel (W13c):
 # core 30 / runtime 36 / adapter 5 / mixed 1 = 72.
-ADJUDICATED_TALLY = {"core": 30, "runtime": 36, "adapter": 5, "mixed": 1}
+# The W13c transfer (2026-12-22) splits the carrier out of handoff_channel
+# (the owner's (a) choice): the engine dissolves mixed➔runtime and the new
+# adapter component scripts/_adapters/relay.py joins — the mixed set reaches
+# ZERO: core 30 / runtime 37 / adapter 6 / mixed 0 = 73.
+ADJUDICATED_TALLY = {"core": 30, "runtime": 37, "adapter": 6, "mixed": 0}
 
 # The grandfather list — DATA, staleness RED. TDD: shipped empty; the
 # failure output of the empty run WAS the measured violation inventory;
@@ -242,11 +248,19 @@ class TestLayerLabels(unittest.TestCase):
 
     def test_the_adjudicated_tally(self):
         tally = Counter(layer for layer in self.layers.values() if layer)
+        observed = dict(sorted(tally.items()))
+        # The W13c pin spells the empty set explicitly (mixed: 0 — the
+        # lane's goal): a zero-count layer normalizes to its pin value,
+        # while any layer OUTSIDE the pin still reddens.
+        for layer in ADJUDICATED_TALLY:
+            observed.setdefault(layer, 0)
+        unexpected = set(observed) - set(ADJUDICATED_TALLY)
+        self.assertEqual(unexpected, set(), f"unadjudicated layer(s): {unexpected}")
         self.assertEqual(
             ADJUDICATED_TALLY,
-            dict(sorted(tally.items())),
+            observed,
             "the label tally moved — a transfer landed or a label changed; "
-            "the adjudicated state is core 30 / runtime 36 / adapter 5 / mixed 1",
+            "the adjudicated state is core 30 / runtime 37 / adapter 6 / mixed 0",
         )
 
 

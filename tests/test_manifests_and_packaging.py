@@ -1061,5 +1061,42 @@ class TestW13aManifestEntries(unittest.TestCase):
         )
 
 
+class TestW13cManifestEntries(unittest.TestCase):
+    """The W13c manifest contract (adjudication h-5e3b45304b2d, option (a)):
+    the carrier adapter component exists with its engine companions declared,
+    and the engine dissolved mixed ➔ runtime — the mixed set reaches ZERO."""
+
+    @classmethod
+    def setUpClass(cls):
+        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        cls.components = {
+            str(c.get("path", "")): c for c in data.get("components", [])
+        }
+
+    def test_the_relay_component_exists(self):
+        entry = self.components.get("scripts/_adapters/relay.py")
+        self.assertIsNotNone(
+            entry, "the W13c carrier adapter is missing from the manifest"
+        )
+        self.assertEqual(entry.get("kind"), "script")
+        self.assertEqual(entry.get("layer"), "adapter")
+        requires = entry.get("requires") or []
+        self.assertIn(
+            "scripts/handoff_channel.py", requires,
+            "the carrier imports the engine (adapter ➔ runtime) — declared",
+        )
+        self.assertIn(
+            "scripts/_common.py", requires,
+            "the carrier's main uses the _common error envelope — declared",
+        )
+
+    def test_the_engine_dissolved_to_runtime(self):
+        entry = self.components["scripts/handoff_channel.py"]
+        self.assertEqual(
+            entry.get("layer"), "runtime",
+            "the engine is runtime/Handoff once the carrier has left (D2 resolved)",
+        )
+
+
 if __name__ == '__main__':
     unittest.main()

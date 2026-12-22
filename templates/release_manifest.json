@@ -193,7 +193,17 @@
         "scripts/_report_intake.py",
         "scripts/verify_identity.py"
       ],
-      "layer": "mixed"
+      "layer": "runtime"
+    },
+    {
+      "path": "scripts/_adapters/relay.py",
+      "kind": "script",
+      "requires": [
+        "scripts/_common.py",
+        "scripts/handoff_channel.py",
+        "scripts/verify_identity.py"
+      ],
+      "layer": "adapter"
     },
     {
       "path": "scripts/_privacy.py",

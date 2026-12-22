@@ -8,7 +8,7 @@ relying on any detail below.
 A channel is an MCP server that runs on the same machine as Claude Code, spawned as a
 subprocess and communicating over stdio. It pushes events into an open session so Claude
 can react to things happening outside the terminal. Meta-Project uses it as the
-reference delivery provider for handoff packets (`scripts/handoff_channel.py serve`).
+reference delivery provider for handoff packets (`scripts/_adapters/relay.py serve`).
 
 ## Wire contract (as of 2026-12-01)
 - **Capability declaration:** the server declares the `experimental` capability
