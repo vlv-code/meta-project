@@ -31,11 +31,11 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts import inspect_meta_project
+from scripts._adapters.harness import detect_host_harness
 from scripts.inspect_meta_project import (
     FACTS_DIGEST_VERSION,
     compute_facts_digest,
     detect_cross_harness_divergence,
-    detect_host_harness,
     format_human_report,
     inspect_repository,
 )
@@ -619,12 +619,15 @@ class TestInspectMetaProject(unittest.TestCase):
 
     def test_runtime_mismatch_warning(self):
         self._create_minimal_metaproject()
-        with mock.patch.dict("os.environ", {"ANTIGRAVITY_AGENT": "1"}, clear=True):
-            # 1. Direct inspect_repository call
+        with mock.patch.dict("os.environ", {"META_PROJECT_HOST_HARNESS": "antigravity"}, clear=True):
+            # 1. Direct inspect_repository call — the detection result
+            # arrives by injection (W12/Q-B): the explicit parameter wins
+            # the resolution chain.
             report = inspect_repository(
                 self.root,
                 target_harness="zcode",
                 target_installation="zc-main",
+                detected_harness="antigravity",
             )
             self.assertIn("host_mismatch_warning", report["runtime_context"])
             expected_msg = "CLI flag --harness 'zcode' contradicts detected host environment 'antigravity'"
@@ -635,12 +638,13 @@ class TestInspectMetaProject(unittest.TestCase):
             self.assertIn(expected_msg, human_text)
             self.assertIn("[WARNING]", human_text)
 
-        # 3. Reflected on stderr via CLI run
+        # 3. Reflected on stderr via CLI run — the cross-process carrier of
+        # the detection result is the environment seam (W12/Q-B).
         base_env = dict(os.environ)
         for k in list(base_env.keys()):
             if k.startswith(("ZCODE_", "CURSOR_", "CLAUDE_", "CODEX_")):
                 del base_env[k]
-        base_env["ANTIGRAVITY_AGENT"] = "1"
+        base_env["META_PROJECT_HOST_HARNESS"] = "antigravity"
         proc = self.run_inspect(
             ["--repo-root", str(self.root), "--harness", "zcode", "--installation", "zc-main"],
             env=base_env,
@@ -654,7 +658,9 @@ class TestInspectMetaProject(unittest.TestCase):
 
     def test_runtime_no_mismatch_warning_when_matching(self):
         self._create_minimal_metaproject()
-        with mock.patch.dict("os.environ", {"ANTIGRAVITY_AGENT": "1"}, clear=True):
+        # The environment tier of the injection chain (W12/Q-B) carries the
+        # detection across when no parameter is passed.
+        with mock.patch.dict("os.environ", {"META_PROJECT_HOST_HARNESS": "antigravity"}, clear=True):
             report = inspect_repository(
                 self.root,
                 target_harness="antigravity",
@@ -690,12 +696,15 @@ class TestInspectMetaProject(unittest.TestCase):
     def test_harness_auto_resolution(self):
         self._create_minimal_metaproject()
 
-        # Case A: Antigravity detected -> resolves to registered ag-main (HEALTHY_REGISTERED)
+        # Case A: Antigravity injected -> resolves to registered ag-main
+        # (HEALTHY_REGISTERED). W12/Q-B: the environment seam carries the
+        # detection result into the CLI; the session markers no longer do.
         base_env = dict(os.environ)
         for k in list(base_env.keys()):
             if k.startswith(("ANTIGRAVITY_", "AGY_", "ZCODE_", "CURSOR_", "CLAUDE_", "CODEX_")):
                 del base_env[k]
-        base_env["ANTIGRAVITY_AGENT"] = "1"
+        base_env.pop("META_PROJECT_HOST_HARNESS", None)
+        base_env["META_PROJECT_HOST_HARNESS"] = "antigravity"
 
         proc = self.run_inspect(
             ["--repo-root", str(self.root), "--harness", "auto", "--json"],
@@ -707,12 +716,13 @@ class TestInspectMetaProject(unittest.TestCase):
         self.assertEqual(data["runtime_context"]["target_harness"], "antigravity")
         self.assertNotIn("host_mismatch_warning", data["runtime_context"])
 
-        # Case B: ZCode detected -> resolves to planned zc-main (HEALTHY_NEW_HARNESS)
+        # Case B: ZCode injected -> resolves to planned zc-main (HEALTHY_NEW_HARNESS)
         base_env_zc = dict(os.environ)
         for k in list(base_env_zc.keys()):
             if k.startswith(("ANTIGRAVITY_", "AGY_", "ZCODE_", "CURSOR_", "CLAUDE_", "CODEX_")):
                 del base_env_zc[k]
-        base_env_zc["ZCODE_WORKSPACE"] = "/some/workspace"
+        base_env_zc.pop("META_PROJECT_HOST_HARNESS", None)
+        base_env_zc["META_PROJECT_HOST_HARNESS"] = "zcode"
 
         proc_zc = self.run_inspect(
             ["--repo-root", str(self.root), "--harness", "auto", "--json"],
@@ -724,11 +734,12 @@ class TestInspectMetaProject(unittest.TestCase):
         self.assertEqual(data_zc["runtime_context"]["target_harness"], "zcode")
         self.assertNotIn("host_mismatch_warning", data_zc["runtime_context"])
 
-        # Case C: Unknown host -> resolves to None -> CONTEXT_UNRESOLVED
+        # Case C: Nothing injected -> resolves to None -> CONTEXT_UNRESOLVED
         base_env_none = dict(os.environ)
         for k in list(base_env_none.keys()):
             if k.startswith(("ANTIGRAVITY_", "AGY_", "ZCODE_", "CURSOR_", "CLAUDE_", "CODEX_")):
                 del base_env_none[k]
+        base_env_none.pop("META_PROJECT_HOST_HARNESS", None)
 
         proc_none = self.run_inspect(
             ["--repo-root", str(self.root), "--harness", "auto", "--json"],
@@ -739,8 +750,9 @@ class TestInspectMetaProject(unittest.TestCase):
         self.assertEqual(data_none["state"], "CONTEXT_UNRESOLVED")
         self.assertIsNone(data_none["runtime_context"]["target_harness"])
 
-        # Direct function call with target_harness="auto"
-        with mock.patch.dict("os.environ", {"ANTIGRAVITY_AGENT": "1"}, clear=True):
+        # Direct function call with target_harness="auto" — the library
+        # resolves the environment tier of the chain (W12/Q-B).
+        with mock.patch.dict("os.environ", {"META_PROJECT_HOST_HARNESS": "antigravity"}, clear=True):
             direct_rep = inspect_repository(self.root, target_harness="auto")
             self.assertEqual(direct_rep["state"], "HEALTHY_REGISTERED")
             self.assertEqual(direct_rep["runtime_context"]["target_harness"], "antigravity")
@@ -849,10 +861,10 @@ class TestDetectHostHarness(unittest.TestCase):
         self.assertIsNone(detect_host_harness(env={}))
 
     def test_cli_auto_resolves_zcode_without_warning(self):
-        """Integration (design requirement 8): --harness auto on a
-        clean-room zcode session env resolves 'zcode' (HEALTHY_REGISTERED)
-        with NO host-mismatch WARNING on stderr. Self-contained fixture:
-        the audited repo carries its own registry with an active zcode
+        """Integration (design requirement 8, W12/Q-B form): --harness auto
+        with the injected host-harness value 'zcode' resolves HEALTHY_REGISTERED
+        with NO host-mismatch WARNING on stderr. Self-contained fixture: the
+        audited repo carries its own registry with an active zcode
         installation, so the contract holds on any branch (dist included)."""
         import json
         import os
@@ -865,9 +877,9 @@ class TestDetectHostHarness(unittest.TestCase):
             if not key.startswith(
                 ("ANTIGRAVITY_", "AGY_", "CURSOR_", "CLAUDE_", "CODEX_", "ZCODE_")
             )
+            and key != "META_PROJECT_HOST_HARNESS"
         }
-        env["ZCODE_PROJECT_DIR"] = str(self.root)
-        env["ZCODE_SESSION_ID"] = "sess_test_fixture"
+        env["META_PROJECT_HOST_HARNESS"] = "zcode"
         proc = subprocess.run(
             [
                 sys.executable, "-B",
@@ -881,6 +893,100 @@ class TestDetectHostHarness(unittest.TestCase):
         self.assertEqual(report.get("state"), "HEALTHY_REGISTERED", proc.stderr)
         self.assertNotIn("WARNING", proc.stderr, proc.stderr)
         self.assertNotIn("contradicts", proc.stderr, proc.stderr)
+
+
+# ---------------------------------------------------------------------------
+# TestDetectionInjectionChain (W12, Assignment 60 — the Q4 resolution):
+# detection reaches the runtime layer by injection ONLY — the runtime never
+# imports the detection adapter (scripts/_adapters/harness.py), and the
+# direction lock keeps that honest. The approved chain (Q-B option 2):
+# explicit parameter > module seam > environment META_PROJECT_HOST_HARNESS
+# > None with the loud note at the call site. TDD: written RED before the
+# chain exists.
+# ---------------------------------------------------------------------------
+class TestDetectionInjectionChain(unittest.TestCase):
+    def setUp(self):
+        self.test_dir = tempfile.mkdtemp(prefix="test_inject_chain_")
+        self.root = Path(self.test_dir)
+
+    def tearDown(self):
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_parameter_wins_over_seam_and_env(self):
+        with mock.patch.object(
+            inspect_meta_project, "DETECTED_HARNESS_SEAM", "cursor", create=True
+        ), mock.patch.dict(
+            os.environ, {"META_PROJECT_HOST_HARNESS": "codex"}, clear=True
+        ):
+            self.assertEqual(
+                inspect_meta_project._resolve_detected_harness("zcode"), "zcode"
+            )
+
+    def test_seam_wins_over_env(self):
+        with mock.patch.object(
+            inspect_meta_project, "DETECTED_HARNESS_SEAM", "cursor", create=True
+        ), mock.patch.dict(
+            os.environ, {"META_PROJECT_HOST_HARNESS": "codex"}, clear=True
+        ):
+            self.assertEqual(
+                inspect_meta_project._resolve_detected_harness(), "cursor"
+            )
+
+    def test_env_is_used_without_param_and_seam(self):
+        with mock.patch.object(
+            inspect_meta_project, "DETECTED_HARNESS_SEAM", None, create=True
+        ), mock.patch.dict(
+            os.environ, {"META_PROJECT_HOST_HARNESS": "codex"}, clear=True
+        ):
+            self.assertEqual(
+                inspect_meta_project._resolve_detected_harness(), "codex"
+            )
+
+    def test_nothing_injected_resolves_none(self):
+        with mock.patch.object(
+            inspect_meta_project, "DETECTED_HARNESS_SEAM", None, create=True
+        ), mock.patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(
+                inspect_meta_project._resolve_detected_harness()
+            )
+
+    def test_empty_env_value_resolves_none(self):
+        with mock.patch.object(
+            inspect_meta_project, "DETECTED_HARNESS_SEAM", None, create=True
+        ), mock.patch.dict(
+            os.environ, {"META_PROJECT_HOST_HARNESS": ""}, clear=True
+        ):
+            self.assertIsNone(
+                inspect_meta_project._resolve_detected_harness()
+            )
+
+    def test_auto_resolution_consumes_the_injected_value(self):
+        _write_minimal_metaproject(
+            self.root, active_harness="antigravity", active_installation="ag-main"
+        )
+        with mock.patch.object(
+            inspect_meta_project, "DETECTED_HARNESS_SEAM", None, create=True
+        ), mock.patch.dict(
+            os.environ, {"META_PROJECT_HOST_HARNESS": "antigravity"}, clear=True
+        ):
+            report = inspect_repository(self.root, target_harness="auto")
+        self.assertEqual(
+            report["runtime_context"]["target_harness"], "antigravity"
+        )
+
+    def test_loud_note_when_auto_and_nothing_injected(self):
+        _write_minimal_metaproject(
+            self.root, active_harness="antigravity", active_installation="ag-main"
+        )
+        with mock.patch.object(
+            inspect_meta_project, "DETECTED_HARNESS_SEAM", None, create=True
+        ), mock.patch.dict(os.environ, {}, clear=True):
+            report = inspect_repository(self.root, target_harness="auto")
+        self.assertIsNone(report["runtime_context"]["target_harness"])
+        self.assertIn(
+            "META_PROJECT_HOST_HARNESS",
+            report["runtime_context"]["host_harness_note"],
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -27,7 +27,6 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 import verify_identity
-from scripts import inspect_meta_project
 
 SCRIPT_PATH = REPO_ROOT / "scripts" / "verify_identity.py"
 PROJECT_ID = "vlv-code/test-project"
@@ -273,7 +272,11 @@ actor_id: "vlv-code/meta-project::zcode::zc-main::agent-dev-lead"
             self.assertTrue(any("scenario" in e.lower() for e in errors), f"Errors: {errors}")
 
     def test_detect_host_harness(self):
-        """Verify host harness detection for supported environment variables."""
+        """Verify host harness detection for supported environment variables.
+        (W12: the detection function lives in the adapter module — the
+        runtime module no longer exposes it.)"""
+        from scripts._adapters.harness import detect_host_harness
+
         cases = [
             ("ANTIGRAVITY_AGENT", "antigravity"),
             ("ZCODE_AGENT", "zcode"),
@@ -284,10 +287,10 @@ actor_id: "vlv-code/meta-project::zcode::zc-main::agent-dev-lead"
         for env_var, expected_harness in cases:
             with self.subTest(env_var=env_var):
                 with mock.patch.dict(os.environ, {env_var: "1"}, clear=True):
-                    self.assertEqual(verify_identity.detect_host_harness(), expected_harness)
+                    self.assertEqual(detect_host_harness(), expected_harness)
 
         with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertIsNone(verify_identity.detect_host_harness())
+            self.assertIsNone(detect_host_harness())
 
 
 # ---------------------------------------------------------------------------
@@ -413,7 +416,9 @@ class TestVerifyIdentityCLI(unittest.TestCase):
                 "CODEX_AGENT",
             ):
                 test_env.pop(var, None)
-            test_env["ANTIGRAVITY_AGENT"] = "1"
+            # W12/Q-B: the injected environment value carries the foreign
+            # host across the process boundary.
+            test_env["META_PROJECT_HOST_HARNESS"] = "antigravity"
 
             with mock.patch.dict(os.environ, test_env, clear=True):
                 res = subprocess.run(
@@ -477,7 +482,10 @@ class TestVerifyIdentityCLI(unittest.TestCase):
                 "CODEX_AGENT",
             ):
                 test_env.pop(var, None)
-            test_env["ANTIGRAVITY_AGENT"] = "1"
+            # W12/Q-B: the detection result reaches verify_identity by
+            # injection — the environment seam carries the host harness
+            # across the process boundary.
+            test_env["META_PROJECT_HOST_HARNESS"] = "antigravity"
 
             with mock.patch.dict(os.environ, test_env, clear=True):
                 res = subprocess.run(
@@ -501,58 +509,69 @@ class TestVerifyIdentityCLI(unittest.TestCase):
 # TestSingleHostDetectionSource (from tests/test_jwave_v.py)
 # ---------------------------------------------------------------------------
 class TestSingleHostDetectionSource(unittest.TestCase):
-    """Part A: one shared host-harness detector, no stale duplicates."""
+    """Part A: one host-harness detector, no stale duplicates. Since the
+    W12 transfer the single source is the adapter module
+    scripts/_adapters/harness.py — the runtime consumers receive the
+    detection result by injection and import nothing from the adapter."""
 
-    def test_both_modules_share_one_function(self):
-        """verify_identity and inspect_meta_project must expose the SAME
-        detect_host_harness implementation (imported from scripts/_common)."""
-        self.assertIs(
-            verify_identity.detect_host_harness,
-            inspect_meta_project.detect_host_harness,
-            "verify_identity.detect_host_harness and "
-            "inspect_meta_project.detect_host_harness must be the same "
-            "function object (single source of truth in scripts/_common.py)",
-        )
+    def test_the_single_source_is_the_adapter_module(self):
+        """scripts/_adapters/harness.py carries the definitions of both
+        detection names (the moved P1+P2 block)."""
+        adapter = REPO_ROOT / "scripts" / "_adapters" / "harness.py"
+        self.assertTrue(adapter.is_file(), "the detection adapter is missing")
+        text = adapter.read_text(encoding="utf-8")
+        self.assertIn("def detect_host_harness", text)
+        self.assertIn("HOST_HARNESS_SIGNATURES", text)
 
-    def test_no_second_signature_table_outside_common(self):
-        """No script other than _common.py may carry a private copy of the
-        signature table (the stale HARNESS_ENV_MAP must be deleted)."""
+    def test_no_second_signature_table_outside_the_adapter(self):
+        """No script other than the adapter may carry a private copy of the
+        signature table or a second detector (the stale HARNESS_ENV_MAP copy
+        must stay deleted — Wave J history). The scan is recursive, so a
+        nested copy cannot hide."""
         scripts_dir = REPO_ROOT / "scripts"
+        adapter_rel = "scripts/_adapters/harness.py"
         offenders: list = []
-        for py_file in sorted(scripts_dir.glob("*.py")):
-            if py_file.name == "_common.py":
+        for py_file in sorted(scripts_dir.rglob("*.py")):
+            if "__pycache__" in py_file.parts:
                 continue
+            if py_file.relative_to(REPO_ROOT).as_posix() == adapter_rel:
+                continue  # the single source itself
             text = py_file.read_text(encoding="utf-8")
             if "HARNESS_ENV_MAP" in text:
                 offenders.append(f"{py_file.name}: contains HARNESS_ENV_MAP")
             for line in text.splitlines():
-                if line.lstrip().startswith("HOST_HARNESS_SIGNATURES"):
+                stripped = line.lstrip()
+                if stripped.startswith(("HOST_HARNESS_SIGNATURES", "def detect_host_harness")):
                     offenders.append(
-                        f"{py_file.name}: defines HOST_HARNESS_SIGNATURES"
+                        f"{py_file.name}: redefines a detection symbol"
                     )
         self.assertEqual(
             offenders,
             [],
-            "host-harness signature table duplicated outside "
-            "scripts/_common.py",
+            "host-harness detection duplicated outside "
+            "scripts/_adapters/harness.py",
         )
 
-    def test_verify_identity_detects_a_real_zcode_session(self):
+    def test_detects_a_real_zcode_session(self):
         """A real ZCode desktop session exposes ZCODE_PROJECT_DIR /
         ZCODE_SESSION_ID (plus bridged CLAUDE_* variables) and NO
         ZCODE_AGENT. The corrected signatures must resolve 'zcode' (the
-        stale HARNESS_ENV_MAP copy returned None here)."""
+        stale HARNESS_ENV_MAP copy returned None here). The detection
+        function itself lives in the adapter since the W12 transfer."""
+        from scripts._adapters.harness import detect_host_harness
+
         env = {
             "ZCODE_PROJECT_DIR": "p",
             "ZCODE_SESSION_ID": "s",
             "CLAUDE_PROJECT_DIR": "p",
         }
-        self.assertEqual(verify_identity.detect_host_harness(env=env), "zcode")
+        self.assertEqual(detect_host_harness(env=env), "zcode")
 
-    def test_actor_check_host_mismatch_warning_works_in_a_zcode_session(self):
-        """End-to-end: `verify_identity --actor` run inside a REAL ZCode
-        session environment must warn when the actor's harness is foreign,
-        and stay silent when it matches."""
+    def test_actor_check_host_mismatch_warning_works_with_injected_harness(self):
+        """End-to-end: `verify_identity --actor` with the injected
+        host-harness value "zcode" (W12/Q-B — the environment seam that
+        replaced session-marker auto-detection) must warn when the actor's
+        harness is foreign, and stay silent when it matches."""
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             agents_dir = root / ".agents"
@@ -622,11 +641,12 @@ class TestSingleHostDetectionSource(unittest.TestCase):
                 f"{PROJECT_ID}::antigravity::ag-main::agent-dev-lead"
             )
 
-            # A real ZCode session: session-scoped markers only, no
-            # ZCODE_AGENT legacy variable, no foreign harness markers.
+            # The injected host-harness value (W12/Q-B): the environment
+            # seam carries "zcode" across the process boundary — the
+            # replacement for the session-marker auto-detection.
             with mock.patch.dict(
                 os.environ,
-                {"ZCODE_PROJECT_DIR": "p", "ZCODE_SESSION_ID": "s"},
+                {"META_PROJECT_HOST_HARNESS": "zcode"},
                 clear=True,
             ):
                 res_zc = subprocess.run(

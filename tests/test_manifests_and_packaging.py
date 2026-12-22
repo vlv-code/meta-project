@@ -775,7 +775,8 @@ class TestWaveZ3HooksManifestAndPackaging(unittest.TestCase):
         self.assertEqual(disp.get("kind"), "script")
         # Wave U tasks T7 and T7b (Step 234): the guard resolves four more
         # helpers by name (_load_shared); a subset deployment that selects
-        # the dispatcher must select them too.
+        # the dispatcher must select them too. W12: the detection adapter
+        # joins the list (the dispatcher's static import + loader fallback).
         self.assertEqual(
             disp.get("requires"),
             [
@@ -783,24 +784,34 @@ class TestWaveZ3HooksManifestAndPackaging(unittest.TestCase):
                 "scripts/inspect_meta_project.py",
                 "scripts/compact_memory.py",
                 "scripts/triage_incident.py",
-                "scripts/_common.py",
                 "scripts/verify_identity.py",
                 "scripts/handoff_channel.py",
                 "scripts/_report_intake.py",
                 "scripts/record_step.py",
+                "scripts/_adapters/harness.py",
             ],
+        )
+        # W12: _common left the hard list with the detection import — the
+        # remaining consumption is the dynamic loader (getattr-degrading),
+        # declared lazy: a hard companion excluded from the requires graph
+        # (the phantom-edge lock rejects a hard requires without a static
+        # import; the verify_identity/_report_intake pair is the precedent).
+        self.assertEqual(
+            disp.get("lazy_requires"),
+            ["scripts/_common.py"],
         )
 
         # 2. hooks/install.py (script)
         self.assertIn("hooks/install.py", components)
         inst = components["hooks/install.py"]
         self.assertEqual(inst.get("kind"), "script")
+        # W12 (Q-C): the dead detection import is gone — scripts/_common.py
+        # was its sole consumer and left the list with it.
         self.assertEqual(
             inst.get("requires"),
             [
                 "hooks/dispatch.py",
                 "scripts/check_boundaries.py",
-                "scripts/_common.py",
             ],
         )
 

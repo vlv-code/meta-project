@@ -23,10 +23,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
-    from scripts._common import detect_host_harness
+    from scripts._adapters.harness import detect_host_harness
 except ImportError:
     try:
-        from _common import detect_host_harness
+        from _adapters.harness import detect_host_harness
     except ImportError:
         detect_host_harness = None
 
@@ -35,13 +35,15 @@ def _load_shared(name: str, repo_root: Optional[Path] = None):
     """Import a ``scripts/<name>.py`` helper regardless of the launch mode.
 
     When this file is executed as a script — how the plugin runs it — the
-    module-level ``from scripts._common import ...`` fast path above fails
-    silently: sys.path[0] is hooks/, so neither the ``scripts`` package nor
-    the bare ``_common`` module is importable at that moment and the imported
-    name stays None. The loader inserts the framework scripts directory (and
-    the repository's own scripts directory when known) into sys.path and
-    imports ``scripts.<name>`` with a plain-module fallback. Returns the
-    module, or None when both imports fail (callers must stay fail-closed).
+    module-level ``from scripts._adapters.harness import ...`` fast path
+    above fails silently: sys.path[0] is hooks/, so neither the ``scripts``
+    package nor the bare ``_adapters.harness`` module is importable at that
+    moment and the imported name stays None. The loader inserts the framework
+    scripts directory (and the repository's own scripts directory when known)
+    into sys.path and imports ``scripts.<name>`` with a plain-module fallback
+    (the dotted name ``_adapters.harness`` resolves through the package path).
+    Returns the module, or None when both imports fail (callers must stay
+    fail-closed).
 
     Framework paths go in at the FRONT of sys.path so a target repository
     that ships its own scripts/ directory (a registered meta-project) can
@@ -383,9 +385,12 @@ def _handle_session_start(
             # Script/plugin mode: the module-level fast-path import failed,
             # so host detection would be silently skipped. Resolve the helper
             # through the robust loader before giving up (Wave R, Part 2).
-            common_module = _load_shared("_common", repo_root)
-            if common_module is not None:
-                detect_fn = getattr(common_module, "detect_host_harness", None)
+            # W12: the detection adapter is the loader target — the dotted
+            # name resolves through the package path.
+            harness_module = _load_shared("_adapters.harness", repo_root)
+            if harness_module is not None:
+                detect_fn = getattr(harness_module, "detect_host_harness", None)
+        detected = None
         if detect_fn:
             detected = detect_fn()
             if detected:
@@ -401,7 +406,11 @@ def _handle_session_start(
                     target_harness = detected
 
         with contextlib.redirect_stdout(io.StringIO()):
-            report = inspect_meta_project.inspect_repository(repo_root, target_harness=target_harness)
+            report = inspect_meta_project.inspect_repository(
+                repo_root,
+                target_harness=target_harness,
+                detected_harness=detected,
+            )
             digest = inspect_meta_project.compute_facts_digest(repo_root, report)
 
         state = report.get("state", "UNKNOWN")
