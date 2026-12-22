@@ -21,7 +21,7 @@
 ## 2. Repository Meta-Map
 - Core Code & Skills: `skills/` (`init-meta-project`, `manage-meta-project`, `decommission-meta-project`, `ground-meta-project`, `scan-meta-project`, `tune-meta-project`, `update-meta-project`, `record-observation`, `sync-architecture`, `triage-incident`, `relay-handoff`, `relaunch-team`)
 - Canonical Templates: `templates/` (`templates/AGENTS.md`, `templates/global/`, `templates/project_knowledge/`, `templates/team/`, `templates/reports/`, `templates/release_manifest.json`)
-- CI/CD & Ownership: `.github/workflows/` (`ci.yml`, `release.yml`, `sync-dist.yml`), `.github/CODEOWNERS`
+- CI/CD & Ownership: `.github/workflows/` (`ci.yml`, `release.yml`, `sync-dist.yml`, `pr-layer-check.yml`), `.github/CODEOWNERS`
 - Integrity Tests: `tests/test_integrity.py`
 - Automation Scripts: `scripts/check_boundaries.py`, `scripts/compact_memory.py`, `scripts/sync_templates.py`, `scripts/record_obs.py`, `scripts/record_step.py`, `scripts/verify_identity.py`, `scripts/inspect_meta_project.py`, `scripts/manage_reports.py`, `scripts/update_meta_project.py`, `scripts/triage_incident.py`, `scripts/handoff_channel.py`, `scripts/sync_dist_branch.py`, `scripts/dist_battery.py`
 - Harness Hooks: `hooks/` (`dispatch.py`, `install.py`, `hooks/hooks.json`), root `hooks.json` (Antigravity manifest) — see `hooks/README.md`.
