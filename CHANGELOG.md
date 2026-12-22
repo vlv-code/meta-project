@@ -8,6 +8,31 @@
 
 ---
 
+## [1.0.4] - 2026-12-22
+
+### Added / Добавлено
+- **Слои без физического разделения (W11, A55–A58)**: метки `layer` у всех 69 компонентов `templates/release_manifest.json` (core 27 / runtime 31 / adapter 4 / mixed 7); направление adapter ➔ runtime ➔ core locked в `tests/test_layer_boundaries.py` через shared-резолвер `tests/_layer_graph.py` — обе формы импорта, «зубы» аудита (W11.1, A57); 14 существующих запрещённых рёбер записаны в grandfather-список как данные (staleness — RED); физический перенос отложен — слово владельца «пока».
+- **Короткая CI-проверка lanes (A58)**: `.github/workflows/pr-layer-check.yml` — pre-merge check PR-into-dev по семи поверхностям слоей (реестр, манифест, два lock-модуля, резолвер, boundary- и inspection-скрипты): две lock-классов через `python -m unittest` (~10 s вместо полной батареи), zero third-party actions.
+- **Relay — адресация инсталляции и дисциплина одного рабочего дерева (W8, A46/A49)**: очередь handoff адресует инсталляции, а не роли (`--to-actor` на send, `--actor` на read/ack); send-advisory one-task-in-flight; staged-tree battery + `Verified-tree`/`Verified-head` трейлеры + two-one-liner trigger как канон коммита.
+- **Запуск сессий (W10, A53)**: session states, retry-дисциплина, `observed_model`, лимиты hooks.
+- **Определитель ссылок с отпечатками (W7.1, A40)**: `matrix_assemble.py --check/--bind/--rebind` — схема стора 1.1.0 привязывает каждую часть цитаты к sha256 нормализованного фрагмента; FRESH-классификация всех 44 частей.
+- **ID записей наблюдений (W7.2, A42)**: `[OBS-NNNN]` — номер по максимуму живого файла и архивов; `record_obs.py --backfill` (174 строки, OBS-0001..0174, под подтверждением владельца); режим ID-цитат в резолвере.
+- **Якоря цитат (W7.3, A43)**: `SEC-<slug>` для разделов документов, `SYM-<dotted>` для символов кода и тестов; опциональная подсказка `@L<n>` только на якорях; живой стор мигрирован 31/44 частей.
+- **Полное подтверждение ротации журнала (W6, A38)**: слово владельца покрывает всю операцию compact_memory (dry-run ➔ подтверждение ➔ apply).
+
+### Fixed / Исправлено
+- **Compactor — коллизии write-целей (A45)**: планы ротации, чьи write-цели сталкиваются, отклоняются fail-closed.
+- **Hooks — первый packet не элевировает interaction mode (A47)**: дефект mode-order закрыт.
+- **check-boundaries — stale hook (A39)**: `--install-hook` обновляет устаревший dispatcher-marked hook.
+- **Матрица — UTF-8 на пайпах**: cp1252 runner locale больше не превращает кириллицу в UnicodeEncodeError (CI windows leg 2026-12-19); fixture git identity для custom-origin helper + registry-file mirror guard.
+
+### Changed / Изменено
+- **Промпты — точное совпадение (W9, A51)**: сохранённые промпты судятся exact-match вердиктом.
+- **init-отчёт — initiated_by (A48)**: отчёт инициализации записывает вызвавшего оператора.
+- **AGENTS.md meta-map (A58)**: строка CI/CD & Ownership неймет все четыре workflow (добавлен `pr-layer-check.yml`).
+
+---
+
 ## [1.0.3] - 2026-12-19
 
 ### Added / Добавлено
