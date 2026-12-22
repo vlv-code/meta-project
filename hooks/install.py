@@ -17,14 +17,6 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-try:
-    from scripts._common import detect_host_harness
-except ImportError:
-    try:
-        from _common import detect_host_harness
-    except ImportError:
-        detect_host_harness = None
-
 DISPATCH_MARKER = "hooks/dispatch.py"
 ALL_HARNESSES = ["claude-code", "zcode", "cursor", "gemini", "copilot", "codex", "antigravity"]
 # The session-tool guard matcher (hooks/README.md section 3, item 8): the

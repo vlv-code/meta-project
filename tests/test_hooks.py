@@ -1619,9 +1619,11 @@ class TestSessionStartHandoffRelayBanner(HooksTestBase):
 # ---------------------------------------------------------------------------
 # TestSessionStartScriptModeHostDetection (Wave R, verified defect): when the
 # dispatcher is executed AS A SCRIPT (how the plugin runs it), the module-level
-# `from scripts._common import detect_host_harness` fails silently and host
-# detection is lost; a ZCode session driven through the plugin's
-# --harness claude-code then reports Installation=unbound.
+# `from scripts._adapters.harness import detect_host_harness` fails silently
+# and host detection is lost; a ZCode session driven through the plugin's
+# --harness claude-code then reports Installation=unbound. (W12: the import
+# target moved from scripts._common to the adapter; the script-mode resolver
+# path under test is unchanged.)
 # ---------------------------------------------------------------------------
 class TestSessionStartScriptModeHostDetection(HooksTestBase):
     """Part 2: script-mode dispatch must still detect the zcode host."""

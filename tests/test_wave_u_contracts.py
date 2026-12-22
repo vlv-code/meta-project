@@ -1545,27 +1545,38 @@ class TestLaneU7PlanRow(unittest.TestCase):
     def test_the_manifest_declares_every_helper_the_hook_loads(self):
         # Step 227, open item 1: the hook resolves its framework helpers by
         # name, which the import graph of the scripts cannot see. The whole
-        # set is locked, in both directions.
+        # set is locked, in both directions. W12 evolution: the declaration
+        # set is the HARD-companion buckets (requires ∪ lazy_requires — the
+        # loader-resolved _common moved to lazy_requires when the detection
+        # pair left _common and the phantom-edge lock rejected a hard
+        # requires without a static import), and the dotted loader name
+        # (_adapters.harness) is captured and path-converted like the flat
+        # ones — the new resolution site is locked like the old ones.
         manifest = json.loads(_text(MANIFEST))
         by_path = {component["path"]: component for component in manifest["components"]}
-        requires = by_path["hooks/dispatch.py"]["requires"]
+        entry = by_path["hooks/dispatch.py"]
+        declared = set(entry["requires"]) | set(entry.get("lazy_requires") or [])
         loaded = set(
-            re.findall(r'_load_shared\(\s*"([A-Za-z_][A-Za-z0-9_]*)"', _text(HOOK_DISPATCH))
+            re.findall(
+                r'_load_shared\(\s*"([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)"',
+                _text(HOOK_DISPATCH),
+            )
         )
         self.assertTrue(
             {"verify_identity", "handoff_channel", "_report_intake", "record_step"} <= loaded,
             f"the hook no longer loads the four helpers of T7b by name: {sorted(loaded)}",
         )
         for name in sorted(loaded):
+            component_path = "scripts/" + name.replace(".", "/") + ".py"
             self.assertIn(
-                f"scripts/{name}.py",
-                requires,
+                component_path,
+                declared,
                 f"hooks/dispatch.py loads {name} through _load_shared; the manifest must "
-                f"require scripts/{name}.py",
+                f"declare {component_path} in requires/lazy_requires",
             )
-        for required in requires:
+        for required in declared:
             self.assertIn(
-                required, by_path, f"hooks/dispatch.py requires {required}, not a component"
+                required, by_path, f"hooks/dispatch.py declares {required}, not a component"
             )
 
     def test_the_dispatcher_row_reads_the_mode_from_the_assignment_line(self):

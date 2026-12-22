@@ -17,7 +17,10 @@ The direction the owner's reference tree locks (adjudicated 2026-12-21):
 component may import anything, nothing below it may import it, until the
 per-content labels land with the transfers. That is what makes the Q4
 edge (verify_identity ➔ detection content inside `_common`) and the
-`_common` ambiguity part of the measured set instead of invisible.
+`_common` ambiguity part of the measured set instead of invisible. The
+W12 transfer (2026-12-22) resolved the Q4 edge: the detection pair moved
+to `scripts/_adapters/harness.py` and the runtime consumers receive the
+result by injection — no runtime ➔ adapter edge is created.
 
 The grandfather list VIOLATIONS is DATA (option b, Q1 CONFIRMED): every
 direction-breaking edge that exists today is named there with its
@@ -74,8 +77,10 @@ PRIVACY_COMPONENTS = frozenset({"scripts/_privacy.py", "scripts/check_privacy.py
 
 # The adjudicated tally of the manifest labels (routing packet, 2026-12-21:
 # Q6 keeps handoff_channel mixed, the F1 extension is rejected engine-only —
-# core 27 / runtime 31 / adapter 4 / mixed 7 = 69).
-ADJUDICATED_TALLY = {"core": 27, "runtime": 31, "adapter": 4, "mixed": 7}
+# core 27 / runtime 31 / adapter 4 / mixed 7 = 69). The W12 transfer adds
+# scripts/_adapters/harness.py (adapter) — the detection pair moved out of
+# the mixed `_common`: core 27 / runtime 31 / adapter 5 / mixed 7 = 70.
+ADJUDICATED_TALLY = {"core": 27, "runtime": 31, "adapter": 5, "mixed": 7}
 
 # The grandfather list — DATA, staleness RED. TDD: shipped empty; the
 # failure output of the empty run WAS the measured violation inventory;
@@ -97,8 +102,9 @@ VIOLATIONS = [  # (src_path, dst_path, reason)
     (
         "scripts/inspect_meta_project.py",
         "scripts/_common.py",
-        _MIXED_Q7 + "; the aliased P1/P2 (HOST_HARNESS_SIGNATURES + "
-        "detect_host_harness) are register participants of the first transfer",
+        _MIXED_Q7 + "; the W12 transfer moved the aliased P1/P2 detection "
+        "pair to scripts/_adapters/harness.py — the remaining consumption "
+        "is the error-envelope helper",
     ),
     (
         "scripts/inspect_meta_project.py",
@@ -123,10 +129,10 @@ VIOLATIONS = [  # (src_path, dst_path, reason)
     (
         "scripts/verify_identity.py",
         "scripts/_common.py",
-        _MIXED_Q7 + "; Q4 — the mismatch warning consumes "
-        "detect_host_harness (adapter content); resolution deferred to "
-        "the transfer (injection recommended, grandfather is the bounded "
-        "stopgap)",
+        _MIXED_Q7 + "; Q4 resolved at the W12 transfer — the mismatch "
+        "warning consumes the injected environment value, the detection "
+        "pair lives in scripts/_adapters/harness.py; the remaining "
+        "consumption is the validation tables + envelope",
     ),
 ]
 
@@ -249,7 +255,7 @@ class TestLayerLabels(unittest.TestCase):
             ADJUDICATED_TALLY,
             dict(sorted(tally.items())),
             "the label tally moved — a transfer landed or a label changed; "
-            "the adjudicated state is core 27 / runtime 31 / adapter 4 / mixed 7",
+            "the adjudicated state is core 27 / runtime 31 / adapter 5 / mixed 7",
         )
 
 
@@ -610,16 +616,14 @@ DETECTION_NAMES = ("detect_host_harness", "HOST_HARNESS_SIGNATURES")
 # failure output of the empty run WAS the survey of the real tree (the
 # capture of 2026-12-22, C:/tmp/a57_c1_red.txt); filled from it. The
 # transfer SHRINKS this list: each moved consumer leaves the table and
-# the staleness leg of the pin reddens until it does.
+# the staleness leg of the pin reddens until it does. The W12 transfer
+# landed that shrink — 7 entries to 4: the runtime consumers left by
+# injection, install's dead import dropped, the adapter module joined as
+# the single source (its usage = the annotation target + the loop Name;
+# the def line is a definition, not a usage).
 DETECTION_CONSUMERS = {
     "hooks/dispatch.py": ("detect_host_harness",),
-    "hooks/install.py": ("detect_host_harness",),
-    "scripts/_common.py": ("HOST_HARNESS_SIGNATURES",),
-    "scripts/inspect_meta_project.py": (
-        "HOST_HARNESS_SIGNATURES",
-        "detect_host_harness",
-    ),
-    "scripts/verify_identity.py": ("detect_host_harness",),
+    "scripts/_adapters/harness.py": ("HOST_HARNESS_SIGNATURES",),
     "tests/test_inspect_meta_project.py": ("detect_host_harness",),
     "tests/test_verify_identity.py": ("detect_host_harness",),
 }
@@ -694,20 +698,27 @@ class TestDetectionConsumerPin(unittest.TestCase):
                 "shrinks the list:\n" + "\n".join(lines)
             )
 
-    def test_the_survey_finds_the_register_participants(self):
-        """The four detection consumers of the register (verify_identity,
-        inspect_meta_project, the two hooks) must be in the survey — the
-        pin's floor: if the scan itself ever stopped seeing them, the pin
-        above could pass on an empty table."""
-        for path in (
-            "scripts/verify_identity.py",
-            "scripts/inspect_meta_project.py",
-            "hooks/dispatch.py",
-            "hooks/install.py",
-        ):
+    def test_the_survey_finds_the_post_transfer_participants(self):
+        """The pin's floor, re-pointed at the W12 post-transfer surface:
+        the adapter consumer (hooks/dispatch.py — the direct import, the
+        Name use and the loader getattr) and the single source itself
+        (scripts/_adapters/harness.py) must be in the survey — if the scan
+        ever stopped seeing them, the pin above could pass on an empty
+        table. The former register participants (verify_identity,
+        inspect_meta_project, install) left the consumer set BY DESIGN:
+        the runtime files receive the detection result by injection and
+        install's dead import is gone."""
+        expected = {
+            "hooks/dispatch.py": {"detect_host_harness"},
+            "scripts/_adapters/harness.py": {"HOST_HARNESS_SIGNATURES"},
+        }
+        for path, names in expected.items():
             with self.subTest(path=path):
                 self.assertIn(path, self.surveyed)
-                self.assertIn("detect_host_harness", self.surveyed[path])
+                self.assertTrue(
+                    names <= set(self.surveyed[path]),
+                    f"{path}: expected {sorted(names)} in the survey",
+                )
 
 
 if __name__ == "__main__":

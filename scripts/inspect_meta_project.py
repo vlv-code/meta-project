@@ -46,15 +46,9 @@ except ImportError:  # direct script execution: python scripts/inspect_meta_proj
 
 try:  # shared helpers (ADR #22): package-style import (tests: from
     # scripts.inspect_meta_project import ...)
-    from scripts._common import (
-        _error_envelope, HOST_HARNESS_SIGNATURES as _host_harness_signatures,
-        detect_host_harness as _detect_host_harness,
-    )
+    from scripts._common import _error_envelope
 except ImportError:  # direct script execution: python scripts/inspect_meta_project.py
-    from _common import (
-        _error_envelope, HOST_HARNESS_SIGNATURES as _host_harness_signatures,
-        detect_host_harness as _detect_host_harness,
-    )
+    from _common import _error_envelope
 
 try:  # A23 (packet h-2edb46e706fc): the ledger reading REUSES the parsers,
     # never duplicates them - the record_step Assignment parsers and the
@@ -78,13 +72,37 @@ except ImportError:  # direct script execution: python scripts/inspect_meta_proj
         record_step = None
         _row_stamp_re = _row_re = _open_unverified_items = None
 
-# Public names preserved: existing tests and skills import detect_host_harness
-# and the signature table from this module, while the implementation lives in
-# scripts/_common.py (single source of truth, ADR #22 — the stale per-script
-# copies are gone since the Wave J fix). Aliased import + tuple assignment
-# keeps pyflakes clean without a local redefinition.
-detect_host_harness, HOST_HARNESS_SIGNATURES = (
-    _detect_host_harness, _host_harness_signatures,
+# W12 transfer (the Q4 resolution, owner word 2026-12-22): the detection
+# symbols left this module — the implementation lives in the adapter layer
+# (scripts/_adapters/harness.py) and the runtime layer never imports it
+# (the direction lock keeps that honest). The detection RESULT arrives by
+# injection, the approved chain: explicit parameter > module seam >
+# environment META_PROJECT_HOST_HARNESS > None with the loud note at the
+# call site. The former facade re-export is superseded with cause: any
+# resolution path in a runtime file would recreate the forbidden edge.
+DETECTED_HARNESS_SEAM: Optional[str] = None
+"""The adapter-side injection point: an in-process adapter caller may set
+the host harness here once for all calls; the parameter tier wins over it."""
+
+
+def _resolve_detected_harness(detected_harness: Optional[str] = None) -> Optional[str]:
+    """The injection resolution chain — the first non-None tier wins.
+
+    The runtime layer states no detection import and scans no session
+    markers: the environment variable is the cross-process carrier set by
+    the launching side; the loud note for the None outcome lives at the
+    call sites (the CLI stderr note, the report's host_harness_note field).
+    """
+    if detected_harness is not None:
+        return detected_harness
+    if DETECTED_HARNESS_SEAM is not None:
+        return DETECTED_HARNESS_SEAM
+    return os.environ.get("META_PROJECT_HOST_HARNESS") or None
+
+
+_HOST_HARNESS_NOTE = (
+    "host harness unknown: --harness auto found no injected detection — "
+    "run inside a plugin-hook session, or set META_PROJECT_HOST_HARNESS"
 )
 
 
@@ -129,8 +147,6 @@ __all__ = [
     'resolve_installation_matching',
     'inspect_repository',
     'main',
-    'detect_host_harness',
-    'HOST_HARNESS_SIGNATURES',
 ]
 
 def _registry_validation_errors(repo_root: Path) -> List[str]:
@@ -472,16 +488,27 @@ def inspect_repository(
     repo_root: Path,
     target_harness: Optional[str] = None,
     target_installation: Optional[str] = None,
+    detected_harness: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Inspect repository and return structured diagnostic state."""
+    """Inspect repository and return structured diagnostic state.
+
+    ``detected_harness`` — the W12 injection tier: an adapter caller that
+    already resolved the host harness passes it here (the explicit
+    parameter wins the resolution chain); absent, the chain falls through
+    to the module seam and the environment variable.
+    """
     repo_root = repo_root.resolve()
     is_worktree, gitdir = detect_git_worktree(repo_root)
 
-    detected_harness = detect_host_harness()
+    auto_requested = bool(target_harness and target_harness.lower() == "auto")
+    detected_harness = _resolve_detected_harness(detected_harness)
     host_mismatch_warning: Optional[str] = None
+    host_harness_note: Optional[str] = None
 
-    if target_harness and target_harness.lower() == "auto":
+    if auto_requested:
         target_harness = detected_harness
+        if detected_harness is None:
+            host_harness_note = _HOST_HARNESS_NOTE
     elif (
         target_harness
         and detected_harness
@@ -637,6 +664,8 @@ def inspect_repository(
     }
     if host_mismatch_warning:
         runtime_context["host_mismatch_warning"] = host_mismatch_warning
+    if host_harness_note:
+        runtime_context["host_harness_note"] = host_harness_note
 
     divergence_info = detect_cross_harness_divergence(installations, roles)
 
@@ -788,6 +817,8 @@ def format_human_report(report: Dict[str, Any]) -> str:
     runtime_ctx = report.get("runtime_context", {})
     if runtime_ctx.get("host_mismatch_warning"):
         lines.append(f"Host Mismatch:      [WARNING] {runtime_ctx['host_mismatch_warning']}")
+    if runtime_ctx.get("host_harness_note"):
+        lines.append(f"Host Harness:       [NOTE] {runtime_ctx['host_harness_note']}")
 
     lines.extend([
         "",
@@ -1365,7 +1396,9 @@ def main() -> int:
 
     target_harness = args.harness
     if target_harness and target_harness.lower() == "auto":
-        target_harness = detect_host_harness()
+        target_harness = _resolve_detected_harness()
+        if target_harness is None:
+            sys.stderr.write(f"[NOTE] {_HOST_HARNESS_NOTE}\n")
         args.harness = target_harness
 
     # Wave I §6.1: --read-only is an enforced assertion, not a label. The

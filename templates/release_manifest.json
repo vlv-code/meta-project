@@ -14,6 +14,12 @@
       "layer": "mixed"
     },
     {
+      "path": "scripts/_adapters/harness.py",
+      "kind": "script",
+      "requires": [],
+      "layer": "adapter"
+    },
+    {
       "path": "scripts/check_boundaries.py",
       "kind": "script",
       "requires": [
@@ -196,11 +202,14 @@
         "scripts/inspect_meta_project.py",
         "scripts/compact_memory.py",
         "scripts/triage_incident.py",
-        "scripts/_common.py",
         "scripts/verify_identity.py",
         "scripts/handoff_channel.py",
         "scripts/_report_intake.py",
-        "scripts/record_step.py"
+        "scripts/record_step.py",
+        "scripts/_adapters/harness.py"
+      ],
+      "lazy_requires": [
+        "scripts/_common.py"
       ],
       "layer": "adapter"
     },
@@ -209,8 +218,7 @@
       "kind": "script",
       "requires": [
         "hooks/dispatch.py",
-        "scripts/check_boundaries.py",
-        "scripts/_common.py"
+        "scripts/check_boundaries.py"
       ],
       "layer": "adapter"
     },

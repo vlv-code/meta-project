@@ -28,7 +28,6 @@ try:  # shared helpers (ADR #22): package-style import (tests: from
         VALID_HANDOFF_RELAY_POLICIES,
         VALID_VERIFICATION_POLICIES,
         _error_envelope,
-        detect_host_harness,
     )
 except ImportError:  # direct script execution: python scripts/verify_identity.py
     from _common import (
@@ -42,8 +41,20 @@ except ImportError:  # direct script execution: python scripts/verify_identity.p
         VALID_HANDOFF_RELAY_POLICIES,
         VALID_VERIFICATION_POLICIES,
         _error_envelope,
-        detect_host_harness,
     )
+
+def _resolve_detected_harness() -> Optional[str]:
+    """The W12 injection carrier behind the host-mismatch warning.
+
+    The runtime layer never imports the detection adapter and scans no
+    session markers: the launching side carries the host harness across
+    the process boundary in META_PROJECT_HOST_HARNESS (the environment
+    tier of the approved resolution chain — the parameter/seam tiers live
+    with the inspector's library API). None when unset: the mismatch
+    warning stays silent (the disclosed CLI degradation).
+    """
+    return os.environ.get("META_PROJECT_HOST_HARNESS") or None
+
 
 DEFAULT_REGISTRY_REL = Path(".agents/meta-project.json")
 
@@ -763,7 +774,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.actor:
         parts = args.actor.split("::")
         harness_id = parts[1] if len(parts) == 4 else None
-        detected = detect_host_harness()
+        detected = _resolve_detected_harness()
         mismatch_warning: Optional[str] = None
         if detected is not None and harness_id and detected != harness_id:
             mismatch_warning = (
