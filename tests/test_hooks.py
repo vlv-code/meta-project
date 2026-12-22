@@ -4964,7 +4964,7 @@ class TestAntigravityCarrierGuards(HooksTestBase):
         data = self._deny("agentapi new-conversation x", self.UNKNOWN_CONV)
         reason = data["reason"]
         self.assertIn("direct agentapi CLI", reason)
-        self.assertIn("handoff_channel.py push", reason)
+        self.assertIn("relay.py push", reason)
 
 
 # ---------------------------------------------------------------------------

@@ -14,6 +14,17 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+# W13a transfer (P5, packet h-0496d0e7d229, Position B): the harness-config
+# locations and the dispatch marker are inert client data — the core leaf
+# carries them (runtime ➔ core legal) and the scan loop inside
+# evaluate_capability_matrix stays here (inspection behavior, zero
+# degradation on a bare CLI). The P4 table left this module the same wave:
+# scripts/_foreign_rules.py, consumed by the inspector directly.
+try:
+    from scripts._harness_configs import DISPATCH_MARKER, HARNESS_CONFIG_PATHS
+except ImportError:
+    from _harness_configs import DISPATCH_MARKER, HARNESS_CONFIG_PATHS
+
 
 class InspectionState(str, Enum):
     """Canonical repository states for Meta-Project."""
@@ -72,14 +83,6 @@ STATE_DESCRIPTIONS: Dict[str, str] = {
         "Registry schema version is incompatible with current inspector tooling."
     ),
 }
-
-FOREIGN_RULE_FILES: List[str] = [
-    "CLAUDE.md",
-    ".cursorrules",
-    ".cursor/rules",
-    ".windsurfrules",
-    ".copilot-instructions.md",
-]
 
 
 def resolve_installation_matching(
@@ -305,21 +308,17 @@ def evaluate_capability_matrix(
         except Exception:
             pass
 
-    # Detect harness hook adapters installed in repo_root referencing hooks/dispatch.py
-    harness_configs = [
-        ("antigravity", repo_root / ".agents" / "hooks.json"),
-        ("claude-code", repo_root / ".claude" / "settings.json"),
-        ("cursor", repo_root / ".cursor" / "hooks.json"),
-        ("gemini", repo_root / ".gemini" / "settings.json"),
-        ("codex", repo_root / ".codex" / "hooks.json"),
-        ("copilot", repo_root / ".github" / "hooks" / "meta-project.json"),
-    ]
+    # Detect harness hook adapters installed in repo_root referencing the
+    # dispatch marker — the scan loop is inspection behavior and stays here
+    # (Position B, W13a); the config locations + the marker are the core
+    # data leaf (scripts/_harness_configs.py).
     active_harnesses = []
-    for h_name, h_conf in harness_configs:
+    for h_name, rel_path in HARNESS_CONFIG_PATHS:
+        h_conf = repo_root / rel_path
         if h_conf.is_file():
             try:
                 conf_text = h_conf.read_text(encoding="utf-8")
-                if "hooks/dispatch.py" in conf_text:
+                if DISPATCH_MARKER in conf_text:
                     active_harnesses.append(h_name)
             except Exception:
                 pass

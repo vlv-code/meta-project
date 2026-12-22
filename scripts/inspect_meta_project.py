@@ -111,7 +111,6 @@ try:
         CapabilityStatus,
         InspectionState,
         CANONICAL_ACTIONS,
-        FOREIGN_RULE_FILES,
         STATE_DESCRIPTIONS,
         SUPPORTED_SCHEMA_VERSIONS,
         classify_repository_state,
@@ -124,7 +123,6 @@ except ImportError:
         CapabilityStatus,
         InspectionState,
         CANONICAL_ACTIONS,
-        FOREIGN_RULE_FILES,
         STATE_DESCRIPTIONS,
         SUPPORTED_SCHEMA_VERSIONS,
         classify_repository_state,
@@ -132,6 +130,15 @@ except ImportError:
         find_latest_init_report,
         resolve_installation_matching,
     )
+
+# W13a transfer (P4, packet h-0496d0e7d229, Position B): the vendor rule
+# filenames are inert client data — the core leaf carries them (the D5
+# precedent) and the ladder's first rung keeps measuring on a bare CLI.
+# The re-export survives: the name stays in this namespace and __all__.
+try:
+    from scripts._foreign_rules import FOREIGN_RULE_FILES
+except ImportError:
+    from _foreign_rules import FOREIGN_RULE_FILES
 
 
 __all__ = [

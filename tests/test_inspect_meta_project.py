@@ -2747,5 +2747,150 @@ class TestLedgerDigestModes(unittest.TestCase):
         self.assertIn("lines ", out)
 
 
+class TestW13aCoreLeafContracts(unittest.TestCase):
+    """The W13a transfer contracts (packet h-0496d0e7d229, the Position B
+    ruling of 2026-12-22).
+
+    RED-first: the two core data leaves do not exist yet, the classifier
+    still defines the P4 constant, and the manifest pins carry the
+    pre-transfer state. The zero-degradation test is the discriminator
+    between the ruled Position B (inert data in core leaves, the scan loop
+    stays runtime) and the scoping's Position A (adapter + injection, the
+    hooks capability degrading to UNTESTED on a bare CLI): through
+    inspect_repository with NO detection injection anywhere, a repo with an
+    installed harness adapter must yield a MEASURED hooks capability.
+    """
+
+    def test_foreign_rules_leaf_holds_the_table_verbatim(self):
+        from scripts import _foreign_rules
+
+        self.assertEqual(
+            _foreign_rules.FOREIGN_RULE_FILES,
+            [
+                "CLAUDE.md",
+                ".cursorrules",
+                ".cursor/rules",
+                ".windsurfrules",
+                ".copilot-instructions.md",
+            ],
+            "the P4 table moved verbatim — names AND order",
+        )
+
+    def test_harness_configs_leaf_holds_the_pairs_and_marker(self):
+        from scripts import _harness_configs
+
+        self.assertEqual(_harness_configs.DISPATCH_MARKER, "hooks/dispatch.py")
+        self.assertEqual(
+            _harness_configs.HARNESS_CONFIG_PATHS,
+            [
+                ("antigravity", ".agents/hooks.json"),
+                ("claude-code", ".claude/settings.json"),
+                ("cursor", ".cursor/hooks.json"),
+                ("gemini", ".gemini/settings.json"),
+                ("codex", ".codex/hooks.json"),
+                ("copilot", ".github/hooks/meta-project.json"),
+            ],
+            "the six P5 pairs moved verbatim — repo-root-relative",
+        )
+
+    def test_the_classifier_no_longer_defines_the_p4_constant(self):
+        from scripts import _inspect_classifier
+
+        self.assertFalse(
+            hasattr(_inspect_classifier, "FOREIGN_RULE_FILES"),
+            "the P4 constant lives in scripts/_foreign_rules.py (register "
+            "row 71) — the classifier must not keep a second source",
+        )
+
+    def test_the_inspector_re_exports_the_leaf_table(self):
+        from scripts import _foreign_rules, inspect_meta_project
+
+        self.assertIs(
+            inspect_meta_project.FOREIGN_RULE_FILES,
+            _foreign_rules.FOREIGN_RULE_FILES,
+            "the re-export must be the leaf object (zero regression for "
+            "the __all__ consumers)",
+        )
+        self.assertIn("FOREIGN_RULE_FILES", inspect_meta_project.__all__)
+
+    def test_the_capability_matrix_consumes_the_core_leaf(self):
+        source = (REPO_ROOT / "scripts" / "_inspect_classifier.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("HARNESS_CONFIG_PATHS", source)
+        self.assertIn("DISPATCH_MARKER", source)
+        self.assertNotIn(
+            "hooks/dispatch.py",
+            source,
+            "the marker literal moved to the leaf — the runtime loop "
+            "consumes DISPATCH_MARKER, it does not carry its own copy "
+            "(the comment text must name the marker, not spell it)",
+        )
+
+    def test_no_runtime_to_adapter_edge_introduced(self):
+        """The P4 adversarial leg, named locally: neither rewired runtime
+        module may grow an adapter import. The direction lock
+        (test_layer_boundaries.TestDirectionLock) owns the graph-level
+        contract; this guard points a regression at the two files."""
+        import ast
+
+        for path in (
+            "scripts/inspect_meta_project.py",
+            "scripts/_inspect_classifier.py",
+        ):
+            tree = ast.parse((REPO_ROOT / path).read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    self.assertFalse(
+                        node.module.startswith(
+                            ("scripts._adapters", "_adapters")
+                        ),
+                        f"{path} imports the adapter layer: {node.module}",
+                    )
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        self.assertFalse(
+                            alias.name.startswith(
+                                ("scripts._adapters", "_adapters")
+                            ),
+                            f"{path} imports the adapter layer: {alias.name}",
+                        )
+
+    def test_bare_cli_measures_active_harnesses_no_injection(self):
+        """THE zero-degradation discriminator (Position B vs Position A):
+        through the full inspect path with no detection injection — no
+        parameter, no seam, no environment — an installed harness adapter
+        yields a MEASURED hooks capability. Position A's injection chain
+        would answer None here and degrade the capability to untested."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cursor_dir = root / ".cursor"
+            cursor_dir.mkdir()
+            (cursor_dir / "hooks.json").write_text(
+                json.dumps(
+                    {
+                        "hooks": {
+                            "preToolUse": [
+                                {
+                                    "command": "python hooks/dispatch.py --harness cursor"
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            report = inspect_repository(root)
+            hooks_cap = report["capabilities"]["hooks"]
+            self.assertNotEqual(
+                hooks_cap["status"],
+                "untested",
+                "a bare CLI must never degrade the measured hooks "
+                "capability (the Position A failure mode)",
+            )
+            self.assertEqual(hooks_cap["status"], "available")
+            self.assertIn("cursor", hooks_cap["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()

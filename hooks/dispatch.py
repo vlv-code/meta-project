@@ -2525,7 +2525,7 @@ def _agentapi_guard_denies(repo_root: Path, payload: Any, cmd_str: str) -> Optio
             "no manage report launch section records this conversation id, so direct agentapi "
             "CLI calls (new-conversation, send-message) from unrecorded chats are denied fail closed "
             "as the intake dispatcher's monopoly. Initial bootstrap uses python "
-            "scripts/handoff_channel.py push; role chats store packets with python "
+            "scripts/_adapters/relay.py push; role chats store packets with python "
             "scripts/handoff_channel.py send for the dispatcher to push."
         )
 
