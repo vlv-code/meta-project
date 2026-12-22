@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0.0",
   "kind": "red_zone_sanction",
-  "base_sha": "e0285d40da98c20c3f8ed26ab2f136bb91f58065",
+  "base_sha": "7a9bda4cc4d1b2b3b8e7a51789eb421a50058dc4",
   "authorized_by": "vlv-code",
   "paths": [
-    ".github/red-zone-sanction.json",
-    "scripts/check_boundaries.py"
+    ".github/workflows/pr-layer-check.yml",
+    ".github/red-zone-sanction.json"
   ],
-  "reason": "Assignment 41 - the W7 compaction push (owner word 2026-12-20, push now, with the compaction apply confirmed under the fingerprint sha256:a1091d1ae7fb07fe). The push carries seven commits over base e0285d4; its Red Zone content is scripts/check_boundaries.py in 492df37 (the A39 hook-installer refresh, owner-confirmed 2026-12-20 with the scope install_git_hook and its docstring, Guardian acceptance Step 536) and this sanction file itself. The prior sanction was bound to base 25e2c54 (Assignment 32); a sanction expires with its bound revision, so this entry re-issues it bound to the push's own base per the trusted-base rule, precedent ac58548."
+  "reason": "Assignment 58 - the W11 wave close, fix leg under ruling (a) (packet h-9f531403df67, replying to the red report h-426856b95e9d): the CI run 50951893683 on the dev push of 7a9bda4 failed at the trusted-base gate - the range carried .github/workflows/pr-layer-check.yml (the short PR-to-dev check for the layering lane, commit 7a9bda4, the 2026-12-22 auditor review line 69) and that push carried no CI-visible sanction. The owner's word «Делай» (2026-12-22), answering the pending-words list whose item (2) explicitly flagged the .github/workflows change, sanctioned the Red-Zone CI change plus the merge and the push; this file records that same confirmation for CI's eyes - it adds no new Red decision, and its push completes the sanctioned close. Bound to the fix leg's push base 7a9bda4 per the trusted-base rule (a sanction expires with its bound revision; precedent ac58548, 0b15a03). Packet lineage: h-20e039dded92 -> h-426856b95e9d -> h-9f531403df67."
 }
