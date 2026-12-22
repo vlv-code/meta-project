@@ -943,22 +943,122 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: stage A exactly (14 files), battery, commit; stage B exactly (15 files), battery, commit; fence zero Red; close this step; report
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 12:39] **Assignment 61:** Assignment 61: W12 wave-close on the owner word «делай» 2026-12-22 - the tail sweep, the FF merge w12-detection -> dev, the pushes, the CI + sync-dist watch
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 12:39] **Assignment 61:** Assignment 61: W12 wave-close on the owner word «делай» 2026-12-22 - the tail sweep, the FF merge w12-detection -> dev, the pushes, the CI + sync-dist watch
   - plan: n/a
   - mode: route
-  - status: open — 0 of 2 tasks closed
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 12:39] Step 702: Routing: W12 wave-close (tail sweep + merge + push + CI watch) to the GitHub Steward
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 12:39] Step 702: Routing: W12 wave-close (tail sweep + merge + push + CI watch) to the GitHub Steward
   - goal: the Steward sweeps the riding rows into a tail commit, fast-forward merges w12-detection into dev, pushes dev + the branch ref, and watches CI + sync-dist to conclusion - the wave lands on dev
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: verify the close report (sweep SHA, merge, pushes, run ids, main), close Step 702 + Assignment 61, report the wave closed to the owner
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 12:40] Step 703: A61 W12 wave-close - the tail sweep of the riding rows (the A60 close rows + OBS-0182), the FF merge w12-detection to dev, both plain pushes, the CI + sync-dist watch to conclusion; owner word «делай» 2026-12-22; NO release NO tag (v1.0.4 stands)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 12:40] Step 703: A61 W12 wave-close - the tail sweep of the riding rows (the A60 close rows + OBS-0182), the FF merge w12-detection to dev, both plain pushes, the CI + sync-dist watch to conclusion; owner word «делай» 2026-12-22; NO release NO tag (v1.0.4 stands)
   - goal: close the W12 wave on origin per routing h-11255e2bd394: sweep the 4 riding rows, land dev at the wave tip, push dev + w12-detection, watch the triggered runs green, report main before/after
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: open, sweep, battery, commit, fence, merge, pushes, close this step, CI watch, report; executor: this step (steward)
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:08] **Assignment 62:** W13: the horizon lane - P4/P5 transfers + mixed dissolution (7 components) + declaration-lock parity (owner word «ну, давай делать всё» 2026-12-22)
+  - plan: n/a
+  - mode: route
+  - status: closed — 13 of 13 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:08] Step 704: Routing: W13 lane-wide scoping (8 items) to the Dev Lead
+  - goal: Dev-lead measures the current state of all 8 horizon items - P4 (FOREIGN_RULE_FILES), P5 (harness-configs block), _inspect_classifier dissolution, _common dissolution, sync_templates adjudication, handoff_channel carrier split, doc pairs (38/40/65), declaration-lock parity - and proposes a cut plan with adjudication points and a wave-split recommendation. READ-ONLY: no edits, no commits, ledger held by the dispatcher
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the scoping report: adjudicate the points, decide the wave structure, route the implementation to the dev-lead; then acceptance (Guardian), commit (Steward), wave-close (Steward)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:22] Step 705: W13a adjudication + implementation routing to Dev Lead (P4/P5 core leaves, classifier to runtime, parity flip)
+  - goal: Adjudicate the W13a items (P4 core leaf _foreign_rules.py; P5 core leaf _harness_configs.py with the scan loop staying runtime; classifier mixed->runtime; parity flip include_load_shared=True) and route the W13a implementation wave to the dev-lead under TDD; W13b (_common wholesale core, sync_templates runtime, docs 38/40/65) and W13c (handoff_channel fork) queued
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead implements W13a RED-to-GREEN uncommitted (the Steward commits after Guardian acceptance) -> route acceptance -> route commit -> adjudicate and route W13b; the W13c fork awaits the owner word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:41] Step 706: Route the W13a acceptance (independent reproduction) to the Quality Guardian
+  - goal: The Guardian independently reproduces and verifies the W13a implementation (P4/P5 core leaves, classifier dissolution, parity flip, the tally/grandfather/drift pins, the Position-B discriminator, battery 2125/418, the supporting gates) READ-ONLY; verdict PASS/FAIL + NOTES
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the verdict: if PASS route the commit leg to the Steward; if FAIL or NOTES route the rework to the dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:53] Step 707: Route the W13a commit leg to the GitHub Steward
+  - goal: The Steward stages exactly the 11 W13a files (2 NEW + 9 MODIFIED, no riding rows), runs the staged-tree battery (expect 2125/418 0F/0E Skipped 11 rc 0), commits on w13-dissolution with Verified-tree/Verified-head trailers, fence zero-Red, NO merge/push (the wave-close waits for the lane end + the owner word)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the commit report: verify the sha/numstat/battery/fence/trailers, close 707, adjudicate and route W13b; the wave-close awaits the lane end (W13c) + the owner word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 15:54] Step 708: A62 W13a commit leg - one commit of the 11 wave files on w13-dissolution (the P4/P5 data move to the core leaves, the classifier dissolution, the declaration-lock parity flip), staged-tree battery 2125/418, fence zero Red; NO merge NO push NO tag (the wave close waits for the lane end); owner word «ну, давай делать всё» 2026-12-22 under the Guardian PASS-with-NOTES h-3ca856efba7d
+  - goal: commit the W13a wave per routing h-5cbee6c856f9: stage exactly the 11 files (explicit paths), staged-tree battery green, one commit with the N1/N2-corrected labels and the Verified-tree/head trailers, fence the range zero Red
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, stage 11, battery, trigger, commit, fence, close this step, report; executor: this step (steward)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 16:03] Step 709: Route the W13b implementation wave to the Dev Lead (_common wholesale core, sync_templates runtime, docs 38/40/65 runtime relabels)
+  - goal: Apply the W13b relabels under TDD: _common wholesale->core (D5 mismatch accepted, 12 grandfather stale), sync_templates->runtime (pin-only), docs 38/65->runtime (policy content), doc 40->(b) relabel runtime (procedural skill reference, carrier section flagged, NOT split); targets tally {30,36,5,1}=72, grandfather 13->1; no import rewires; edits uncommitted for the Steward
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead implements W13b RED-to-GREEN -> route acceptance (Guardian) -> route commit (Steward); W13c (handoff_channel fork) awaits the owner word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 16:14] Step 710: Route the W13b acceptance (independent reproduction) to the Quality Guardian
+  - goal: The Guardian independently reproduces and verifies the W13b label-only dissolution (the manifest relabels, the pins {30,36,5,1} + grandfather 1 + _MIXED_Q7 retired, the register rows, doc-40 ruling (b), battery 2125/418 zero delta, the gates, the tree state) READ-ONLY; verdict PASS/FAIL/NOTES
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the verdict: if PASS route the commit leg to the Steward; if FAIL or NOTES route the rework to the dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 16:22] Step 711: Route the W13b commit leg to the GitHub Steward
+  - goal: The Steward stages exactly the 4 W13b wave files (manifest, layering.md, test_layer_boundaries.py, weak_spots.md — the riding unstaged), runs the staged-tree battery (2125/418 Skipped 11 rc 0, ZERO delta label-only), commits once on w13-dissolution with Verified-tree/Verified-head trailers, fence d592c97..new-tip zero Red, NO merge/push (the wave-close awaits the lane end + the owner word)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the commit report: verify the sha/numstat/battery/fence/trailers, close 711, then present the W13c fork (handoff_channel CLI-split vs subprocess vs router) + the section-6 questions to the owner for the decision
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 16:23] Step 712: A62 W13b commit leg - one label-only commit of the 4 wave files on w13-dissolution (the remaining mixed labels dissolve: _common to core, sync_templates + the docs to runtime; the pins re-tally), staged-tree battery 2125/418 zero-delta, fence zero Red; NO merge NO push NO tag (the wave close waits for the lane end); owner word «ну, давай делать всё» 2026-12-22 under the Guardian PASS clean h-9b3ef5c2efea
+  - goal: commit the W13b label-only wave per routing h-e2770d3bdfbf: stage exactly the 4 files (explicit paths, no new/deleted/renamed), staged-tree battery green with the zero count delta, one commit with the prepared message + the Verified-tree/head trailers, fence the range zero Red
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, stage 4, battery, trigger, commit, fence, close this step, report; executor: this step (steward)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 16:47] Step 713: Route the W13c implementation wave to the Dev Lead ((a) CLI surface split - the last mixed dissolution)
+  - goal: Implement the handoff_channel carrier split via the owner's (a) CLI-surface-split decision: carrier subcommands (push/conv-*/serve) to scripts/_adapters/relay.py (adapter); handoff_channel.py remains the engine (runtime); Step-0 plan-confirm + matrix-tension investigation (the AGENTS section-5 re-point vs the fingerprint anchors) BEFORE any cut, STOP on blocker; targets tally {30,37,6,0}=73, grandfather 1, mixed 0
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the report: if STOPPED (matrix tension or surgery), adjudicate or surface to the owner; if implemented, route the acceptance (Guardian) then the commit (Steward); then the W13 wave-close (merge + push) on the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 17:43] Step 714: Route W13c acceptance to Guardian
+  - goal: Independent verification of the W13c carrier split: battery 2135/422 0F/0E, matrix FRESH=44 MOVED=0, pins tally {30,37,6,0}=73 grandfather 1 drift 73 mixed 0, dispatch dynamic-loader edges survive, declaration lock GREEN, the 9 deviations + the scripted re-fingerprint (blocks.json 1dd199ed->bfdf7597) legitimate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On verdict: route the commit to Steward (A48, staged-tree battery per W8.1); then W13 wave-close on the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 17:56] Step 715: Route W13c commit to Steward
+  - goal: Steward commits the W13c carrier split: exactly 29 wave files (26 M + 3 NEW scripts/_adapters/relay.py + tests/_relay_fixtures.py + tests/test_relay_adapter.py), riding rows unstaged (tasks.md + 2 profiles), A48 staged-tree battery per W8.1, measured labels (N1-N3: 1748/2170 lines, 10 pyflakes files, 29 boundary-diff), Verified-tree/head trailers, fence zero-Red, NO merge/push/tag
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On commit report: verify (fence, staged-tree battery, labels); then W13 wave-close (tail sweep riding + FF merge w13-dissolution->dev + push + CI/sync-dist watch + ls-remote) on the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 17:58] Step 716: A62 W13c commit leg - one commit of the 29 wave files on w13-dissolution (the CLI-surface split: the handoff carrier moves to scripts/_adapters/relay.py, the LAST mixed dissolution - the mixed set goes to zero), staged-tree battery 2135/422, fence zero Red; NO merge NO push NO tag (the W13 wave-close awaits the owner's separate word); owner word «ну, давай делать всё» 2026-12-22 under the Guardian PASS-with-NOTES h-693316d0b44c
+  - goal: commit the W13c wave per routing h-5e1c67e8aef6: stage exactly the 29 wave files (explicit paths, the 3 riding never staged), staged-tree battery green with the Skipped-11 staged derivation, one commit citing the MEASURED labels (N1-N3), the Verified-tree/head trailers, fence the range zero Red
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, stage 29, battery, trigger, commit, fence, close this step, report; executor: this step (steward)
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 21:33] **Assignment 63:** W13 wave-close on the owner word «пушь» 2026-12-22 - the tail sweep, the FF merge w13-dissolution -> dev, the pushes, the CI + sync-dist watch
+  - plan: n/a
+  - mode: route
+  - status: open — 0 of 2 tasks closed
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 21:33] Step 717: Route the W13 wave-close to the Steward
+  - goal: The Steward executes the W13 wave-close: tail sweep (commit the riding rows tasks.md + 2 profiles as a docs(knowledge) commit on w13-dissolution), FF merge w13-dissolution -> dev, push dev -> origin/dev + CI/sync-dist watch -> main, ls-remote canonical refs; NO force/rewrite/stash/reset/checkout
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the close report: verify (sweep SHA, merge, pushes, CI run ids, main ref), close this step + Assignment 63, report the wave closed to the owner
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 21:35] Step 718: A63 W13 wave-close - the tail sweep of the 3 riding rows on w13-dissolution (the A62 close rows + the A63 ledger), the FF merge w13-dissolution to dev, the pushes under the owner word «пушь» 2026-12-22, the CI + sync-dist watch to success; NO force NO history rewrite NO destructive commands
+  - goal: close the W13 wave on origin per routing h-38c176fef32e: sweep the 3 riding rows, land dev at the wave tip (FF only), push dev, sync main via sync-dist, watch both runs green, confirm the refs by ls-remote
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, sweep, battery, commit, fence the wave range, FF merge, push, watch, ls-remote, close this step, report; executor: this step (steward)
 
 
 
