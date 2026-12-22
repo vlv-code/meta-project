@@ -3,10 +3,13 @@
 Every component of `templates/release_manifest.json` carries a `layer`
 label — `core` / `runtime` / `adapter`, plus the interim `mixed` for the
 components whose content spans layers (Q6/Q7 of the routing packet:
-`_common`, `_inspect_classifier`, `sync_templates`, `handoff_channel`,
-the system-prompt pair, `session-launch`). The field is additive, an
-absent label passes for old manifests, and the schema_version stays
-( W8.5 precedent, Q3).
+`_common`, `sync_templates`, `handoff_channel`, the system-prompt pair,
+`session-launch`; `_inspect_classifier` joined at W11 and dissolved to
+runtime at the W13a transfer, 2026-12-22 — its two inert data blocks
+moved to the core leaves `scripts/_foreign_rules.py` and
+`scripts/_harness_configs.py`, Position B: zero degradation). The field
+is additive, an absent label passes for old manifests, and the
+schema_version stays ( W8.5 precedent, Q3).
 
 The direction the owner's reference tree locks (adjudicated 2026-12-21):
 
@@ -80,13 +83,22 @@ PRIVACY_COMPONENTS = frozenset({"scripts/_privacy.py", "scripts/check_privacy.py
 # core 27 / runtime 31 / adapter 4 / mixed 7 = 69). The W12 transfer adds
 # scripts/_adapters/harness.py (adapter) — the detection pair moved out of
 # the mixed `_common`: core 27 / runtime 31 / adapter 5 / mixed 7 = 70.
-ADJUDICATED_TALLY = {"core": 27, "runtime": 31, "adapter": 5, "mixed": 7}
+# The W13a transfer (2026-12-22) adds the two core data leaves
+# (scripts/_foreign_rules.py, scripts/_harness_configs.py — the P4/P5
+# blocks out of the classifier) and dissolves the classifier mixed ➔
+# runtime: core 29 / runtime 32 / adapter 5 / mixed 6 = 72.
+ADJUDICATED_TALLY = {"core": 29, "runtime": 32, "adapter": 5, "mixed": 6}
 
 # The grandfather list — DATA, staleness RED. TDD: shipped empty; the
 # failure output of the empty run WAS the measured violation inventory;
 # filled from that capture (2026-12-21, the clean RED of this wave —
 # 14 edges over 21 component sources / 54 edges scanned). Every entry
 # names its reason; the list shrinks at every transfer (staleness RED).
+# The W13a transfer shrank it to 13 (24 component sources / 56 edges
+# scanned): the `inspect ➔ _inspect_classifier` entry went stale — the
+# classifier dissolved to runtime, runtime ➔ runtime is legal — and the
+# two new runtime ➔ core edges (inspect ➔ _foreign_rules, classifier ➔
+# _harness_configs) are legal on arrival.
 _MIXED_Q7 = (
     "_common keeps the interim mixed label (Q7) — its core mechanics "
     "(envelope, clock, lock, scenario tables) are consumed from below; "
@@ -105,13 +117,6 @@ VIOLATIONS = [  # (src_path, dst_path, reason)
         _MIXED_Q7 + "; the W12 transfer moved the aliased P1/P2 detection "
         "pair to scripts/_adapters/harness.py — the remaining consumption "
         "is the error-envelope helper",
-    ),
-    (
-        "scripts/inspect_meta_project.py",
-        "scripts/_inspect_classifier.py",
-        "the classifier keeps the interim mixed label (runtime ladder + "
-        "the P4/P5 adapter content); the inspector consumes the ladder; "
-        "per-content labels land at the P4/P5 cut (Q5: a later cut)",
     ),
     ("scripts/manage_reports.py", "scripts/_common.py", _MIXED_Q7),
     ("scripts/record_obs.py", "scripts/_common.py", _MIXED_Q7),
@@ -255,7 +260,7 @@ class TestLayerLabels(unittest.TestCase):
             ADJUDICATED_TALLY,
             dict(sorted(tally.items())),
             "the label tally moved — a transfer landed or a label changed; "
-            "the adjudicated state is core 27 / runtime 31 / adapter 5 / mixed 7",
+            "the adjudicated state is core 29 / runtime 32 / adapter 5 / mixed 6",
         )
 
 

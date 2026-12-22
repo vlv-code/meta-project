@@ -39,10 +39,24 @@
       "layer": "runtime"
     },
     {
-      "path": "scripts/_inspect_classifier.py",
+      "path": "scripts/_foreign_rules.py",
       "kind": "script",
       "requires": [],
-      "layer": "mixed"
+      "layer": "core"
+    },
+    {
+      "path": "scripts/_harness_configs.py",
+      "kind": "script",
+      "requires": [],
+      "layer": "core"
+    },
+    {
+      "path": "scripts/_inspect_classifier.py",
+      "kind": "script",
+      "requires": [
+        "scripts/_harness_configs.py"
+      ],
+      "layer": "runtime"
     },
     {
       "path": "scripts/inspect_meta_project.py",
@@ -50,7 +64,8 @@
       "requires": [
         "scripts/_inspect_classifier.py",
         "scripts/verify_identity.py",
-        "scripts/_common.py"
+        "scripts/_common.py",
+        "scripts/_foreign_rules.py"
       ],
       "optional_requires": [
         "scripts/record_step.py",

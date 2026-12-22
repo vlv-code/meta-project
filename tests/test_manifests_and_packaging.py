@@ -870,13 +870,18 @@ def _import_edges(
     sees it — that is the class the packet asked the lock to gain
     (h-f33867db1673, WS3).
 
-    The declaration lock keeps its STATIC-ONLY scope through the shared
-    helper (``include_load_shared=False``): the dynamic ``_load_shared``
-    edges stay out of the declaration question — a separate parity
-    question, not an audit finding (A57 scope).
+    The declaration lock kept a STATIC-ONLY scope through the shared
+    helper (``include_load_shared=False``) under the A57 scope. The W13a
+    parity flip (2026-12-22, Assignment 62, packet h-0496d0e7d229)
+    switches it to ``True``: the dynamic ``_load_shared`` edges join the
+    declaration question. Measured before the flip: +5 unique dynamic
+    edges, ALL ``dispatch ➔ {_common, _report_intake, handoff_channel,
+    record_step, verify_identity}``, all declared — green on arrival;
+    the union (``requires ∪ lazy_requires ∪ optional_requires``) covers
+    them per the ruling (the strictness variant was NOT taken).
     """
     return _layer_graph.import_edges(
-        requirer, source, by_path, include_load_shared=False
+        requirer, source, by_path, include_load_shared=True
     )
 
 
@@ -1008,6 +1013,51 @@ class TestImporterEdgeLockForms(unittest.TestCase):
         )
         self.assertEqual(
             {("hooks/dispatch.py", "scripts/_adapters/harness.py")}, edges
+        )
+
+
+class TestW13aManifestEntries(unittest.TestCase):
+    """The W13a manifest contract (packet h-0496d0e7d229): the two core
+    data leaves exist as components (kind script, layer core, requires
+    []), the classifier dissolved mixed ➔ runtime declaring its
+    harness-configs companion, and the inspector declares the
+    foreign-rules companion. RED-first: the manifest still carries the
+    pre-transfer state."""
+
+    @classmethod
+    def setUpClass(cls):
+        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        cls.components = {
+            str(c.get("path", "")): c for c in data.get("components", [])
+        }
+
+    def test_the_two_core_leaves_exist(self):
+        for path in (
+            "scripts/_foreign_rules.py",
+            "scripts/_harness_configs.py",
+        ):
+            with self.subTest(path=path):
+                entry = self.components.get(path)
+                self.assertIsNotNone(
+                    entry, "the W13a core leaf is missing from the manifest"
+                )
+                self.assertEqual(entry.get("kind"), "script")
+                self.assertEqual(entry.get("layer"), "core")
+                self.assertEqual(entry.get("requires"), [])
+
+    def test_the_classifier_dissolved_to_runtime_with_its_companion(self):
+        entry = self.components["scripts/_inspect_classifier.py"]
+        self.assertEqual(entry.get("layer"), "runtime")
+        self.assertIn(
+            "scripts/_harness_configs.py", entry.get("requires") or [],
+            "the scan loop consumes the core leaf — the hard edge is declared",
+        )
+
+    def test_the_inspector_declares_the_foreign_rules_leaf(self):
+        entry = self.components["scripts/inspect_meta_project.py"]
+        self.assertIn(
+            "scripts/_foreign_rules.py", entry.get("requires") or [],
+            "the ladder's first rung consumes the core leaf — declared",
         )
 
 
