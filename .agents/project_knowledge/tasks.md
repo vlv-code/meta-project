@@ -1142,10 +1142,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: the merge awaits the owner separate word (the FF topology discussion covers the W14+W15 chain); the report_path residual owner decision (sanitize vs accept, non-blocking); the OBS-0187 tension to the matrix owner (wave-close backlog)
   - next: On the Steward α.3 commit report: verify firsthand, route the wave-close prep to the dev-lead; then the docs commit + the wave-close report to the owner
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] **Assignment 66:** Post-W15 owner-approved queue (word 2026-12-23): push dev (FF w15-layering, 'da'); report_path sanitize; OBS-0187 to the matrix owner; W15 phase 2 (separate packages); Wave U tail; Wave S session deps; W8.3 roster vector; CRLF writers; hooks/install.py consolidation; memory advisory apply (confirmation-gated); weak_spots:10 harness-knowledge split
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] **Assignment 66:** Post-W15 owner-approved queue (word 2026-12-23): push dev (FF w15-layering, 'da'); report_path sanitize; OBS-0187 to the matrix owner; W15 phase 2 (separate packages); Wave U tail; Wave S session deps; W8.3 roster vector; CRLF writers; hooks/install.py consolidation; memory advisory apply (confirmation-gated); weak_spots:10 harness-knowledge split
   - plan: n/a
   - mode: route
-  - status: open — 3 of 4 tasks closed
+  - status: closed — 4 of 4 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] Step 731: Route the push dev sequence to Steward (ledger-tail commit -> FF dev -> push origin dev; STOP before main/tag)
   - goal: Owner word 'da' on 'push dev?' - land the W15 wave on origin/dev: the Steward commits the ledger tail on w15-layering (staged full battery), FF-updates the dev ref (fetch-ref, no checkout of the shared tree), pushes origin dev, verifies ls-remote; main/release/tag stay unapproved
   - decided: n/a
@@ -1164,12 +1164,23 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On the dev-lead GREEN: my firsthand verification -> the Guardian acceptance -> the Steward commit; the --bind staleness ruling (3 sites :983/:1538/:1838 + the OBS-0187 count fix) stays queued behind Leg 3
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 19:01] Step 734: Route the --bind staleness ruling leg (the GONE_REMEDY re-point to --re-fingerprint) to dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 19:01] Step 734: Route the --bind staleness ruling leg (the GONE_REMEDY re-point to --re-fingerprint) to dev-lead
   - goal: The queued ruling (h-caa20d479e96 Ruling 5 + the draft): RE-POINT the GONE_REMEDY review path to the sanctioned one-step GONE writer --re-fingerprint (the architecture's own class-to-writer symmetry at architecture.md:26); the edit surface = 5 items (the prose + the THREE committed remedy assertions per the Guardian's NOTE-2 + the Leg-2 pin test's --bind positive + the OBS-0187 count fix two-to-three + the architecture.md verify); TDD RED-first; branch off the post-Leg-3 tip 94edfba; the tree is clean; A48
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: On the dev-lead GREEN: my firsthand verification -> the Guardian acceptance -> the Steward commit; then the A66 wave-close (the legs batch for the future push wave on the owner's word) + the compaction plan re-run
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] **Assignment 67:** Post-A66 owner-approved queue (word 'delай' 2026-12-23): the push wave (FF dev to the w16-backlog tip + push origin dev); the compaction apply (fingerprint faa80b7cf9b81741, expect-guarded); the in-order backlog (CRLF writers + hooks/install.py consolidation first, then the W15 phase 2 scoping, then the rest by size)
+  - plan: n/a
+  - mode: route
+  - status: open — 0 of 1 tasks closed
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] Step 735: Route the push wave to Steward (the A66 tail commit -> FF dev -> push origin dev; NO main/tag)
+  - goal: The owner word 'delай' on the wave-close block: land the w16-backlog chain (88bd221 + 94edfba + 4ae2d08 + the A66 wave-close tail) on origin/dev via FF (fetch-ref, no-force) - the mechanism as the 8dadd83 push; the standing sync-dist/CI workflows will trigger (the main mirror advance is the declared automation, flagged to the owner); main/tags/releases stay unapproved
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Steward report: verify firsthand (tail hash, battery, ls-remote, porcelain); then the compaction apply (expect-fingerprint faa80b7cf9b81741 + the targeted docs verification); then the in-order scoping leg
 
 
 
