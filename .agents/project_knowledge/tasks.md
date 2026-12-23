@@ -1060,10 +1060,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: open, sweep, battery, commit, fence the wave range, FF merge, push, watch, ls-remote, close this step, report; executor: this step (steward)
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 09:48] **Assignment 64:** W14: the layering §7 open-item resolutions - Q10 manifest area field + the matrix-assembler --re-fingerprint mode + its inclusion into updates (D1 ledger split DEFERRED)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 09:48] **Assignment 64:** W14: the layering §7 open-item resolutions - Q10 manifest area field + the matrix-assembler --re-fingerprint mode + its inclusion into updates (D1 ledger split DEFERRED)
   - plan: n/a
   - mode: route
-  - status: open — 6 of 6 tasks closed
+  - status: closed — 6 of 6 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 09:48] Step 719: Route the W14 scoping to Dev Lead (read-only Step-0: measure + plan Q10 area field + matrix-assembler --re-fingerprint/inclusion; flag the (a) concrete intent + the area-enforcement question; STOP on blockers)
   - goal: Dev-lead read-only scoping for the three approved §7 items: (1) Q10 - add area field to the manifest (schema + 73 components from the layering.md §2 sub-area column + register doc; enforcement question: reference-only vs a consistency check); (2) matrix_assemble.py --re-fingerprint mode (guarded: explicit --reason, follows-content, never silent - the W13c --rebind gap, verdict V7 + commit e40649e); (3) matrix-assembler inclusion into updates (dispatcher interpretation: wire the re-assembly/re-fingerprint into the update flow - dev-lead confirms the concrete intent). D1 deferred (no action).
   - decided: n/a
@@ -1101,10 +1101,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: On the Guardian PASS: route the Steward commit (a third commit on w14-matrix-area, architecture.md only) -> W14 wave-close on the owner word.
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 12:11] **Assignment 65:** W15: the layering realization phase 1 - the in-repo transfer (register P1-P5) + D1 (the ledger-split comprehensive) + the A12-F1/A12-B4/A13-P5 hardening; phase 2 (the separate packages) + the W14 merge deferred
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 12:11] **Assignment 65:** W15: the layering realization phase 1 - the in-repo transfer (register P1-P5) + D1 (the ledger-split comprehensive) + the A12-F1/A12-B4/A13-P5 hardening; phase 2 (the separate packages) + the W14 merge deferred
   - plan: n/a
   - mode: route
-  - status: open — 5 of 6 tasks closed
+  - status: closed — 6 of 6 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 12:11] Step 725: Route the W15 phase-1 scoping to the dev-lead (read-only Step-0)
   - goal: W15 phase-1 scoping - the layering state + the leg plan + the open questions
   - decided: n/a
@@ -1135,12 +1135,23 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: α.3 acceptance PASS routed to the Steward (the 7-file set); the wave-close observation (the layering.md row-74 tag + the §8 α.3 paragraph) rides the wave-close docs commit
   - next: On the dev-lead GREEN report: verify firsthand (lint + tally + grandfather + the citation anchors stay FRESH), route the Guardian acceptance; then the α.3 leg (the re-point ~191 refs + weak_spots:10 + the architecture record)
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 16:38] Step 730: Track the α.3 final-leg commit + the wave-close routing (riding docs commit, full battery, boundary audit) - the merge awaits the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 16:38] Step 730: Track the α.3 final-leg commit + the wave-close routing (riding docs commit, full battery, boundary audit) - the merge awaits the owner
   - goal: α.3 accepted (PASS h-5908ff99451a) - the Steward commits the 7-file set (+189/-149); then the wave-close: the dev-lead appends the layering.md §8 α.3 paragraph + the row-74 resolved tag (the Guardian observation), the riding docs commit (the architecture record + the W14 carry + observations/tasks/profiles + layering.md), the full battery + the boundary audit; then the merge awaits the owner separate word
   - decided: n/a
   - done: n/a
-  - open: n/a
+  - open: the merge awaits the owner separate word (the FF topology discussion covers the W14+W15 chain); the report_path residual owner decision (sanitize vs accept, non-blocking); the OBS-0187 tension to the matrix owner (wave-close backlog)
   - next: On the Steward α.3 commit report: verify firsthand, route the wave-close prep to the dev-lead; then the docs commit + the wave-close report to the owner
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] **Assignment 66:** Post-W15 owner-approved queue (word 2026-12-23): push dev (FF w15-layering, 'da'); report_path sanitize; OBS-0187 to the matrix owner; W15 phase 2 (separate packages); Wave U tail; Wave S session deps; W8.3 roster vector; CRLF writers; hooks/install.py consolidation; memory advisory apply (confirmation-gated); weak_spots:10 harness-knowledge split
+  - plan: n/a
+  - mode: route
+  - status: open — 0 of 1 tasks closed
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] Step 731: Route the push dev sequence to Steward (ledger-tail commit -> FF dev -> push origin dev; STOP before main/tag)
+  - goal: Owner word 'da' on 'push dev?' - land the W15 wave on origin/dev: the Steward commits the ledger tail on w15-layering (staged full battery), FF-updates the dev ref (fetch-ref, no checkout of the shared tree), pushes origin dev, verifies ls-remote; main/release/tag stay unapproved
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Steward report: verify firsthand (tail hash, battery, ls-remote, porcelain); then route the first backlog legs (report_path sanitize, OBS-0187) to the dev-lead on the clean tree
 
 
 
