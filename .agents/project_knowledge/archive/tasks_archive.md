@@ -1842,3 +1842,1026 @@
   - open: n/a
   - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 40, then the compaction sequence and the W7.2 decision with the owner
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 14:13] Step 544: A40 W7.1 commit leg - 145bbf5 (the citation resolver trio) + 4ae4dcc (the knowledge tail) landed locally, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:16] **Assignment 41:** W7 bridge: the compaction apply under the owner's confirmation and the DL-27/28 rebind (fingerprint a1091d1ae7fb07fe)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 9 of 9 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:16] Step 545: Compaction apply under the owner's confirmation (fingerprint a1091d1ae7fb07fe) and the DL-27/28 rebind - 20 observation rows archived (11 kept: 10 plus one pinned), 26 ledger units rotated (A38-A40 kept, the ag-main A26 unit archived per the owner's word), --check showed exactly the three predicted MOVED parts, --rebind relocated them, --check FRESH=44 rc 0
+  - goal: Land the W6 gate's first real apply and prove the resolver's relocation path on the predicted failure
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Steward: the compaction commit, the fresh sanction bound to base e0285d4 and the plain push of dev with CI verification; then W7.2 (Assignment 42) by the roadmap order
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:17] Step 546: Routing: the compaction commit, the fresh sanction and the push to the GitHub Steward by packet (route mode)
+  - goal: Land the owner-confirmed compaction and rebind locally, sanction the Red Zone range and push dev with CI verified
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 41, then W7.2 (Assignment 42) to the Lead Developer
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 14:24] Step 547: A41 GATE STOP - the pre-commit battery failed 1 lock (1959 run, 1 failure, rc 1): the DL-27/28 rebind vs the observations.md source lock; no commits, no push; tree untouched
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:24] Step 548: Routing: the observational-source lock family fix to the Lead Developer by packet (route mode) - RED first, the lock accepts the month-archive family, an adversarial pin keeps it honest
+  - goal: Turn the battery green again on the post-apply tree without weakening what the lock protects
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, then the short Guardian acceptance, then the Steward leg: three commits, sanction, push, CI
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 14:25] Step 549: A41: the observational-source lock accepts the month-archive family - helper + six adversarial pins, RED first
+  - goal: Move the lock expectation, not the rebind: the observational half accepts the primary OR any archive/observations_*.md, weak_spots stays strict; module-level helper + pins (reject empty, code-only, family-without-weak_spots; accept pre-apply primary, post-apply month archive, plus family generality), two pins through synthetic _StoreBuilder payloads; only tests/test_matrix_assemble.py touched; gates: pattern run, full battery 1959 expected, boundary
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED lock reproduced at :499, pins red without the helper, then the helper + lock rewiring, then GREEN and the three gates, then step close + report + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:34] Step 550: Routing: the observational-source lock fix acceptance to the Quality Guardian by packet (route mode, short scope) - RED replay, the six pins, rulings on the three choices
+  - goal: Close the gate stop with an independent verdict before the Steward commits and pushes
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the verdict (watcher plus WaitSessions), egress cross-check, then the Steward leg: three commits (lock fix, compaction, sanction), the push and CI; then close Assignment 41 and start W7.2
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 14:41] Step 551: A41 independent acceptance of the observational-source lock family fix - red replayed exact, six pins red-without-helper/green-with, glob traps hold, gates green; verdict PASS
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 14:41] Step 552: Routing: the A41 commit leg to the GitHub Steward by packet (route mode) - the lock fix, the compaction and rebind, the fresh sanction, then the push of seven commits and CI
+  - goal: Land the whole bridge locally and push it on the owner's word with CI verified
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Wait for the report (watcher plus WaitSessions), egress cross-check, close Assignment 41, then W7.2 (Assignment 42)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 16:33] Step 553: A41 commit leg resumed - 94de9d1 (the lock fix) + b7309f1 (the compaction and rebind) + 0b15a03 (the fresh sanction) committed; dev pushed e0285d4..0b15a03; CI and sync-dist green
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 16:37] **Assignment 42:** Assignment 42: W7.2 - observation record IDs [OBS-NNNN] in record_obs.py, ID citations for DL-27/28 in the matrix resolver, one-time backfill under owner confirmation, and the stale-comment one-liner
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 15 of 15 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 16:37] Step 554: Routing: W7.2 leg 1 to the Lead Developer by packet (route mode) - observation IDs, resolver ID citations, backfill dry-run; STOP before apply
+  - goal: W7.2 implementation leg 1: record_obs.py IDs, resolver ID-citation mode, backfill dry-run only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Owner confirmation of the backfill dry-run, then leg 2 (apply + DL-27/28 switch to IDs), Guardian acceptance, Steward commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 17:07] Step 555: W7.2 leg 1: observation IDs, resolver ID citations, backfill dry-run captured — STOPPED before apply
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:09] Step 556: Adjudication: W7.2 leg-1 rulings and the egress cross-check
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:13] Step 557: Routing: W7.2 leg 2 to the Lead Developer by packet (route mode) - the owner's Apply now confirmed the backfill; apply + DL-27/28 switch to ID citations + FRESH=44
+  - goal: Leg 2: backfill apply under the owner's confirmation, then the DL-27/28 citation switch and the live FRESH check
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, then the Guardian acceptance packet, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 17:21] Step 558: W7.2 leg 2: apply + the DL-27/28 ID switch complete — FRESH=44 rc 0; gates 31 green, matrix/battery red on the single diagnosed range-lock parse (guard proposed)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:23] Step 559: Adjudication: the range-lock guard for the OBS-NNNN citation form is ACCEPTED as proposed; no new tests required
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:23] Step 560: Routing: W7.2 leg 3 to the Lead Developer by packet (route mode) - the ruled two-line range-lock guard and the green gates
+  - goal: Apply the ACCEPTED guard to tests/test_matrix_assemble.py and return the battery to green
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, then the Guardian acceptance packet over the whole W7.2 change set, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 17:30] Step 561: W7.2 leg 3: the ruled range-lock guard applied as proposed — all three gates green (73/73, 1993/397 0F/0E, boundary 14 files rc 0)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:31] Step 562: Routing: the W7.2 acceptance to the Quality Guardian by packet (route mode) - the whole wave over HEAD 0b15a03, read-only
+  - goal: Independent acceptance of the complete W7.2 change set before the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On PASS: the knowledge tail (architecture sentences, roadmap status) and the Steward commit leg; push separately on the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 17:39] Step 563: W7.2 whole-wave independent acceptance - all reds replayed exact, backfill byte-proven (174 ids in place), 16 probes green, gates exact (31/73/1993/14); verdict PASS, all seven ruling targets acceptable
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:47] Step 564: Knowledge tail: the W7.2 sentences placed (DL-32), the range-lock lesson recorded as OBS-0175, the battery re-run green
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 17:47] Step 565: Routing: the W7.2 commit leg to the GitHub Steward by packet (route mode) - three local commits, no push (the owner's word is separate)
+  - goal: The three-commit landing of the accepted W7.2 wave
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the commits, the owner's push word, then Assignment 42 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 17:54] Step 566: A42 W7.2 commit leg - 85928af (the implementation quad) + 69198e4 (the backfill apply and the ID-citation switch) + dd86d2c (the knowledge tail) landed locally, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:07] Step 567: Routing: the W7.2 push leg to the GitHub Steward by packet (route mode) - the owner's Push now; three commits, no Red Zone in the range
+  - goal: The plain push of dev (0b15a03..dd86d2c) and the CI watch
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the push and CI, then the Assignment 42 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 19:16] Step 568: A42 W7.2 push leg - dev pushed 0b15a03..dd86d2c (the three commits) under the owner's word; CI 50623090256 and sync-dist 50623090158 both success
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:43] **Assignment 43:** Assignment 43: W7.3 - anchors: document section anchors with fingerprints, code symbol anchors, line numbers demoted to navigation hints; the blast-radius map first (the OBS-0175 lesson)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 13 of 13 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:43] Step 569: Routing: W7.3 leg 1 to the Lead Developer by packet (route mode) - the blast-radius map first, the anchor design proposal, fixture-backed implementation; no live writes
+  - goal: W7.3 design and implementation on synthetic fixtures; the live store migration rides a later leg after the rulings
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, the design rulings, then the migration leg (dry-run, owner gate where the roadmap mandates one), Guardian acceptance, Steward commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 19:57] Step 570: W7.3 leg 1: the anchor grammar implemented fixture-backed (SEC-/SYM-/@L hints) — blast-radius map and proposal a-f in the report for ruling; gates 93/31/2013/6 all rc 0; store + knowledge frozen-verified
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:59] Step 571: Adjudication: the W7.3 design rulings a-f and the DL-30 migration exception
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 19:59] Step 572: Routing: W7.3 leg 2 to the Lead Developer by packet (route mode) - the store migration under the Step 571 rulings: dry-run map first, apply only when clean, parts that do not map hold as line citations
+  - goal: The live migration of the 30 dispatcher-loop parts to SEC anchors and DL-31/32 to SYM anchors, with --check FRESH=44
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, the knowledge tail, the Guardian acceptance, then the Steward commit leg; the push waits for the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 20:07] Step 573: W7.3 leg 2: the store migration applied — 31 parts anchored (29 SEC- over 10 H2 slugs + 2 SYM-), 1 HOLD reported (DL-01 3-22, precision first), FRESH=44 rc 0, gates 93/31/2013/8 all rc 0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:08] Step 574: Ruling: the DL-01 HOLD is ACCEPTED - the precision principle stands, no anchor forced
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:08] Step 575: Routing: the W7.3 acceptance to the Quality Guardian by packet (route mode) - the whole wave over dd86d2c: the anchor grammar, the two guards and the store migration, read-only
+  - goal: Independent acceptance of the complete W7.3 change set before the knowledge tail and the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On PASS: the knowledge tail (architecture sentence, weak_spots status, roadmap block), then the Steward commit leg; the push waits for the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 20:24] Step 576: W7.3 whole-wave independent acceptance - red replayed exact (19F+1 green by design), grammar probes 15/15, both guards mutation-proven, migration 30/9 field-proven, gates exact (93/31/2013/401/8, dist 0F); verdict PASS, all ruling targets acceptable
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:31] Step 577: Knowledge tail: the W7.3 sentence placed, the matrix weak-spot RESOLVED, the roadmap block added, the battery re-run green
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:31] Step 578: Routing: the W7.3 commit leg to the GitHub Steward by packet (route mode) - three local commits, no push (the owner's word is separate)
+  - goal: The three-commit landing of the accepted W7.3 wave
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the commits, the owner's push word, then the Assignment 43 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 20:38] Step 579: A43 W7.3 commit leg - 2ba1b66 (the anchor grammar) + f66fb95 (the store migration) + dbd31e5 (the knowledge tail) landed locally, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 20:40] Step 580: Routing: the W7.3 push leg to the GitHub Steward by packet (route mode) - the owner's Push now; three commits dd86d2c..dbd31e5, no Red Zone in the range
+  - goal: The plain push of dev and the CI watch
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the push and CI, then the Assignment 43 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 20:50] Step 581: A43 W7.3 push leg - dev pushed dd86d2c..dbd31e5 (the three commits) under the owner's word; CI 50632636227 and sync-dist 50632636270 both success
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:14] **Assignment 44:** Assignment 44: Compaction bridge - the apply under the owner's confirmation (fingerprint e3c8c4def1805c64) and the resulting knowledge commit
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 5 of 5 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:14] Step 582: Compaction apply under the owner's confirmation «Apply сейчас» (fingerprint sha256:e3c8c4def1805c64) - 3 ledger units rotated, A41-A43 retained, observations untouched, FRESH=44
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:14] Step 583: Routing: the compaction knowledge commit to the GitHub Steward by packet (route mode) - the rotation and the W7 ledger rows, one local commit, no push
+  - goal: The knowledge commit carrying the owner-confirmed rotation and the ledger rows since dbd31e5
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the commit, the owner's push word (separate), then the Assignment 44 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 21:20] Step 584: A44 compaction knowledge commit - 36c46c0 landed locally (the W6 gate's second real run + the W7 ledger rows), no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 21:25] Step 585: Routing: the compaction push leg to the GitHub Steward by packet (route mode) - the owner's Push now; one commit dbd31e5..36c46c0, no Red Zone in the range
+  - goal: The plain push of dev and the CI watch for the compaction commit
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check of the push and CI, then the Assignment 44 closure
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 21:36] Step 586: A44 compaction push leg - dev pushed dbd31e5..36c46c0 (the single commit) under the owner's word; CI 50637300985 success; sync-dist correctly not triggered (paths-ignore), main unchanged
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:39] **Assignment 45:** Assignment 45: the aliasing fix - compact_memory.py write-target validation (the weak_spots follow-up of 2026-12-20, should-fix): RED first, the STALE_INPUT refusal, nothing replaced
+  - plan: .agents/project_knowledge/weak_spots.md
+  - mode: route
+  - status: closed — 9 of 9 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:39] Step 587: Routing: the aliasing fix to the Lead Developer by packet (route mode) - RED first on the live reproduction, then the pre-write validation
+  - goal: The should-fix of the silent chunk loss under rc 0
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Egress cross-check, then the Guardian acceptance, then the Steward commit leg (the tail carries the four pending dirty rows); the push waits for the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 22:54] Step 588: Assignment 45 - compact_memory write-target validation (the weak_spots should-fix): RED-first fix, 8 pins, gates green
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 22:56] Step 589: Routing: the aliasing-fix acceptance to the Quality Guardian by packet (route mode) - the RED replay, the eight pins, the two call sites, the gates, read-only
+  - goal: Independent acceptance of the write-target validation before the tail and the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On PASS: the knowledge tail (the weak_spots entry flips to RESOLVED, the architecture sentence), then the Steward commit leg carrying the fix, the tail and the four pending rows
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 23:07] Step 590: A45 aliasing-fix acceptance - verdict PASS: red replayed 7F+1 green, 9/9 probes, dual call sites mutation-proven, gates 97/12 + 2021/402 + boundary 7 rc 0
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:10] Step 591: A45 knowledge tail - weak_spots aliasing entry RESOLVED with the acceptance residual, the architecture validation sentence
+  - goal: the aliasing entry flipped to RESOLVED carrying the fix, the acceptance PASS and the duplication residual; the architecture compact_memory entry carries the write-target validation sentence
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: route the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:10] Step 592: route the A45 commit leg to the GitHub Steward (two commits - fix then tail, no push)
+  - goal: the Steward commits the aliasing fix and the knowledge tail in two conventional commits, the four dirty rows riding the tail commit, the ag-main profile never staged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the commit report, then the owner's push word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 23:23] Step 593: A45 commit leg - gates green (battery 2021 rc 0, boundary 10 files rc 0, ag-main grep 0); the fix + the tail commit in two local commits, no push
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:24] Step 594: route the A45 push leg to the GitHub Steward (git push origin dev, 36c46c0..0ff130e, owner's word received)
+  - goal: origin/dev carries the fix + tail; CI and sync-dist green; the resulting main SHA reported
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close Assignment 45 and launch W8
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-20 23:36] Step 595: A45 push leg - dev pushed 36c46c0..0ff130e (the fix + the tail) under the owner's word; CI 50650199847 + sync-dist 50650199719 both success; main -> 0846647
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:37] **Assignment 46:** Assignment 46: W8 lane W8.2 - the handoff queue addressed to the installation, not to the role (two installations of one role; roadmap 12.7 W8 item 2)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 7 of 7 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:37] Step 596: route the W8.2 implementation leg to the Lead Developer (RED-first)
+  - goal: the installation-addressed handoff queue lands RED-first with the roadmap's named test, backward-compatible with the live relay
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-20 23:52] Step 597: W8.2 implementation leg - the handoff queue addressed to the installation: RED-first, --to-actor/--actor addressing, the named two-installation test
+  - goal: Implement the W8.2 fix clauses RED-first in scripts/handoff_channel.py with the named test in tests/test_handoff_channel.py
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Gates, ledger done, report packet to the dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-20 23:53] Step 598: route the W8.2 acceptance to the Quality Guardian (read-only, the 15 pins and the named two-installation test)
+  - goal: an independent verdict on the installation-addressed handoff queue: the red replayed, the pins as contracts, the design adjudication reviewed, the blast-radius map verified
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on PASS - the A46 knowledge tail, the Steward commit leg, the checkpoint report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-20 23:55] Step 599: A46 W8.2 installation-addressing acceptance - red replay, 15 pin contracts, blast radius, gates
+  - goal: Independent read-only acceptance of the A46 W8.2 installation-addressed handoff queue: red replay, 15 pin contracts, blast radius, gates
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the A46 acceptance batteries, then close this step and send the verdict packet — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:13] Step 600: A46 knowledge tail - the W8.2 entry RESOLVED with the design adjudication and the naming deferral, the architecture addressing sentence
+  - goal: the weak_spots entry carries the fix, the independent ACCEPT and the deferred naming; the architecture entry names --to-actor/--actor
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: battery re-run on the tail tree, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:18] Step 601: route the A46 commit leg to the GitHub Steward (two commits - fix then tail, NO push, batched at W8 close)
+  - goal: the Steward commits the installation-addressed relay and the knowledge tail in two conventional commits, the dirty rows riding the tail commit, the ag-main profile never staged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the commit report, then the checkpoint report to the owner and the A47 launch
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 00:24] Step 602: A46 commit leg - the installation-addressed handoff queue + the knowledge tail, two local commits, no push
+  - goal: commit the W8.2 fix pair and the knowledge tail per the packet split; gates green; egress = the ag-main profile only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: stage + commit per the split; the SHAs and numbers go to the report packet
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:26] **Assignment 47:** Assignment 47: W8 lane W8.3 - Wave U mode and permissions: the open Assignment's mode: line is the single source, the first packet no longer elevates (roadmap 12.7 W8 item 3)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 15 of 15 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:26] Step 603: route the W8.3 implementation leg to the Lead Developer (RED-first, blast-radius map before any code)
+  - goal: the guard's mode resolution loses the packet source - an open Assignment's mode: line is the single source, the installation's interaction_mode stays the confirmed basis, route is the default; the forge path closed
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 00:31] Step 604: W8.3 implementation leg - HARD STOP after the blast-radius map: the locked rule-15 trio and the matrix store carry the first-packet source sentence
+  - goal: Map the W8.3 blast radius before any code (mode consumers, locked texts, frozen contract locks, matrix store) and verify the design direction against the implementation
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Deliver the HARD-STOP verdict with the exact texts and the regeneration shape to the dispatcher; await adjudication (the A49 cluster owns the locked surface)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 00:32] Step 605: route the adjudicated W8.3 unit to the Lead Developer (code + the five text surfaces + the contract tests + the DL-03 rebinding + the stored-prompt re-sync, RED-first)
+  - goal: one coherent unit: the guard's mode sources lose the packet, the five locked surfaces carry the approved replacement, the store ends FRESH, the stored prompts re-sync by the mechanism
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 00:34] Step 606: W8.3 adjudicated unit - the first packet no longer elevates: code + five text surfaces + contract tests + DL-03 rebinding + prompt re-sync, RED-first
+  - goal: Execute the adjudicated W8.3 unit as one: remove the anchor mode branch RED-first with the forge pin, apply the approved wording to the five locked surfaces, update the contract locks in the same unit, rebind DL-03 through the tool, re-sync the stored prompts
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Gates (module, battery, boundary, matrix --check, prompts drift), ledger close, report packet to the dispatcher
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 01:10] Step 607: route the A47 leg 2.5 mini-unit to the Lead Developer (hooks/README.md item 8 + its :1111 contract lock + the stale _agentapi_guard_denies docstring, RED-first via the lock rewrite)
+  - goal: the Code-to-README truth parity for the new mode order rides the same commit unit - the lock stops pinning the retired order
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the knowledge tail, then the Guardian acceptance of the final tree
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 01:11] Step 608: A47 leg 2.5 mini-unit - README item 8 mode-order parity + the :1111 lock rewrite + the stale _agentapi_guard_denies docstring, RED-first via the lock rewrite
+  - goal: README item 8 and its lock state the W8.3 order: Assignment line single source, installation effective mode through the resolver, no packet is a source
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: gates (module 216, battery 2039/403, boundary), report packet quoting h-f33c9cd070d9, doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 01:18] Step 609: A47 knowledge tail - the architecture mode-order sentence, the weak_spots (a) closure note, the roster-vector OPEN entry
+  - goal: the knowledge surfaces tell the W8.3 truth: the mode order without the packet source, the (a) closure with the store migration record, the roster residual as its own entry
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: route the leg 2.6 documentation-parity mini-unit (README item 10 + the :1228 lock)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 01:19] Step 610: route the A47 leg 2.6 documentation-parity mini-unit to the Lead Developer (README item 10 + the :1228 architecture lock over the new mode-order sentence)
+  - goal: every narration of the mode order tells the W8.3 truth and the contracts lock asserts the new architecture sentence
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: battery on the final tree, then the Guardian acceptance of the whole unit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 01:20] Step 611: A47 leg 2.6 mini-unit - README item 10 monopoly-narration parity + the :1228 architecture lock rewrite over the landed tail, RED-first
+  - goal: The contracts lock and README item 10 state the W8.3 truth: the architecture lock expects the no-packet sentence; item 10 narrates the unconditional monopoly with no mode read
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: gates (contracts 93/12, family 216/29, battery 2039/403, boundary 27), report packet quoting h-0abd2cf773d4, doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 01:27] Step 612: route the A47 acceptance to the Quality Guardian (read-only, the whole tree - unit + legs 2.5/2.6 + the knowledge tail)
+  - goal: an independent verdict on the first-packet removal across every surface: code, pins, the five texts, the README parity, the store migration, the mechanism syncs and the tail's locks
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on PASS - the Steward commit leg, the checkpoint report, the A47 close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-21 01:28] Step 613: A47 W8.3 acceptance - red replay at the forge pin, contracts, gates, rulings
+  - goal: Independent read-only acceptance of the whole W8.3 unit (the first packet no longer elevates): red replay, pin contracts, code/text/store/sync reads, gates, two rulings
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the W8.3 acceptance batteries, close this step, send the verdict packet quoting h-52a028e2ffab — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:02] Step 614: route the A47 leg 2.7 F1 mini-unit to the Lead Developer (the competencies.md dispatcher row + the :1568 lock extension, RED-first)
+  - goal: the last live surface telling the retired story carries the new order and the lock forbids the retired fallback phrasing
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the Steward commit leg, the checkpoint report, the A47 close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 02:03] Step 615: A47 leg 2.7 F1 mini-unit - the competencies dispatcher row parenthetical retired by W8.3 + the :1568 lock assertNotIn extension, RED-first
+  - goal: The dispatcher row tells the W8.3 truth (no packet is a mode source; the installation's effective mode through the resolver stands in for a task without an Assignment) and the extended lock forbids the retired fallback wording
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: gates (contracts 93/12, battery 2039/403, boundary 31), mirror drift 0, report packet quoting h-08c3a2e3c383, doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:10] Step 616: route the A47 commit leg to the GitHub Steward (two commits - the unit then the tail, NO push, batched at W8 close)
+  - goal: the Steward commits the W8.3 unit (code, pins, texts, README, store, mirrors, prompts, competencies) and the knowledge tail in two conventional commits, the dirty rows riding the tail commit, the ag-main profile never staged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the commit report, then the checkpoint report to the owner and the A47 close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 02:16] Step 617: A47 commit leg - the W8.3 unit (25 files) + the knowledge tail (7 files) committed locally, NO push, batched at W8 close
+  - goal: commit the final W8.3 tree per packet h-5c81d3684d84
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close Assignment 47 and batch the W8 pushes at the wave close under the owner's word
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:18] **Assignment 48:** Assignment 48: W8 lane W8.5 - first deployment: the initiated_by field for the init report and the strict manage admission (roadmap 12.7 W8 item 5)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 11 of 11 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:18] Step 618: route the W8.5 implementation leg to the Lead Developer (RED-first, blast-radius map before code)
+  - goal: the init report carries the initiated_by field for the invoking operator and the manage admission stays strict for the first-deployment case
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 02:19] Step 619: A48 W8.5 first deployment - the initiated_by field for the init report and the strict manage admission, RED-first after the blast-radius map
+  - goal: The init report records the invoking operator's actor id in initiated_by, distinct from the signing identity; additive schema, format-verified and admission-free, the signer keeps the strict active-bound admission
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: blast-radius map and HARD-STOP verdict, RED pins, implementation, gates, report quoting h-0a976838b940
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:31] Step 620: route the W8.5 acceptance to the Quality Guardian (read-only, the five-file unit)
+  - goal: an independent verdict on the initiated_by field: the red replayed, the four pins as contracts, the manage admission untouched, the additive schema proven
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on PASS - the knowledge tail, the Steward commit leg, the checkpoint report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-21 02:32] Step 621: A48 W8.5 initiated_by acceptance - red replay, pins, gates, design ruling
+  - goal: Independent read-only acceptance of the W8.5 initiated_by unit: red replay, pin contracts, code/schema/text reads, gates, design ruling
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the W8.5 acceptance batteries, close this step, send the verdict packet quoting h-0a11c546a1e9 — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:39] Step 622: A48 knowledge tail - the point (1) closure note in the Wave S live-run entry, the architecture sentence for the initiated_by field
+  - goal: the knowledge surfaces carry the W8.5 truth: the field, the admission-free branch placement, point (2) staying open for W10
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: battery on the tail tree, then the Steward commit leg
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:44] Step 623: route the A48 commit leg to the GitHub Steward (two commits - the initiated_by unit then the tail, NO push, batched at W8 close)
+  - goal: the Steward commits the five-file unit and the knowledge tail in two conventional commits, the dirty rows riding the tail commit, the ag-main profile never staged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the commit report, then the checkpoint report and the A48 close, then A49
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 02:49] Step 624: A48 commit leg - the initiated_by unit (5 files) + the knowledge tail committed locally, NO push, batched at W8 close
+  - goal: commit the final W8.5 tree per packet h-3ef64faad9b3
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close Assignment 48 and batch the W8 pushes at the wave close under the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 02:50] Step 625: A48 commit leg STOP - commit 1 REFUSED by the pre-commit privacy hook: CREDENTIAL BLOCK, tests/test_first_deployment_intake.py:38 (the SECRET_INITIATOR fixture line carries no PRIVACY-WAIVE marker; digest8 13f14d93, rc 1 deterministic). Gates all green before it (grep 0, boundary 12 rc 0, battery 2043/403 rc 0, Step 624 recorded per the packet ordering - its close summary prematures the commits, noted here). Nothing committed, hook not bypassed, no file edited; the 5 unit files stand staged in the index. Awaiting adjudication
+  - goal: adjudicate the privacy BLOCK: the sanctioned fixture-only fix is a PRIVACY-WAIVE: CREDENTIAL marker on line 38 itself (predicate satisfied - tests/ prefix; precedent test_hooks.py:3069), which is the dev-lead's file content, outside my staging+commit authority
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: after an adjudicated fix: re-run the privacy check, then the two-commit split per packet h-3ef64faad9b3
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:51] Step 626: route the line-38 PRIVACY-WAIVE marker to the Lead Developer (option (a) of the STOP report - the fixture is the dev-lead's unit; the committer stays out of file edits)
+  - goal: the one-token marker appended to the finding's own line, the module green, the definitive --staged WAIVED-INLINE verification riding the Steward's re-stage
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the Steward resumes the parked commit leg exactly per the original packet
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 02:52] Step 627: A48 line-38 marker mini-fix - the PRIVACY-WAIVE: CREDENTIAL marker on the SECRET_INITIATOR fixture line, option (a) of the commit-leg STOP
+  - goal: The finding's own line carries the sanctioned marker; comment-only, the fixture value untouched, the git index never touched
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: module 9/9 + worktree privacy verification via --audit-tree + a fresh read-only --staged evidence run, report quoting h-b5b99fc80ad4, doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:54] Step 628: route the A48 commit-leg RESUME to the GitHub Steward (re-stage, the definitive --staged privacy check, the two-commit split per the original packet)
+  - goal: the parked leg completes: commit 1 the unit (privacy WAIVED-INLINE rc 0), commit 2 the tail, the egress = the ag-main profile only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: egress cross-check the completion report, then the checkpoint report and the A48 close
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:57] **Assignment 49:** Assignment 49: W8 lane B - the procedure cluster (W8.1 staged-tree verification + W8.4 one-task-in-flight) and the naming tail (the W8.2 flags in the references, the AGENTS section 5, the optional Phase 0.5 flag)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 11 of 11 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 02:57] Step 629: route the A49 scoping leg to the Lead Developer (read-only map of the W8.1/W8.4 landing surfaces + the naming-tail blast radius)
+  - goal: the map and the design proposals for the three W8 items before any implementation - the matrix and twin surfaces await my adjudication
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: adjudicate the map, route the implementation legs
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 02:59] Step 630: A49 scoping leg - the read-only map of the W8.1 commit discipline, the W8.4 one-task-in-flow enforcement points and the W8.2 naming-tail blast radius, with design proposals and adjudication questions
+  - goal: Three maps + minimal-sufficient design proposals + the adjudication questions, read-only, no file edits beyond the ledger
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: report packet quoting h-3f2f9e3ce85f to the dispatcher, doorbell; implementation legs route after the adjudication
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:02] Step 631: route the A49 implementation leg to the Lead Developer (unit T - the naming tail + the W8.1 section; unit C - the W8.4 send advisory, RED-first)
+  - goal: all three W8 lane-B surfaces land per the adjudicated map: the codified commit discipline, the one-task-in-flight advisory, the named W8.2 flags - with the store ending FRESH=44
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of the final tree, then the Steward commit leg and the W8 close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 03:03] Step 632: A49 implementation leg - unit T (the W8.1 section + the naming tail + one store remediation pass) then unit C (the W8.4 send advisory, RED-first, + the doc line + the DL-18 remediation)
+  - goal: The adjudicated map lands: the commit discipline section, the W8.2 flags named on every CLI surface, the Phase 0.5 example line, the store remediated through the tool path to FRESH=44, and the send-side one-task advisory with its pins
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: unit T gates then unit C RED-first, then all gates, report quoting h-fcdb786d857c, doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:21] Step 633: route the A49 acceptance to the Quality Guardian (read-only, the whole 14-file tree - units T+C, both disclosures for review)
+  - goal: an independent verdict on the commit-discipline section, the naming tail, the store remediations and the send advisory
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on PASS - the knowledge tail, the battery, the Steward commit leg, the W8 close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-21 03:22] Step 634: A49 W8-B acceptance - red replay, 7 pins, store passes, gates, disclosure rulings
+  - goal: Independent read-only acceptance of the whole A49 unit: commit discipline section, naming tail, send advisory - red replay, pin contracts, store passes, gates, two disclosure rulings
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the A49 acceptance batteries, close this step, send the verdict packet quoting h-07e5fb68dd4e — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:30] Step 635: A49 knowledge tail - the W8.1 entry RESOLVED, the dependency-(6) closure note, the architecture sentences, and the DL-29 remediation its in-place edit forces
+  - goal: the knowledge surfaces carry the W8 lane-B truth; the store ends FRESH=44 after the tail's own GONE_REMEDY
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: battery on the tail tree, then the Steward commit leg and the W8 close
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:38] Step 636: A49 commit-leg routing - the Steward packet (the proposed 12+5 split, the staged-tree batteries, NO push)
+  - goal: Route the A49 commit leg to the Steward: the two-commit proposal with the DL-29 store coupling that forces weak_spots into commit 1, the first live application of the commit-discipline section, the tail battery result, the no-push boundary
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Steward report: the egress cross-check (git log/status, ag-main untouched, nothing pushed), then close A49 and the W8-close push word to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 03:40] Step 637: A49 commit leg - the W8 unit (11 files per porcelain reconciliation - the packet's 12 label is an off-by-one against its own enumeration) + the tail (5 files), first live application of the one-working-tree commit discipline: staged-tree battery per commit, Verified-tree/Verified-head trailers, two-one-liner trigger; NO push
+  - goal: execute the A49 split per packet h-f0ae2a71958a under the new discipline
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after both commits; W8 batch pushes at the wave close under the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 03:48] Step 638: A49 commit-leg fix routing - the git-metadata tests skip in a .git-less snapshot (dev-lead mini-leg, RED = the Steward's 13F capture)
+  - goal: Route the test-side fix for the 13 snapshot-environment failures to the dev-lead: skip guards when .git is absent, the recipe unchanged (option (a); (b) rejected - the owner rule names the git-archive recipe), the guards ride commit 1, the index untouched
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the dev-lead GREEN: review the diff read-only, then the Steward resume packet (the adjudication, the re-stage 11+fix files, the fresh battery #1, the split 11+5+fix), then egress cross-check and close A49
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 03:51] Step 639: A49 commit-leg fix - the git-metadata tests skip in a .git-less snapshot (guards on the three RED sites, the 8th skip identified, overlay + worktree GREEN evidence, the caveat sentence under its grep condition)
+  - goal: The Steward's staged-tree battery (#1, tree eab22939) runs red only because the archive snapshot carries no git metadata; the recipe stays unchanged and the suite tolerates it
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: guard edits, probe (i) overlay snapshot, probe (ii) worktree battery, report packet quoting h-0ec308b5fad8, doorbell
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 08:43] **Assignment 50:** Assignment 50: W8 close push - 0ff130e..7a19445 to origin/dev under the owner's word
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 08:43] Step 640: W8 push-leg routing - the Steward packet (owner word, trusted-base fence, CI + sync-dist verification)
+  - goal: Route the W8-close push leg to the Steward: the owner's word, the range 0ff130e..7a19445, the trusted-base fence verification, the CI + sync-dist expectations
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the push report: verify origin/dev + CI + sync-dist + main SHA, close Step 640 and Assignment 50, then the W9 scoping launch per the blanket word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 08:45] Step 641: A50 W8-close push leg - the owner's word «Пушить сейчас» sanctions the batch push of 0ff130e..7a19445 (8 commits: A46 765e267+f5dbc92, A47 1e651a9+3d4241c, A48 1ba3ab6+0a16065, A49 0c39ee6+7a19445); fence over the 45 range files: all conform, rc 0, no Red-Zone, ALLOW_RED_ZONE unset
+  - goal: push dev to origin under the owner's sanction, verify origin/dev = 7a19445, watch CI + sync-dist to conclusion, record main before/after
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after the verification; W8 lane closes
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 08:53] **Assignment 51:** Assignment 51: W9 - stored system prompts (the exact-match check, the marked local sections, the durable variant)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 11 of 11 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 08:53] Step 642: W9 scoping routing - the read-only blast-radius maps and the adjudication questions (dev-lead)
+  - goal: Route the W9 scoping leg to the dev-lead: the Step 194 entry, the stored-prompt surfaces, the quick measure, the durable variant, the six verification scenarios, the store/drift blast radius
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the scoping report: adjudicate the questions, then the implementation leg routing; W9 closes with the checkpoint report to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 08:54] Step 643: A51 W9 scoping leg - the READ-ONLY maps of the stored system prompts: the Step 194 entry, the stored-prompt surfaces and their locks, the quick measure (mixed lines enumerated), the durable variant, the six check scenarios as pins, the blast radius, the adjudication questions
+  - goal: The W9 contract (roadmap :769, parts 1-2-3) mapped to the real surfaces with evidence, every real fork to the dispatcher as a numbered question
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: maps then the report packet quoting h-4ac15c648cb5, doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 09:23] Step 644: W9 implementation routing - units A (quick measure) + B (durable variant), the 13 rulings and the owner's Q3 in the packet
+  - goal: Route the W9 implementation leg to the dev-lead: the adjudicated contract (13 rulings), unit A then unit B, RED-first, the gates, the frozen and writable sets, the HARD STOP conditions
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the implementation report: the Guardian acceptance leg routing; then the tail (Step 194 closure, architecture), the commit leg, the W9 close checkpoint
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 09:25] Step 645: A51 W9 implementation leg - unit A (the exact-match verdict in prompt_drift, the marker block, the owner's keep-as-marked wrap of the three rule-11 parentheticals, the A pins) then unit B (the header-marker carrier, the three-sided comparison, the revocation marks, the B pins), both RED-first per the thirteen rulings
+  - goal: The W9 contract lands: one exact-match verdict authority, marked local additions preserved by the mechanism, the durable per-rule fingerprint carrier working without git, revocations kept-and-marked; the owner's Q3 disposition quoted in the report
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: unit A RED capture, implementation, gates; then unit B the same; then --close, report quoting h-3e63ec002337, doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 10:02] Step 646: W9 mini-leg routing - the bulk stamp (disclosure 3 ruled NOW) and the stale comment (disclosure 2), before the acceptance
+  - goal: Route the pre-acceptance mini-leg to the dev-lead: the bulk --write --prompts stamp materializing the carrier on all eight live prompts, the stale lock comment fix in test_wave_u_contracts.py, the gates and the idempotence/preservation proofs
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the mini-leg report: the Guardian acceptance leg routing over the final tree; then the tail (Step 194 closure, architecture sentences, the stale-comment disposition), the commit leg, the W9 close checkpoint
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 10:03] Step 647: A51 stamp mini-leg: the bulk stamp and the stale comment (rulings on disclosures 3 and 2)
+  - goal: Materialize the header-marker carrier on all eight live stored prompts through the sanctioned --write --prompts run (with the one-point clean-file stamp delta, TDD'd), and fix the stale pre-W9 lock comment in tests/test_wave_u_contracts.py comment-only
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Gates green (drift 0/8, modules, battery 2074/405, boundary, matrix FRESH=44, mirrors, idempotence + preservation proofs), then the report packet quoting h-59578e1347b5 and the doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 10:18] Step 648: W9 acceptance routing - the Guardian packet over the final tree (units A+B + the stamp delta + the comment fix, four disclosures)
+  - goal: Route the W9 acceptance leg to the Guardian: the three REDs to replay, the pins as contracts, the code reads (suppression, tail preservation, self-heal, the classify axes, the re-sync window), the gates by her own hand, the four disclosures to rule
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the verdict: the tail (Step 194 whole closure with per-point dispositions, architecture sentences, the weak_spots touch), the commit leg, the W9 close checkpoint
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-21 10:19] Step 649: A51 W9 acceptance - three REDs replayed, pins, owner's word, gates, disclosures
+  - goal: Independent read-only acceptance of the whole W9 unit: exact-match verdict, marker blocks, header carrier, stamp - RED replays, pin contracts, code reads, owner's-word verification, gates, four disclosure rulings
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the W9 acceptance batteries, close this step, send the verdict packet quoting h-6f0cbf1f4c9a — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 10:27] Step 650: W9 knowledge tail - the Step 194 whole closure with per-point dispositions, the architecture sentences, the store check
+  - goal: The W9 tail: weak_spots :19 resolved with the six per-point dispositions (five resolved, point (6) the documented residual per ruling 13), the architecture sentences for the sync_templates surfaces, the in-place edit store check (the citations must stay FRESH or take their one-part remedy)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Battery on the tail tree (2074/405 rc 0 expected), then the commit leg (the Steward packet: feat 12 files + docs tail), the egress cross-check, the W9 close checkpoint and the push word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 10:33] Step 651: W9 commit-leg routing - the Steward packet (the 12+7 split, the staged-tree batteries, NO push)
+  - goal: Route the W9 commit leg to the Steward: the proposed 12+7 split against the 20-file porcelain, the second live application of the commit discipline, the tail battery result, the no-push boundary
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the report: the egress cross-check (git log/status, ag-main untouched, nothing pushed), close 651 and Assignment 51, then the W9 close checkpoint and the push word to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 10:34] Step 652: A51 W9 commit leg - the stored-prompt unit (12 files: sync_templates exact-match verdict + marker blocks + header carrier + stamp, the 3 test modules, the 8 stored prompts) + the knowledge tail (7 files), second live application of the commit discipline; NO push, batched at the W9 close
+  - goal: execute the W9 split per packet h-deaf1dda281d under the discipline section verbatim
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after both commits; the W9 push batches at the wave close under the owner's word
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 11:10] **Assignment 52:** Assignment 52: W9 close push - 7a19445..78414ba to origin/dev under the owner's word
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 11:10] Step 653: W9 push-leg routing - the Steward packet (owner word, trusted-base fence, CI + sync-dist verification)
+  - goal: Route the W9-close push leg to the Steward: the owner's word, the range 7a19445..78414ba, the fence verification, the CI + sync-dist expectations
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the push report: verify origin/dev + CI + sync-dist + main SHA, close Step 653 and Assignment 52, then the W10 launch per the blanket word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 11:11] Step 654: A52 W9-close push leg - the owner's word «Пушить сейчас» (2026-12-21) sanctions the batch push of 7a19445..78414ba (2 commits: 46175be feat(prompts) 12 files + 78414ba docs(knowledge) 7 files); fence over the 19 committed range files: all conform, rc 0, no Red-Zone, ALLOW_RED_ZONE unset
+  - goal: push dev to origin under the owner's sanction, verify origin/dev = 78414ba, watch CI + sync-dist to conclusion, record main before/after
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after the verification; the W9 lane closes
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 11:22] **Assignment 53:** Assignment 53: W10 - Wave U and ZCode client tails (the CLI-side write admission, the event-format records, the counted status, the ZCode session states)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 9 of 9 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 11:22] Step 655: W10 scoping routing - the read-only blast-radius maps and the adjudication questions (dev-lead)
+  - goal: Route the W10 scoping leg to the dev-lead: the seven contract parts of roadmap :770 mapped to the current surfaces (admission, event records, recount, session states, child permissions, model refusal, Antigravity unknowns) with the numbered questions
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the scoping report: adjudicate the questions, then the implementation leg routing; W10 closes with the checkpoint report to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 11:24] Step 656: A53 W10 scoping: Wave U and ZCode client tails (READ-ONLY — the maps and the adjudication questions)
+  - goal: Eight maps over the W10 contract item (roadmap :770): admission surfaces, event-format records, recount-in-operation, ZCode session states, child-chat permissions, model refusal, Antigravity unknowns, blast radius — then numbered adjudication questions
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Step closed after the maps; report packet quoting h-08eda44c854e and the doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 11:38] Step 657: W10 implementation routing - unit A (the procedural tails: P1/P3/P4/P5) + unit B (the structured records: P2/P6/P7), RED-first
+  - goal: Route the W10 implementation leg to the dev-lead: the ten rulings as the contract, unit A (the limits doc + the routing pin + the changed-refusal pin + the session-launch procedural states/retry/no-flooding/inheritance) then unit B (the observation records + the observed_model field with the report-time detection), RED-first, the gates
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the implementation report: the Guardian acceptance leg routing; then the tail (the weak_spots :24 downgrade + DL-29 remedy + the architecture sentences), the commit leg, the W10 close checkpoint
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 11:39] Step 658: A53 W10 implementation: unit A procedural tails, unit B structured records
+  - goal: Execute the ten rulings of packet h-aec39194c980 - unit A (hooks/README limits, routing pin, changed-refusal pin + lock-family doc, session-launch three states + bounded retry + no-flooding + inheritance rule) and unit B (observation records via record_obs, additive observed_model field, report-time detection)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: RED pins first per unit, then implementation, then gates (modules, battery, boundary, matrix, mirrors, privacy); close after ALL gates; report packet quoting h-aec39194c980 + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 12:10] Step 659: W10 acceptance routing - the Guardian packet over the 15-file tree (units A+B, two RED captures, eight disclosures)
+  - goal: Route the W10 acceptance leg to the Guardian: the REDs to replay, the pins as contracts, the code reads (the validation, the detection, the changed-refusal race mechanics, the routing pin), the gates by her own hand, the eight disclosures to rule
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the verdict: my tail (the weak_spots :24 honest downgrade + the DL-29 remedy, the architecture sync sentences for the README limits and the session-launch states) -> battery -> commit leg -> W10 close checkpoint
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-21 12:11] Step 660: A53 W10 acceptance - REDs, pins, records, gates, eight disclosures
+  - goal: Independent read-only acceptance of the whole W10 unit: procedural tails (limits, routing pin, changed-refusal pin, lock-family doc, session-launch states) and structured records (observed_model, OBS-0176/0177/0178) - REDs, pins, code reads, gates, eight disclosure rulings
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: run the W10 acceptance batteries, close this step, send the verdict packet quoting h-4ee39addb9a2 — agent-quality-guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 12:21] Step 661: W10 knowledge tail - the weak_spots :24 honest downgrade (OBS-0063 evidence level) + the DL-29 remedy it forces, the architecture sync sentences
+  - goal: The W10 tail: the dep-(1) evidence correction in weak_spots :24 (reads verified, edits NOT - the W10 Q8 ruling), the DL-29 one-part remediation through the tool path (the A49 precedent), the architecture sentences (the hooks limits, the session-launch states, the observed_model field)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Battery on the tail tree (2082/407 rc 0 expected), then the commit leg (the Steward packet: 10+7+store), the egress cross-check, the W10 close checkpoint and the push word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 12:27] Step 662: W10 commit-leg routing - the Steward packet (the 10+8 split, the third live application of the discipline, NO push)
+  - goal: Route the W10 commit leg to the Steward: the proposed 10+8 split against the 19-file porcelain, the staged-tree batteries (2082/407 Skipped 11 expected), the tail battery result, the no-push boundary
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the report: the egress cross-check (git log/status, ag-main untouched, nothing pushed), close 662 and Assignment 53, then the W10 close checkpoint and the push word to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 12:28] Step 663: A53 W10 commit leg - the unit (10 files: the hook-limits doc, observed_model, the session-launch pair, the five test modules, the three OBS records) + the tail (8 files incl. the DL-29 store re-bind), third live application of the commit discipline; NO push, batched at the W10 close
+  - goal: execute the W10 split per packet h-c99a9857c9ac under the discipline section verbatim
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after both commits; the W10 push batches at the wave close under the owner's word
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 12:41] **Assignment 54:** Assignment 54: W10 close push - 78414ba..d2864a6 to origin/dev under the owner's word
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 12:41] Step 664: W10 push-leg routing - the Steward packet (owner word, trusted-base fence, CI + sync-dist verification)
+  - goal: Route the W10-close push leg to the Steward: the owner's word, the range 78414ba..d2864a6, the fence verification, the CI + sync-dist expectations
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the push report: verify origin/dev + CI + sync-dist + main SHA, close Step 664 and Assignment 54, then the backlog summary to the owner (W6-W10 complete, W11 gated)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 12:42] Step 665: A54 W10-close push leg - the owner's word «Пушить сейчас» (2026-12-21) sanctions the batch push of 78414ba..d2864a6 (2 commits: 6da7883 feat(launch) 10 files + d2864a6 docs(knowledge) 8 files); fence over the 18 committed range files: all conform, rc 0, no Red-Zone, hooks/dispatch.py NOT in range, ALLOW_RED_ZONE unset
+  - goal: push dev to origin under the owner's sanction, verify origin/dev = d2864a6, watch CI + sync-dist to conclusion, record main before/after
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after the verification; the W10 lane closes
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 15:34] **Assignment 55:** Assignment 55: W11 - layers without physical split - scoping + implementation plan (owner word 2026-12-21)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 12 of 12 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 15:34] Step 666: W11 scoping leg - import map + transfer-participant register from dev-lead
+  - goal: W11 scoping report: full import map, register of all transfer participants with every consumer and import form, layer label proposal for the 69 manifest components, first-transfer candidate with churn evidence
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: adjudicate the scoping, assemble the implementation plan for the owner, route the implementation
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 15:36] Step 667: A55 W11 scoping: import map + transfer-participant register + layer labels + first-transfer candidate
+  - goal: Read-only scoping for wave W11 per packet h-390a5a96437d: the full import map across the scripts belt; the transfer-participant register for _common.py and _inspect_classifier.py with every consumer and both dual-import forms; layer labels for the manifest components; the first-transfer candidate with churn evidence; the forbidden-dependency check design; the physical layout proposal
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: inventory both files, grep every edge and call site, label the manifest, verify the churn claims, then assemble the report packet quoting h-390a5a96437d + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 15:43] Step 668: A55 addendum: sub-area classification against the auditor's tree + refined sequencing
+  - goal: Refine deliverables 3 and 5 per packet h-e47f447dd305 - classify all 69 components into layer + sub-area against the owner's reference tree (Core: Knowledge/Boundaries/Ledger/Privacy; Runtime: Roles/Dispatcher/Handoff/Matrix; Adapters: per-harness), note the weak_spots divergences without reconciling, refine the dependency-check design for tree directions, reframe the wave sequencing (classification + dependency control primary; transfers not mandatory)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: build the 69-row classification, note divergences, add questions Q10-Q15, close the step, send the addendum report quoting h-390a5a96437d + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 15:53] Step 669: Routing: W11 implementation to dev lead on branch w11-layers (owner word 2026-12-21 - go, separate branch for now)
+  - goal: W11 implementation: manifest layer labels for all 69 components + tests/test_layer_boundaries.py (TDD RED-first, the empty grandfather list captures the measured violation inventory) + the register and sub-area persistence; report battery numbers
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance, then the Steward commit leg on w11-layers; no push no merge (owner word пока)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 15:57] Step 670: A55 W11 implementation: layer labels x69 + tests/test_layer_boundaries.py (TDD RED-first) + knowledge tail, on w11-layers
+  - goal: Execute the W11 implementation routing (packet h-63bd1cc17747): manifest layer labels per the adjudicated classification (F1 extension rejected, 31/41/49 stay runtime; Q6 handoff_channel mixed), the automatic dependency control test with the empty grandfather list capturing the measured violation set, the knowledge tail (weak_spots:10 refinement, architecture sync sentence, roadmap W11 line), the register persistence location proposal - no physical transfer, no commit, no push
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: label the manifest, ship the RED test, fill VIOLATIONS to GREEN, mutation-prove, knowledge tail, gates (battery + boundary + matrix + mirrors + privacy), report quoting h-63bd1cc17747 + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-21 16:10] Step 671: A55 W11 follow-up: docs/layering.md register + the drift pin + battery
+  - goal: Execute the follow-up rulings of packet h-e3816aa23f1f: write the durable register doc (the tree, the 69-row classification, the check semantics, D1-D5, the transfer register P1-P5 with every dual-import site), add the drift pin (the doc layer column == the manifest for all 69), re-run the battery and the boundary/matrix gates - still no commit, no push, no merge
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: write the doc, add the pin, run the module + battery + boundary + matrix, close the step, report quoting h-63bd1cc17747 + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:18] Step 672: Routing: W11 acceptance to Guardian on branch w11-layers
+  - goal: Guardian VERDICT on the W11 wave: the manifest labels + the check test + the register doc + the tail, the gates re-run, the RED replay + the mutation proof, the adjudications applied, the branch discipline
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the Steward commit leg on w11-layers (no push, no merge - owner пока), after the VERDICT
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-21 16:20] Step 673: Step: A55 W11 acceptance - gates, RED replay (14-edge inventory), mutation proof, manifest tally, register doc, tail, branch discipline
+  - goal: Independent acceptance of the W11 layer-classification wave on w11-layers: re-run the gates, replay the RED, verify the mutation proof, the manifest tally and no-bump, the register doc and drift pin, the line-preserving tail, and the branch discipline
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Run the gates and replays, rule the three disclosures, send the verdict packet quoting h-63bd1cc17747, ring the report doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:27] Step 674: Routing: W11 commit leg to the Steward on branch w11-layers (two local commits, NO push NO merge)
+  - goal: the Steward commits the W11 wave on w11-layers: commit 1 feat(layers) 3 files (the manifest labels + test_layer_boundaries + docs/layering.md), commit 2 docs(knowledge) tail 7 files; the staged-tree batteries 2094/412 on both, the trailers, the ag-main profile never staged
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: the wave close - no push no merge (owner пока); the stale ag-main line awaits a separate owner ruling
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 16:29] Step 675: A55 W11 commit leg on branch w11-layers - the layers unit (3 files: the manifest layer field, test_layer_boundaries, docs/layering) + the knowledge tail (7 files + the guardian-zc riding telemetry as the 8th - the packet's count missed it, disclosed), first live discipline application on a branch; NO push NO merge (owner пока), ag-main never staged
+  - goal: execute the W11 split per packet h-83c58d352c07 under the discipline section verbatim, staged-tree batteries 2094/412
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after both commits; the W11 wave stays local until the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:45] Step 676: Routing: ag-main telemetry leftover commit - owner ruling «закывай» 2026-12-21
+  - goal: the Steward commits the ag-main dispatcher profile line (the Assignment-26 close telemetry the agent forgot) as its own attributed commit on w11-layers; the owner ruling sanctions staging the ag-main profile for this one line
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close Assignment 55 (the W11 wave is complete on the branch); the merge/push awaits the owner word (пока)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-21 16:46] Step 677: A55 ag-main telemetry leftover leg - commit the ONE forgotten Assignment-26 close line (owner ruling «закывай» 2026-12-21, the sanction to stage ag-main for this line only); own-hunks-only: the ag-main file alone staged, the riding artifacts (tasks.md, steward-zc, dispatcher-zc) stay dirty; staged-tree battery, trailer, trigger; NO push NO merge
+  - goal: commit the attributed one-line telemetry on w11-layers per packet h-0b078b6c74c2
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after the commit; its rows and telemetry ride the next tail
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:59] **Assignment 56:** Assignment 56: w11-layers branch push - the owner word «пушни пока» 2026-12-21 (push the branch, NO merge)
+  - plan: docs/decisions_and_roadmap.md
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-21 16:59] Step 678: Routing: w11-layers branch push to the Steward (owner word «пушни пока»)
+  - goal: the Steward pushes origin/w11-layers (the 3 W11 commits), the fence check over dev..w11-layers, verify origin/w11-layers=135ccb9, report; NO merge NO force
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close the push leg; the wave stays parked on the branch (dev untouched)
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 00:33] **Assignment 57:** Assignment 57: W11.1 audit remediation - the 2026-12-22 auditor review of w11-layers@135ccb9 (owner word: все делаем)
+  - plan: n/a
+  - mode: route
+  - status: closed — 8 of 8 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 00:33] Step 679: Routing: W11.1 Leg 1 (Unit A - check + inventory hardening) to dev-lead
+  - goal: the dev-lead verifies the audit findings on the real tree + implements Unit A (the import-parsing bypass fix in both checks, the drift-pin duplicate rejection, the recursive inventory, the nested-package path recognition) TDD RED-first; the 54/14 unmodified-tree invariant holds
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Leg 2 (Unit B docs/layering.md public version + Unit C pre-transfer prep), then the Guardian acceptance + the Steward commit leg on w11-layers
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-22 00:38] Step 680: A57 W11.1 Leg 1 (Unit A): check + inventory hardening - A1 import parsing, A2 drift-pin duplicates, A3 recursive inventory, A4 nested-package paths
+  - goal: Remediate the audit findings per packet h-f79af82abdca: reproduce each finding RED on the real tree first, then fix - the from-scripts-import bypass in both lock modules behind one shared path-resolution helper (last-word match removed, relative imports forbidden by census+pin, Privacy leaf checked against sys.stdlib_module_names), duplicate-row rejection in the drift pin, recursive script inventory covering the three states, nested-package path preservation for the future _adapters layout; the grandfather list (14) and the tally pin (27/31/4/7) must not change and the real tree must stay 54 edges / 14 violations / 21 sources
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: probes, RED tests in both modules, the shared helper, GREEN, 54/14 proof, quick check + full battery, report quoting h-f79af82abdca + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 00:47] Step 681: Routing: W11.1 Leg 2 (Unit B docs/layering.md public version + Unit C consumer pinning) to dev-lead
+  - goal: the dev-lead turns docs/layering.md into the public reference version (working log out, row 22 fixed, section-3 counts clarified, structural rulings into the register) and pins the current consumers of detect_host_harness + HOST_HARNESS_SIGNATURES; drift pin stays green, 54/14 unchanged, manifest untouched
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of all W11.1 units, then the Steward commit leg on w11-layers (staged-tree battery discipline); merge/push only under separate owner words
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-22 00:49] Step 682: A57 W11.1 Leg 2 (Unit B + Unit C): docs/layering.md public version + the detection-consumer pin
+  - goal: Execute audit §2 (B1 keep/remove split - zero owner quotes, zero packet ids, zero executor records in the delivered doc; B2 the hooks.json row sub-area fix; B3 the §3 count without the double count; B4 the structural rulings into §7 reference-style) and the pinning part of «Дополнительная проверка» (C1 - a bounded data pin over the real consumers of detect_host_harness and HOST_HARNESS_SIGNATURES, TDD RED-first, the empty table's capture IS the survey) - the Leg 1 edits ride uncommitted, no commit, no push, no merge
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: survey, pin RED capture, fill, doc rewrite, grep proofs, layer module + 54/14 re-proof, battery on the 2106/414 baseline, matrix, boundary, close the step, report quoting h-7cdf7f614881 + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 00:57] Step 683: Routing: W11.1 acceptance (Units A + B + C) to the Quality Guardian
+  - goal: the Guardian independently reproduces the audit acceptance items (both import forms identical + rejected, last-word phantom gone, 54/14, greps 0/0/0/0, pin survey vs table, battery 2108/415) against the uncommitted W11.1 worktree on w11-layers; the verdict gates the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: adjudicate the verdict; on PASS route the Steward commit leg (staged-tree battery discipline, own-hunks-only); on FAIL or NOTES adjudicate or return to dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-22 00:59] Step 684: Step: A57 W11.1 acceptance - V1-V9 independent reproduction of the audit remediation on w11-layers
+  - goal: Independent acceptance of W11.1 Units A+B+C: import-form parity and the shared resolver, the 54/14 invariant, Privacy-leaf external names, drift-pin duplicates, recursive inventory and nested forms, the public doc and its four greps, the detection-consumer pin, and the gates
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Probe V1-V8 with synthetic fixtures in temp dirs, re-run the gates, rule the disclosed deviations, send the verdict packet quoting h-3aaf62b807c7, ring the doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 01:05] Step 685: Routing: W11.1 commit leg (two commits on w11-layers) to the GitHub Steward
+  - goal: the Steward lands the accepted W11.1 remediation as commit 1 (the three test files + the public register, staged-tree battery 2108/415) + commit 2 (the ledger tail), no push and no merge - those stay under separate owner words
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify the commit report, close Step 685 and Assignment 57, report the wave complete to the owner with merge/push pending their word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 01:07] Step 686: A57 W11.1 audit-remediation commit leg - commit 1 the remediation (4 files: the shared resolver tests/_layer_graph.py, test_layer_boundaries, test_manifests_and_packaging, docs/layering public version) + commit 2 the ledger tail (tasks.md + the 4 zc profiles); NOTE: the packet predicted my step as 685 but the dispatcher's routing occupies 685 in the ledger - this step resolves to 686, disclosed per the count-note precedent; NO push NO merge NO tag NO release, origin/w11-layers stays 135ccb9
+  - goal: land the Guardian-verified W11.1 tree (h-5310bf27c16b, 2108/415) as two commits on w11-layers under the discipline section verbatim
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after commit 2; the close artifacts ride the next tail; the merge/push wait for the owner's separate words
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 08:51] **Assignment 58:** Assignment 58: W11 wave close on the owner word «Делай» - CI short PR-to-dev check (Red Zone sanctioned) + merge w11-layers -> dev + push
+  - plan: n/a
+  - mode: route
+  - status: closed — 5 of 5 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 08:51] Step 687: Routing: W11 wave close (CI short check + merge + push + CI watch) to the GitHub Steward
+  - goal: the Steward lands the audit's CI short check for PRs to dev (Red Zone, sanctioned by the owner word), then merges w11-layers into dev via a non-destructive fast-forward ref move and pushes dev plus the branch ref, watching CI and sync-dist to conclusion
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify the report (CI commit, merge, pushes, run ids, main via sync-dist), close Step 687 and Assignment 58, report the wave closed to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 08:53] Step 688: A58 W11 wave close - leg 1: the PR-to-dev short check workflow (Red-Zone sanctioned by the owner's word «Делай» 2026-12-22 answering the pending-words list item 2, committed with META_PROJECT_ALLOW_RED_ZONE=1 and credited in the body, unset right after) + leg 2: the fast-forward merge w11-layers to dev via git fetch ref move (HEAD stays on w11-layers, worktree untouched), both plain pushes, CI + sync-dist watch, main before/after; NO release NO tag NO force (v1.0.4 deferred per the auditor verdict)
+  - goal: land the audit's pre-merge signal (audit lines 69-70) and close the W11 wave to origin under the owner's word
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: close this step after the verification; the W11 lane is closed, the physical transfer P1/P2 and the release stay on the horizon
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 09:19] Step 689: Ruling on the A58 CI red + routing the A39 sanction fix leg (with the AGENTS.md meta-map commit) to the Steward
+  - goal: adjudicate the trusted-base gate failure on run 50951893683: ruling (a) - the A39-pattern sanction-file fix leg executes (commit S bound to base 7a9bda4 + commit M naming the fourth workflow in the meta-map), then FF merge + pushes + CI watch to green; the plan gap (local env sanction invisible to CI) is acknowledged as the dispatcher's
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify the fix leg report (S/M commits, new green run, main via sync-dist), close Step 687 + 688-side verification + Assignment 58, file the sanction-chain observation, report the wave closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 09:58] Step 690: Routing: one-line lint fix (orphaned import ast) - hop 1 to dev-lead (edit + verify, uncommitted), hop 2 to the Steward commit leg
+  - goal: dev-lead removes the orphaned import at tests/test_manifests_and_packaging.py:8 with stdlib + module verification and leaves it uncommitted; the Steward then commits + FF-merges + pushes under the Делай coverage, CI re-gates to All Checks Green with no new sanction needed (no Red file in the diff), Step 688 closes after the green run
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the green run: verify, close Steps 687/690/691 + Assignment 58, record the sanction-chain and pyflakes-latency observations, recount, report the wave closed to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-22 10:00] Step 691: A58 W11 wave close: one-line lint fix - the orphaned import ast in tests/test_manifests_and_packaging.py
+  - goal: Remove the orphaned 'import ast' (line 8) that A57's shared-resolver move left behind, verified by own-hand grep (the ast tokens live only at :8 and in docstring prose at :855/:857/:876), confirmed stdlib-only by a temp parse script, module tests green, the edit left UNCOMMITTED for the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: edit, verify, run tests.test_manifests_and_packaging, porcelain verbatim, close the step, report quoting h-321e3b8640f3 + doorbell
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:35] **Assignment 59:** Assignment 59: release v1.0.4 - the owner word «делай» 2026-12-22 on the horizon line «релиз v1.0.4 и физический перенос P1/P2 + Q4»
+  - plan: n/a
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:35] Step 692: Routing: the v1.0.4 release (investigate the precedent, then execute) to the GitHub Steward
+  - goal: the Steward investigates the established release process (release.yml, the v1.0.3 precedent) and cuts v1.0.4 from the verified green state (dev 0cdbf08, mirror main 3a51514, CI All Checks Green), reporting the process, the tag/release, and every triggered run
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify the release report, close Step 692 + Assignment 59, then adjudicate the W12 scoping report (Step 693 leg) and route the P1/P2 implementation
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 10:39] Step 695: A59 release v1.0.4 - the version bump (9 surfaces per the v1.0.3 precedent 25e2c54), FF merge + plain pushes, the lightweight tag v1.0.4 on the sync-dist mirror commit on main, the release watch to the published GitHub Release; owner's word «делай» 2026-12-22 on the horizon line «релиз v1.0.4 и физический перенос P1/P2 + Q4»
+  - goal: cut v1.0.4 from the verified green state (dev = w11-layers = 0cdbf08, CI 50960864546 All Checks Green, mirror main 3a51514) exactly per release.yml and the v1.0.1-v1.0.3 precedent: bump commit on dev, sync-dist mirror, lightweight tag on the mirror commit, tag push, Release run watch
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: apply the bump (4 plugin manifests, 2 README badges, 3 hero tokens, release manifest, CHANGELOG 1.0.4 section), staged-tree battery, commit, merge, pushes, tag, release watch; executor: this step (steward)
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:35] **Assignment 60:** Assignment 60: W12 - the physical P1/P2 transfer + the Q4 direction resolution (owner word «делай» 2026-12-22, lifting the auditor deferral «можно подождать»)
+  - plan: n/a
+  - mode: route
+  - status: closed — 8 of 8 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:35] Step 693: Routing: W12 scoping (READ-ONLY) - the P1/P2 transfer register, the Q4 direction resolution design, the pin/tally shrink plans, the gates - to the Lead Developer
+  - goal: the dev-lead maps the transfer from docs/layering.md §5-§7 + the audit §3 protocol, designs the Q4 injection (verify_identity/inspect_meta_project are runtime; direct adapter imports = 2 forbidden edges), plans the pin shrink + gates (full battery + mirror + single-plugin install + old-manifest readability), and reports questions for adjudication
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: adjudicate the scoping, then route the W12 implementation leg (branch strategy + move order), acceptance, commit
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-22 10:37] Step 694: A60 W12 scoping (READ-ONLY): the physical P1/P2 transfer + the Q4 direction resolution
+  - goal: Scoping for the sanctioned physical transfer of the harness detection (P1 HOST_HARNESS_SIGNATURES + P2 detect_host_harness to scripts/_adapters/) with the Q4 injection resolution: the register as it stands with every edit site, the Q4 direction facts + mechanism options + recommendation + compatibility analysis, the _adapters readiness (__init__.py fate, inventory/A4 coverage), the shrink plans (C1 pin, grandfather list, tally), the transfer sequence + gates, and the questions/HARD STOPs - read-only, no edits, no commits, the report IS the plan
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: probe the call chains and line numbers fresh, compose the six-deliverable report, close the step, send quoting h-898560353955 + doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 10:58] Step 696: Routing: W12 implementation (the P1/P2 transfer + the Q4 injection, rulings Q-A..Q-F encoded) to the Lead Developer
+  - goal: dev-lead cuts w12-detection from dev tip e63f38e, executes the transfer sequence (steps 1-5 atomic + the tail docs), keeps the final suite green, runs the gates (full battery, single-plugin install, old-manifest readability, matrix, boundary), leaves everything uncommitted for the Guardian acceptance + the Steward commit leg; no push, no merge, no commits
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian acceptance of the transfer, then the Steward commit leg (transfer commit + tail commit), then the wave close under owner words
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-dev-lead @ 2026-12-22 11:01] Step 697: A60 W12: the P1/P2 transfer + the Q4 injection
+  - goal: Execute the W12 transfer on w12-detection per h-24eb43e41500: harness.py component, consumer rewires, injection chain, _common removal, requires deltas, tail docs - all UNCOMMITTED, final tree fully green
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Cross-check done (delivered store entry matches inline); now: branch cut, region reads, TDD RED, steps 1-6, gates, report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 11:47] Step 698: Routing: W12 transfer acceptance (independent gate reproduction + pin trajectory + injection chain + deviations 4.1-4.7) to the Quality Guardian
+  - goal: the Guardian independently reproduces the W12 gates (battery 2115/416, graph 22/54/14, C1 survey, tally 70, drift 70, matrix, boundary, install check, old-manifest readability), verifies the injection chain + facades drop + §7 preservation, checks deviations 4.1-4.7 (dispatcher-approved: lazy_requires re-bucket, env-tier-only verify, idiom source, disclosed misses, OBS-0181, grouping, contract evolution), and issues the verdict gating the Steward commit leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on PASS: route the Steward commit leg (transfer commit A + tail commit B per the grouping choice); on FAIL/NOTES: adjudicate or return to dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-quality-guardian @ 2026-12-22 11:49] Step 699: Step: A60 W12 acceptance - independent reproduction of the P1P2 transfer and the Q4 injection on w12-detection
+  - goal: Independent acceptance of W12: the adapter transfer (P1+P2 verbatim vs e63f38e), the injection chain and facades, the pin trajectory (C1 7 to 4, tally 70, grandfather 14 held), the gates, the install and hook runs, the docs surface, and the Step-227 contract evolution
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Probe V1-V8, verify the Step-227 union strengthened intent, rule the claims against the report, send the verdict packet quoting h-3cf17f0147bf, ring the doorbell
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 11:58] Step 700: Routing: W12 commit leg (transfer commit A + tail commit B on w12-detection) to the GitHub Steward - verdict PASS with NOTES adjudicated (N1 scoped phrasing accepted, N2 cosmetic)
+  - goal: the Steward lands the accepted W12 transfer as two commits (A = the transfer files + the register doc; B = the tail docs + knowledge + ledger), staged-tree batteries 2115/416, fence zero-Red, NO push NO merge (the wave close waits for the owner's word on the merge/push question)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify the commit report, then ask the owner the merge/push word; on the word: FF merge + pushes + CI watch, close Steps 696/698/700 + Assignment 60, report the wave closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 11:59] Step 701: A60 W12 commit leg - transfer commit A (14 files: the detection pair moves to scripts/_adapters/harness.py, the runtime consumes it by injection) + tail commit B (15 files: the docs, the knowledge tail, the ledger) on w12-detection; NO push NO merge NO tag (the wave close waits for the owner's separate word); batteries 2115/416
+  - goal: commit the W12 wave per routing h-20a7f58ab387 under the acceptance verdict h-507180938244 (PASS with NOTES; N1 the scoped 26/26 install-check phrasing rides in the commit message, the OBS record stands; N2 cosmetic); the owner's word «делай» 2026-12-22 covers the wave
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: stage A exactly (14 files), battery, commit; stage B exactly (15 files), battery, commit; fence zero Red; close this step; report
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 12:39] **Assignment 61:** Assignment 61: W12 wave-close on the owner word «делай» 2026-12-22 - the tail sweep, the FF merge w12-detection -> dev, the pushes, the CI + sync-dist watch
+  - plan: n/a
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 12:39] Step 702: Routing: W12 wave-close (tail sweep + merge + push + CI watch) to the GitHub Steward
+  - goal: the Steward sweeps the riding rows into a tail commit, fast-forward merges w12-detection into dev, pushes dev + the branch ref, and watches CI + sync-dist to conclusion - the wave lands on dev
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: verify the close report (sweep SHA, merge, pushes, run ids, main), close Step 702 + Assignment 61, report the wave closed to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 12:40] Step 703: A61 W12 wave-close - the tail sweep of the riding rows (the A60 close rows + OBS-0182), the FF merge w12-detection to dev, both plain pushes, the CI + sync-dist watch to conclusion; owner word «делай» 2026-12-22; NO release NO tag (v1.0.4 stands)
+  - goal: close the W12 wave on origin per routing h-11255e2bd394: sweep the 4 riding rows, land dev at the wave tip, push dev + w12-detection, watch the triggered runs green, report main before/after
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, sweep, battery, commit, fence, merge, pushes, close this step, CI watch, report; executor: this step (steward)
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:08] **Assignment 62:** W13: the horizon lane - P4/P5 transfers + mixed dissolution (7 components) + declaration-lock parity (owner word «ну, давай делать всё» 2026-12-22)
+  - plan: n/a
+  - mode: route
+  - status: closed — 13 of 13 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:08] Step 704: Routing: W13 lane-wide scoping (8 items) to the Dev Lead
+  - goal: Dev-lead measures the current state of all 8 horizon items - P4 (FOREIGN_RULE_FILES), P5 (harness-configs block), _inspect_classifier dissolution, _common dissolution, sync_templates adjudication, handoff_channel carrier split, doc pairs (38/40/65), declaration-lock parity - and proposes a cut plan with adjudication points and a wave-split recommendation. READ-ONLY: no edits, no commits, ledger held by the dispatcher
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the scoping report: adjudicate the points, decide the wave structure, route the implementation to the dev-lead; then acceptance (Guardian), commit (Steward), wave-close (Steward)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:22] Step 705: W13a adjudication + implementation routing to Dev Lead (P4/P5 core leaves, classifier to runtime, parity flip)
+  - goal: Adjudicate the W13a items (P4 core leaf _foreign_rules.py; P5 core leaf _harness_configs.py with the scan loop staying runtime; classifier mixed->runtime; parity flip include_load_shared=True) and route the W13a implementation wave to the dev-lead under TDD; W13b (_common wholesale core, sync_templates runtime, docs 38/40/65) and W13c (handoff_channel fork) queued
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead implements W13a RED-to-GREEN uncommitted (the Steward commits after Guardian acceptance) -> route acceptance -> route commit -> adjudicate and route W13b; the W13c fork awaits the owner word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:41] Step 706: Route the W13a acceptance (independent reproduction) to the Quality Guardian
+  - goal: The Guardian independently reproduces and verifies the W13a implementation (P4/P5 core leaves, classifier dissolution, parity flip, the tally/grandfather/drift pins, the Position-B discriminator, battery 2125/418, the supporting gates) READ-ONLY; verdict PASS/FAIL + NOTES
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the verdict: if PASS route the commit leg to the Steward; if FAIL or NOTES route the rework to the dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 15:53] Step 707: Route the W13a commit leg to the GitHub Steward
+  - goal: The Steward stages exactly the 11 W13a files (2 NEW + 9 MODIFIED, no riding rows), runs the staged-tree battery (expect 2125/418 0F/0E Skipped 11 rc 0), commits on w13-dissolution with Verified-tree/Verified-head trailers, fence zero-Red, NO merge/push (the wave-close waits for the lane end + the owner word)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the commit report: verify the sha/numstat/battery/fence/trailers, close 707, adjudicate and route W13b; the wave-close awaits the lane end (W13c) + the owner word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 15:54] Step 708: A62 W13a commit leg - one commit of the 11 wave files on w13-dissolution (the P4/P5 data move to the core leaves, the classifier dissolution, the declaration-lock parity flip), staged-tree battery 2125/418, fence zero Red; NO merge NO push NO tag (the wave close waits for the lane end); owner word «ну, давай делать всё» 2026-12-22 under the Guardian PASS-with-NOTES h-3ca856efba7d
+  - goal: commit the W13a wave per routing h-5cbee6c856f9: stage exactly the 11 files (explicit paths), staged-tree battery green, one commit with the N1/N2-corrected labels and the Verified-tree/head trailers, fence the range zero Red
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, stage 11, battery, trigger, commit, fence, close this step, report; executor: this step (steward)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 16:03] Step 709: Route the W13b implementation wave to the Dev Lead (_common wholesale core, sync_templates runtime, docs 38/40/65 runtime relabels)
+  - goal: Apply the W13b relabels under TDD: _common wholesale->core (D5 mismatch accepted, 12 grandfather stale), sync_templates->runtime (pin-only), docs 38/65->runtime (policy content), doc 40->(b) relabel runtime (procedural skill reference, carrier section flagged, NOT split); targets tally {30,36,5,1}=72, grandfather 13->1; no import rewires; edits uncommitted for the Steward
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead implements W13b RED-to-GREEN -> route acceptance (Guardian) -> route commit (Steward); W13c (handoff_channel fork) awaits the owner word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 16:14] Step 710: Route the W13b acceptance (independent reproduction) to the Quality Guardian
+  - goal: The Guardian independently reproduces and verifies the W13b label-only dissolution (the manifest relabels, the pins {30,36,5,1} + grandfather 1 + _MIXED_Q7 retired, the register rows, doc-40 ruling (b), battery 2125/418 zero delta, the gates, the tree state) READ-ONLY; verdict PASS/FAIL/NOTES
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the verdict: if PASS route the commit leg to the Steward; if FAIL or NOTES route the rework to the dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 16:22] Step 711: Route the W13b commit leg to the GitHub Steward
+  - goal: The Steward stages exactly the 4 W13b wave files (manifest, layering.md, test_layer_boundaries.py, weak_spots.md — the riding unstaged), runs the staged-tree battery (2125/418 Skipped 11 rc 0, ZERO delta label-only), commits once on w13-dissolution with Verified-tree/Verified-head trailers, fence d592c97..new-tip zero Red, NO merge/push (the wave-close awaits the lane end + the owner word)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the commit report: verify the sha/numstat/battery/fence/trailers, close 711, then present the W13c fork (handoff_channel CLI-split vs subprocess vs router) + the section-6 questions to the owner for the decision
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 16:23] Step 712: A62 W13b commit leg - one label-only commit of the 4 wave files on w13-dissolution (the remaining mixed labels dissolve: _common to core, sync_templates + the docs to runtime; the pins re-tally), staged-tree battery 2125/418 zero-delta, fence zero Red; NO merge NO push NO tag (the wave close waits for the lane end); owner word «ну, давай делать всё» 2026-12-22 under the Guardian PASS clean h-9b3ef5c2efea
+  - goal: commit the W13b label-only wave per routing h-e2770d3bdfbf: stage exactly the 4 files (explicit paths, no new/deleted/renamed), staged-tree battery green with the zero count delta, one commit with the prepared message + the Verified-tree/head trailers, fence the range zero Red
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, stage 4, battery, trigger, commit, fence, close this step, report; executor: this step (steward)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 16:47] Step 713: Route the W13c implementation wave to the Dev Lead ((a) CLI surface split - the last mixed dissolution)
+  - goal: Implement the handoff_channel carrier split via the owner's (a) CLI-surface-split decision: carrier subcommands (push/conv-*/serve) to scripts/_adapters/relay.py (adapter); handoff_channel.py remains the engine (runtime); Step-0 plan-confirm + matrix-tension investigation (the AGENTS section-5 re-point vs the fingerprint anchors) BEFORE any cut, STOP on blocker; targets tally {30,37,6,0}=73, grandfather 1, mixed 0
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: on the report: if STOPPED (matrix tension or surgery), adjudicate or surface to the owner; if implemented, route the acceptance (Guardian) then the commit (Steward); then the W13 wave-close (merge + push) on the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 17:43] Step 714: Route W13c acceptance to Guardian
+  - goal: Independent verification of the W13c carrier split: battery 2135/422 0F/0E, matrix FRESH=44 MOVED=0, pins tally {30,37,6,0}=73 grandfather 1 drift 73 mixed 0, dispatch dynamic-loader edges survive, declaration lock GREEN, the 9 deviations + the scripted re-fingerprint (blocks.json 1dd199ed->bfdf7597) legitimate
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On verdict: route the commit to Steward (A48, staged-tree battery per W8.1); then W13 wave-close on the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 17:56] Step 715: Route W13c commit to Steward
+  - goal: Steward commits the W13c carrier split: exactly 29 wave files (26 M + 3 NEW scripts/_adapters/relay.py + tests/_relay_fixtures.py + tests/test_relay_adapter.py), riding rows unstaged (tasks.md + 2 profiles), A48 staged-tree battery per W8.1, measured labels (N1-N3: 1748/2170 lines, 10 pyflakes files, 29 boundary-diff), Verified-tree/head trailers, fence zero-Red, NO merge/push/tag
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On commit report: verify (fence, staged-tree battery, labels); then W13 wave-close (tail sweep riding + FF merge w13-dissolution->dev + push + CI/sync-dist watch + ls-remote) on the owner's word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 17:58] Step 716: A62 W13c commit leg - one commit of the 29 wave files on w13-dissolution (the CLI-surface split: the handoff carrier moves to scripts/_adapters/relay.py, the LAST mixed dissolution - the mixed set goes to zero), staged-tree battery 2135/422, fence zero Red; NO merge NO push NO tag (the W13 wave-close awaits the owner's separate word); owner word «ну, давай делать всё» 2026-12-22 under the Guardian PASS-with-NOTES h-693316d0b44c
+  - goal: commit the W13c wave per routing h-5e1c67e8aef6: stage exactly the 29 wave files (explicit paths, the 3 riding never staged), staged-tree battery green with the Skipped-11 staged derivation, one commit citing the MEASURED labels (N1-N3), the Verified-tree/head trailers, fence the range zero Red
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, stage 29, battery, trigger, commit, fence, close this step, report; executor: this step (steward)
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 21:33] **Assignment 63:** W13 wave-close on the owner word «пушь» 2026-12-22 - the tail sweep, the FF merge w13-dissolution -> dev, the pushes, the CI + sync-dist watch
+  - plan: n/a
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 21:33] Step 717: Route the W13 wave-close to the Steward
+  - goal: The Steward executes the W13 wave-close: tail sweep (commit the riding rows tasks.md + 2 profiles as a docs(knowledge) commit on w13-dissolution), FF merge w13-dissolution -> dev, push dev -> origin/dev + CI/sync-dist watch -> main, ls-remote canonical refs; NO force/rewrite/stash/reset/checkout
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the close report: verify (sweep SHA, merge, pushes, CI run ids, main ref), close this step + Assignment 63, report the wave closed to the owner
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 21:35] Step 718: A63 W13 wave-close - the tail sweep of the 3 riding rows on w13-dissolution (the A62 close rows + the A63 ledger), the FF merge w13-dissolution to dev, the pushes under the owner word «пушь» 2026-12-22, the CI + sync-dist watch to success; NO force NO history rewrite NO destructive commands
+  - goal: close the W13 wave on origin per routing h-38c176fef32e: sweep the 3 riding rows, land dev at the wave tip (FF only), push dev, sync main via sync-dist, watch both runs green, confirm the refs by ls-remote
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: open, sweep, battery, commit, fence the wave range, FF merge, push, watch, ls-remote, close this step, report; executor: this step (steward)

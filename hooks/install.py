@@ -67,7 +67,11 @@ def _save_json_atomic(path: Path, data: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_file = path.parent / f".tmp_{path.name}_{os.getpid()}"
     try:
-        temp_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        # A67 Leg-A (OBS-0185): LF on every platform - the established
+        # per-site idiom (the writer feeds the repo-tree config files).
+        temp_file.write_text(
+            json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n"
+        )
         temp_file.replace(path)
     finally:
         if temp_file.exists():
