@@ -742,6 +742,53 @@ class TestUpdateReportPlanFile(unittest.TestCase):
             "absolute local path)",
         )
 
+    def test_apply_stdout_result_payload_carries_no_absolute_report_path(self):
+        """A66 Leg 1 (the report_path residual - the A13-P5 disclosure's
+        follow-up, the owner's SANITIZE word): the apply-result payload's
+        report_path is the repo-relative portable form (the payload's own
+        RELPATH convention - journal/lock are relative), so the transient
+        stdout leaks no machine-specific path; the operational utility
+        survives - the relative form still locates the saved report."""
+        origin, first_sha = _make_origin_repo(self.tmp)
+        target = _make_target(self.tmp)
+        cache = _make_cache_dir(self.tmp / "cache", first_sha)
+        rc, out, err = _run_update_main([
+            "plan", "--repo-root", str(target), "--source", str(origin),
+            "--ref", "main", "--cache-dir", str(cache),
+        ])
+        self.assertEqual(rc, 0, err)
+        plan_file = self.tmp / "approved-plan.json"
+        plan_file.write_text(out, encoding="utf-8")
+        rc, out, err = _run_update_main([
+            "apply", "--repo-root", str(target), "--source", str(origin),
+            "--ref", "main", "--plan-file", str(plan_file),
+            "--installation", INSTALLATION_ID, "--actor", ACTOR_ID,
+        ])
+        self.assertEqual(rc, 0, err)
+        result = json.loads(out)
+        report_rel = result["report_path"]
+        self.assertIsInstance(report_rel, str)
+        self.assertTrue(
+            report_rel, "the report was saved - report_path is not None")
+        self.assertIsNone(
+            ABS_PATH_RE.search(report_rel),
+            "report_path must be the repo-relative form, not the absolute "
+            "machine-local path (the owner's SANITIZE decision on the "
+            "A13-P5 disclosed residual)",
+        )
+        self.assertNotIn(
+            "Users", report_rel, "no machine username in the payload")
+        self.assertTrue(
+            (target / report_rel).is_file(),
+            "the relative form must still locate the saved report - the "
+            "operational utility the disclosure preserved",
+        )
+        self.assertIsNone(
+            ABS_PATH_RE.search(out),
+            "the apply stdout carries no absolute local path at all - the "
+            "zero-absolute-paths contract of the A13-P5 disclosure",
+        )
+
     def test_apply_refused_stderr_carries_no_absolute_plan_file(self):
         """A13-P5 (weak_spots:65 residual 1): the --plan path-validation
         refusal (the APPLY_REFUSED envelope + its [APPLY-REFUSED] line) does

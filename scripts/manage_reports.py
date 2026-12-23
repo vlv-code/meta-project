@@ -588,9 +588,13 @@ def main() -> int:
                             {
                                 "success": True,
                                 "run_id": report["run_id"],
-                                "report_path": str(
-                                    saved_path.resolve()
-                                ).replace("\\", "/"),
+                                # A66 Leg 3: the repo-relative portable
+                                # form (the Leg-1 pattern; the owner's
+                                # SANITIZE word covers the class -
+                                # save_report builds under repo_root).
+                                "report_path": saved_path.relative_to(
+                                    repo_root
+                                ).as_posix(),
                                 "status": report["status"],
                             }
                         )
@@ -770,9 +774,13 @@ def main() -> int:
                             {
                                 "success": True,
                                 "run_id": report["run_id"],
-                                "report_path": str(
-                                    saved_path.resolve()
-                                ).replace("\\", "/"),
+                                # A66 Leg 3: the repo-relative portable
+                                # form (the Leg-1 pattern; the owner's
+                                # SANITIZE word covers the class -
+                                # save_report builds under repo_root).
+                                "report_path": saved_path.relative_to(
+                                    repo_root
+                                ).as_posix(),
                                 "status": report["status"],
                             }
                         )
@@ -896,9 +904,13 @@ def main() -> int:
                             {
                                 "success": True,
                                 "run_id": report["run_id"],
-                                "report_path": str(
-                                    saved_path.resolve()
-                                ).replace("\\", "/"),
+                                # A66 Leg 3: the repo-relative portable
+                                # form (the Leg-1 pattern; the owner's
+                                # SANITIZE word covers the class -
+                                # save_report builds under repo_root).
+                                "report_path": saved_path.relative_to(
+                                    repo_root
+                                ).as_posix(),
                                 "status": report["status"],
                             }
                         )
@@ -930,7 +942,15 @@ def main() -> int:
                     json.dumps(
                         {
                             "found": False,
-                            "corrupted_latest_attempt": str(report_path),
+                            # A66 Leg 3 (ruling 1): the repo-relative
+                            # portable form - both find_latest_report
+                            # return paths measured contained under
+                            # repo_root (the pointer branch's
+                            # containment guard + the mtime fallback).
+                            "corrupted_latest_attempt": (
+                                report_path.relative_to(repo_root)
+                                .as_posix()
+                            ),
                             "installation": args.installation,
                             "type": args.type,
                         }
@@ -972,9 +992,13 @@ def main() -> int:
                 json.dumps(
                     {
                         "found": True,
-                        "report_path": str(report_path.resolve()).replace(
-                            "\\", "/"
-                        ),
+                        # A66 Leg 3: the repo-relative portable form
+                        # (the Leg-1 pattern) - find_latest_report builds
+                        # under repo_root (get_report_dir + the latest.json
+                        # pointer containment), so relative_to holds.
+                        "report_path": report_path.relative_to(
+                            repo_root
+                        ).as_posix(),
                         "run_id": report_data.get("run_id"),
                         "status": report_data.get("status"),
                         "created_at": report_data.get("created_at"),

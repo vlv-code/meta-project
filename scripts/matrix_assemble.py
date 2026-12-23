@@ -63,8 +63,17 @@ ARCHIVE_ROOT_REL = ".agents/project_knowledge/"
 SUMMARY_CLASSES = ("FRESH", "MOVED", "AMBIGUOUS", "GONE", "UNBOUND",
                    "OUT_OF_RANGE")
 GONE_REMEDY = (
-    "review the block, bump its revision, drop the stale fingerprints of "
-    "that part, run --bind again"
+    # OBS-0187 re-point (A66 ruling, packet h-fe90f0e0ddde): the review
+    # path is the sanctioned GONE writer per the class-to-writer symmetry
+    # (UNBOUND->--bind, MOVED->--rebind, GONE->--re-fingerprint); the
+    # Leg-2 substance rides forward - the revision STAYS 1 (the schema
+    # pin untouched), no bump advice.
+    "review the block, then run --re-fingerprint with its mandatory "
+    "--reason (the sanctioned GONE writer re-pins the current content "
+    "at the cited span), and verify with --check - the revision STAYS "
+    "1: the committed schema pin locks every conventions block at "
+    "revision 1, so a GONE repair re-pins content, it does not bump "
+    "the revision"
 )
 # W7.2 leg 1 (packet h-7dd04cb37ce4, item 3): the ID-citation mode. A part
 # of the form OBS-NNNN (bare, four or more digits) cites an observation
