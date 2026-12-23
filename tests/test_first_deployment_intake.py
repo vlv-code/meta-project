@@ -272,7 +272,8 @@ class TestFirstDeploymentOrder(audit.TempRootTestCase):
         res = self._manage(fresh_run_id)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         saved = json.loads(res.stdout)
-        report = json.loads(Path(saved["report_path"]).read_text(encoding="utf-8"))
+        report = json.loads(
+            (self.repo / saved["report_path"]).read_text(encoding="utf-8"))
         self.assertEqual(report["init_run_id"], fresh_run_id)
         self.assertEqual(report["launch"]["roles"][ROLES[0]]["session_id"], SESSION_ID)
         self.assertEqual(len(self._manage_reports()), 1)

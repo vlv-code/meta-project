@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -54,6 +55,11 @@ PROJECT_ID = "acme/app"
 HARNESS = "antigravity"
 INSTALLATION = "ag-main"
 ACTOR = f"{PROJECT_ID}::{HARNESS}::{INSTALLATION}::agent-dev-lead"
+
+# A66 Leg 3: the platform-independent absolute-path probe (the
+# test_privacy_integration.py:61 form) - the Leg-3 payload pins assert its
+# absence from the repo-relative report_path fields.
+ABS_PATH_RE = re.compile(r"[A-Za-z]:[/\\]")
 
 REGISTRY_REL = ".agents/meta-project.json"
 BOUNDARIES_REL = ".agents/project_knowledge/boundaries.md"
@@ -355,7 +361,22 @@ class TestManageReports(unittest.TestCase):
 
         created_info = json.loads(proc.stdout)
         self.assertTrue(created_info.get("success"))
-        report_path = Path(created_info["report_path"])
+        # A66 Leg 3 pin (the init create site): the payload's report_path
+        # is the repo-relative portable form (the Leg-1 pattern) - the
+        # owner's SANITIZE word covers the class.
+        self.assertFalse(
+            Path(created_info["report_path"]).is_absolute(),
+            "the init create payload's report_path must be repo-relative",
+        )
+        self.assertIsNone(
+            ABS_PATH_RE.search(created_info["report_path"]),
+            "no absolute machine path in the init create payload",
+        )
+        self.assertNotIn(
+            "Users", created_info["report_path"],
+            "no machine username in the payload path",
+        )
+        report_path = self.root / created_info["report_path"]
         self.assertTrue(report_path.exists())
 
         # 2. Verify init report via CLI
@@ -480,7 +501,21 @@ class TestManageReports(unittest.TestCase):
 
         created_info = json.loads(proc.stdout)
         self.assertTrue(created_info.get("success"))
-        report_path = Path(created_info["report_path"])
+        # A66 Leg 3 pin (the manage create site): the payload's report_path
+        # is the repo-relative portable form (the Leg-1 pattern).
+        self.assertFalse(
+            Path(created_info["report_path"]).is_absolute(),
+            "the manage create payload's report_path must be repo-relative",
+        )
+        self.assertIsNone(
+            ABS_PATH_RE.search(created_info["report_path"]),
+            "no absolute machine path in the manage create payload",
+        )
+        self.assertNotIn(
+            "Users", created_info["report_path"],
+            "no machine username in the payload path",
+        )
+        report_path = self.root / created_info["report_path"]
         self.assertTrue(report_path.exists())
 
         cmd_verify = [
@@ -772,7 +807,7 @@ class TestDeclaredDeltaIntake(unittest.TestCase):
         self.assertTrue(created.get("success"))
 
         # Formalization: the saved manage report records the declared delta.
-        report_path = Path(created["report_path"])
+        report_path = self.root / created["report_path"]
         report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertEqual(
             report.get("changes"),
@@ -931,7 +966,21 @@ class TestTuneSubcommand(unittest.TestCase):
         )
         created = json.loads(res.stdout)
         self.assertTrue(created.get("success"))
-        report_path = Path(created["report_path"])
+        # A66 Leg 3 pin (the tune create site): the repo-relative portable
+        # form (the Leg-1 pattern).
+        self.assertFalse(
+            Path(created["report_path"]).is_absolute(),
+            "the tune create payload's report_path must be repo-relative",
+        )
+        self.assertIsNone(
+            ABS_PATH_RE.search(created["report_path"]),
+            "no absolute machine path in the tune create payload",
+        )
+        self.assertNotIn(
+            "Users", created["report_path"],
+            "no machine username in the payload path",
+        )
+        report_path = self.root / created["report_path"]
         self.assertTrue(report_path.exists(), "tune report file not written")
         report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertEqual(report.get("report_type"), "tune")
@@ -957,6 +1006,17 @@ class TestTuneSubcommand(unittest.TestCase):
         found = json.loads(res_latest.stdout)
         self.assertTrue(found.get("found"))
         self.assertEqual(found.get("run_id"), created["run_id"])
+        # A66 Leg 3 pin (the latest "found" site): the repo-relative
+        # portable form - find_latest_report builds under repo_root
+        # (get_report_dir + the latest.json pointer containment).
+        self.assertFalse(
+            Path(found["report_path"]).is_absolute(),
+            "the latest found payload's report_path must be repo-relative",
+        )
+        self.assertIsNone(
+            ABS_PATH_RE.search(found["report_path"]),
+            "no absolute machine path in the latest found payload",
+        )
 
         # Verify action mirrors init/manage.
         res_verify = _run_cli(
@@ -970,6 +1030,72 @@ class TestTuneSubcommand(unittest.TestCase):
         )
         self.assertEqual(res_verify.returncode, 0, res_verify.stdout + res_verify.stderr)
         self.assertTrue(json.loads(res_verify.stdout).get("valid"))
+
+    def test_corrupted_latest_payload_echo_is_repo_relative(self):
+        """A66 Leg 3 Ruling 1 (the :930 fold - the site measured at :945
+        post-fix): the corrupted-latest payload's corrupted_latest_attempt
+        field is the repo-relative portable form. The branch measurement
+        behind the fold: both find_latest_report return paths contained -
+        the pointer branch's guard DISCARDS an outside pointer (the hostile
+        absolute-pointer probe fell back to the in-dir file: found True, no
+        echo), the mtime fallback globs target_dir, and the corrupted /
+        foreign candidates echoed under repo_root (probes S1-S3)."""
+        proposals = [
+            {
+                "id": "P-1",
+                "target": "role topology",
+                "proposal": "Add agent-quality-guardian binding for ag-main",
+                "hypothesis": "verification throughput improves",
+                "evidence": "friction cluster in handoff logs",
+                "decision": "proposed",
+            }
+        ]
+        data_file = _write_json(
+            self.root / "tune_data.json", {"proposals": proposals}
+        )
+        res = _run_cli(
+            self.root, "tune", "--action", "create", "--repo-root",
+            str(self.root), "--installation", INSTALLATION, "--harness",
+            HARNESS, "--actor", ACTOR, "--project-id", PROJECT_ID,
+            "--status", "awaiting_decision", "--data-file", str(data_file),
+            "--json",
+        )
+        self.assertEqual(
+            res.returncode,
+            0,
+            f"tune create failed (stdout={res.stdout!r}, stderr={res.stderr!r})",
+        )
+        created = json.loads(res.stdout)
+        report_file = self.root / created["report_path"]
+        self.assertTrue(report_file.is_file(), "the created report must exist")
+        report_file.write_text("{garbage", encoding="utf-8")  # corrupt the latest attempt
+        res_latest = _run_cli(
+            self.root, "latest", "--repo-root", str(self.root),
+            "--installation", INSTALLATION, "--type", "tune", "--json",
+        )
+        self.assertEqual(
+            res_latest.returncode,
+            1,
+            f"corrupted latest must refuse (stdout={res_latest.stdout!r})",
+        )
+        payload = json.loads(res_latest.stdout)
+        self.assertFalse(payload.get("found"))
+        echo = payload["corrupted_latest_attempt"]
+        # The Leg-3 platform-independent pin vocabulary:
+        self.assertFalse(
+            Path(echo).is_absolute(),
+            "the corrupted-latest echo must be repo-relative",
+        )
+        self.assertIsNone(
+            ABS_PATH_RE.search(echo),
+            "no absolute machine path in the corrupted-latest echo",
+        )
+        self.assertNotIn(
+            "Users", echo, "no machine username in the echo path")
+        self.assertTrue(
+            (self.root / echo).is_file(),
+            "the relative form must still locate the corrupted report",
+        )
 
 
 # ---------------------------------------------------------------------------
