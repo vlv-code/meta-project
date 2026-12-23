@@ -31,7 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts import compact_memory, record_step, triage_incident  # noqa: E402
+from scripts import _ledger_file, compact_memory, record_step, triage_incident  # noqa: E402
 from tests import _dogfood  # noqa: E402
 
 TASKS = ".agents/project_knowledge/tasks.md"
@@ -908,21 +908,21 @@ class TestAssignmentNumbersCountRows(AssignmentFixtureTest):
         self._open_assignment()
         text = self.tasks_path.read_text(encoding="utf-8")
 
-        self.assertEqual([row[1] for row in record_step.find_assignment_rows(text.split("\n"))], [1])
-        self.assertEqual(record_step.next_assignment_number(text, None), 2)
+        self.assertEqual([row[1] for row in _ledger_file.find_assignment_rows(text.split("\n"))], [1])
+        self.assertEqual(_ledger_file.next_assignment_number(text, None), 2)
 
     def test_a_marker_without_an_author_stamp_is_no_assignment_row(self) -> None:
         text = _ledger("- [>] **Assignment 3:** typed by hand")
 
-        self.assertEqual(record_step.find_assignment_rows(text.split("\n")), [])
-        self.assertEqual(record_step.next_assignment_number(text, None), 1)
+        self.assertEqual(_ledger_file.find_assignment_rows(text.split("\n")), [])
+        self.assertEqual(_ledger_file.next_assignment_number(text, None), 1)
 
     def test_an_indented_marker_is_no_assignment_row(self) -> None:
         text = _ledger(
             "- [>] [a @ 2026-12-10 10:00] Step 1: T\n  - goal: **Assignment 6:** nested\n"
         )
 
-        self.assertEqual(record_step.next_assignment_number(text, None), 1)
+        self.assertEqual(_ledger_file.next_assignment_number(text, None), 1)
 
 
 class TestStepNumbers(AssignmentFixtureTest):
@@ -964,61 +964,61 @@ class TestStepNumbersCountRows(AssignmentFixtureTest):
     def test_a_mention_in_a_checkpoint_line_eats_no_number(self) -> None:
         text = _ledger(self._step(2), "- [>] [a @ 2026-12-08 10:00] Step 3: T\n  - open: Step 900 comes later\n")
 
-        self.assertEqual(record_step.next_step_number(text, None), 4)
+        self.assertEqual(_ledger_file.next_step_number(text, None), 4)
 
     def test_a_mention_in_a_step_title_eats_no_number(self) -> None:
         text = _ledger(self._step(2), self._step(3, "closes what the plan calls Step 400"))
 
-        self.assertEqual(record_step.next_step_number(text, None), 4)
+        self.assertEqual(_ledger_file.next_step_number(text, None), 4)
 
     def test_a_mention_in_the_archive_eats_no_number(self) -> None:
         archive = "## Notes\nThe old log closed Step 77 of the roadmap.\n"
 
-        self.assertEqual(record_step.next_step_number(_ledger(self._step(3)), archive), 4)
+        self.assertEqual(_ledger_file.next_step_number(_ledger(self._step(3)), archive), 4)
 
     def test_a_row_of_the_archive_reserves_its_number(self) -> None:
         archive = f"- [x] [{DEV} @ 2026-11-01 09:00] Step 7: Archived\nNote on Step 800.\n"
 
-        self.assertEqual(record_step.next_step_number(_ledger(self._step(3)), archive), 8)
+        self.assertEqual(_ledger_file.next_step_number(_ledger(self._step(3)), archive), 8)
 
     def test_the_boundary_is_the_highest_row_not_a_mention_of_the_next_number(self) -> None:
         text = _ledger(self._step(2), "  - goal: Step 8 is planned") + "Step 8 is planned\n"
 
-        self.assertEqual(record_step.next_step_number(text, self._step(7)), 8)
+        self.assertEqual(_ledger_file.next_step_number(text, self._step(7)), 8)
 
     def test_a_row_with_a_word_before_its_colon_counts(self) -> None:
         # A row of the live ledger: "Step 129 (Steward closeout): ...".
         text = _ledger(self._step(2), f"- [x] [{DEV} @ 2026-12-08 09:00] Step 129 (Steward closeout): by lanes")
 
-        self.assertEqual(record_step.next_step_number(text, None), 130)
+        self.assertEqual(_ledger_file.next_step_number(text, None), 130)
 
     def test_a_numbered_row_without_an_author_stamp_reserves_its_number(self) -> None:
         text = _ledger(self._step(3), "- [x] Step 50: typed by hand")
 
-        self.assertEqual(record_step.next_step_number(text, None), 51)
+        self.assertEqual(_ledger_file.next_step_number(text, None), 51)
 
     def test_an_example_row_with_a_placeholder_stamp_counts(self) -> None:
         # The tasks template ships its example steps with a placeholder for
         # the stamp: the first step of a fresh project stays where it was.
         text = _ledger("- [ ] [{{ACTOR_ID}} @ {{CURRENT_DATE}}] Step 4: Recording observations")
 
-        self.assertEqual(record_step.next_step_number(text, None), 5)
+        self.assertEqual(_ledger_file.next_step_number(text, None), 5)
 
     def test_an_indented_numbered_row_is_no_step_row(self) -> None:
         text = _ledger(
             "- [>] [a @ 2026-12-08 10:00] Step 3: T\n  - [x] [b @ 2026-12-08 11:00] Step 50: nested\n"
         )
 
-        self.assertEqual(record_step.next_step_number(text, None), 4)
+        self.assertEqual(_ledger_file.next_step_number(text, None), 4)
 
     def test_a_longer_number_is_not_read_by_its_prefix(self) -> None:
-        self.assertEqual(record_step.next_step_number(_ledger(self._step(1290)), None), 1291)
-        self.assertEqual(record_step.next_step_number(_ledger(self._step(3), self._step(30)), None), 31)
+        self.assertEqual(_ledger_file.next_step_number(_ledger(self._step(1290)), None), 1291)
+        self.assertEqual(_ledger_file.next_step_number(_ledger(self._step(3), self._step(30)), None), 31)
 
     def test_a_bare_line_is_no_row(self) -> None:
-        self.assertEqual(record_step.next_step_number("", None), 1)
-        self.assertEqual(record_step.next_step_number("Step 5: a bare line\n", "Step 2: another"), 1)
-        self.assertEqual(record_step.next_step_number("- Step 5: a bullet without a status box", None), 1)
+        self.assertEqual(_ledger_file.next_step_number("", None), 1)
+        self.assertEqual(_ledger_file.next_step_number("Step 5: a bare line\n", "Step 2: another"), 1)
+        self.assertEqual(_ledger_file.next_step_number("- Step 5: a bullet without a status box", None), 1)
 
     def test_the_cli_numbers_the_next_step_from_the_rows(self) -> None:
         self._build(
@@ -1088,7 +1088,7 @@ class TestStatusRecount(AssignmentFixtureTest):
     def _status(self, number: int) -> str:
         lines = self._lines()
         row = self._index(f"**Assignment {number}:**")
-        block = lines[row + 1 : record_step._subline_block_end(lines, row, len(lines))]
+        block = lines[row + 1 : _ledger_file._subline_block_end(lines, row, len(lines))]
         return next(line for line in block if line.strip().startswith("- status:"))
 
     def _recount(self, *extra: str, actor: str = DEV) -> tuple:
@@ -1410,7 +1410,7 @@ class TestEveryLedgerReaderSeesTheFormat(unittest.TestCase):
         )
 
     def test_record_step_still_finds_and_closes_a_step_under_an_assignment(self) -> None:
-        from scripts.record_step import find_step_rows
+        from scripts._ledger_file import find_step_rows
 
         lines = self.LEDGER.split("\n")
 
@@ -1425,7 +1425,7 @@ class TestEveryLedgerReaderSeesTheFormat(unittest.TestCase):
     def test_the_insert_point_of_the_ledger_stays_inside_the_section(self) -> None:
         lines = self.LEDGER.split("\n")
 
-        index = record_step.find_insert_index(lines)
+        index = _ledger_file.find_insert_index(lines)
 
         self.assertEqual(lines[index - 1], "  - next: n")
         self.assertEqual(lines[index], "")
@@ -1481,8 +1481,8 @@ class TestAssignmentTexts(unittest.TestCase):
         # the first step number of a fresh project stays where it was.
         text = self.TEMPLATE.read_text(encoding="utf-8")
 
-        self.assertEqual(record_step.next_assignment_number(text, None), 1)
-        self.assertEqual(record_step.next_step_number(text, None), 5)
+        self.assertEqual(_ledger_file.next_assignment_number(text, None), 1)
+        self.assertEqual(_ledger_file.next_step_number(text, None), 5)
 
     def test_the_init_resource_is_the_template(self) -> None:
         template = self.TEMPLATE.read_bytes()

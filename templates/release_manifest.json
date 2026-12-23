@@ -73,7 +73,7 @@
         "scripts/_foreign_rules.py"
       ],
       "optional_requires": [
-        "scripts/record_step.py",
+        "scripts/_ledger_file.py",
         "scripts/triage_incident.py"
       ],
       "layer": "runtime",

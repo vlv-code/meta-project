@@ -708,7 +708,7 @@
         },
         {
           "path": "scripts/record_step.py",
-          "lines": "566-571",
+          "lines": "509-514",
           "fingerprints": [
             "cb6eeed7528b88760933c1186d3855bab780f5e34d66ba70a2ea611948382ffd"
           ]

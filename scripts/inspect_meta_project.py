@@ -51,9 +51,11 @@ except ImportError:  # direct script execution: python scripts/inspect_meta_proj
     from _common import _error_envelope
 
 try:  # A23 (packet h-2edb46e706fc): the ledger reading REUSES the parsers,
-    # never duplicates them - the record_step Assignment parsers and the
+    # never duplicates them - the ledger-FILE module's Assignment parsers
+    # (scripts/_ledger_file.py, the core home since W15-α.1; the α.3
+    # resolution re-pointed this consumer off the engine handle) and the
     # triage_incident row regexes + the one hypothesis classification.
-    from scripts import record_step
+    from scripts import _ledger_file
     from scripts.triage_incident import (
         _STEP_STAMP_RE as _row_stamp_re,
         _TOP_TASK_RE as _row_re,
@@ -61,7 +63,7 @@ try:  # A23 (packet h-2edb46e706fc): the ledger reading REUSES the parsers,
     )
 except ImportError:  # direct script execution: python scripts/inspect_meta_project.py
     try:
-        import record_step
+        import _ledger_file
         from triage_incident import (
             _STEP_STAMP_RE as _row_stamp_re,
             _TOP_TASK_RE as _row_re,
@@ -69,7 +71,7 @@ except ImportError:  # direct script execution: python scripts/inspect_meta_proj
         )
     except ImportError:  # a partial install without the ledger tools: the
         # digest modes refuse cleanly, the rest of the CLI keeps working
-        record_step = None
+        _ledger_file = None
         _row_stamp_re = _row_re = _open_unverified_items = None
 
 # W12 transfer (the Q4 resolution, owner word 2026-12-22): the detection
@@ -857,7 +859,7 @@ def format_human_report(report: Dict[str, Any]) -> str:
 
 # ---------------------------------------------------------------------------
 # A23 (packet h-2edb46e706fc): the addressed ledger reading - --active-tasks
-# and --assignment N. Read-only digest modes on the record_step parsers: the
+# and --assignment N. Read-only digest modes on the ledger-FILE parsers: the
 # parsing is REUSED (find_assignment_rows, assignment_unit_end,
 # assignment_status, assignment_status_line, assignment_mode,
 # assignment_open_work, assignment_of_row, OPEN_STATUSES, CHECKPOINT_KEYS)
@@ -981,7 +983,7 @@ def _legacy_open_steps(lines: List[str]) -> List[Dict[str, Any]]:
     steps: List[Dict[str, Any]] = []
     for idx, line in enumerate(lines):
         top = _row_re.match(line)
-        if not top or top.group(1) not in record_step.OPEN_STATUSES:
+        if not top or top.group(1) not in _ledger_file.OPEN_STATUSES:
             continue
         rest = top.group(2)
         stamp = _row_stamp_re.match(rest)
@@ -997,7 +999,7 @@ def _legacy_open_steps(lines: List[str]) -> List[Dict[str, Any]]:
 def _checkpoint_of(lines: List[str], row_idx: int, end: int) -> Optional[Dict[str, Any]]:
     """The indented checkpoint block of the row at row_idx (the five
     canonical keys), within the unit bound end."""
-    cp: Dict[str, Any] = {key: None for key in record_step.CHECKPOINT_KEYS}
+    cp: Dict[str, Any] = {key: None for key in _ledger_file.CHECKPOINT_KEYS}
     cp["line"] = row_idx + 1
     j = row_idx + 1
     while j < end:
@@ -1014,7 +1016,7 @@ def _checkpoint_of(lines: List[str], row_idx: int, end: int) -> Optional[Dict[st
             stripped = line.strip()
             if stripped.startswith("- "):
                 key, _, value = stripped[2:].partition(":")
-                if key.strip() in record_step.CHECKPOINT_KEYS:
+                if key.strip() in _ledger_file.CHECKPOINT_KEYS:
                     cp[key.strip()] = value.strip()
             j += 1
             continue
@@ -1033,13 +1035,13 @@ def _assignment_digest(
     """One Assignment unit as the digest surfaces it: the row's own facts,
     the split statuses (recorded vs computed), the step counts, the last
     open checkpoint, the cross-references, the hypotheses and the span."""
-    end = record_step.assignment_unit_end(lines, row_idx)
+    end = _ledger_file.assignment_unit_end(lines, row_idx)
     top = _row_re.match(lines[row_idx])
     rest = top.group(2) if top else ""
-    marker = record_step.assignment_of_row(rest) if rest else None
+    marker = _ledger_file.assignment_of_row(rest) if rest else None
 
-    recorded = record_step.assignment_status_line(lines, row_idx)
-    computed = record_step.assignment_status(lines, row_idx)
+    recorded = _ledger_file.assignment_status_line(lines, row_idx)
+    computed = _ledger_file.assignment_status(lines, row_idx)
     status_drift = None
     if recorded is None:
         status_drift = f'status: Assignment {number} has no status line (its rows give "{computed}")'
@@ -1117,12 +1119,12 @@ def _assignment_digest(
         "goal": (checkpoint or {}).get("goal"),
         "plan": plan,
         "acceptance_gap": acceptance_gap,
-        "mode": record_step.assignment_mode(lines, row_idx),
+        "mode": _ledger_file.assignment_mode(lines, row_idx),
         "recorded_status": recorded,
         "computed_status": computed,
         "status_drift": status_drift,
         "steps": steps,
-        "open_rows": record_step.assignment_open_work(lines, row_idx),
+        "open_rows": _ledger_file.assignment_open_work(lines, row_idx),
         "last_open_checkpoint": checkpoint,
         "dependencies": dependencies,
         "hypotheses": hypotheses,
@@ -1134,12 +1136,12 @@ def _assignment_digest(
 def _ledger_digest(repo_root: Path, requested: Optional[int] = None) -> Dict[str, Any]:
     """The addressed reading: every open Assignment (or the one requested),
     with the ledger-level drift and the open blockers around it."""
-    if record_step is None:
+    if _ledger_file is None:
         raise LedgerUnreadable(
-            "the ledger parsers (scripts/record_step.py, scripts/triage_incident.py) "
+            "the ledger parsers (scripts/_ledger_file.py, scripts/triage_incident.py) "
             "are unavailable in this installation"
         )
-    ledger_rel = str(record_step.DEFAULT_TASKS_REL)
+    ledger_rel = str(_ledger_file.DEFAULT_TASKS_REL)
     path = repo_root / ledger_rel
     if not path.is_file():
         raise LedgerUnreadable(f"the task ledger {ledger_rel} does not exist")
@@ -1148,7 +1150,7 @@ def _ledger_digest(repo_root: Path, requested: Optional[int] = None) -> Dict[str
     except (OSError, UnicodeDecodeError) as exc:
         raise LedgerUnreadable(f"the task ledger {ledger_rel} cannot be read: {exc}") from exc
     lines = text.splitlines()
-    rows = record_step.find_assignment_rows(lines)
+    rows = _ledger_file.find_assignment_rows(lines)
     open_numbers = [number for _idx, number, status, _actor in rows if status == ">"]
     payload: Dict[str, Any] = {
         "mode": "assignment" if requested is not None else "active-tasks",
@@ -1238,7 +1240,7 @@ def render_ledger_digest_text(payload: Dict[str, Any]) -> str:
             cp = a["last_open_checkpoint"]
             if cp:
                 out.append(f"checkpoint (last open, line {cp['line']}, {cp['actor'] or '-'}):")
-                for key in record_step.CHECKPOINT_KEYS:
+                for key in _ledger_file.CHECKPOINT_KEYS:
                     out.append(f"  {key}: {cp.get(key) or '-'}")
             else:
                 out.append("checkpoint: none open in the unit")
@@ -1289,7 +1291,7 @@ def _ledger_digest_mode(args: argparse.Namespace, repo_path: Path) -> int:
             "LEDGER_UNREADABLE",
             str(repo_path),
             "the ledger digest modes need a readable task ledger",
-            f"{(record_step.DEFAULT_TASKS_REL if record_step else '.agents/project_knowledge/tasks.md')} exists and reads as UTF-8",
+            f"{(_ledger_file.DEFAULT_TASKS_REL if _ledger_file else '.agents/project_knowledge/tasks.md')} exists and reads as UTF-8",
             str(exc),
             "restore the ledger or run from the repository root; the digest "
             "modes are read-only and never repair anything",
@@ -1370,7 +1372,7 @@ def main() -> int:
         action="store_true",
         help=(
             "A23: the addressed reading of the task ledger - a read-only "
-            "digest of every OPEN Assignment on the record_step parsers "
+            "digest of every OPEN Assignment on the ledger-FILE parsers "
             "(goal, plan reference, mode, the split statuses, the last open "
             "checkpoint, dependencies, blockers, unverified hypotheses, "
             "source-line span), with the ledger drift surfaced, never "

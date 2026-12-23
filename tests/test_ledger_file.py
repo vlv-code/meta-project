@@ -1,11 +1,13 @@
-"""α.1 — the core ledger-file module contract (D1 physical split, reading (B)).
+"""The ledger-file module contract — α.1 extraction, α.3 resolution (D1).
 
-Pins the EXTRACTION leg only (R5 ruling (a)): the ledger-FILE mechanics live in
-``scripts/_ledger_file.py`` (core), the engines re-export them through physical
-shims (the bodies live in core, not a label flip), the core module imports NO
-runtime module, and the new component is declared. The FLIP clauses — engines
-runtime, grandfather empty, tally 28/40/6/0 — are α.2 and are deliberately NOT
-asserted here (this leg keeps the engines core and the tally at 31).
+The ledger-FILE mechanics live in ``scripts/_ledger_file.py`` (core, α.1); the
+core module imports NO runtime module and the component is declared. The α.1
+bridge (the engine re-export shims) is RESOLVED at α.3 (GO item 2, option (b),
+full resolution): record_step imports exactly its ENGINE consumption from
+core, the inspector consumes the core home directly (the degrading companion),
+and the manifest declares the new companion. The flip clauses (engines
+runtime, grandfather empty, tally 28/40/6/0) landed at α.2 — asserted in
+tests/test_layer_boundaries.py (TestW15Alpha2EngineFlip) + the count pin below.
 """
 from __future__ import annotations
 
@@ -89,14 +91,107 @@ class TestLedgerFileModuleContract(unittest.TestCase):
         self.assertEqual(exc.details, [])
 
 
-class TestEngineReexportShims(unittest.TestCase):
-    def test_record_step_reexports_identical_objects(self):
+class TestShimResolution(unittest.TestCase):
+    """The α.3 RESOLVED design (A65 GO h-c6c38f31374a item 2 — option (b),
+    full resolution).
+
+    The α.1 bridge is gone: ``record_step`` imports from core EXACTLY its
+    ENGINE consumption (the 30 names its own code uses — an ast Load census);
+    the bridge re-export surface retires with it. The inspector consumes the
+    ledger-FILE mechanics from the core home directly (the degrading-companion
+    pattern maps 1:1 to ``optional_requires``). Engine-behaviour refs (writer
+    identity, refusal flow, stamp semantics) legitimately keep the engine
+    handle — every such name is ENGINE-consumed, so it stays bound."""
+
+    # The 30 names the record_step ENGINE consumes (ast Load census, α.3):
+    # 28 FILE functions + the two shared path constants.
+    ENGINE_SUBSET = {
+        "RecordStepRefusal", "TASKS_REF", "DEFAULT_TASKS_REL",
+        "find_insert_index", "find_task_insert_index", "find_telemetry_append_index",
+        "reconcile_title_step", "build_task_row", "build_assignment_row",
+        "build_telemetry_row", "build_checkpoint_lines", "next_step_number",
+        "next_assignment_number", "step_number_recorded", "find_step_rows",
+        "replace_checkpoint_lines", "find_assignment_rows", "assignment_open_work",
+        "assignment_mode", "recount_assignment_status", "set_assignment_mode",
+        "telemetry_mentions_label", "telemetry_mentions_step", "_validate_text",
+        "resolve_stamp", "_subline_block_end", "_replace_lines", "_insert_lines",
+        "_read_text_or_refuse", "_recount_change_line",
+    }
+
+    @staticmethod
+    def _names_imported_from(path, suffix):
+        """Every name ``path`` imports from a module whose last component is
+        ``suffix`` (both mirror forms; any ast depth — the dual-form imports
+        live in Try nodes)."""
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+        names = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) \
+                    and (node.module or "").split(".")[-1] == suffix:
+                names.update(a.name for a in node.names)
+        return names
+
+    def test_record_step_consumes_core_directly_and_only_its_engine_subset(self):
         rs = importlib.import_module("scripts.record_step")
         lf = importlib.import_module("scripts._ledger_file")
+        imported = self._names_imported_from(
+            REPO_ROOT / "scripts" / "record_step.py", "_ledger_file")
+        self.assertEqual(
+            imported, self.ENGINE_SUBSET,
+            "the resolved engine imports EXACTLY its consumption from core — "
+            "the α.1 bridge surface (49 names) is retired",
+        )
+        # the engine bindings survive the resolution — identity is genuine for
+        # function/class objects (the OBS-0184 vacuity is re.compile-caching-
+        # specific and does not transfer).
         for name in ("find_insert_index", "build_task_row", "RecordStepRefusal",
                      "recount_assignment_status", "find_task_insert_index"):
             self.assertIs(getattr(rs, name), getattr(lf, name),
-                          f"record_step must physically re-export {name} from core")
+                          f"the engine must bind core's {name}")
+
+    def test_the_inspector_consumes_the_core_home_directly(self):
+        src = (REPO_ROOT / "scripts" / "inspect_meta_project.py").read_text(
+            encoding="utf-8")
+        tree = ast.parse(src)
+        record_step_consumed = set()
+        ledger_file_bound = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
+                    and node.value.id == "record_step":
+                record_step_consumed.add(node.attr)
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                names = [a.name for a in node.names]
+                if mod.split(".")[-1] == "record_step" or "record_step" in names:
+                    record_step_consumed.add(mod or "record_step")
+                if mod.split(".")[-1] == "_ledger_file" or "_ledger_file" in names:
+                    ledger_file_bound = True
+            elif isinstance(node, ast.Import):
+                for a in node.names:
+                    if a.name.split(".")[-1] == "record_step":
+                        record_step_consumed.add(a.name)
+                    if a.name.split(".")[-1] == "_ledger_file":
+                        ledger_file_bound = True
+        self.assertEqual(
+            record_step_consumed, set(),
+            "the inspector consumes the ledger-FILE mechanics from the CORE "
+            "home directly — no record_step handle (the α.3 resolution)",
+        )
+        self.assertTrue(
+            ledger_file_bound,
+            "the inspector must bind scripts._ledger_file (the core home)",
+        )
+
+    def test_manifest_declares_the_inspectors_degrading_companions(self):
+        m = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        by_path = {c["path"]: c for c in m["components"]}
+        entry = by_path["scripts/inspect_meta_project.py"]
+        self.assertEqual(
+            entry.get("optional_requires"),
+            ["scripts/_ledger_file.py", "scripts/triage_incident.py"],
+            "the degrading companion pair: the ledger-FILE core home + the "
+            "triage parser (the record_step companion left with the re-point)",
+        )
 
     def test_triage_imports_the_moved_regexes_from_core(self):
         # re.compile caches by (pattern, flags), so object identity would pass
@@ -124,11 +219,11 @@ class TestEngineReexportShims(unittest.TestCase):
             self.assertIn(rx, imported, f"triage must import {rx} from core")
 
     def test_existing_import_path_still_works(self):
-        # the contract the ~191 existing test refs ride until α.3 —
-        # asserted BY USE (pyflakes ignores noqa; R7 step 2): the names
-        # imported through the engine path are the IDENTICAL objects core
-        # holds (function/class identity is a genuine check — the OBS-0184
-        # vacuity is re.compile-caching-specific and does not transfer).
+        # the α.1 bridge contract, superseded by the resolved design: the
+        # engine path still resolves because the ENGINE CONSUMES these names
+        # (subset membership pinned above) — asserted BY USE (pyflakes
+        # ignores noqa; R7 step 2): identity is genuine for function/class
+        # objects (the OBS-0184 vacuity is re.compile-caching-specific).
         import scripts._ledger_file as ledger_file
         from scripts.record_step import (
             find_insert_index, build_task_row, RecordStepRefusal,

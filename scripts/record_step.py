@@ -87,98 +87,41 @@ except ImportError:  # direct script execution: python scripts/record_step.py
         validate_identity_registry,
     )
 
-try:  # D1 (A65 W15-α.1): the ledger-FILE mechanics moved to the core module
-    # scripts/_ledger_file.py. This engine PHYSICALLY re-exports them so the
-    # existing import surface (and the ~191 test refs) stay valid until α.3;
-    # the bodies live in core (a physical split, not a label flip).
+try:  # D1 (W15-α.3): the ledger-FILE mechanics live in the core module
+    # scripts/_ledger_file.py (home since α.1). The ENGINE imports EXACTLY
+    # what it consumes — the α.1 bridge re-export surface is RESOLVED (the
+    # test refs re-pointed to core, the inspector consumes the core home
+    # directly; design + rationale: tests/test_ledger_file.py
+    # TestShimResolution).
     from scripts._ledger_file import (
-        RecordStepRefusal, find_insert_index, find_task_insert_index, find_telemetry_append_index,
-        reconcile_title_step, build_task_row, build_assignment_row, build_telemetry_row,
-        build_checkpoint_lines, find_step_row_numbers, next_step_number, next_assignment_number,
-        step_number_recorded, find_step_rows, replace_checkpoint_lines, assignment_of_row,
-        find_assignment_rows, assignment_unit_end, assignment_open_work, assignment_status,
-        set_assignment_status, assignment_status_line, recount_assignment_status, assignment_mode,
-        set_assignment_mode, telemetry_mentions_label, locate_telemetry_section, telemetry_mentions_step,
-        _validate_text, resolve_stamp, _subline_block_end, _replace_lines,
-        _insert_lines, _read_text_or_refuse, _recount_change_line,
-        TASKS_REF, DEFAULT_TASKS_REL,
-        AT_STAMP_RE, TASKS_SECTION_HEADING, CHECKPOINT_KEYS, OPEN_STATUSES,
-        AssignmentRow, TELEMETRY_HEADING_RE, TITLE_STEP_PREFIX_RE, ROW_LEADING_STEP_RE,
-        ROW_STEP_NUMBER_RE, OPEN_ROW_RE, ASSIGNMENT_MARKER_RE, HEADING_RE,
+        RecordStepRefusal, TASKS_REF, DEFAULT_TASKS_REL, find_insert_index,
+        find_task_insert_index, find_telemetry_append_index, reconcile_title_step, build_task_row,
+        build_assignment_row, build_telemetry_row, build_checkpoint_lines, next_step_number,
+        next_assignment_number, step_number_recorded, find_step_rows, replace_checkpoint_lines,
+        find_assignment_rows, assignment_open_work, assignment_mode, recount_assignment_status,
+        set_assignment_mode, telemetry_mentions_label, telemetry_mentions_step, _validate_text,
+        resolve_stamp, _subline_block_end, _replace_lines, _insert_lines,
+        _read_text_or_refuse, _recount_change_line,
     )
 except ImportError:  # direct script execution: python scripts/record_step.py
     from _ledger_file import (
-        RecordStepRefusal, find_insert_index, find_task_insert_index, find_telemetry_append_index,
-        reconcile_title_step, build_task_row, build_assignment_row, build_telemetry_row,
-        build_checkpoint_lines, find_step_row_numbers, next_step_number, next_assignment_number,
-        step_number_recorded, find_step_rows, replace_checkpoint_lines, assignment_of_row,
-        find_assignment_rows, assignment_unit_end, assignment_open_work, assignment_status,
-        set_assignment_status, assignment_status_line, recount_assignment_status, assignment_mode,
-        set_assignment_mode, telemetry_mentions_label, locate_telemetry_section, telemetry_mentions_step,
-        _validate_text, resolve_stamp, _subline_block_end, _replace_lines,
-        _insert_lines, _read_text_or_refuse, _recount_change_line,
-        TASKS_REF, DEFAULT_TASKS_REL,
-        AT_STAMP_RE, TASKS_SECTION_HEADING, CHECKPOINT_KEYS, OPEN_STATUSES,
-        AssignmentRow, TELEMETRY_HEADING_RE, TITLE_STEP_PREFIX_RE, ROW_LEADING_STEP_RE,
-        ROW_STEP_NUMBER_RE, OPEN_ROW_RE, ASSIGNMENT_MARKER_RE, HEADING_RE,
+        RecordStepRefusal, TASKS_REF, DEFAULT_TASKS_REL, find_insert_index,
+        find_task_insert_index, find_telemetry_append_index, reconcile_title_step, build_task_row,
+        build_assignment_row, build_telemetry_row, build_checkpoint_lines, next_step_number,
+        next_assignment_number, step_number_recorded, find_step_rows, replace_checkpoint_lines,
+        find_assignment_rows, assignment_open_work, assignment_mode, recount_assignment_status,
+        set_assignment_mode, telemetry_mentions_label, telemetry_mentions_step, _validate_text,
+        resolve_stamp, _subline_block_end, _replace_lines, _insert_lines,
+        _read_text_or_refuse, _recount_change_line,
     )
 
-# The D1 re-export surface (A65 W15-α.1): __all__ covers the shim above +
-# _local_now_hm (contract-pinned: test_triage_incident.py:1244/:1261) —
-# the house-style mechanism (_privacy.py:488 et al.) that reads the
-# re-exports as USED. Until the α.3 re-point the engine remains the
-# canonical import path for the ~191 existing refs.
 __all__ = [
+    # The W13b _common-consolidation surface — contract-pinned
+    # (test_triage_incident.py:1244/:1261). NOT the ledger bridge: the
+    # α.1 re-export surface resolved at α.3 — the engine consumes core
+    # directly above; the resolved-design pins live in
+    # tests/test_ledger_file.py (TestShimResolution).
     "_local_now_hm",
-    "RecordStepRefusal",
-    "find_insert_index",
-    "find_task_insert_index",
-    "find_telemetry_append_index",
-    "reconcile_title_step",
-    "build_task_row",
-    "build_assignment_row",
-    "build_telemetry_row",
-    "build_checkpoint_lines",
-    "find_step_row_numbers",
-    "next_step_number",
-    "next_assignment_number",
-    "step_number_recorded",
-    "find_step_rows",
-    "replace_checkpoint_lines",
-    "assignment_of_row",
-    "find_assignment_rows",
-    "assignment_unit_end",
-    "assignment_open_work",
-    "assignment_status",
-    "set_assignment_status",
-    "assignment_status_line",
-    "recount_assignment_status",
-    "assignment_mode",
-    "set_assignment_mode",
-    "telemetry_mentions_label",
-    "locate_telemetry_section",
-    "telemetry_mentions_step",
-    "_validate_text",
-    "resolve_stamp",
-    "_subline_block_end",
-    "_replace_lines",
-    "_insert_lines",
-    "_read_text_or_refuse",
-    "_recount_change_line",
-    "TASKS_REF",
-    "DEFAULT_TASKS_REL",
-    "AT_STAMP_RE",
-    "TASKS_SECTION_HEADING",
-    "CHECKPOINT_KEYS",
-    "OPEN_STATUSES",
-    "AssignmentRow",
-    "TELEMETRY_HEADING_RE",
-    "TITLE_STEP_PREFIX_RE",
-    "ROW_LEADING_STEP_RE",
-    "ROW_STEP_NUMBER_RE",
-    "OPEN_ROW_RE",
-    "ASSIGNMENT_MARKER_RE",
-    "HEADING_RE",
 ]
 
 DEFAULT_ARCHIVE_REL = Path(".agents/project_knowledge/archive/tasks_archive.md")
