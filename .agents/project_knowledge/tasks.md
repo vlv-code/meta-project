@@ -1043,22 +1043,104 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: open, stage 29, battery, trigger, commit, fence, close this step, report; executor: this step (steward)
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 21:33] **Assignment 63:** W13 wave-close on the owner word «пушь» 2026-12-22 - the tail sweep, the FF merge w13-dissolution -> dev, the pushes, the CI + sync-dist watch
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 21:33] **Assignment 63:** W13 wave-close on the owner word «пушь» 2026-12-22 - the tail sweep, the FF merge w13-dissolution -> dev, the pushes, the CI + sync-dist watch
   - plan: n/a
   - mode: route
-  - status: open — 0 of 2 tasks closed
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 21:33] Step 717: Route the W13 wave-close to the Steward
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-22 21:33] Step 717: Route the W13 wave-close to the Steward
   - goal: The Steward executes the W13 wave-close: tail sweep (commit the riding rows tasks.md + 2 profiles as a docs(knowledge) commit on w13-dissolution), FF merge w13-dissolution -> dev, push dev -> origin/dev + CI/sync-dist watch -> main, ls-remote canonical refs; NO force/rewrite/stash/reset/checkout
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: On the close report: verify (sweep SHA, merge, pushes, CI run ids, main ref), close this step + Assignment 63, report the wave closed to the owner
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 21:35] Step 718: A63 W13 wave-close - the tail sweep of the 3 riding rows on w13-dissolution (the A62 close rows + the A63 ledger), the FF merge w13-dissolution to dev, the pushes under the owner word «пушь» 2026-12-22, the CI + sync-dist watch to success; NO force NO history rewrite NO destructive commands
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-github-steward @ 2026-12-22 21:35] Step 718: A63 W13 wave-close - the tail sweep of the 3 riding rows on w13-dissolution (the A62 close rows + the A63 ledger), the FF merge w13-dissolution to dev, the pushes under the owner word «пушь» 2026-12-22, the CI + sync-dist watch to success; NO force NO history rewrite NO destructive commands
   - goal: close the W13 wave on origin per routing h-38c176fef32e: sweep the 3 riding rows, land dev at the wave tip (FF only), push dev, sync main via sync-dist, watch both runs green, confirm the refs by ls-remote
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: open, sweep, battery, commit, fence the wave range, FF merge, push, watch, ls-remote, close this step, report; executor: this step (steward)
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 09:48] **Assignment 64:** W14: the layering §7 open-item resolutions - Q10 manifest area field + the matrix-assembler --re-fingerprint mode + its inclusion into updates (D1 ledger split DEFERRED)
+  - plan: n/a
+  - mode: route
+  - status: open — 6 of 6 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 09:48] Step 719: Route the W14 scoping to Dev Lead (read-only Step-0: measure + plan Q10 area field + matrix-assembler --re-fingerprint/inclusion; flag the (a) concrete intent + the area-enforcement question; STOP on blockers)
+  - goal: Dev-lead read-only scoping for the three approved §7 items: (1) Q10 - add area field to the manifest (schema + 73 components from the layering.md §2 sub-area column + register doc; enforcement question: reference-only vs a consistency check); (2) matrix_assemble.py --re-fingerprint mode (guarded: explicit --reason, follows-content, never silent - the W13c --rebind gap, verdict V7 + commit e40649e); (3) matrix-assembler inclusion into updates (dispatcher interpretation: wire the re-assembly/re-fingerprint into the update flow - dev-lead confirms the concrete intent). D1 deferred (no action).
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the scoping report: adjudicate (area enforcement, the (a) concrete intent); route the implementation wave (branch cut w14-...); then Guardian acceptance + Steward commit.
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 09:54] Step 720: Route the W14 implementation to Dev Lead (leg1 matrix --re-fingerprint then inclusion-into-updates, leg2 Q10 area field; branch w14-matrix-area)
+  - goal: Adjudicated scoping (all 14 flags accepted with dispatcher decisions: 1a consistency-check via drift-pin + line-110 update, 1d spans=identity + dash-rows absent + Reports-to-Reports, 3a verify-after-update + documented-repair formulation CONFIRMED). Dev-lead implements leg1 (matrix (b) --re-fingerprint mode, then (a) post-apply hook + docs) + leg2 (Q10 register normalization + manifest area + drift-pin), TDD RED-first, one branch w14-matrix-area from dev/25546b1
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the implementation report: route Guardian acceptance (independent reproduction) -> Steward commit (two commits, one per leg, A48 staged-tree battery) -> wave-close on owner word
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 10:17] Step 721: Route the W14 acceptance to Guardian (independent reproduction of both legs GREEN: battery, the 5 deviations, the :110/:32 doc updates, the matrix gate, the flags, privacy/zero-dep)
+  - goal: Dev-lead reported both legs GREEN uncommitted on w14-matrix-area (battery #1 2148/425, battery #2 2153/426, 0F/0E/7skip rc 0; matrix FRESH=44; 5 deviations disclosed). Dispatcher independently verified git state (14 files unstaged, HEAD 25546b1 unmoved) + the matrix gate (FRESH=44 MOVED=0 GONE=0); adjudicated the 5 deviations (all ACCEPT, sound). Now route independent acceptance to Guardian.
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Guardian verdict: PASS -> Steward commit (two commits, one per leg, A48 staged-tree battery); PASS-with-NOTES -> adjudicate the notes then commit; FAIL -> return to dev-lead. Then W14 wave-close on the owner word.
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 10:26] Step 722: Route the W14 commit to Steward (two commits on w14-matrix-area, one per leg, A48 staged-tree battery; riding rows unstaged; no merge/push/tag - wave-close awaits the owner word)
+  - goal: Guardian PASS (h-131114849043, zero NOTES). Route the commit leg to the Steward: two commits on w14-matrix-area (Leg 1: 7 files - matrix writer-3 + update hook + docs; Leg 2: 4 files - Q10 area), A48 staged-tree battery per commit, the 3 riding rows unstaged, conventional commits.
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Steward commit report: verify (HEAD, trailers, numstat, fence, branch structure) -> report to owner -> W14 wave-close on the owner separate word (FF merge dev to main, pushes, CI watch).
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 11:01] Step 723: Route the W14 architecture-drift clearance (sync-architecture: record W14 in architecture.md) to the dev-lead
+  - goal: Owner chose option A (clear the architecture-drift before/at wave-close, replied «a» to the A/B question 2026-12-23). The boundary-check drift advisory on commit 1c15897 flagged functional code changed (the post-apply hook, writer-3) without architecture.md. Route to dev-lead: update architecture.md to record W14 (the post-apply hook, writer-3, Q10 area), uncommitted A48.
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the dev-lead report: route Guardian acceptance -> Steward commit (a third commit on w14-matrix-area) -> W14 wave-close on the owner word.
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 11:10] Step 724: Route the W14 sync-architecture acceptance to the Guardian (light docs-only review: verify architecture.md records W14 accurately + the drift clears)
+  - goal: Dev-lead cleared the architecture-drift (architecture.md records the three W14 changes, uncommitted, battery 2153/426 green). Route a light Guardian acceptance: verify the architecture.md accurately records W14 (writer-3, hook, area) + the drift advisory clears + the gates are green. Docs-only - no battery re-run needed (the dev-lead ran it, zero delta).
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Guardian PASS: route the Steward commit (a third commit on w14-matrix-area, architecture.md only) -> W14 wave-close on the owner word.
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 12:11] **Assignment 65:** W15: the layering realization phase 1 - the in-repo transfer (register P1-P5) + D1 (the ledger-split comprehensive) + the A12-F1/A12-B4/A13-P5 hardening; phase 2 (the separate packages) + the W14 merge deferred
+  - plan: n/a
+  - mode: route
+  - status: open — 5 of 6 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 12:11] Step 725: Route the W15 phase-1 scoping to the dev-lead (read-only Step-0)
+  - goal: W15 phase-1 scoping - the layering state + the leg plan + the open questions
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Route the W15 implementation leg from the scoping report
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 12:46] Step 726: Route the W15 phase-1 implementation (D1 physical split + hardening legs) to the dev-lead
+  - goal: Route + deliver the W15 phase-1 implementation packet per the owner's decisions (Q1 GO, Q2 physical split, Q3 default) + dispatcher rulings (Q4/Q5/Q6)
+  - decided: n/a
+  - done: n/a
+  - open: report_path residual owner decision (sanitize vs accept, non-blocking); Guardian verdicts pending
+  - next: Adjudicate the dev-lead impl report; route acceptance to the Guardian
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 13:38] Step 727: Track the W15 acceptance cycle (Guardian verdicts Legs 2-4 -> Steward per-leg commits -> dev-lead alpha.1)
+  - goal: Guardian PASSes on Legs 2-4 (doorbell sent; idle-session bottleneck resolved) then Steward per-leg staged commits on w15-layering (mixed tree: git add -p separation for update_meta_project.py + weak_spots.md + test_update_engine_defects.py) then the dev-lead processes the delivered R2 ruling and starts alpha.1 (core ledger-file module, FLAG-before-GREEN hatch active)
+  - decided: n/a
+  - done: n/a
+  - open: alpha.1 implementation in flight (the dev-lead); the report_path residual owner decision (non-blocking)
+  - next: On each Guardian verdict: ack + adjudicate; after all three PASS: route the per-leg commit sequence to the Steward; confirm the dev-lead alpha.1 kickoff
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 14:08] Step 728: Track the alpha.1 core-ledger-file module leg (dev-lead implements per R2+R3; GO sent after commit 2b0cd0d)
+  - goal: The dev-lead implements scripts/_ledger_file.py (reading (B) per R3: journal ops + builders + RecordStepRefusal + envelope + the moved regexes) + the engine rewiring (runtime->core imports, zero core->runtime edges) + the module-own tests; the A48 cycle continues per leg (Guardian acceptance, Steward commit); the leg-boundary clarification went with the GO (the alpha.1 GREEN slice vs the alpha.2 flip clauses 28/40/6/0 + grandfather 0)
+  - decided: n/a
+  - done: n/a
+  - open: α.2 flip in flight (the dev-lead); the report_path residual owner decision; the OBS-0187 tension -> matrix owner (wave-close backlog)
+  - next: On the dev-lead GREEN report: verify firsthand, route the Guardian acceptance; then route alpha.2 (manifest flip + locks) and alpha.3 (re-point + records + the matrix re-fingerprint)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 15:37] Step 729: Track the α.2 flip leg (dev-lead implements; GO sent after commit 7c88b88)
+  - goal: The dev-lead implements the α.2 FLIP per R5: the engines ×3 → runtime (manifest + §2 cells), the grandfather 1→0, ADJUDICATED_TALLY → 28/40/6/0 = 74, the engine-layer assertions + the declaration-lock parity; the flip-clause RED tests land + go GREEN here; the lint item (OBS-0188) joins the acceptance; the A48 cycle continues (my verification → Guardian acceptance → Steward commit)
+  - decided: n/a
+  - done: n/a
+  - open: α.3 acceptance PASS routed to the Steward (the 7-file set); the wave-close observation (the layering.md row-74 tag + the §8 α.3 paragraph) rides the wave-close docs commit
+  - next: On the dev-lead GREEN report: verify firsthand (lint + tally + grandfather + the citation anchors stay FRESH), route the Guardian acceptance; then the α.3 leg (the re-point ~191 refs + weak_spots:10 + the architecture record)
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 16:38] Step 730: Track the α.3 final-leg commit + the wave-close routing (riding docs commit, full battery, boundary audit) - the merge awaits the owner
+  - goal: α.3 accepted (PASS h-5908ff99451a) - the Steward commits the 7-file set (+189/-149); then the wave-close: the dev-lead appends the layering.md §8 α.3 paragraph + the row-74 resolved tag (the Guardian observation), the riding docs commit (the architecture record + the W14 carry + observations/tasks/profiles + layering.md), the full battery + the boundary audit; then the merge awaits the owner separate word
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Steward α.3 commit report: verify firsthand, route the wave-close prep to the dev-lead; then the docs commit + the wave-close report to the owner
 
 
 
