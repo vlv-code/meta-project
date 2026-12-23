@@ -1145,13 +1145,19 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] **Assignment 66:** Post-W15 owner-approved queue (word 2026-12-23): push dev (FF w15-layering, 'da'); report_path sanitize; OBS-0187 to the matrix owner; W15 phase 2 (separate packages); Wave U tail; Wave S session deps; W8.3 roster vector; CRLF writers; hooks/install.py consolidation; memory advisory apply (confirmation-gated); weak_spots:10 harness-knowledge split
   - plan: n/a
   - mode: route
-  - status: open — 0 of 1 tasks closed
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] Step 731: Route the push dev sequence to Steward (ledger-tail commit -> FF dev -> push origin dev; STOP before main/tag)
+  - status: open — 1 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] Step 731: Route the push dev sequence to Steward (ledger-tail commit -> FF dev -> push origin dev; STOP before main/tag)
   - goal: Owner word 'da' on 'push dev?' - land the W15 wave on origin/dev: the Steward commits the ledger tail on w15-layering (staged full battery), FF-updates the dev ref (fetch-ref, no checkout of the shared tree), pushes origin dev, verifies ls-remote; main/release/tag stay unapproved
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: On the Steward report: verify firsthand (tail hash, battery, ls-remote, porcelain); then route the first backlog legs (report_path sanitize, OBS-0187) to the dev-lead on the clean tree
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:56] Step 732: Track A66 legs 1-2 (dev-lead GREEN -> dispatcher verification -> Guardian acceptance -> Steward commit)
+  - goal: Legs 1-2 GREEN reported (h-082b922a55c8): report_path repo-relative sanitize (the framing FLAG accepted - sanitize_or_refuse is BLOCK-severity refusal and redact breaks utility; the disclosed A13-P5 remediation IS the repo-relative form) + OBS-0187 GONE_REMEDY aligned to the pin (pin untouched, the --bind staleness filed for a separate ruling); battery 2177/431 rc 0; verify firsthand then route the Guardian acceptance; the manage_reports echo family sweep queues as a follow-up leg
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On my verification green: route the Guardian acceptance (the 7-file diff + the filed disclosures); on PASS: route the Steward commit (ONE commit - the 5-file leg delta + my ledger tail; observations.md carries the OBS-0187 flip + OBS-0190 together)
 
 
 

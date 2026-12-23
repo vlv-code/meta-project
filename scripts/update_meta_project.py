@@ -1301,7 +1301,12 @@ def _apply_updates_locked(
             run_id=run_id,
         )
         saved = save_report(repo_root, installation_id, REPORT_TYPE, report)
-        report_path = str(saved)
+        # A66 Leg 1 (the report_path residual - the A13-P5 disclosure's
+        # follow-up, the owner's SANITIZE word): the payload's own RELPATH
+        # convention (journal/lock are repo-relative), so the transient
+        # stdout leaks no machine-specific absolute path. save_report builds
+        # the target under repo_root by construction, so relative_to holds.
+        report_path = saved.relative_to(repo_root).as_posix()
 
     # Harness session reload notice (parity hardening item 4): harnesses
     # cache the system prompt and skills at session start, so an apply that

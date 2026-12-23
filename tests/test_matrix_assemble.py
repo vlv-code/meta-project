@@ -983,6 +983,29 @@ class TestCheckClasses(_ResolverTree):
         self.assertIn("--bind", res.stdout,
                       "the printed remedy names the review path")
 
+    def test_gone_remedy_text_aligns_with_the_revision_pin(self):
+        """OBS-0187: the GONE_REMEDY prose aligns with the committed schema
+        pin (ConventionsBlocksTest: every conventions block pins revision
+        == 1) - the 'bump its revision' advice is gone (the W15-alpha.1
+        battery-#3 red: a bumped revision reddens the pin) and the
+        revision-stays-1 fact is stated. The printed review path (--bind)
+        stays named - the two remedy assertions above pin it in stdout."""
+        from scripts.matrix_assemble import GONE_REMEDY
+
+        self.assertNotIn(
+            "bump its revision", GONE_REMEDY,
+            "the remedy must not advise the revision bump that the "
+            "committed schema pin locks out (OBS-0187)",
+        )
+        self.assertIn(
+            "--bind", GONE_REMEDY,
+            "the review path stays named in the printed remedy",
+        )
+        self.assertIn(
+            "STAYS 1", GONE_REMEDY,
+            "the remedy states the revision-stays-1 fact (the pin's rule)",
+        )
+
     def test_gone_by_deletion(self):
         self._bind_beta()
         self.write_source(["alpha", "gamma"])  # the beta line deleted

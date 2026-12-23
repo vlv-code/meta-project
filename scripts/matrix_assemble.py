@@ -63,8 +63,13 @@ ARCHIVE_ROOT_REL = ".agents/project_knowledge/"
 SUMMARY_CLASSES = ("FRESH", "MOVED", "AMBIGUOUS", "GONE", "UNBOUND",
                    "OUT_OF_RANGE")
 GONE_REMEDY = (
-    "review the block, bump its revision, drop the stale fingerprints of "
-    "that part, run --bind again"
+    # OBS-0187 (A66 Leg 2): aligned to the committed schema pin - the
+    # revision STAYS 1 (every conventions block), so the remedy never
+    # advises a bump; the pinned --bind review path is kept.
+    "review the block, drop the stale fingerprints of that part, run "
+    "--bind again - the revision STAYS 1: the committed schema pin locks "
+    "every conventions block at revision 1, so a GONE repair re-pins the "
+    "content, it does not bump the revision"
 )
 # W7.2 leg 1 (packet h-7dd04cb37ce4, item 3): the ID-citation mode. A part
 # of the form OBS-NNNN (bare, four or more digits) cites an observation
