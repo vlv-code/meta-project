@@ -29,7 +29,7 @@ The direction the tree locks: **adapter ➔ runtime ➔ core** (every reverse fo
 
 ## 2. Classification — all 73 components
 
-Axes: **layer** = the directionality axis — the manifest's `layer` field, the one machine-readable source (additive, absent passes for old manifests, no schema_version bump); **sub-area** = the tree's domain map — logical only, no physical moves required, living in this doc (Q10: the manifest carries `layer` ONLY; an `area` field stays a later additive option if the owner wants it).
+Axes: **layer** = the directionality axis — the manifest's `layer` field, the one machine-readable source for the DIRECTION lock (additive, absent passes for old manifests, no schema_version bump); **sub-area / area** = the tree's domain map — the §2 cell is the source and the manifest `area` field its additive consistency-checked copy (W14 Q10, the owner's «да, делаем» 2026-12-23: absent passes — the four cross-cutting rows carry none; no schema_version bump — the layer pattern; no physical moves required).
 
 | # | component | layer | sub-area | notes |
 |---|---|---|---|---|
@@ -37,16 +37,16 @@ Axes: **layer** = the directionality axis — the manifest's `layer` field, the 
 | 2 | `scripts/check_boundaries.py` | core | Boundaries | zone-gate mechanics |
 | 3 | `scripts/verify_identity.py` | runtime | Roles | registry identity, admission, orchestration resolution; the Q4 edge resolved at the W12 transfer — the mismatch warning consumes the injected environment value |
 | 4 | `scripts/_inspect_classifier.py` | runtime | — | W13a dissolution — the P4/P5 inert data blocks moved to the core leaves 71/72 (Position B: the scan loop stays here, zero degradation); the runtime ladder + matrix evaluation remain |
-| 5 | `scripts/inspect_meta_project.py` | runtime | Reports* | Q11 provisional (no home in the drawn tree); spans the Knowledge/Boundaries/Roles inspection; the detection facade dropped at the W12 transfer — injection instead |
-| 6 | `scripts/_report_models.py` | runtime | Reports* | Q11 provisional |
-| 7 | `scripts/_report_intake.py` | runtime | Reports* | Q11 provisional; the mutual lazy cycle with verify_identity is same-domain |
-| 8 | `scripts/manage_reports.py` | runtime | Reports* | Q11 provisional |
+| 5 | `scripts/inspect_meta_project.py` | runtime | Reports | Q11 provisional (no home in the drawn tree); spans the Knowledge/Boundaries/Roles inspection; the detection facade dropped at the W12 transfer — injection instead |
+| 6 | `scripts/_report_models.py` | runtime | Reports | Q11 provisional |
+| 7 | `scripts/_report_intake.py` | runtime | Reports | Q11 provisional; the mutual lazy cycle with verify_identity is same-domain |
+| 8 | `scripts/manage_reports.py` | runtime | Reports | Q11 provisional |
 | 9 | `scripts/record_obs.py` | core | Ledger | the ledger-FILE writer |
 | 10 | `scripts/compact_memory.py` | core | Ledger | the F1 engine flip (D1 below) |
 | 11 | `scripts/sync_templates.py` | runtime | — | W13b relabel — operational template/skill machinery agents and maintainers execute (actively copies/rewrites — not inert, so D5's own logic puts core out; not harness-specific — adapter out); ZERO component importers — pin-only, zero graph edges, zero grandfather impact |
-| 12 | `scripts/_update_bundle.py` | runtime | — | Q12 — the update engine has no home in the tree |
-| 13 | `scripts/_update_merge.py` | runtime | — | Q12 |
-| 14 | `scripts/update_meta_project.py` | runtime | — | Q12 |
+| 12 | `scripts/_update_bundle.py` | runtime | Update | Q12 — the update engine had no home in the drawn tree; §7 gives it the Update sub-area (W14 carries it in the manifest area field) |
+| 13 | `scripts/_update_merge.py` | runtime | Update | Q12 |
+| 14 | `scripts/update_meta_project.py` | runtime | Update | Q12 |
 | 15 | `scripts/triage_incident.py` | core | Ledger | the F1 engine flip (D1) |
 | 16 | `scripts/record_step.py` | core | Ledger | the F1 engine flip (D1); its record_step ➔ verify_identity edge is grandfathered in the check |
 | 17 | `scripts/handoff_channel.py` | runtime | Handoff | W13c RESOLVED (Q6/D2 — the owner's (a) choice): the carrier surface split to row 73; the engine keeps send/list/watch/read/ack/delivered/doctor + the policy/gates/store + the launch-record readers dispatch getattr's; the mixed set reaches 0 |
@@ -76,8 +76,8 @@ Axes: **layer** = the directionality axis — the manifest's `layer` field, the 
 | 41 | `skills/record-observation/SKILL.md` | runtime | Ledger | the F1 extension REJECTED; the D5 mismatch |
 | 42 | `skills/sync-architecture/SKILL.md` | runtime | Knowledge | the D5 mismatch |
 | 43 | `skills/ground-meta-project/SKILL.md` | runtime | Knowledge | the D5 mismatch |
-| 44 | `skills/update-meta-project/SKILL.md` | runtime | — | Q12 |
-| 45 | `skills/update-meta-project/references/troubleshooting.md` | runtime | — | Q12 |
+| 44 | `skills/update-meta-project/SKILL.md` | runtime | Update | Q12 |
+| 45 | `skills/update-meta-project/references/troubleshooting.md` | runtime | Update | Q12 |
 | 46 | `skills/decommission-meta-project/SKILL.md` | runtime | Roles | |
 | 47 | `skills/scan-meta-project/SKILL.md` | runtime | spans | the Boundaries+Knowledge integrity audit |
 | 48 | `skills/tune-meta-project/SKILL.md` | runtime | Roles | |
@@ -98,16 +98,16 @@ Axes: **layer** = the directionality axis — the manifest's `layer` field, the 
 | 63 | `templates/team/notes.md` | core | Roles | inert; the D5 mismatch |
 | 64 | `templates/team/profile.md` | core | Roles | inert; the D5 mismatch |
 | 65 | `templates/team/system_prompt.md` | runtime | Roles | W13b relabel — the flagged pair with 38 (byte-identical; policy content, the D5 note applies uniformly) |
-| 66 | `templates/reports/init_report.json` | core | Reports* | inert; Q11; the D5 mismatch |
-| 67 | `templates/reports/manage_report.json` | core | Reports* | Q11; the D5 mismatch |
-| 68 | `templates/reports/tune_report.json` | core | Reports* | Q11; the D5 mismatch |
-| 69 | `templates/reports/update_report.json` | core | Reports* | Q11; the D5 mismatch |
+| 66 | `templates/reports/init_report.json` | core | Reports | inert; Q11; the D5 mismatch |
+| 67 | `templates/reports/manage_report.json` | core | Reports | Q11; the D5 mismatch |
+| 68 | `templates/reports/tune_report.json` | core | Reports | Q11; the D5 mismatch |
+| 69 | `templates/reports/update_report.json` | core | Reports | Q11; the D5 mismatch |
 | 70 | `scripts/_adapters/harness.py` | adapter | Adapters/Common | the W12 transfer — the detection pair (P1+P2) moved out of `_common` (row 1) verbatim into the adapter layer; appended last so the row numbers the register text cites stay stable |
 | 71 | `scripts/_foreign_rules.py` | core | Knowledge | W13a transfer — the P4 vendor rule filenames moved from the classifier (row 4) verbatim; the D5 inert-data precedent (the report schemas 66-69, the team templates 63/64); the inspector re-exports it |
 | 72 | `scripts/_harness_configs.py` | core | Adapters/Common | W13a transfer — the P5 six harness config paths + the dispatch marker moved from the classifier (row 4); the D5 mismatch — inert Adapters-domain data at the core layer; the scan loop stays runtime (Position B); the zcode gap + the install.py consolidation deferred to a later behavior wave |
 | 73 | `scripts/_adapters/relay.py` | adapter | Adapters/Common | W13c transfer — the carrier surface (push/conv-create-idle/conv-status/conv-update/conv-list/serve + the doctor-delegated protocol self-test) split out of handoff_channel (row 17) per the owner's (a) CLI-surface choice; carrier➔engine is adapter➔runtime legal; the engine never imports the carrier |
 
-Tally (the `ADJUDICATED_TALLY` pin locks it): **core 30 / runtime 37 / adapter 6 / mixed 0 = 73** (W13c carrier split — the engine dissolved mixed ➔ runtime, `scripts/_adapters/relay.py` joined as adapter, and the mixed set reaches ZERO). Sub-area occupancy: Knowledge 12, Ledger 11, Roles 14, Reports* 8 (provisional markers — resolved by §7), — 9, Boundaries 3, Privacy 2, Handoff 5, spans 2, Adapters/Common 6, Adapters/Claude-Code 1. `*` = provisional at classification time; the §7 structural rulings give Reports and Update their Runtime sub-areas (the table cells keep the provisional spelling — the pinned column is `layer`, unaffected). The sub-area is documentation; the check consumes the layer axis only.
+Tally (the `ADJUDICATED_TALLY` pin locks it): **core 30 / runtime 37 / adapter 6 / mixed 0 = 73** (W13c carrier split — the engine dissolved mixed ➔ runtime, `scripts/_adapters/relay.py` joined as adapter, and the mixed set reaches ZERO). Sub-area occupancy: Knowledge 12, Ledger 11, Roles 14, Reports 8 (the Q11 provisional markers retired — §7), — 4 (rows 1/4/11/62 — genuinely cross-cutting), Update 5 (the Q12 engine rows — §7), Boundaries 3, Privacy 2, Handoff 5, spans 2, Adapters/Common 6, Adapters/Claude-Code 1. W14 (Q10, packet h-5664767b2a72 — the owner's «да, делаем» 2026-12-23): the §7 normalization landed in the cells (Reports* → Reports; the Q12 rows → Update) and the manifest carries the matching additive `area` field — 69 of 73, the four dash rows carrying none, no schema_version bump (the layer pattern). THE DISTINCTION (the 1a consequence): the drift pin now consistency-checks area ↔ sub-area cell in BOTH directions, WHILE the layer DIRECTION lock still consumes the layer axis only — area pins the domain-map axis to this doc, never the direction rule.
 
 **The D5 mismatch principle (recorded once):** layer and sub-area are distinct axes. Inert templates and schemas keep the core layer regardless of the domain sub-area (no import edges exist to violate); procedural docs (skills, scaffold skill copies) keep the runtime layer — the uniform procedures-are-runtime principle of the F1 rejection, no domain-specific exception. Where a component's domain sub-area sits in a different layer than the component itself (the Ledger/Knowledge-domain docs 31/32/33/41/42/43/49 at runtime; the team templates 63/64 and the report schemas 66–69 at core; at W13b the `_common` scenario tables — Roles-domain validation data at the core layer, row 1), both values stand and the mismatch is stated in the table. The check consumes the layer axis only.
 
@@ -183,8 +183,8 @@ Resolved — the structural decisions of the 2026-12-22 review, ratified by the 
 
 Still open (not blockers):
 
-- **The matrix assembler's inclusion into updates** — a separate delivery question.
-- **The manifest `area` field (Q10)** — the owner has not decided; the manifest carries `layer` only (the sub-areas live in this doc and the test-side data).
+- **The matrix assembler's inclusion into updates — RESOLVED (W14, 2026-12-23, packet h-5664767b2a72):** the post-apply verification hook in `update_meta_project.py` (existence-gated, read-only, outside the engine lock, fail-open — citation drift never fails an apply) reports the citation state after every successful apply and names the sanctioned repair per class; the update flow REPORTS, never repairs — `--re-fingerprint` (writer 3, the W14 addition closing the W13c gap) is the GONE repair, `--rebind` the MOVED repair, `--bind` the UNBOUND backfill, the rest the human. The SKILL Phase 4 step + troubleshooting §6 carry the operator surface.
+- **The manifest `area` field (Q10) — RESOLVED (W14, 2026-12-23, the owner's «да, делаем», packet h-5664767b2a72):** the manifest carries `area` on 69 of 73 components — the additive consistency-checked copy of the §2 sub-area cell (the drift pin compares both directions; the four cross-cutting rows carry no field; no schema_version bump; the layer direction lock still consumes the layer axis only).
 - **D1's design point** — the ledger engine split (runtime vs core) stands recorded against the tree's Ledger-whole-in-Core; the record shows the tree was followed, not the design point voided.
 
 ## 8. Measurement basis

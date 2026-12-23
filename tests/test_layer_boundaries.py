@@ -227,6 +227,62 @@ def doc_drift_findings(doc_text, manifest_layers):
     return mismatches, duplicates
 
 
+# W14 Q10 (packet h-5664767b2a72 — the owner's «да, делаем» 2026-12-23):
+# the area axis — the doc's sub-area cell ↔ the manifest `area` field,
+# identity after the §7 normalization. DOC_ROW_AREA extends DOC_ROW with
+# the sub-area cell group; the helper mirrors doc_drift_findings' rules
+# (a "—" cell expects NO area field; duplicates are findings, never
+# overwrites).
+DOC_ROW_AREA = re.compile(
+    r"^\|\s*\d+\s*\|\s*(?P<path>[^|]+?)\s*\|\s*"
+    r"(?P<layer>core|runtime|adapter|mixed)\s*\|\s*"
+    r"(?P<area>[^|]*?)\s*\|",
+    re.MULTILINE,
+)
+
+AREA_VOCAB = (
+    "Knowledge", "Ledger", "Roles", "Reports", "Update", "Boundaries",
+    "Privacy", "Handoff", "Adapters/Common", "Adapters/Claude-Code",
+    "spans",
+)
+
+# The four genuinely cross-cutting rows (the _common helpers, the
+# dissolved classifier, sync_templates, the manifest itself): the doc
+# cell is "—" and the manifest carries NO area field.
+NO_AREA_PATHS = frozenset((
+    "scripts/_common.py",
+    "scripts/_inspect_classifier.py",
+    "scripts/sync_templates.py",
+    "templates/release_manifest.json",
+))
+
+
+def doc_area_findings(doc_text, manifest_areas):
+    """(mismatches, duplicates) between the doc's sub-area cells and the
+    manifest `area` field (W14 Q10). ``manifest_areas`` maps path -> area
+    (None when the field is absent). A "—" doc cell expects NO area
+    field; every other cell expects the identity value."""
+    pairs = [
+        (m.group("path").strip().strip("`"), m.group("area"))
+        for m in DOC_ROW_AREA.finditer(doc_text)
+    ]
+    table = {}
+    duplicates = []
+    for path, area in pairs:
+        if path in table:
+            duplicates.append((path, table[path], area))
+        else:
+            table[path] = area
+    mismatches = []
+    for path in sorted(set(manifest_areas) | set(table)):
+        doc_cell = table.get(path)
+        manifest_area = manifest_areas.get(path)
+        expected = None if doc_cell in (None, "—") else doc_cell
+        if manifest_area != expected:
+            mismatches.append((path, manifest_area, doc_cell))
+    return mismatches, duplicates
+
+
 class TestLayerLabels(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -502,6 +558,30 @@ class TestRegisterDocDrift(unittest.TestCase):
             [("scripts/a.py", "adapter", "core")],
             duplicates,
             "the same path in two rows is a duplicate finding",
+        )
+
+
+    def test_the_area_field_matches_the_doc_sub_area_cells(self):
+        """W14 Q10 (packet h-5664767b2a72): the manifest `area` field is
+        the ADDITIVE, consistency-checked copy of the doc's sub-area
+        cell — identity both directions after the §7 normalization (the
+        provisional Reports* markers retire, the Q12 rows become Update).
+        The dash rows — the four genuinely cross-cutting components —
+        carry NO area field. The layer DIRECTION lock still consumes the
+        layer axis only: area pins the domain-map axis to the doc, never
+        the direction rule."""
+        doc_text = LAYERING_DOC.read_text(encoding="utf-8")
+        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        manifest_areas = {
+            str(c.get("path", "")): c.get("area")
+            for c in data.get("components", [])
+        }
+        mismatches, duplicates = doc_area_findings(doc_text, manifest_areas)
+        self.assertEqual([], duplicates, "duplicate classification rows")
+        self.assertEqual(
+            [], mismatches,
+            "docs/layering.md sub-area cells disagree with the manifest "
+            "area field — (path, manifest area, doc cell)",
         )
 
 

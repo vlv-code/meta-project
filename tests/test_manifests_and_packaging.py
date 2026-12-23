@@ -1098,5 +1098,73 @@ class TestW13cManifestEntries(unittest.TestCase):
         )
 
 
+class TestQ10ManifestAreas(unittest.TestCase):
+    """The W14 Q10 contract (packet h-5664767b2a72 — the owner's
+    «да, делаем» 2026-12-23): the manifest carries the `area` field —
+    the domain-map axis, an ADDITIVE consistency-checked copy of the
+    register's sub-area column (no schema_version bump — the layer
+    pattern: absent passes, the vocabulary is closed, the dash rows
+    carry no field)."""
+
+    AREA_VOCAB = frozenset((
+        "Knowledge", "Ledger", "Roles", "Reports", "Update",
+        "Boundaries", "Privacy", "Handoff", "Adapters/Common",
+        "Adapters/Claude-Code", "spans",
+    ))
+    # The four genuinely cross-cutting rows (docs/layering.md sub-area
+    # "—"): no area field.
+    NO_AREA = frozenset((
+        "scripts/_common.py",
+        "scripts/_inspect_classifier.py",
+        "scripts/sync_templates.py",
+        "templates/release_manifest.json",
+    ))
+
+    @classmethod
+    def setUpClass(cls):
+        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        cls.components = data.get("components", [])
+        cls.schema_version = data.get("schema_version")
+
+    def test_the_area_vocabulary_is_closed(self):
+        unknown = sorted({
+            c.get("area") for c in self.components
+            if c.get("area") is not None
+            and c.get("area") not in self.AREA_VOCAB
+        })
+        self.assertEqual(
+            [], unknown,
+            "area values outside the closed vocabulary — the register's "
+            "sub-area column is the source (docs/layering.md §2)",
+        )
+
+    def test_the_absent_set_is_exactly_the_four_dash_rows(self):
+        absent = sorted(c["path"] for c in self.components if "area" not in c)
+        self.assertEqual(sorted(self.NO_AREA), absent)
+        nulled = sorted(
+            c["path"] for c in self.components
+            if "area" in c and c.get("area") is None
+        )
+        self.assertEqual(
+            [], nulled,
+            "a dash row must carry NO area field — absent, not null",
+        )
+
+    def test_the_population_sums_to_the_register(self):
+        self.assertEqual(73, len(self.components))
+        with_area = sum(1 for c in self.components if "area" in c)
+        self.assertEqual(
+            69, with_area,
+            "73 components minus the 4 dash rows: 69 carry the area field",
+        )
+
+    def test_the_schema_version_did_not_bump(self):
+        self.assertEqual(
+            "1.0.0", self.schema_version,
+            "Q10 is additive — the layer pattern (absent passes, no "
+            "bump); a bump would break old-manifest tolerance",
+        )
+
+
 if __name__ == '__main__':
     unittest.main()
