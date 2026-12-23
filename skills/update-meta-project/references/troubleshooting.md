@@ -69,3 +69,35 @@ python scripts/update_meta_project.py restore --repo-root .
 ## 5. Reference Loading Contract & Fallback
 
 If `references/troubleshooting.md` is absent (`[MISSING_RESOURCE] references/troubleshooting.md`), fall back to standard engine failure codes on stderr or consult the core guidelines in `skills/update-meta-project/SKILL.md`.
+
+---
+
+## 6. Matrix Citations after Update (`GONE` / `MOVED`)
+
+The framework repository carries the citation matrix
+(`skills/relay-handoff/references/matrix/dispatcher-loop.blocks.json`) and
+its resolver (`scripts/matrix_assemble.py`). After a successful `apply`,
+the engine verifies the citations — existence-gated (a downstream install
+without the store skips silently), read-only, outside the engine lock,
+FAIL-OPEN (citation drift never hard-fails the apply) — and reports on
+stderr:
+
+- `[OK] matrix citations FRESH (N parts)` — every cited part hashes to its
+  stored fingerprint; nothing to do.
+- `[WARN] matrix citations: N non-FRESH part(s) after the apply` — the
+  update flow REPORTS and never repairs; the repair is an adjudicated act,
+  with exactly one sanctioned writer per class:
+
+| Class | Meaning | Sanctioned repair |
+|---|---|---|
+| `MOVED` | the cited content stands, its place moved | `python scripts/matrix_assemble.py --rebind` (a relocation leaves the fingerprint unchanged) |
+| `GONE` | the cited content changed under the fingerprint | adjudicate the change, then `python scripts/matrix_assemble.py --re-fingerprint --reason "<the adjudicated cause>"` — writer 3; the reason is mandatory, echoed per part, never persisted (the audit trail is the store's git history plus the ledger) |
+| `UNBOUND` | a cited part carries no fingerprint yet | `python scripts/matrix_assemble.py --bind` (the backfill; never overwrites) |
+| `AMBIGUOUS` / `OUT_OF_RANGE` / `*_UNKNOWN` | a collision, a vanished or malformed citation | the human — no writer owns these classes |
+
+`--check` stays the read-only gate (a clean run reports zero red classes);
+the three writers are mutually exclusive resolver modes. The W14 addition
+(packet h-5664767b2a72) closed the W13c gap: a content change had no
+sanctioned writer (`--rebind` refuses GONE, `--bind` never overwrites) —
+`--re-fingerprint` is that writer, guarded so it never masks accidental
+drift silently.

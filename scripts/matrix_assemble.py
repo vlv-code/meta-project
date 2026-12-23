@@ -1341,6 +1341,130 @@ def _cmd_rebind(store_path: Path, repo_root: Path) -> int:
     return 0
 
 
+def _cmd_re_fingerprint(store_path: Path, repo_root: Path,
+                        reason: Optional[str]) -> int:
+    """--re-fingerprint: the third writer, for the GONE class — the
+    deliberate content change neither --bind (UNBOUND backfill, never
+    overwrites) nor --rebind (MOVED relocation, refuses every red class)
+    can touch. For every GONE part it recomputes the fingerprint over the
+    part's CURRENT resolution — the same normalization --check hashes —
+    and overwrites exactly that fingerprint, writing NOTHING else (no
+    path, no lines, no text). The guard: --reason is mandatory and
+    non-empty, echoed per part and in the summary, never persisted — the
+    fingerprint exists to make accidental drift loud, so this writer
+    never runs silently (the audit trail is the store's git history plus
+    the ledger). All-or-nothing: ANY part in a non-GONE red class refuses
+    the whole run writing nothing — those belong to --bind or the human.
+    MOVED parts pass through untouched (--rebind relocates them); FRESH
+    parts stay as they are; a clean store is a zero-write no-op."""
+    if reason is None or not reason.strip():
+        return _refuse(
+            "MATRIX_REFUSED",
+            "cannot re-fingerprint: --reason is mandatory and must be "
+            "non-empty (the fingerprint exists to make accidental drift "
+            "loud — this writer never runs silently); nothing was written",
+        )
+    try:
+        raw = _load_raw_store(store_path)
+        store = _parse_raw(raw, store_path)
+    except MatrixUnreadable as exc:
+        return _refuse("MATRIX_UNREADABLE", str(exc))
+
+    # Pass 1: classify every part; any non-GONE red class refuses the run.
+    groups: List[Tuple[dict, dict, List[dict]]] = []
+    red: List[dict] = []
+    for block_raw, block in zip(raw["blocks"], store["blocks"]):
+        for source_raw, source in zip(block_raw["sources"], block["sources"]):
+            entries = _classify_source(block["id"], source, repo_root)
+            groups.append((source_raw, source, entries))
+            red.extend(e for e in entries
+                       if e["classification"]
+                       not in ("FRESH", "MOVED", "GONE"))
+    if red:
+        named = ", ".join(
+            f"[{e['block']}] {e['path']}:{e['part']} {e['classification']}"
+            for e in red)
+        kinds = sorted({e["classification"] for e in red})
+        return _refuse(
+            "MATRIX_REFUSED",
+            f"cannot re-fingerprint: {len(red)} part(s) are in a class "
+            f"this writer does not own ({', '.join(kinds)}: {named}); "
+            "they belong to --bind or the human — nothing was written",
+        )
+
+    # Pass 2: the plan — every GONE part with its recomputed fingerprint
+    # (the fingerprints list is parallel to the parts, count-validated by
+    # the loader). No mutation happens before the LAST refusal point.
+    plans: List[Tuple[List[str], int, str, str, str, str, str]] = []
+    for source_raw, source, entries in groups:
+        gone = [(i, e) for i, e in enumerate(entries)
+                if e["classification"] == "GONE"]
+        if not gone:
+            continue
+        fps = (source_raw.get("fingerprints")
+               if isinstance(source_raw, dict) else None)
+        if fps is None:  # defensive: a GONE part always carries one
+            continue
+        file_cache: Dict[str, Optional[List[str]]] = {}
+        for i, entry in gone:
+            loc = entry.get("location") or {}
+            frag_path = loc.get("path") or entry["path"]
+            start = loc.get("start")
+            if start is None:
+                start = entry["start"]
+            end = loc.get("end")
+            if end is None:
+                end = entry["end"]
+            if start is None or end is None:
+                return _refuse(
+                    "MATRIX_REFUSED",
+                    f"cannot re-fingerprint [{entry['block']}] "
+                    f"{entry['path']}:{entry['part']}: the GONE part "
+                    "carries no resolvable span; nothing was written",
+                )
+            if frag_path not in file_cache:
+                frag_text = _read_source_text(repo_root / frag_path)
+                file_cache[frag_path] = (
+                    frag_text.splitlines() if frag_text is not None else None
+                )
+            frag_lines = file_cache[frag_path]
+            if frag_lines is None:
+                return _refuse(
+                    "MATRIX_REFUSED",
+                    f"cannot re-fingerprint [{entry['block']}] "
+                    f"{entry['path']}:{entry['part']}: the resolved "
+                    f"source {frag_path} is missing; nothing was written",
+                )
+            fragment = _fragment(frag_lines, start, end)
+            if fragment is None:
+                return _refuse(
+                    "MATRIX_REFUSED",
+                    f"cannot re-fingerprint [{entry['block']}] "
+                    f"{entry['path']}:{entry['part']}: no fragment for "
+                    f"the span {start}-{end} of {frag_path}; nothing was "
+                    "written",
+                )
+            plans.append((fps, i, entry["block"], entry["path"],
+                          entry["part"], entry["fingerprint"] or "",
+                          _fingerprint(fragment)))
+
+    # Pass 3: mutate, print, write atomically — only when something
+    # changed (the no-op leaves the store byte-identical).
+    if not plans:
+        print("[OK] 0 GONE parts — nothing to re-fingerprint")
+        return 0
+    for fps, i, block, path, part, old_fp, new_fp in plans:
+        shown_old = f"{old_fp[:12]}..." if old_fp else "(none)"
+        print(f"[{block}] re-fingerprinted {path}:{part} "
+              f"{shown_old} -> {new_fp[:12]}...")
+        fps[i] = new_fp
+    print(f"re-fingerprinted {len(plans)} part(s) — "
+          f"reason: {reason.strip()}")
+    raw["schema_version"] = "1.1.0"
+    _write_store_atomic(store_path, raw)
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     _utf8_pipes()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -1351,8 +1475,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         description="Matrix assembler: select R-blocks by role/situation/"
                     "phase, resolve requires, print the assembly and its "
                     "provenance. The resolver modes: --check (read-only "
-                    "freshness lock), --bind / --rebind (the two atomic "
-                    "store writers).",
+                    "freshness lock), --bind / --rebind / "
+                    "--re-fingerprint (the three atomic store writers).",
     )
     parser.add_argument("--store", default=None,
                         help="Block store JSON (absolute, or relative to the "
@@ -1402,13 +1526,32 @@ def main(argv: Optional[List[str]] = None) -> int:
                                "through untouched — relocation is inherent "
                                "for them); refuses the red classes and "
                                "splits across two files, writing nothing")
+    resolver.add_argument("--re-fingerprint", action="store_true",
+                          help="Re-fingerprint (writer 3): for the GONE "
+                               "class — a deliberate content change — "
+                               "recompute the fingerprint of every GONE "
+                               "part over its current resolution with the "
+                               "same normalization --check hashes, and "
+                               "overwrite exactly that fingerprint; write "
+                               "NOTHING else (no path, no lines, no text); "
+                               "--reason is mandatory, non-empty and "
+                               "echoed (never persisted); refuses any "
+                               "non-GONE red class writing nothing "
+                               "(all-or-nothing); MOVED parts pass through "
+                               "untouched (--rebind owns them); a clean "
+                               "store is a zero-write no-op")
+    parser.add_argument("--reason", default=None,
+                        help="the mandatory, echoed justification of "
+                             "--re-fingerprint (the audit trail is the "
+                             "store's git history plus the ledger — "
+                             "nothing is persisted into the store)")
     args = parser.parse_args(argv)
 
     store_path = _resolve_store_path(args.store, args.repo_root)
 
     # W7.1: the resolver modes are mutually exclusive and take precedence
-    # over the assembly (contract 6: without the three flags the assembly
-    # is exactly as today).
+    # over the assembly (contract 6: without the resolver flags the
+    # assembly is exactly as today).
     if args.check:
         repo_root = Path(args.repo_root) if args.repo_root else Path.cwd()
         return _cmd_check(store_path, repo_root, as_json=args.json)
@@ -1418,6 +1561,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.rebind:
         repo_root = Path(args.repo_root) if args.repo_root else Path.cwd()
         return _cmd_rebind(store_path, repo_root)
+    if args.re_fingerprint:
+        repo_root = Path(args.repo_root) if args.repo_root else Path.cwd()
+        return _cmd_re_fingerprint(store_path, repo_root, args.reason)
 
     try:
         store = _load_store(store_path)

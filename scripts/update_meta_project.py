@@ -84,6 +84,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
@@ -802,6 +803,92 @@ def plan_updates(
 
 
 
+MATRIX_STORE_RELPATH = (
+    "skills/relay-handoff/references/matrix/dispatcher-loop.blocks.json"
+)
+MATRIX_TOOL_RELPATH = "scripts/matrix_assemble.py"
+
+
+def _matrix_citations_check(repo_root: Path) -> Optional[Dict[str, Any]]:
+    """W14 (a) — the matrix assembler's INCLUSION INTO UPDATES (packet
+    h-5664767b2a72, adjudicated): the post-apply verification hook.
+
+    Existence-gated: a repo without the live store (or the tool) is not a
+    framework installation — skip silently. Read-only and OUTSIDE the
+    engine lock: the hook classifies the citations through the tool's own
+    ``--check --json`` (a subprocess BY PATH — the tool is repo tooling,
+    not a manifest component; the engine gains no static edge to it).
+    FAIL-OPEN: citation drift never hard-fails an apply — the drift is
+    the signal, the repair is adjudicated. Clean: one "[OK] matrix
+    citations FRESH" line. Red: a warning block naming each part and the
+    sanctioned repair (MOVED -> --rebind, GONE -> --re-fingerprint
+    --reason after adjudication, UNBOUND -> --bind, the rest the human).
+    The hook REPORTS and NEVER repairs — no auto re-fingerprint here,
+    ever: that would mask the very drift the fingerprint exists to catch
+    (the writer's --reason guard discipline binds the update flow too).
+    Surfaces on stderr — stdout stays the JSON channel."""
+    store = repo_root / MATRIX_STORE_RELPATH
+    tool = repo_root / MATRIX_TOOL_RELPATH
+    if not store.is_file() or not tool.is_file():
+        return None  # not a framework installation — silent skip
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B", str(tool),
+             "--store", str(store), "--repo-root", str(repo_root),
+             "--check", "--json"],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        sys.stderr.write(f"[WARN] matrix citation check unavailable: {exc}")
+        sys.stderr.write("\n")
+        return {"status": "unavailable"}
+    try:
+        payload = json.loads(proc.stdout)
+        parts = payload.get("parts") or []
+    except (ValueError, AttributeError, TypeError):
+        detail = (proc.stderr.strip() or proc.stdout.strip() or "no output")
+        sys.stderr.write(
+            f"[WARN] matrix citation check unavailable: {detail[:200]}\n")
+        return {"status": "unavailable"}
+    red = [p for p in parts if p.get("classification") != "FRESH"]
+    if not red:
+        fresh_count = (payload.get("summary") or {}).get("FRESH", len(parts))
+        sys.stderr.write(
+            f"[OK] matrix citations FRESH ({fresh_count} parts)\n")
+        return {"status": "fresh", "parts": len(parts)}
+    lines = [
+        f"[WARN] matrix citations: {len(red)} non-FRESH part(s) after the "
+        "apply — the update flow reports, never repairs:"
+    ]
+    for part_entry in red:
+        cls = part_entry.get("classification")
+        if cls == "MOVED":
+            repair = "--rebind (a pure relocation — the fingerprint stands)"
+        elif cls == "GONE":
+            repair = ('--re-fingerprint --reason "<the adjudicated cause>" '
+                      "(writer 3 — after the content change is adjudicated)")
+        elif cls == "UNBOUND":
+            repair = "--bind (the UNBOUND backfill)"
+        else:
+            repair = "the human (a red class this hook never repairs)"
+        part = part_entry.get("part")
+        label = f"{part_entry.get('path')}:{part}" if part else str(
+            part_entry.get("path"))
+        lines.append(
+            f"  [{part_entry.get('block')}] {label} {cls} -> {repair}")
+    for line in lines:
+        sys.stderr.write(line + "\n")
+    return {
+        "status": "red",
+        "parts": len(parts),
+        "red": [
+            {"block": pe.get("block"), "path": pe.get("path"),
+             "part": pe.get("part"), "classification": pe.get("classification")}
+            for pe in red
+        ],
+    }
+
+
 def apply_updates(
     repo_root: Path,
     plan: Dict[str, Any],
@@ -840,10 +927,14 @@ def apply_updates(
     """
     repo_root = Path(repo_root)
     with engine_operation_lock(repo_root):
-        return _apply_updates_locked(
+        result = _apply_updates_locked(
             repo_root, plan, actor_id, installation_id,
             resolved_pin=resolved_pin, plan_file=plan_file,
         )
+    # W14 (a): the post-apply citation verification — outside the engine
+    # lock, read-only, fail-open (the hook reports, never repairs).
+    _matrix_citations_check(repo_root)
+    return result
 
 
 def _provenance_repository(value: str) -> str:
