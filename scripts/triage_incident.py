@@ -44,6 +44,12 @@ try:  # shared helpers (ADR #22): package-style import
 except ImportError:  # direct script execution: python scripts/triage_incident.py
     from _common import _error_envelope, _local_now_hm, file_lock
     from _privacy import PrivacyRefusal, sanitize_group_or_refuse
+try:  # D1 (A65 W15-α.1): the task-row / author-stamp regexes moved to the core
+    # ledger-file module; triage imports them back (runtime->core legal) so the
+    # regex has a single source of truth.
+    from scripts._ledger_file import _STEP_STAMP_RE, _TOP_TASK_RE
+except ImportError:  # direct script execution: python scripts/triage_incident.py
+    from _ledger_file import _STEP_STAMP_RE, _TOP_TASK_RE
 
 DEFAULT_TASKS_HEADER = (
     "# Current and Active Project Tasks\n\n"
@@ -52,7 +58,6 @@ DEFAULT_TASKS_HEADER = (
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 _SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$")
-_TOP_TASK_RE = re.compile(r"^-\s+\[([? xX>])\]\s+(.*)$")
 _PROBE_OR_FIX_RE = re.compile(
     r"^(PROBE|FIX)\s+\[([^\]]+)\]\s+([A-Za-z0-9][A-Za-z0-9._:-]*)\b(?::\s*(.*))?$"
 )
@@ -77,8 +82,6 @@ _OPEN_MARK_RE = re.compile(r"^(-\s+\[)\?(\])")
 # both as "YYYY-MM-DD" and as "YYYY-MM-DD HH:MM" (71 of 167 rows of this
 # repository's passports), so only the date prefix is captured.
 _TELEMETRY_ROW_RE = re.compile(r"^\|\s*(\d{4}-\d{2}-\d{2})[^|]*\|")
-# Author stamp of a completed step line: "[<actor_id> @ YYYY-MM-DD HH:MM]".
-_STEP_STAMP_RE = re.compile(r"^\[([^@\]]+) @ (\d{4}-\d{2}-\d{2}) \d{2}:\d{2}\]")
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
 _FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
 

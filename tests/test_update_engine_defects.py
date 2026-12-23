@@ -49,7 +49,7 @@ if str(REPO_ROOT) not in sys.path:
 if str(REPO_ROOT / "tests") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tests"))
 
-from scripts._update_bundle import UpdateEngineError, _filter_bundle  # noqa: E402
+from scripts._update_bundle import ApplyError, UpdateEngineError, _filter_bundle  # noqa: E402
 from scripts._update_merge import _actor_admission_denial  # noqa: E402
 from scripts.update_meta_project import (  # noqa: E402
     apply_updates,
@@ -452,6 +452,82 @@ class TestB3SkillReferences(LaneBFixture):
             "the update must land at the runtime target",
         )
 
+    def test_an_edit_between_plan_and_apply_is_refused_not_absorbed(self):
+        """A12-F1 (the stale --plan-file TOCTOU, weak_spots:59): an edit made
+        to the old root-level copy BETWEEN plan and apply must NOT be silently
+        absorbed into the baseline (the old copy unlinked, the edit surviving
+        only in the journal's before_b64). The target-state guard never reads
+        the old copy (the runtime target is absent until the migrate writes
+        it), so apply re-verifies the migrate_from sha the plan recorded and
+        REFUSES with ZERO writes — the edited copy survives, the runtime
+        target stays unwritten, no journal is created, and the operator is
+        told to re-plan. The bare-CLI path already re-plans; this is the
+        --plan-file path the plan pins."""
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/references/ref.md", "resource")]),
+            {"skills/demo/references/ref.md": REF_V2},
+        )
+        app = self._old_installation(REF_V1)
+        ref_rel = "skills/demo/references/ref.md"
+        runtime_rel = ".agents/skills/demo/references/ref.md"
+        pin = resolve_source(str(origin), "main")
+        bundle = load_bundle(pin, None)
+        plan = plan_updates(app, bundle, read_lock(app))
+        self.assertEqual(
+            sum(1 for a in plan["actions"] if a.get("op") == "migrate"), 1,
+            "the fixture must produce exactly one migrate action (the old copy "
+            "was unedited at plan time)",
+        )
+        # THE TOCTOU window: the user edits the old copy after the plan.
+        edited = REF_V1 + b"\n# user annotation after plan\n"
+        (app / ref_rel).write_bytes(edited)
+        with self.assertRaises(ApplyError) as ctx:
+            apply_updates(app, plan, ACTOR_ID, INSTALLATION_ID)
+        self.assertIn(
+            ref_rel, str(ctx.exception),
+            "the refusal must name the migrate_from path",
+        )
+        # ZERO writes: the edited copy survives, the target is unwritten.
+        self.assertEqual(
+            (app / ref_rel).read_bytes(), edited,
+            "the edited old copy must survive a refused apply — the edit is "
+            "never absorbed into the baseline",
+        )
+        self.assertFalse(
+            (app / runtime_rel).exists(),
+            "a refused apply writes nothing at the runtime target",
+        )
+        self.assertFalse(
+            (app / JOURNAL_REL).exists(),
+            "a refused apply creates no journal (the guard precedes it)",
+        )
+
+    def test_a_deleted_old_copy_between_plan_and_apply_is_refused(self):
+        """A12-F1 boundary case (symmetric with the target-drift guard, which
+        refuses an absent target): the old copy is DELETED between plan and
+        apply. The plan pinned a migrate from a source that no longer exists,
+        so apply refuses (zero writes) rather than acting on a stale plan —
+        the operator re-plans (a fresh plan sees no old copy and installs
+        without a migrate op)."""
+        origin = _make_origin(
+            self.tmp,
+            _manifest([_comp("skills/demo/references/ref.md", "resource")]),
+            {"skills/demo/references/ref.md": REF_V2},
+        )
+        app = self._old_installation(REF_V1)
+        ref_rel = "skills/demo/references/ref.md"
+        pin = resolve_source(str(origin), "main")
+        bundle = load_bundle(pin, None)
+        plan = plan_updates(app, bundle, read_lock(app))
+        (app / ref_rel).unlink()
+        with self.assertRaises(ApplyError):
+            apply_updates(app, plan, ACTOR_ID, INSTALLATION_ID)
+        self.assertFalse(
+            (app / ".agents" / "skills" / "demo" / "references" / "ref.md").exists(),
+            "a refused apply on a deleted source writes nothing",
+        )
+
 
 class TestCliOutputJoinContract(unittest.TestCase):
     """The None-safe join of a CLI result's streams (packet h-cb86e27e3051,
@@ -619,7 +695,14 @@ class TestB4ComponentsRequires(LaneBFixture):
         bundle = {"manifest": manifest, "files": {}, "base": {}}
         _filter_bundle(bundle, ["skills/demo/SKILL.md"])
 
-    def test_the_cli_apply_refuses_the_subset_before_any_write(self):
+    def test_the_cli_apply_includes_the_closure_by_default(self):
+        # A12-B4 (Q3, weak_spots:60): closure inclusion is the DEFAULT — a
+        # bare --components subset deploys its transitive requires closure,
+        # no refusal. _filter_bundle's same-family refusal still guards
+        # DIRECT callers (test_the_filter_refuses_a_subset_and_names_the_
+        # companions), but the CLI completes the selection first, so the
+        # subset installs working — the auditor's test_07 shape: a script
+        # and its helpers arrive together, the consumer runs.
         origin = self._origin()
         app = _make_app(self.tmp, runtime_layout=False)
         res = subprocess.run(
@@ -629,12 +712,20 @@ class TestB4ComponentsRequires(LaneBFixture):
              "--installation", "local", "--actor", ACTOR_ID],
             **_CLI_CAPTURE_KWARGS, timeout=120,
         )
-        self.assertNotEqual(res.returncode, 0, res.stdout)
-        blob = _joined_cli_output(res)
-        self.assertIn("scripts/_common.py", blob, "the refusal must name the companion")
-        self.assertFalse((app / "scripts" / "insp.py").exists(), "a component was written")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        for rel in ("scripts/insp.py", "scripts/_rep.py", "scripts/_common.py"):
+            self.assertTrue((app / rel).is_file(), f"{rel} must install (the closure)")
+        run = subprocess.run(
+            [sys.executable, "-B", str(app / "scripts" / "insp.py"), "--demo"],
+            capture_output=True, text=True, encoding="utf-8", cwd=str(app), timeout=60,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("common ok", run.stdout, "the companion _common arrived")
 
-    def test_the_cli_plan_refuses_the_subset(self):
+    def test_the_cli_plan_includes_the_closure_by_default(self):
+        # A12-B4 (Q3): plan --components a subset now plans its FULL closure
+        # (the selection is completed before planning), so the bare subset no
+        # longer refuses — it plans insp + its transitive companions.
         origin = self._origin()
         app = _make_app(self.tmp, runtime_layout=False)
         res = subprocess.run(
@@ -643,10 +734,11 @@ class TestB4ComponentsRequires(LaneBFixture):
              "--repo-root", str(app), "--components", "scripts/insp.py"],
             **_CLI_CAPTURE_KWARGS, timeout=120,
         )
-        self.assertNotEqual(res.returncode, 0, res.stdout)
-        self.assertIn(
-            "scripts/_common.py", _joined_cli_output(res),
-            "the refusal must name the companion",
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        paths = {a["path"] for a in json.loads(res.stdout)["actions"]}
+        self.assertEqual(
+            paths, {"scripts/insp.py", "scripts/_rep.py", "scripts/_common.py"},
+            "the plan must carry the full closure of the selected subset",
         )
 
     def test_the_complete_selection_installs_a_working_cli(self):
@@ -718,15 +810,18 @@ class TestLazyRequiresSelection(unittest.TestCase):
 
 
 class TestB4VisibilityRework(LaneBFixture):
-    """Rework round 1, item 2 (packet h-e8ab85950f96): an unmet cross-family
-    requires is VISIBLE.
+    """A12-B4 (Q3, weak_spots:60): cross-family requires are AUTO-INCLUDED.
 
-    Plan Lane B4: today ``apply --components skills/relay-handoff/SKILL.md``
-    succeeds and says nothing about the scripts the skill needs at run time.
-    The contract: ``plan`` and ``apply`` name every unmet cross-family
-    requires edge — both ends — in a warning line of the text output and in
-    a list of the JSON output (``unmet_runtime_requires``); the exit code
-    stays 0. The same-family refusal of _filter_bundle is unchanged."""
+    Rework round 1 (packet h-e8ab85950f96) made an unmet cross-family edge
+    VISIBLE — a warning line + the ``unmet_runtime_requires`` JSON list, rc 0
+    — because refusing it would refuse the auditor's skill-only deployments.
+    A12-B4 supersedes that advisory for the CLI --components path: the
+    requires closure is now included BY DEFAULT, so selecting a skill deploys
+    it WITH the scripts it names — nothing is unmet, no warning fires, and the
+    skill never dies at import for a missing script. The advisory machinery
+    (``unmet_runtime_requires``, ``_filter_bundle``'s same-family refusal) is
+    unchanged for DIRECT callers and the edge cases they guard; only the CLI
+    completes the selection before planning/applying."""
 
     SKILL = "skills/relay-demo/SKILL.md"
     MANIFEST = _manifest([
@@ -741,15 +836,15 @@ class TestB4VisibilityRework(LaneBFixture):
         "scripts/helper.py": b"print('helper')\n",
         "docs/guide.md": b"# Guide\n",
     }
-    EXPECTED_EDGES = [
-        {"component": SKILL, "missing": "scripts/helper.py"},
-        {"component": SKILL, "missing": "scripts/tool.py"},
-    ]
 
     def _origin(self) -> Path:
         return _make_origin(self.tmp, self.MANIFEST, self.FILES)
 
-    def test_plan_names_every_unmet_cross_family_edge(self):
+    def test_plan_includes_the_cross_family_closure_by_default(self):
+        # A12-B4 (Q3, weak_spots:60): the cross-family edges (a skill naming
+        # the scripts it runs) are AUTO-INCLUDED — the closure deploys them,
+        # so nothing is unmet and no warning fires. This is the auditor's
+        # test_06 shape: a skill subset installs together with its scripts.
         origin = self._origin()
         app = _make_app(self.tmp, runtime_layout=True)
         res = subprocess.run(
@@ -759,18 +854,23 @@ class TestB4VisibilityRework(LaneBFixture):
             capture_output=True, text=True, encoding="utf-8", timeout=120,
         )
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("[UNMET-RUNTIME-REQUIRES]", res.stderr,
-                      "the warning line must be in the text output")
-        self.assertIn(self.SKILL, res.stderr, "the requirer must be named")
-        self.assertIn("scripts/tool.py", res.stderr, "the missing script must be named")
-        self.assertIn("scripts/helper.py", res.stderr, "the missing script must be named")
+        self.assertNotIn("[UNMET-RUNTIME-REQUIRES]", res.stderr,
+                         "the closure includes the scripts — nothing unmet")
         data = json.loads(res.stdout)
         self.assertEqual(
-            data.get("unmet_runtime_requires"), self.EXPECTED_EDGES,
-            "every edge, both ends, in the JSON output",
+            data.get("unmet_runtime_requires"), [],
+            "no cross-family edge is left unmet",
+        )
+        paths = {a["path"] for a in data["actions"]}
+        self.assertEqual(
+            paths, {self.SKILL, "scripts/tool.py", "scripts/helper.py"},
+            "the plan carries the skill + its cross-family scripts",
         )
 
-    def test_apply_names_the_edges_and_still_installs(self):
+    def test_apply_includes_the_cross_family_closure_and_installs(self):
+        # A12-B4 (Q3): apply --components a skill deploys its cross-family
+        # scripts too (the closure), no warning — the skill never dies at
+        # import for a missing script (the defect auto-inclusion fixes).
         origin = self._origin()
         app = _make_app(self.tmp, runtime_layout=True)
         res = subprocess.run(
@@ -781,20 +881,20 @@ class TestB4VisibilityRework(LaneBFixture):
             capture_output=True, text=True, encoding="utf-8", timeout=120,
         )
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("[UNMET-RUNTIME-REQUIRES]", res.stderr,
-                      "the warning line must be in the text output")
-        self.assertIn(self.SKILL, res.stderr, "the requirer must be named")
-        self.assertIn("scripts/tool.py", res.stderr, "the missing script must be named")
-        self.assertIn("scripts/helper.py", res.stderr, "the missing script must be named")
-        data = json.loads(res.stdout)
+        self.assertNotIn("[UNMET-RUNTIME-REQUIRES]", res.stderr,
+                         "the closure includes the scripts — nothing unmet")
         self.assertEqual(
-            data.get("unmet_runtime_requires"), self.EXPECTED_EDGES,
-            "every edge, both ends, in the JSON output",
+            json.loads(res.stdout).get("unmet_runtime_requires"), [],
+            "no cross-family edge is left unmet",
         )
-        # The install itself is unchanged: the skill lands, the exit code
-        # stays 0 (the edges are runtime dependencies, not delivery units).
-        runtime = app / ".agents" / "skills" / "relay-demo" / "SKILL.md"
-        self.assertTrue(runtime.is_file(), "the selected skill must install")
+        self.assertTrue(
+            (app / ".agents" / "skills" / "relay-demo" / "SKILL.md").is_file(),
+            "the selected skill must install",
+        )
+        self.assertTrue((app / "scripts" / "tool.py").is_file(),
+                        "the cross-family script must install (the closure)")
+        self.assertTrue((app / "scripts" / "helper.py").is_file(),
+                        "the cross-family script must install (the closure)")
 
     def test_no_warning_when_the_companions_are_selected(self):
         # Adversarial: the same selection with the scripts selected is

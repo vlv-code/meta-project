@@ -84,6 +84,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
@@ -281,6 +282,7 @@ try:
         _marker_regexes,
         _merge_marked,
         _origin_base_candidate,
+        _plan_file_ref,
         _plan_from_jsonable,
         _plan_to_jsonable,
         _project_red_reason,
@@ -312,6 +314,7 @@ except ImportError:
         _marker_regexes,
         _merge_marked,
         _origin_base_candidate,
+        _plan_file_ref,
         _plan_from_jsonable,
         _plan_to_jsonable,
         _project_red_reason,
@@ -595,6 +598,13 @@ def plan_updates(
                     "path": rel, "kind": kind, "op": "migrate",
                     "target": dest_rel,
                     "migrate_from": rel,
+                    # A12-F1 (the stale --plan-file TOCTOU, weak_spots:59):
+                    # the plan pins the OLD copy's sha so apply can re-verify
+                    # it — an edit between plan and apply must refuse rather
+                    # than be silently absorbed into the baseline. The
+                    # target-state guard never reads this source (the runtime
+                    # target is absent until the migrate writes it).
+                    "migrate_from_sha256": _sha256_bytes(old_root_bytes),
                     "content": new_bytes,
                     "upstream_sha256": upstream_sha,
                     "expected_before_sha256": current_sha,
@@ -802,6 +812,92 @@ def plan_updates(
 
 
 
+MATRIX_STORE_RELPATH = (
+    "skills/relay-handoff/references/matrix/dispatcher-loop.blocks.json"
+)
+MATRIX_TOOL_RELPATH = "scripts/matrix_assemble.py"
+
+
+def _matrix_citations_check(repo_root: Path) -> Optional[Dict[str, Any]]:
+    """W14 (a) — the matrix assembler's INCLUSION INTO UPDATES (packet
+    h-5664767b2a72, adjudicated): the post-apply verification hook.
+
+    Existence-gated: a repo without the live store (or the tool) is not a
+    framework installation — skip silently. Read-only and OUTSIDE the
+    engine lock: the hook classifies the citations through the tool's own
+    ``--check --json`` (a subprocess BY PATH — the tool is repo tooling,
+    not a manifest component; the engine gains no static edge to it).
+    FAIL-OPEN: citation drift never hard-fails an apply — the drift is
+    the signal, the repair is adjudicated. Clean: one "[OK] matrix
+    citations FRESH" line. Red: a warning block naming each part and the
+    sanctioned repair (MOVED -> --rebind, GONE -> --re-fingerprint
+    --reason after adjudication, UNBOUND -> --bind, the rest the human).
+    The hook REPORTS and NEVER repairs — no auto re-fingerprint here,
+    ever: that would mask the very drift the fingerprint exists to catch
+    (the writer's --reason guard discipline binds the update flow too).
+    Surfaces on stderr — stdout stays the JSON channel."""
+    store = repo_root / MATRIX_STORE_RELPATH
+    tool = repo_root / MATRIX_TOOL_RELPATH
+    if not store.is_file() or not tool.is_file():
+        return None  # not a framework installation — silent skip
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B", str(tool),
+             "--store", str(store), "--repo-root", str(repo_root),
+             "--check", "--json"],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        sys.stderr.write(f"[WARN] matrix citation check unavailable: {exc}")
+        sys.stderr.write("\n")
+        return {"status": "unavailable"}
+    try:
+        payload = json.loads(proc.stdout)
+        parts = payload.get("parts") or []
+    except (ValueError, AttributeError, TypeError):
+        detail = (proc.stderr.strip() or proc.stdout.strip() or "no output")
+        sys.stderr.write(
+            f"[WARN] matrix citation check unavailable: {detail[:200]}\n")
+        return {"status": "unavailable"}
+    red = [p for p in parts if p.get("classification") != "FRESH"]
+    if not red:
+        fresh_count = (payload.get("summary") or {}).get("FRESH", len(parts))
+        sys.stderr.write(
+            f"[OK] matrix citations FRESH ({fresh_count} parts)\n")
+        return {"status": "fresh", "parts": len(parts)}
+    lines = [
+        f"[WARN] matrix citations: {len(red)} non-FRESH part(s) after the "
+        "apply — the update flow reports, never repairs:"
+    ]
+    for part_entry in red:
+        cls = part_entry.get("classification")
+        if cls == "MOVED":
+            repair = "--rebind (a pure relocation — the fingerprint stands)"
+        elif cls == "GONE":
+            repair = ('--re-fingerprint --reason "<the adjudicated cause>" '
+                      "(writer 3 — after the content change is adjudicated)")
+        elif cls == "UNBOUND":
+            repair = "--bind (the UNBOUND backfill)"
+        else:
+            repair = "the human (a red class this hook never repairs)"
+        part = part_entry.get("part")
+        label = f"{part_entry.get('path')}:{part}" if part else str(
+            part_entry.get("path"))
+        lines.append(
+            f"  [{part_entry.get('block')}] {label} {cls} -> {repair}")
+    for line in lines:
+        sys.stderr.write(line + "\n")
+    return {
+        "status": "red",
+        "parts": len(parts),
+        "red": [
+            {"block": pe.get("block"), "path": pe.get("path"),
+             "part": pe.get("part"), "classification": pe.get("classification")}
+            for pe in red
+        ],
+    }
+
+
 def apply_updates(
     repo_root: Path,
     plan: Dict[str, Any],
@@ -840,22 +936,29 @@ def apply_updates(
     """
     repo_root = Path(repo_root)
     with engine_operation_lock(repo_root):
-        return _apply_updates_locked(
+        result = _apply_updates_locked(
             repo_root, plan, actor_id, installation_id,
             resolved_pin=resolved_pin, plan_file=plan_file,
         )
+    # W14 (a): the post-apply citation verification — outside the engine
+    # lock, read-only, fail-open (the hook reports, never repairs).
+    _matrix_citations_check(repo_root)
+    return result
 
 
 def _provenance_repository(value: str) -> str:
-    """The lock's provenance form (P3b adjudication 1, packet h-df7bf62e51a4).
+    """The lock's provenance form (P3b adjudication 1, packet
+    h-df7bf62e51a4; A13-P5 extended, weak_spots:64).
 
     A URL-like value (a scheme:// prefix) stays verbatim — it is already
-    portable. Any other value (a machine-local path in local-path mode)
-    becomes "<LOCAL_SOURCE>#" + sha256(value)[:12]: the lock stays portable
-    and the entry stays traceable to the exact value that produced it
-    without identifying a machine. Idempotent by construction — a carried
-    forward value is already in the form and passes through unchanged — and
-    the sentinels ("unknown", empty) pass through.
+    portable — EXCEPT a file:// URL carrying a WINDOWS DRIVE path, which is
+    not portable (it leaks the machine path this transform exists to remove)
+    and converts like a bare local path. Any other value (a machine-local
+    path in local-path mode) becomes "<LOCAL_SOURCE>#" + sha256(value)[:12]:
+    the lock stays portable and the entry stays traceable to the exact value
+    that produced it without identifying a machine. Idempotent by
+    construction — a carried forward value is already in the form and passes
+    through unchanged — and the sentinels ("unknown", empty) pass through.
     """
     if not value or value == "unknown" or value.startswith("<LOCAL_SOURCE>#"):
         return value
@@ -866,7 +969,20 @@ def _provenance_repository(value: str) -> str:
         and scheme[0].isalpha()
         and all(c.isalnum() or c in "+-." for c in scheme)
     ):
-        return value
+        # A13-P5: a file:// URL whose path opens with a Windows drive
+        # (file:///C:/... or file://C:/...) is a machine-local path in URL
+        # clothing — convert it. Every other URL-like value (https, a POSIX
+        # file:///srv/... URL) stays verbatim (the pinned contract).
+        probe = _rest[1:] if _rest.startswith("/") else _rest
+        windows_drive = (
+            scheme == "file"
+            and len(probe) >= 3
+            and probe[0].isalpha()
+            and probe[1] == ":"
+            and probe[2] in "/\\"
+        )
+        if not windows_drive:
+            return value
     digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
     return f"<LOCAL_SOURCE>#{digest}"
 
@@ -940,6 +1056,7 @@ def _apply_updates_locked(
     # plan (or approved plan file) carrying an escaping target is refused
     # before the journal is even created.
     stale_targets: List[str] = []
+    stale_migrations: List[str] = []
     for action in actions:
         rel = _posix(action.get("path", ""))
         if not rel or "expected_before_sha256" not in action:
@@ -952,11 +1069,37 @@ def _apply_updates_locked(
                 f"{rel} (plan expected sha256={expected or 'absent'}; "
                 f"found {actual or 'absent'})"
             )
+        # A12-F1 (the stale --plan-file TOCTOU, weak_spots:59): a migrate
+        # action's pre-apply state is the OLD root-level copy, which the
+        # target-state guard above never reads (the runtime target is absent
+        # until the migrate writes it). Re-verify the old copy against the sha
+        # the plan recorded — an edit (or deletion) between plan and apply
+        # must REFUSE with zero writes rather than be silently absorbed into
+        # the baseline. Backward-compatible: a plan without the pinned field
+        # (computed before this fix) skips the re-verification.
+        migrate_from_rel = _posix(action.get("migrate_from") or "")
+        pinned_migrate_sha = action.get("migrate_from_sha256")
+        if migrate_from_rel and pinned_migrate_sha:
+            old_path = assert_within(repo_root, migrate_from_rel)
+            old_actual = _sha256_file(old_path) if old_path.is_file() else None
+            if old_actual != pinned_migrate_sha:
+                stale_migrations.append(
+                    f"{rel} (migrate_from '{migrate_from_rel}': the plan "
+                    f"recorded sha256={pinned_migrate_sha}; found "
+                    f"{old_actual or 'absent'} — the old copy changed after "
+                    f"the plan)"
+                )
     if stale_targets:
         raise ApplyError(
             "target state changed since plan: " + "; ".join(stale_targets)
             + "; NOTHING was written (all-or-nothing preserved) — re-plan "
             "before applying"
+        )
+    if stale_migrations:
+        raise ApplyError(
+            "migrate source changed since plan: " + "; ".join(stale_migrations)
+            + "; NOTHING was written (all-or-nothing preserved) — re-plan "
+            "before applying; the edit will NOT be absorbed into the baseline"
         )
 
     run_id = generate_run_id("apply") if generate_run_id else f"apply-{uuid.uuid4().hex[:12]}"
@@ -1198,7 +1341,10 @@ def _apply_updates_locked(
         "journal": UPDATE_JOURNAL_RELPATH,
         "lock": FRAMEWORK_LOCK_RELPATH,
         "report_path": report_path,
-        "approved_plan_file": plan_file,
+        # A13-P5 (weak_spots:65 residual 2): the portable {name, sha256}
+        # record — the report's own form — not the raw absolute plan_file
+        # path, so the transient stdout leaks no machine-local path.
+        "approved_plan_file": _plan_file_ref(plan_file),
         "installation_id": installation_id,
         "actor_id": actor_id,
     }
@@ -1497,7 +1643,8 @@ def _add_plan_apply_scope_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--with-requires",
         action="store_true",
-        help="Expand --components with the transitive requires and lazy_requires closure",
+        help="Expand --components with the transitive requires and lazy_requires "
+             "closure (the DEFAULT since A12-B4 — accepted as a no-op)",
     )
     parser.add_argument(
         "--installed-only",
@@ -1590,7 +1737,9 @@ def _prepare_plan_bundle(
     cache_dir: Optional[Path],
 ) -> Tuple[Dict[str, Any], Optional[List[Dict[str, str]]], Optional[Dict[str, Any]]]:
     installed_only = bool(getattr(args, "installed_only", False))
-    with_requires = bool(getattr(args, "with_requires", False))
+    # A12-B4 (Q3): closure inclusion is now the DEFAULT — the --with-requires
+    # flag is accepted (backward compatibility) but no longer gates expansion,
+    # so its value is deliberately not read here.
     baseline_ref = getattr(args, "baseline_ref", None)
 
     if installed_only and components:
@@ -1606,7 +1755,15 @@ def _prepare_plan_bundle(
                 f"'{repo_root}' (fail-closed)"
             )
         selected = expand_requires_closure(bundle, discovered)
-    elif selected and with_requires:
+    elif selected:
+        # A12-B4 (Q3, weak_spots:60): closure inclusion is the DEFAULT — a
+        # bare --components subset deploys its transitive requires /
+        # lazy_requires closure, so a skill never installs without the
+        # scripts it names. --with-requires is now a backward-compatible
+        # no-op; _filter_bundle's same-family refusal and
+        # unmet_runtime_requires' cross-family advisory still guard DIRECT
+        # callers and the edge case the closure cannot complete (a companion
+        # absent from the bundle itself).
         selected = expand_requires_closure(bundle, selected)
 
     unmet: Optional[List[Dict[str, str]]] = None
@@ -1702,9 +1859,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                 if not isinstance(loaded, dict) or not isinstance(
                     loaded.get("actions"), list
                 ):
+                    # A13-P5 (weak_spots:65 residual 1): the refusal names the
+                    # plan file by its BASENAME — the absolute local path would
+                    # echo the machine directory into the transient envelope
+                    # detail and the [APPLY-REFUSED] line.
                     raise UpdateEngineError(
-                        f"plan file '{plan_file}' is not a serialized update "
-                        "plan (expected an object with an 'actions' list)"
+                        f"plan file '{Path(plan_file).name}' is not a "
+                        "serialized update plan (expected an object with an "
+                        "'actions' list)"
                     )
                 plan = _plan_from_jsonable(loaded)
                 pin_block = plan.get("pin") or {}
@@ -1760,7 +1922,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 1
             sys.stderr.write(_error_envelope(
                 "APPLY_REFUSED",
-                str(plan_file) if plan_file else str(repo_root),
+                Path(plan_file).name if plan_file else str(repo_root),  # A13-P5: portable basename, never the absolute local path
                 "apply refused with zero writes (plan perimeter or "
                 "preconditions violated)",
                 "an admitted actor applying a serialized, pin-matching, "
@@ -1774,7 +1936,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         except (OSError, ValueError) as exc:
             sys.stderr.write(_error_envelope(
                 "APPLY_FAILED",
-                str(plan_file) if plan_file else str(repo_root),
+                Path(plan_file).name if plan_file else str(repo_root),  # A13-P5: portable basename, never the absolute local path
                 "apply failed before completing (journal preserves the "
                 "recovery state)",
                 "every plan action applied atomically over writable targets",

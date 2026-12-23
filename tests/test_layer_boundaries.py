@@ -101,7 +101,19 @@ PRIVACY_COMPONENTS = frozenset({"scripts/_privacy.py", "scripts/check_privacy.py
 # (the owner's (a) choice): the engine dissolves mixed➔runtime and the new
 # adapter component scripts/_adapters/relay.py joins — the mixed set reaches
 # ZERO: core 30 / runtime 37 / adapter 6 / mixed 0 = 73.
-ADJUDICATED_TALLY = {"core": 30, "runtime": 37, "adapter": 6, "mixed": 0}
+# The W15-α.1 transfer (2026-12-23, A65 ruling R5 cut (a)) EXTRACTS the
+# ledger-FILE mechanics out of record_step into a new core component
+# (scripts/_ledger_file.py — the journal ops, the builders, RecordStepRefusal
+# + the 5-field envelope, the task-row/author-stamp regexes from triage);
+# the engines keep physical re-export shims and STAY core until the F1
+# flip (α.2): core 31 / runtime 37 / adapter 6 / mixed 0 = 74.
+# The W15-α.2 transfer (2026-12-23, A65 GO) LANDS the F1 flip: the engines
+# record_step / triage_incident / compact_memory leave core for runtime —
+# the D1 design point's engine side (the FILE mechanics already live in
+# core, physically split at α.1); labels move, imports do not (every edge
+# stays declared — the declaration lock's dynamic parity holds):
+# core 28 / runtime 40 / adapter 6 / mixed 0 = 74.
+ADJUDICATED_TALLY = {"core": 28, "runtime": 40, "adapter": 6, "mixed": 0}
 
 # The grandfather list — DATA, staleness RED. TDD: shipped empty; the
 # failure output of the empty run WAS the measured violation inventory;
@@ -121,16 +133,13 @@ ADJUDICATED_TALLY = {"core": 30, "runtime": 37, "adapter": 6, "mixed": 0}
 # core now (wholesale, not split — the ruling), every `_common` edge is
 # legal, and the staleness RED is what forced the shrink (demonstrated
 # in-memory before the entries left: all 12 stale at once).
+# The W15-α.2 transfer (2026-12-23, A65 GO) EMPTIES the list: the F1 flip
+# moves record_step to runtime, so the survivor edge record_step ➔
+# verify_identity becomes runtime ➔ runtime legal — the staleness RED
+# fired on exactly it (demonstrated in-memory BEFORE the shrink, the W13b
+# convention: flipped layers + the 1-entry list → stale = the survivor,
+# violations = ∅). The first empty list since 2026-12-21.
 VIOLATIONS = [  # (src_path, dst_path, reason)
-    (
-        "scripts/record_step.py",
-        "scripts/verify_identity.py",
-        "the F1 engine flip — record_step is core per the tree (Ledger "
-        "whole in Core); its fail-closed actor admission consumes the "
-        "runtime registry; named by the routing packet; resolved at the "
-        "transfer (admission injection or a label refinement) — the W13b "
-        "shrink left this the sole survivor",
-    ),
 ]
 
 
@@ -227,6 +236,62 @@ def doc_drift_findings(doc_text, manifest_layers):
     return mismatches, duplicates
 
 
+# W14 Q10 (packet h-5664767b2a72 — the owner's «да, делаем» 2026-12-23):
+# the area axis — the doc's sub-area cell ↔ the manifest `area` field,
+# identity after the §7 normalization. DOC_ROW_AREA extends DOC_ROW with
+# the sub-area cell group; the helper mirrors doc_drift_findings' rules
+# (a "—" cell expects NO area field; duplicates are findings, never
+# overwrites).
+DOC_ROW_AREA = re.compile(
+    r"^\|\s*\d+\s*\|\s*(?P<path>[^|]+?)\s*\|\s*"
+    r"(?P<layer>core|runtime|adapter|mixed)\s*\|\s*"
+    r"(?P<area>[^|]*?)\s*\|",
+    re.MULTILINE,
+)
+
+AREA_VOCAB = (
+    "Knowledge", "Ledger", "Roles", "Reports", "Update", "Boundaries",
+    "Privacy", "Handoff", "Adapters/Common", "Adapters/Claude-Code",
+    "spans",
+)
+
+# The four genuinely cross-cutting rows (the _common helpers, the
+# dissolved classifier, sync_templates, the manifest itself): the doc
+# cell is "—" and the manifest carries NO area field.
+NO_AREA_PATHS = frozenset((
+    "scripts/_common.py",
+    "scripts/_inspect_classifier.py",
+    "scripts/sync_templates.py",
+    "templates/release_manifest.json",
+))
+
+
+def doc_area_findings(doc_text, manifest_areas):
+    """(mismatches, duplicates) between the doc's sub-area cells and the
+    manifest `area` field (W14 Q10). ``manifest_areas`` maps path -> area
+    (None when the field is absent). A "—" doc cell expects NO area
+    field; every other cell expects the identity value."""
+    pairs = [
+        (m.group("path").strip().strip("`"), m.group("area"))
+        for m in DOC_ROW_AREA.finditer(doc_text)
+    ]
+    table = {}
+    duplicates = []
+    for path, area in pairs:
+        if path in table:
+            duplicates.append((path, table[path], area))
+        else:
+            table[path] = area
+    mismatches = []
+    for path in sorted(set(manifest_areas) | set(table)):
+        doc_cell = table.get(path)
+        manifest_area = manifest_areas.get(path)
+        expected = None if doc_cell in (None, "—") else doc_cell
+        if manifest_area != expected:
+            mismatches.append((path, manifest_area, doc_cell))
+    return mismatches, duplicates
+
+
 class TestLayerLabels(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -260,7 +325,7 @@ class TestLayerLabels(unittest.TestCase):
             ADJUDICATED_TALLY,
             observed,
             "the label tally moved — a transfer landed or a label changed; "
-            "the adjudicated state is core 30 / runtime 37 / adapter 6 / mixed 0",
+            "the adjudicated state is core 28 / runtime 40 / adapter 6 / mixed 0",
         )
 
 
@@ -293,6 +358,81 @@ class TestDirectionLock(unittest.TestCase):
                 "shrink the list (the staleness RED forces the shrink at "
                 "every transfer):\n" + "\n".join(lines)
             )
+
+
+class TestW15Alpha2EngineFlip(unittest.TestCase):
+    """The α.2 flip contract (A65 R5 + GO h-d202f274efcb): the three F1
+    engines leave core for runtime — the manifest cells AND the §2 doc
+    cells; the measured tally is the flipped adjudication; the grandfather
+    list is EMPTY (the survivor edge record_step ➔ verify_identity becomes
+    runtime ➔ runtime legal — the D1 note's own prediction: "the engines
+    flip back and the staleness RED of the grandfather entry names the
+    move"). The flip moves LABELS, not imports: every engine edge stays
+    declared — the declaration lock's dynamic parity (include_load_shared
+    =True) holds across the flipped layers (tested in
+    test_manifests_and_packaging)."""
+
+    ENGINES = (
+        "scripts/record_step.py",
+        "scripts/triage_incident.py",
+        "scripts/compact_memory.py",
+    )
+    FLIPPED_TALLY = {"core": 28, "runtime": 40, "adapter": 6, "mixed": 0}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.components, cls.layers, cls.by_path = _load_manifest()
+        cls.edges = scan_component_edges(cls.by_path)
+
+    def test_the_three_engines_are_runtime_in_the_manifest(self):
+        for path in self.ENGINES:
+            with self.subTest(component=path):
+                self.assertEqual(
+                    self.layers.get(path), "runtime",
+                    "the α.2 flip: the F1 engine leaves core for runtime "
+                    "(the manifest cell)",
+                )
+
+    def test_the_three_engine_cells_are_runtime_in_the_doc(self):
+        table = _doc_layer_table(LAYERING_DOC.read_text(encoding="utf-8"))
+        for path in self.ENGINES:
+            with self.subTest(component=path):
+                self.assertEqual(
+                    table.get(path), "runtime",
+                    "the α.2 flip: the §2 cell must mirror the manifest "
+                    "(the drift pin checks both directions)",
+                )
+
+    def test_the_measured_tally_is_the_flipped_adjudication(self):
+        tally = Counter(layer for layer in self.layers.values() if layer)
+        observed = dict(sorted(tally.items()))
+        for layer in self.FLIPPED_TALLY:
+            observed.setdefault(layer, 0)
+        self.assertEqual(
+            observed, self.FLIPPED_TALLY,
+            "the α.2 flip: core 31 ➔ 28, runtime 37 ➔ 40, the total stays "
+            "74 (cells flip, no rows move)",
+        )
+
+    def test_the_grandfather_list_is_empty(self):
+        self.assertEqual(
+            VIOLATIONS, [],
+            "the α.2 flip empties the grandfather list — the staleness RED "
+            "forces the shrink at the transfer (the survivor edge became "
+            "legal)",
+        )
+
+    def test_no_measured_direction_violations_remain(self):
+        # computed against the EMPTY list: the contract is the fully clean
+        # post-flip state — pre-flip this REDs on the survivor itself
+        # (core ➔ runtime), which is exactly the move the staleness RED
+        # names.
+        violations, stale = find_violations(self.edges, self.layers, [])
+        self.assertEqual(
+            (sorted(violations), sorted(stale)), ([], []),
+            "the flip leaves the direction lock fully clean — no "
+            "violations, no stale entries",
+        )
 
 
 class TestPrivacyLeaf(unittest.TestCase):
@@ -502,6 +642,30 @@ class TestRegisterDocDrift(unittest.TestCase):
             [("scripts/a.py", "adapter", "core")],
             duplicates,
             "the same path in two rows is a duplicate finding",
+        )
+
+
+    def test_the_area_field_matches_the_doc_sub_area_cells(self):
+        """W14 Q10 (packet h-5664767b2a72): the manifest `area` field is
+        the ADDITIVE, consistency-checked copy of the doc's sub-area
+        cell — identity both directions after the §7 normalization (the
+        provisional Reports* markers retire, the Q12 rows become Update).
+        The dash rows — the four genuinely cross-cutting components —
+        carry NO area field. The layer DIRECTION lock still consumes the
+        layer axis only: area pins the domain-map axis to the doc, never
+        the direction rule."""
+        doc_text = LAYERING_DOC.read_text(encoding="utf-8")
+        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        manifest_areas = {
+            str(c.get("path", "")): c.get("area")
+            for c in data.get("components", [])
+        }
+        mismatches, duplicates = doc_area_findings(doc_text, manifest_areas)
+        self.assertEqual([], duplicates, "duplicate classification rows")
+        self.assertEqual(
+            [], mismatches,
+            "docs/layering.md sub-area cells disagree with the manifest "
+            "area field — (path, manifest area, doc cell)",
         )
 
 

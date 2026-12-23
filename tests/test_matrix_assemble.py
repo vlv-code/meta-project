@@ -19,8 +19,11 @@ around a run) and the refusal envelopes.
 from __future__ import annotations
 
 import ast
+import contextlib
 import hashlib
+import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1225,6 +1228,117 @@ class TestRebind(_ResolverTree):
 
 
 # ---------------------------------------------------------------------------
+# W14 item (b) (packet h-5664767b2a72): the THIRD resolver writer —
+# --re-fingerprint, for the GONE class. The W13c gap, verbatim: --rebind
+# refuses GONE ("rebind relocates pure moves only"), --bind never
+# overwrites, so a deliberate content change had no sanctioned writer.
+# The adjudicated mode: GONE-only, re-resolve + recompute over the
+# current fragment with the same normalization --check uses, overwrite the
+# fingerprint, write NOTHING else; --reason mandatory, echoed, never
+# persisted; all-or-nothing against any non-GONE red class; a clean store
+# is a zero-write no-op. RED written before the implementation exists.
+# Synthetic fixtures only: the repository's block store is NEVER touched.
+# ---------------------------------------------------------------------------
+
+class TestReFingerprint(_ResolverTree):
+    """The third writer over line parts: the guard, the content-follow,
+    the atomicity, the no-op and the composition with --rebind."""
+
+    def _refuses(self, res):
+        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        self.assertIn("MATRIX_REFUSED", res.stderr)
+
+    def _bound_gone(self):
+        self.write_store([self.block([self.cite("2-2")])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        self.write_source(["alpha", "BETA!", "gamma"])
+        res = self.check()
+        self.assertEqual(res.returncode, 2, "the edit must land as GONE")
+
+    def test_reason_is_mandatory_and_non_empty(self):
+        self._bound_gone()
+        before = self.store_bytes()
+        for extra in (
+            ("--re-fingerprint",),
+            ("--re-fingerprint", "--reason", ""),
+            ("--re-fingerprint", "--reason", "   "),
+        ):
+            with self.subTest(extra=extra):
+                res = self.run_tool(*extra)
+                self._refuses(res)
+                self.assertIn("--reason", res.stderr)
+                self.assertEqual(self.store_bytes(), before,
+                                 "a refused run writes nothing")
+
+    def test_follows_content_and_check_turns_fresh(self):
+        self._bound_gone()
+        before = self.store_source()["fingerprints"]
+        res = self.run_tool("--re-fingerprint", "--reason",
+                            "W14 test: deliberate content change")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("re-fingerprinted", res.stdout)
+        self.assertIn("W14 test: deliberate content change", res.stdout,
+                      "the reason is echoed, never silent")
+        after = self.store_source()["fingerprints"]
+        self.assertNotEqual(after, before)
+        self.assertEqual(len(after[0]), 64)
+        self.assertTrue(all(c in "0123456789abcdef" for c in after[0]))
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_refuses_non_gone_red_classes_writing_nothing(self):
+        # a GONE source AND an UNBOUND source in one store: the run
+        # refuses wholesale — the GONE part is NOT rewritten
+        self.write_store([self.block([self.cite("2-2")])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        store = json.loads(self.store_path.read_text(encoding="utf-8"))
+        self.write_source(["alpha", "BETA!", "gamma"])
+        store["blocks"].append(self.block([self.cite("3-3")],
+                                          block_id="DL-91"))
+        self.write_store(store["blocks"], schema="1.1.0")
+        before = self.store_bytes()
+        res = self.run_tool("--re-fingerprint", "--reason", "mixed store")
+        self._refuses(res)
+        self.assertIn("UNBOUND", res.stderr)
+        self.assertEqual(self.store_bytes(), before,
+                         "the refusal is all-or-nothing")
+
+    def test_clean_store_is_a_zero_write_no_op(self):
+        self.write_store([self.block([self.cite("2-2")])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        before = self.store_bytes()
+        res = self.run_tool("--re-fingerprint", "--reason", "clean sweep")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("0 GONE parts", res.stdout)
+        self.assertEqual(self.store_bytes(), before,
+                         "the no-op writes nothing — not even the bytes")
+
+    def test_moved_parts_pass_through_and_rebind_finishes_the_store(self):
+        # one MOVED part (rebind territory) + one GONE part in one source:
+        # the GONE is re-fingerprinted, the MOVED keeps fingerprint AND
+        # position; --rebind then relocates it and the store goes green
+        self.write_store([self.block([self.cite("2-2,3-3")])])
+        self.assertEqual(self.run_tool("--bind").returncode, 0)
+        before = self.store_source()["fingerprints"]
+        self.write_source(["new0", "alpha", "beta", "GAMMA!"])
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("MOVED", res.stdout)
+        self.assertIn("GONE", res.stdout)
+        res = self.run_tool("--re-fingerprint", "--reason", "mixed parts")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        after = self.store_source()["fingerprints"]
+        self.assertEqual(after[0], before[0], "the MOVED part is untouched")
+        self.assertNotEqual(after[1], before[1], "the GONE part follows")
+        self.assertEqual(self.store_source()["lines"], "2-2,3-3",
+                         "re-fingerprint writes no positions")
+        res = self.run_tool("--rebind")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+
+# ---------------------------------------------------------------------------
 # W7.2 leg 1 (packet h-7dd04cb37ce4, item 3): the resolver's ID-citation
 # mode — a part of the form OBS-NNNN cites an observation record BY ID.
 # RED written before the implementation exists. Synthetic fixtures only:
@@ -1743,6 +1857,33 @@ class TestSectionAnchors(_AnchorTree):
             "the H1 section runs to the end of the document")
 
 
+class TestReFingerprintSection(_AnchorTree):
+    """The section-anchor face (the W13c class): a whole-section content
+    change re-fingerprints over the RESOLVED heading span under the
+    classifier's own normalization — the written fingerprint is the
+    independent oracle's hash of the current span."""
+
+    def test_section_drift_re_fingerprints_to_fresh(self):
+        self.write_store([self.block([self.cite("SEC-alpha")])])
+        self.assertEqual(self.bind().returncode, 0)
+        drifted = list(self.DOC_LINES)
+        drifted[5] = "alpha body one EDITED"
+        self.write_doc(drifted)
+        res = self.check()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("GONE", res.stdout)
+        res = self.run_tool("--re-fingerprint", "--reason",
+                            "W14 test: section content change")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(
+            self.store_source()["fingerprints"],
+            [self.fp(drifted[4:8])],
+            "the fingerprint follows the content under the classifier's "
+            "own normalization")
+        res = self.check()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+
 class TestSymbolAnchors(_AnchorTree):
     """Proposal (b): the code and test symbol anchor. A part of the form
     SYM-<dotted name> cites a symbol of a Python file (top-level def/class
@@ -2028,6 +2169,136 @@ class TestLiveCitationLock(unittest.TestCase):
                         )
                         self.assertLessEqual(
                             bounds[0], bounds[-1], f"span {part!r} inverted")
+
+
+# ---------------------------------------------------------------------------
+# W14 item (a) (packet h-5664767b2a72): the matrix assembler's INCLUSION
+# INTO UPDATES — the post-apply verification hook in
+# update_meta_project. Existence-gated (no live store = not a framework
+# install = silent skip), read-only, FAIL-OPEN (citation drift never
+# hard-fails an apply), surfaced on stderr (stdout stays the JSON
+# channel), OUTSIDE the engine lock. The hook reports and names the
+# sanctioned repair (GONE -> --re-fingerprint --reason, MOVED ->
+# --rebind); it NEVER auto-re-fingerprints — the update flow reports, a
+# human repairs. RED written before the implementation exists.
+# ---------------------------------------------------------------------------
+
+class TestUpdateFlowMatrixHook(unittest.TestCase):
+    """The post-apply verification hook: skip, fresh, gone, moved,
+    unreadable, and the apply_updates wiring."""
+
+    STORE_REL = ("skills/relay-handoff/references/matrix/"
+                 "dispatcher-loop.blocks.json")
+    TOOL_REL = "scripts/matrix_assemble.py"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        (self.root / "scripts").mkdir()
+        shutil.copy(REPO_ROOT / self.TOOL_REL, self.root / self.TOOL_REL)
+        self.store = self.root / self.STORE_REL
+        self.store.parent.mkdir(parents=True)
+        self.write_source("alpha", "beta", "gamma")
+
+    def write_source(self, *lines):
+        body = """
+"""
+        text = body.join(lines) + body
+        (self.root / "source.md").write_text(text, encoding="utf-8")
+
+    def write_store(self, lines_spec="2-2"):
+        block = _StoreBuilder.block(
+            "DL-90", sources=[{"path": "source.md", "lines": lines_spec}])
+        payload = json.dumps({
+            "schema_version": "1.1.0", "store": "synthetic",
+            "blocks": [block]}, ensure_ascii=False, indent=2)
+        self.store.write_text(payload, encoding="utf-8", newline="\n")
+
+    def bind(self):
+        res = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B",
+             str(self.root / self.TOOL_REL), "--store", str(self.store),
+             "--repo-root", str(self.root), "--bind"],
+            capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def hook(self):
+        """Run the hook with stderr captured; return (result, stderr)."""
+        from scripts import update_meta_project as ump
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            result = ump._matrix_citations_check(self.root)
+        return result, buf.getvalue()
+
+    def test_missing_store_skips_silently(self):
+        result, err = self.hook()
+        self.assertIsNone(result, "no store = not a framework install")
+        self.assertEqual(err, "", "the skip is silent")
+
+    def test_missing_tool_skips_silently(self):
+        self.write_store()
+        (self.root / self.TOOL_REL).unlink()
+        result, err = self.hook()
+        self.assertIsNone(result)
+        self.assertEqual(err, "")
+
+    def test_clean_store_reports_fresh(self):
+        self.write_store()
+        self.bind()
+        result, err = self.hook()
+        self.assertEqual(result["status"], "fresh", result)
+        self.assertIn("[OK] matrix citations FRESH", err)
+        self.assertIn("1 parts", err)
+
+    def test_gone_store_names_the_repair(self):
+        self.write_store()
+        self.bind()
+        self.write_source("alpha", "BETA!", "gamma")
+        result, err = self.hook()
+        self.assertEqual(result["status"], "red", result)
+        self.assertIn("GONE", err)
+        self.assertIn("--re-fingerprint", err)
+        self.assertIn("[DL-90]", err)
+        self.assertIn("source.md", err)
+
+    def test_moved_store_names_rebind(self):
+        self.write_store()
+        self.bind()
+        self.write_source("new0", "alpha", "beta", "gamma")
+        result, err = self.hook()
+        self.assertEqual(result["status"], "red", result)
+        self.assertIn("MOVED", err)
+        self.assertIn("--rebind", err)
+
+    def test_unreadable_store_fails_open(self):
+        self.store.write_text("not json{{{", encoding="utf-8")
+        result, err = self.hook()
+        self.assertEqual(result["status"], "unavailable", result)
+        self.assertIn("[WARN]", err)
+
+    def test_apply_updates_wires_the_hook(self):
+        from scripts import update_meta_project as ump
+        self.write_store()
+        self.bind()
+        (self.root / ".agents").mkdir()
+        original = ump._apply_updates_locked
+        calls = []
+
+        def fake_apply(*args, **kwargs):
+            calls.append(args[0])
+            return {"applied": True}
+
+        ump._apply_updates_locked = fake_apply
+        self.addCleanup(setattr, ump, "_apply_updates_locked", original)
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            result = ump.apply_updates(
+                self.root, {}, "acme/app::zcode::w::agent-x", "w")
+        self.assertEqual(result, {"applied": True})
+        self.assertEqual(calls, [self.root],
+                         "the hook follows a successful apply")
+        self.assertIn("[OK] matrix citations FRESH", buf.getvalue())
 
 
 if __name__ == "__main__":

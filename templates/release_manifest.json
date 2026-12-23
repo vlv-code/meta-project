@@ -17,7 +17,8 @@
       "path": "scripts/_adapters/harness.py",
       "kind": "script",
       "requires": [],
-      "layer": "adapter"
+      "layer": "adapter",
+      "area": "Adapters/Common"
     },
     {
       "path": "scripts/check_boundaries.py",
@@ -25,7 +26,8 @@
       "requires": [
         "scripts/_common.py"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Boundaries"
     },
     {
       "path": "scripts/verify_identity.py",
@@ -36,19 +38,22 @@
       "lazy_requires": [
         "scripts/_report_intake.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "scripts/_foreign_rules.py",
       "kind": "script",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Knowledge"
     },
     {
       "path": "scripts/_harness_configs.py",
       "kind": "script",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Adapters/Common"
     },
     {
       "path": "scripts/_inspect_classifier.py",
@@ -68,10 +73,11 @@
         "scripts/_foreign_rules.py"
       ],
       "optional_requires": [
-        "scripts/record_step.py",
+        "scripts/_ledger_file.py",
         "scripts/triage_incident.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Reports"
     },
     {
       "path": "scripts/_report_models.py",
@@ -79,7 +85,8 @@
       "requires": [
         "scripts/_common.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Reports"
     },
     {
       "path": "scripts/_report_intake.py",
@@ -89,7 +96,8 @@
         "scripts/verify_identity.py",
         "scripts/_common.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Reports"
     },
     {
       "path": "scripts/manage_reports.py",
@@ -101,7 +109,8 @@
         "scripts/_common.py",
         "scripts/_privacy.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Reports"
     },
     {
       "path": "scripts/record_obs.py",
@@ -110,7 +119,8 @@
         "scripts/_common.py",
         "scripts/_privacy.py"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Ledger"
     },
     {
       "path": "scripts/compact_memory.py",
@@ -121,7 +131,8 @@
       "optional_requires": [
         "scripts/triage_incident.py"
       ],
-      "layer": "core"
+      "layer": "runtime",
+      "area": "Ledger"
     },
     {
       "path": "scripts/sync_templates.py",
@@ -133,7 +144,8 @@
       "path": "scripts/_update_bundle.py",
       "kind": "script",
       "requires": [],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Update"
     },
     {
       "path": "scripts/_update_merge.py",
@@ -147,7 +159,8 @@
         "scripts/verify_identity.py",
         "scripts/check_boundaries.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Update"
     },
     {
       "path": "scripts/update_meta_project.py",
@@ -162,28 +175,41 @@
         "scripts/verify_identity.py",
         "scripts/check_boundaries.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Update"
     },
     {
       "path": "scripts/triage_incident.py",
       "kind": "script",
       "requires": [
         "scripts/_common.py",
+        "scripts/_ledger_file.py",
         "scripts/_privacy.py"
       ],
-      "layer": "core"
+      "layer": "runtime",
+      "area": "Ledger"
     },
     {
       "path": "scripts/record_step.py",
       "kind": "script",
       "requires": [
         "scripts/record_obs.py",
-        "scripts/triage_incident.py",
         "scripts/verify_identity.py",
         "scripts/_common.py",
+        "scripts/_ledger_file.py",
         "scripts/_privacy.py"
       ],
-      "layer": "core"
+      "layer": "runtime",
+      "area": "Ledger"
+    },
+    {
+      "path": "scripts/_ledger_file.py",
+      "kind": "script",
+      "requires": [
+        "scripts/_common.py"
+      ],
+      "layer": "core",
+      "area": "Ledger"
     },
     {
       "path": "scripts/handoff_channel.py",
@@ -193,7 +219,8 @@
         "scripts/_report_intake.py",
         "scripts/verify_identity.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Handoff"
     },
     {
       "path": "scripts/_adapters/relay.py",
@@ -203,13 +230,15 @@
         "scripts/handoff_channel.py",
         "scripts/verify_identity.py"
       ],
-      "layer": "adapter"
+      "layer": "adapter",
+      "area": "Adapters/Common"
     },
     {
       "path": "scripts/_privacy.py",
       "kind": "script",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Privacy"
     },
     {
       "path": "scripts/check_privacy.py",
@@ -217,7 +246,8 @@
       "requires": [
         "scripts/_privacy.py"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Privacy"
     },
     {
       "path": "hooks/dispatch.py",
@@ -236,7 +266,8 @@
       "lazy_requires": [
         "scripts/_common.py"
       ],
-      "layer": "adapter"
+      "layer": "adapter",
+      "area": "Adapters/Common"
     },
     {
       "path": "hooks/install.py",
@@ -245,7 +276,8 @@
         "hooks/dispatch.py",
         "scripts/check_boundaries.py"
       ],
-      "layer": "adapter"
+      "layer": "adapter",
+      "area": "Adapters/Common"
     },
     {
       "path": "hooks/hooks.json",
@@ -253,7 +285,8 @@
       "requires": [
         "hooks/dispatch.py"
       ],
-      "layer": "adapter"
+      "layer": "adapter",
+      "area": "Adapters/Claude-Code"
     },
     {
       "path": "hooks/README.md",
@@ -261,13 +294,15 @@
       "requires": [
         "hooks/install.py"
       ],
-      "layer": "adapter"
+      "layer": "adapter",
+      "area": "Adapters/Common"
     },
     {
       "path": "skills/init-meta-project/SKILL.md",
       "kind": "skill",
       "requires": [],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "spans"
     },
     {
       "path": "skills/init-meta-project/resources/observations.md",
@@ -275,7 +310,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Ledger"
     },
     {
       "path": "skills/init-meta-project/resources/boundaries.md",
@@ -283,7 +319,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Boundaries"
     },
     {
       "path": "skills/init-meta-project/resources/weak_spots.md",
@@ -291,7 +328,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Knowledge"
     },
     {
       "path": "skills/init-meta-project/resources/architecture.md",
@@ -299,7 +337,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Knowledge"
     },
     {
       "path": "skills/init-meta-project/resources/tasks.md",
@@ -307,7 +346,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Ledger"
     },
     {
       "path": "skills/init-meta-project/resources/AGENTS.md",
@@ -315,7 +355,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "core"
+      "layer": "core",
+      "area": "Knowledge"
     },
     {
       "path": "skills/init-meta-project/resources/record-observation-SKILL.md",
@@ -323,7 +364,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Ledger"
     },
     {
       "path": "skills/init-meta-project/resources/sync-architecture-SKILL.md",
@@ -331,7 +373,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Knowledge"
     },
     {
       "path": "skills/init-meta-project/resources/ground-meta-project-SKILL.md",
@@ -339,7 +382,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Knowledge"
     },
     {
       "path": "skills/init-meta-project/references/scenarios.md",
@@ -347,7 +391,8 @@
       "requires": [
         "skills/init-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/manage-meta-project/SKILL.md",
@@ -355,7 +400,8 @@
       "requires": [
         "scripts/manage_reports.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/manage-meta-project/resources/profile.md",
@@ -363,7 +409,8 @@
       "requires": [
         "skills/manage-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/manage-meta-project/resources/notes.md",
@@ -371,7 +418,8 @@
       "requires": [
         "skills/manage-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/manage-meta-project/resources/system_prompt.md",
@@ -379,7 +427,8 @@
       "requires": [
         "skills/manage-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/manage-meta-project/references/competencies.md",
@@ -387,7 +436,8 @@
       "requires": [
         "skills/manage-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/manage-meta-project/references/session-launch.md",
@@ -395,7 +445,8 @@
       "requires": [
         "skills/manage-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/record-observation/SKILL.md",
@@ -404,13 +455,15 @@
         "scripts/record_obs.py",
         "scripts/compact_memory.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Ledger"
     },
     {
       "path": "skills/sync-architecture/SKILL.md",
       "kind": "skill",
       "requires": [],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Knowledge"
     },
     {
       "path": "skills/ground-meta-project/SKILL.md",
@@ -419,7 +472,8 @@
         "scripts/inspect_meta_project.py",
         "scripts/triage_incident.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Knowledge"
     },
     {
       "path": "skills/update-meta-project/SKILL.md",
@@ -427,7 +481,8 @@
       "requires": [
         "scripts/update_meta_project.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Update"
     },
     {
       "path": "skills/update-meta-project/references/troubleshooting.md",
@@ -435,7 +490,8 @@
       "requires": [
         "skills/update-meta-project/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Update"
     },
     {
       "path": "skills/decommission-meta-project/SKILL.md",
@@ -443,7 +499,8 @@
       "requires": [
         "scripts/verify_identity.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/scan-meta-project/SKILL.md",
@@ -451,13 +508,15 @@
       "requires": [
         "scripts/check_boundaries.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "spans"
     },
     {
       "path": "skills/tune-meta-project/SKILL.md",
       "kind": "skill",
       "requires": [],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "skills/triage-incident/SKILL.md",
@@ -465,7 +524,8 @@
       "requires": [
         "scripts/triage_incident.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Ledger"
     },
     {
       "path": "skills/relay-handoff/SKILL.md",
@@ -476,7 +536,8 @@
         "skills/relay-handoff/references/dispatcher-loop.md",
         "skills/relay-handoff/references/chain-protocol.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Handoff"
     },
     {
       "path": "skills/relay-handoff/references/channel-protocol.md",
@@ -484,7 +545,8 @@
       "requires": [
         "skills/relay-handoff/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Handoff"
     },
     {
       "path": "skills/relay-handoff/references/dispatcher-loop.md",
@@ -492,7 +554,8 @@
       "requires": [
         "skills/relay-handoff/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Handoff"
     },
     {
       "path": "skills/relay-handoff/references/chain-protocol.md",
@@ -500,7 +563,8 @@
       "requires": [
         "skills/relay-handoff/SKILL.md"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Handoff"
     },
     {
       "path": "skills/relaunch-team/SKILL.md",
@@ -510,49 +574,57 @@
         "scripts/handoff_channel.py",
         "scripts/manage_reports.py"
       ],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "templates/AGENTS.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Knowledge"
     },
     {
       "path": "templates/global/AGENTS.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Knowledge"
     },
     {
       "path": "templates/project_knowledge/architecture.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Knowledge"
     },
     {
       "path": "templates/project_knowledge/boundaries.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Boundaries"
     },
     {
       "path": "templates/project_knowledge/observations.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Ledger"
     },
     {
       "path": "templates/project_knowledge/tasks.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Ledger"
     },
     {
       "path": "templates/project_knowledge/weak_spots.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Knowledge"
     },
     {
       "path": "templates/release_manifest.json",
@@ -564,43 +636,50 @@
       "path": "templates/team/notes.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Roles"
     },
     {
       "path": "templates/team/profile.md",
       "kind": "template",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Roles"
     },
     {
       "path": "templates/team/system_prompt.md",
       "kind": "template",
       "requires": [],
-      "layer": "runtime"
+      "layer": "runtime",
+      "area": "Roles"
     },
     {
       "path": "templates/reports/init_report.json",
       "kind": "report_schema",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Reports"
     },
     {
       "path": "templates/reports/manage_report.json",
       "kind": "report_schema",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Reports"
     },
     {
       "path": "templates/reports/tune_report.json",
       "kind": "report_schema",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Reports"
     },
     {
       "path": "templates/reports/update_report.json",
       "kind": "report_schema",
       "requires": [],
-      "layer": "core"
+      "layer": "core",
+      "area": "Reports"
     }
   ],
   "migrations": []
