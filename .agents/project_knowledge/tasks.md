@@ -1145,7 +1145,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] **Assignment 66:** Post-W15 owner-approved queue (word 2026-12-23): push dev (FF w15-layering, 'da'); report_path sanitize; OBS-0187 to the matrix owner; W15 phase 2 (separate packages); Wave U tail; Wave S session deps; W8.3 roster vector; CRLF writers; hooks/install.py consolidation; memory advisory apply (confirmation-gated); weak_spots:10 harness-knowledge split
   - plan: n/a
   - mode: route
-  - status: open — 2 of 3 tasks closed
+  - status: open — 3 of 4 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 17:31] Step 731: Route the push dev sequence to Steward (ledger-tail commit -> FF dev -> push origin dev; STOP before main/tag)
   - goal: Owner word 'da' on 'push dev?' - land the W15 wave on origin/dev: the Steward commits the ledger tail on w15-layering (staged full battery), FF-updates the dev ref (fetch-ref, no checkout of the shared tree), pushes origin dev, verifies ls-remote; main/release/tag stay unapproved
   - decided: n/a
@@ -1158,12 +1158,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On my verification green: route the Guardian acceptance (the 7-file diff + the filed disclosures); on PASS: route the Steward commit (ONE commit - the 5-file leg delta + my ledger tail; observations.md carries the OBS-0187 flip + OBS-0190 together)
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 18:17] Step 733: Route the A66 Leg 3 (the manage_reports echo family sweep) to dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 18:17] Step 733: Route the A66 Leg 3 (the manage_reports echo family sweep) to dev-lead
   - goal: The Leg-3 scope from the dev-lead's disclosure 1: the four sibling echoes in manage_reports.py (:591/:773/:899/:975 - the str(saved_path.resolve()) form in the --json payloads of the init/manage/tune create flows + the verify found payload) - the same leak class as the Leg-1 residual, the owner's SANITIZE word covers the class. Per-site structural verification (Leg 1's relative_to hold does NOT auto-extend: a user-supplied path can sit outside repo_root), the repo-relative pattern where the construction holds, FLAG where it does not; the consumers (test_manage_reports x4 + test_first_deployment_intake:275) pin the current shape - the TDD sweep updates them; branch w16-backlog @ 88bd221, tree clean
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: On the dev-lead GREEN: my firsthand verification -> the Guardian acceptance -> the Steward commit; the --bind staleness ruling (3 sites :983/:1538/:1838 + the OBS-0187 count fix) stays queued behind Leg 3
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 19:01] Step 734: Route the --bind staleness ruling leg (the GONE_REMEDY re-point to --re-fingerprint) to dev-lead
+  - goal: The queued ruling (h-caa20d479e96 Ruling 5 + the draft): RE-POINT the GONE_REMEDY review path to the sanctioned one-step GONE writer --re-fingerprint (the architecture's own class-to-writer symmetry at architecture.md:26); the edit surface = 5 items (the prose + the THREE committed remedy assertions per the Guardian's NOTE-2 + the Leg-2 pin test's --bind positive + the OBS-0187 count fix two-to-three + the architecture.md verify); TDD RED-first; branch off the post-Leg-3 tip 94edfba; the tree is clean; A48
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the dev-lead GREEN: my firsthand verification -> the Guardian acceptance -> the Steward commit; then the A66 wave-close (the legs batch for the future push wave on the owner's word) + the compaction plan re-run
 
 
 

@@ -980,7 +980,7 @@ class TestCheckClasses(_ResolverTree):
         res = self.check()
         self.assertEqual(res.returncode, 2)
         self.assertIn("GONE", res.stdout)
-        self.assertIn("--bind", res.stdout,
+        self.assertIn("--re-fingerprint", res.stdout,
                       "the printed remedy names the review path")
 
     def test_gone_remedy_text_aligns_with_the_revision_pin(self):
@@ -988,8 +988,10 @@ class TestCheckClasses(_ResolverTree):
         pin (ConventionsBlocksTest: every conventions block pins revision
         == 1) - the 'bump its revision' advice is gone (the W15-alpha.1
         battery-#3 red: a bumped revision reddens the pin) and the
-        revision-stays-1 fact is stated. The printed review path (--bind)
-        stays named - the two remedy assertions above pin it in stdout."""
+        revision-stays-1 fact is stated. The A66 ruling re-pointed the
+        review path to the sanctioned GONE writer (--re-fingerprint, the
+        class-to-writer symmetry) - the THREE remedy assertions (the
+        Guardian's NOTE-2) pin the new token in stdout."""
         from scripts.matrix_assemble import GONE_REMEDY
 
         self.assertNotIn(
@@ -998,8 +1000,14 @@ class TestCheckClasses(_ResolverTree):
             "committed schema pin locks out (OBS-0187)",
         )
         self.assertIn(
+            "--re-fingerprint", GONE_REMEDY,
+            "the sanctioned GONE writer is the named review path "
+            "(the A66 ruling's re-point)",
+        )
+        self.assertNotIn(
             "--bind", GONE_REMEDY,
-            "the review path stays named in the printed remedy",
+            "the re-point is clean - no dual naming: --bind is the "
+            "UNBOUND writer (the class-to-writer symmetry)",
         )
         self.assertIn(
             "STAYS 1", GONE_REMEDY,
@@ -1535,7 +1543,7 @@ class TestIdCitations(_ObsCitationTree):
         res = self.check()
         self.assertEqual(res.returncode, 2)
         self.assertIn("GONE", res.stdout)
-        self.assertIn("--bind", res.stdout,
+        self.assertIn("--re-fingerprint", res.stdout,
                       "the printed remedy names the review path")
 
     def test_malformed_id_parts_stay_out_of_range(self):
@@ -1835,7 +1843,7 @@ class TestSectionAnchors(_AnchorTree):
         res = self.check()
         self.assertEqual(res.returncode, 2)
         self.assertIn("GONE", res.stdout)
-        self.assertIn("--bind", res.stdout,
+        self.assertIn("--re-fingerprint", res.stdout,
                       "the printed remedy names the review path")
 
     def test_a_fenced_heading_like_line_is_not_a_heading(self):
