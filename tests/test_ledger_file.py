@@ -164,10 +164,10 @@ class TestLedgerFileDeclaration(unittest.TestCase):
         self.assertEqual(entry.get("layer"), "core")
         self.assertEqual(entry.get("area"), "Ledger")
 
-    def test_core_component_count_is_31(self):
+    def test_core_component_count_is_28(self):
         m = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         core = sum(1 for c in (m.get("components") or []) if c.get("layer") == "core")
-        self.assertEqual(core, 31, "α.1 adds _ledger_file to core: 30 → 31 (α.2 flips to 28)")
+        self.assertEqual(core, 28, "α.2 flips the engines out of core: 31 → 28 (α.1 had _ledger_file at 31)")
 
 
 if __name__ == "__main__":

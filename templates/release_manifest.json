@@ -131,7 +131,7 @@
       "optional_requires": [
         "scripts/triage_incident.py"
       ],
-      "layer": "core",
+      "layer": "runtime",
       "area": "Ledger"
     },
     {
@@ -186,7 +186,7 @@
         "scripts/_ledger_file.py",
         "scripts/_privacy.py"
       ],
-      "layer": "core",
+      "layer": "runtime",
       "area": "Ledger"
     },
     {
@@ -199,7 +199,7 @@
         "scripts/_ledger_file.py",
         "scripts/_privacy.py"
       ],
-      "layer": "core",
+      "layer": "runtime",
       "area": "Ledger"
     },
     {
