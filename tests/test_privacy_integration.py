@@ -706,6 +706,65 @@ class TestUpdateReportPlanFile(unittest.TestCase):
         _path, report = _latest_update_report(target)
         self.assertIsNone(report["approved_plan_file"])
 
+    def test_apply_stdout_result_payload_carries_no_absolute_plan_file(self):
+        """A13-P5 (weak_spots:65 residual 2): the apply-result payload's
+        approved_plan_file is the portable {name, sha256} record — the same
+        form the report carries — NOT the raw absolute plan_file path. The
+        transient stdout leaks no machine-local path."""
+        origin, first_sha = _make_origin_repo(self.tmp)
+        target = _make_target(self.tmp)
+        cache = _make_cache_dir(self.tmp / "cache", first_sha)
+        rc, out, err = _run_update_main([
+            "plan", "--repo-root", str(target), "--source", str(origin),
+            "--ref", "main", "--cache-dir", str(cache),
+        ])
+        self.assertEqual(rc, 0, err)
+        plan_file = self.tmp / "approved-plan.json"
+        plan_file.write_text(out, encoding="utf-8")
+        rc, out, err = _run_update_main([
+            "apply", "--repo-root", str(target), "--source", str(origin),
+            "--ref", "main", "--plan-file", str(plan_file),
+            "--installation", INSTALLATION_ID, "--actor", ACTOR_ID,
+        ])
+        self.assertEqual(rc, 0, err)
+        result = json.loads(out)
+        apf = result["approved_plan_file"]
+        self.assertIsInstance(
+            apf, dict,
+            "approved_plan_file must be the portable {name, sha256} record, "
+            "not the raw absolute path",
+        )
+        self.assertEqual(apf["name"], plan_file.name)
+        self.assertNotIn(
+            str(plan_file), out,
+            "the apply-result stdout must not echo the raw plan_file path "
+            "(the approved_plan_file record carries the name+sha, not the "
+            "absolute local path)",
+        )
+
+    def test_apply_refused_stderr_carries_no_absolute_plan_file(self):
+        """A13-P5 (weak_spots:65 residual 1): the --plan path-validation
+        refusal (the APPLY_REFUSED envelope + its [APPLY-REFUSED] line) does
+        not echo the raw absolute plan_file path on stderr."""
+        target = _make_target(self.tmp)
+        bad_plan = self.tmp / "bad-plan.json"
+        bad_plan.write_text(json.dumps({"not": "a plan"}), encoding="utf-8")
+        rc, _out, err = _run_update_main([
+            "apply", "--repo-root", str(target),
+            "--plan-file", str(bad_plan),
+            "--installation", INSTALLATION_ID, "--actor", ACTOR_ID,
+        ])
+        self.assertEqual(rc, 1, "a non-plan file must be refused")
+        self.assertIn("APPLY_REFUSED", err)
+        self.assertNotIn(
+            str(bad_plan), err,
+            "the refusal must not echo the absolute plan_file path",
+        )
+        self.assertIsNone(
+            ABS_PATH_RE.search(err),
+            "the refusal must carry no absolute local path on stderr",
+        )
+
 
 class TestLockProvenanceTransform(unittest.TestCase):
     """P3b adjudication 1: the lock's source.repository form — URL-like
@@ -741,6 +800,32 @@ class TestLockProvenanceTransform(unittest.TestCase):
         self.assertEqual(_provenance_repository(once), once)
         self.assertEqual(_provenance_repository("unknown"), "unknown")
         self.assertEqual(_provenance_repository(""), "")
+
+    def test_windows_drive_file_url_is_transformed_not_verbatim(self):
+        """A13-P5 (weak_spots:64): a file:// URL carrying a WINDOWS DRIVE
+        path is not portable — it leaks the machine path (the very class this
+        transform exists to remove). It converts to the traced placeholder
+        like a bare local path; a POSIX file:// URL stays verbatim (the
+        pinned contract above), as does every non-file scheme."""
+        import hashlib as _h
+
+        from scripts.update_meta_project import _provenance_repository
+
+        value = "file:///C:/Users/somebody/framework-cache"  # PRIVACY-WAIVE: LOCAL_USER_PATH
+        result = _provenance_repository(value)
+        self.assertEqual(
+            result,
+            "<LOCAL_SOURCE>#"
+            + _h.sha256(value.encode("utf-8")).hexdigest()[:12],
+            "a Windows-drive file:// URL must convert to the traced placeholder",
+        )
+        self.assertNotIn("Users", result)
+        self.assertIsNone(ABS_PATH_RE.search(result))
+        # The POSIX file:// URL stays verbatim (the pinned contract).
+        self.assertEqual(
+            _provenance_repository("file:///srv/framework-cache"),
+            "file:///srv/framework-cache",
+        )
 
 
 class TestManageReportsVerifyPrivacy(unittest.TestCase):
