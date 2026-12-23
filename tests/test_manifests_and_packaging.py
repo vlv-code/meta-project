@@ -1151,11 +1151,11 @@ class TestQ10ManifestAreas(unittest.TestCase):
         )
 
     def test_the_population_sums_to_the_register(self):
-        self.assertEqual(73, len(self.components))
+        self.assertEqual(74, len(self.components))
         with_area = sum(1 for c in self.components if "area" in c)
         self.assertEqual(
-            69, with_area,
-            "73 components minus the 4 dash rows: 69 carry the area field",
+            70, with_area,
+            "74 components minus the 4 dash rows: 70 carry the area field",
         )
 
     def test_the_schema_version_did_not_bump(self):

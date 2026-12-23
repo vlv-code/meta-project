@@ -101,7 +101,13 @@ PRIVACY_COMPONENTS = frozenset({"scripts/_privacy.py", "scripts/check_privacy.py
 # (the owner's (a) choice): the engine dissolves mixed➔runtime and the new
 # adapter component scripts/_adapters/relay.py joins — the mixed set reaches
 # ZERO: core 30 / runtime 37 / adapter 6 / mixed 0 = 73.
-ADJUDICATED_TALLY = {"core": 30, "runtime": 37, "adapter": 6, "mixed": 0}
+# The W15-α.1 transfer (2026-12-23, A65 ruling R5 cut (a)) EXTRACTS the
+# ledger-FILE mechanics out of record_step into a new core component
+# (scripts/_ledger_file.py — the journal ops, the builders, RecordStepRefusal
+# + the 5-field envelope, the task-row/author-stamp regexes from triage);
+# the engines keep physical re-export shims and STAY core — the F1 flip is
+# α.2: core 31 / runtime 37 / adapter 6 / mixed 0 = 74.
+ADJUDICATED_TALLY = {"core": 31, "runtime": 37, "adapter": 6, "mixed": 0}
 
 # The grandfather list — DATA, staleness RED. TDD: shipped empty; the
 # failure output of the empty run WAS the measured violation inventory;
@@ -316,7 +322,7 @@ class TestLayerLabels(unittest.TestCase):
             ADJUDICATED_TALLY,
             observed,
             "the label tally moved — a transfer landed or a label changed; "
-            "the adjudicated state is core 30 / runtime 37 / adapter 6 / mixed 0",
+            "the adjudicated state is core 31 / runtime 37 / adapter 6 / mixed 0",
         )
 
 

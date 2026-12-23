@@ -700,10 +700,16 @@
           ]
         },
         {
-          "path": "scripts/record_step.py",
-          "lines": "673-693,1071-1076",
+          "path": "scripts/_ledger_file.py",
+          "lines": "586-606",
           "fingerprints": [
-            "fe2948079f992f673616534af96e09b921a85b39dda8c42531a06cad94a4b300",
+            "fe2948079f992f673616534af96e09b921a85b39dda8c42531a06cad94a4b300"
+          ]
+        },
+        {
+          "path": "scripts/record_step.py",
+          "lines": "566-571",
+          "fingerprints": [
             "cb6eeed7528b88760933c1186d3855bab780f5e34d66ba70a2ea611948382ffd"
           ]
         }

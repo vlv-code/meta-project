@@ -183,6 +183,7 @@
       "kind": "script",
       "requires": [
         "scripts/_common.py",
+        "scripts/_ledger_file.py",
         "scripts/_privacy.py"
       ],
       "layer": "core",
@@ -193,10 +194,19 @@
       "kind": "script",
       "requires": [
         "scripts/record_obs.py",
-        "scripts/triage_incident.py",
         "scripts/verify_identity.py",
         "scripts/_common.py",
+        "scripts/_ledger_file.py",
         "scripts/_privacy.py"
+      ],
+      "layer": "core",
+      "area": "Ledger"
+    },
+    {
+      "path": "scripts/_ledger_file.py",
+      "kind": "script",
+      "requires": [
+        "scripts/_common.py"
       ],
       "layer": "core",
       "area": "Ledger"

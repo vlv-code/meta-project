@@ -323,7 +323,8 @@ class TestManifestAndInspectorInvariance(unittest.TestCase):
         self.assertIn("scripts/triage_incident.py", by_path)
         self.assertEqual(
             by_path["scripts/triage_incident.py"].get("requires"),
-            ["scripts/_common.py", "scripts/_privacy.py"],
+            ["scripts/_common.py", "scripts/_ledger_file.py",
+             "scripts/_privacy.py"],
         )
 
         self.assertIn("skills/triage-incident/SKILL.md", by_path)
