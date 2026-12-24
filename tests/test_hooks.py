@@ -754,6 +754,37 @@ class TestHooksInstallLifecycle(HooksTestBase):
         proc = subprocess.run(cmd, capture_output=True, text=True)
         return proc.returncode, proc.stdout, proc.stderr
 
+    def test_save_json_atomic_emits_lf_bytes(self):
+        """A67 Leg-A (OBS-0185, the adjudicated one-liner): the installer's
+        ONLY writer normalizes to LF - the byte-level pin (the
+        test_handoff_channel test_4a precedent), platform-INDEPENDENT: it
+        asserts the output FORM, not platform behavior, so the contract
+        holds on every host (RED deterministic on Win32 against the
+        pre-fix writer, which emitted the platform-default CRLF)."""
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "hooks_install_under_test", REPO_ROOT / "hooks" / "install.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        target = self.root / "cfg" / "settings.json"
+        payload = {"hooks": {"SessionStart": [{"type": "command"}]},
+                   "nested": {"k": "v"}}
+        module._save_json_atomic(target, payload)
+
+        raw = target.read_bytes()
+        self.assertNotIn(
+            b"\r", raw,
+            "the installer writer must emit LF bytes on every platform "
+            "(OBS-0185 - the repo tree is LF-normalized)",
+        )
+        self.assertEqual(
+            json.loads(raw.decode("utf-8")), payload,
+            "the LF bytes must round-trip the payload",
+        )
+        self.assertTrue(raw.endswith(b"\n"), "the trailing newline stands")
+
     def test_install_verify_uninstall_across_harnesses(self):
         for harness in ["claude-code", "cursor", "gemini", "copilot", "codex"]:
             # 1. Install
