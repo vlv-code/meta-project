@@ -122,7 +122,7 @@ carrier (`agentapi` CLI for message pushes + loopback `ConversationService`
 `conv-*` subcommands for idle creation, status, updates, and listing). Steps 1,
 2 and 7 are unchanged; steps 3 to 6 bind to the carrier:
 
-3. Push: `python scripts/_adapters/relay.py push --from-actor <dispatcher
+3. Push: `python adapters/relay.py push --from-actor <dispatcher
    actor> --role <role_id> --packet <packet_id> [--conversation <id>] [--title <t>] [--model <m>]`
    — the helper runs `agentapi new-conversation` (when `--conversation` is
    omitted, accepting `--title` and `--model`) or `agentapi send-message` (when
@@ -139,7 +139,7 @@ carrier (`agentapi` CLI for message pushes + loopback `ConversationService`
    row. Roles MUST also send a `send_message` back to the dispatcher
    conversation immediately on `BLOCKED` or `ACTIVATION_FAILED`. Before
    nudging a silent role, check its `runState` via
-   `python scripts/_adapters/relay.py conv-status --from-actor <dispatcher actor> --conversation <id> --json`
+   `python adapters/relay.py conv-status --from-actor <dispatcher actor> --conversation <id> --json`
    (`RUN_STATE_IDLE` vs `RUN_STATE_RUNNING` vs `RUN_STATE_CANCELLING`). The
    wait budget reads as the span between the push and the wake.
 6. Read the result from the reply message itself (and `conv-status` for

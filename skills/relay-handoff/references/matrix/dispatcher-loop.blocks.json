@@ -163,13 +163,13 @@
         ]
       },
       "requires": [],
-      "text": "## The loop on the Antigravity carrier\n\nThe same algorithm runs on an Antigravity installation through the hybrid\ncarrier (`agentapi` CLI for message pushes + loopback `ConversationService`\n`conv-*` subcommands for idle creation, status, updates, and listing). Steps 1,\n2 and 7 are unchanged; steps 3 to 6 bind to the carrier:\n\n3. Push: `python scripts/_adapters/relay.py push --from-actor <dispatcher\n   actor> --role <role_id> --packet <packet_id> [--conversation <id>] [--title <t>] [--model <m>]`\n   — the helper runs `agentapi new-conversation` (when `--conversation` is\n   omitted, accepting `--title` and `--model`) or `agentapi send-message` (when\n   `--conversation` is set, e.g., after `conv-create-idle`, accepting `--title`\n   and refusing `--model`). For large packets (>10 KB), instruct the receiver to\n   locate the file via `python scripts/handoff_channel.py read --role <role_id> --packet <packet_id> --path-only`\n   (or `--out <path>`) and inspect it with `read_file` instead of truncated\n   `run_command` stdout. The CSRF token is never printed or passed to shell\n   commands; only the hardened loopback `conv-*` helpers read it in memory.\n4. Mark it delivered with `--via antigravity-agentapi`.\n5. Wait: there is no `WaitSessions` on this carrier. The dispatcher\n   conversation wakes on the role's reply message — the return path arrives\n   with `MESSAGE_PRIORITY_HIGH` and a timestamp — or on the role's ledger\n   row. Roles MUST also send a `send_message` back to the dispatcher\n   conversation immediately on `BLOCKED` or `ACTIVATION_FAILED`. Before\n   nudging a silent role, check its `runState` via\n   `python scripts/_adapters/relay.py conv-status --from-actor <dispatcher actor> --conversation <id> --json`\n   (`RUN_STATE_IDLE` vs `RUN_STATE_RUNNING` vs `RUN_STATE_CANCELLING`). The\n   wait budget reads as the span between the push and the wake.\n6. Read the result from the reply message itself (and `conv-status` for\n   `runState`); there is no `ReadSession` transcript view. A missing or\n   truncated result is reported as missing, never reconstructed.\n\nA recovery ping is a short packet pushed to the role's recorded conversation\n(`push ... --conversation <id>`); `send-message` resumes a finished\nconversation, so a stalled role is nudged the same way the `SendToSession`\nretry nudges a ZCode chat.",
+      "text": "## The loop on the Antigravity carrier\n\nThe same algorithm runs on an Antigravity installation through the hybrid\ncarrier (`agentapi` CLI for message pushes + loopback `ConversationService`\n`conv-*` subcommands for idle creation, status, updates, and listing). Steps 1,\n2 and 7 are unchanged; steps 3 to 6 bind to the carrier:\n\n3. Push: `python adapters/relay.py push --from-actor <dispatcher\n   actor> --role <role_id> --packet <packet_id> [--conversation <id>] [--title <t>] [--model <m>]`\n   — the helper runs `agentapi new-conversation` (when `--conversation` is\n   omitted, accepting `--title` and `--model`) or `agentapi send-message` (when\n   `--conversation` is set, e.g., after `conv-create-idle`, accepting `--title`\n   and refusing `--model`). For large packets (>10 KB), instruct the receiver to\n   locate the file via `python scripts/handoff_channel.py read --role <role_id> --packet <packet_id> --path-only`\n   (or `--out <path>`) and inspect it with `read_file` instead of truncated\n   `run_command` stdout. The CSRF token is never printed or passed to shell\n   commands; only the hardened loopback `conv-*` helpers read it in memory.\n4. Mark it delivered with `--via antigravity-agentapi`.\n5. Wait: there is no `WaitSessions` on this carrier. The dispatcher\n   conversation wakes on the role's reply message — the return path arrives\n   with `MESSAGE_PRIORITY_HIGH` and a timestamp — or on the role's ledger\n   row. Roles MUST also send a `send_message` back to the dispatcher\n   conversation immediately on `BLOCKED` or `ACTIVATION_FAILED`. Before\n   nudging a silent role, check its `runState` via\n   `python adapters/relay.py conv-status --from-actor <dispatcher actor> --conversation <id> --json`\n   (`RUN_STATE_IDLE` vs `RUN_STATE_RUNNING` vs `RUN_STATE_CANCELLING`). The\n   wait budget reads as the span between the push and the wake.\n6. Read the result from the reply message itself (and `conv-status` for\n   `runState`); there is no `ReadSession` transcript view. A missing or\n   truncated result is reported as missing, never reconstructed.\n\nA recovery ping is a short packet pushed to the role's recorded conversation\n(`push ... --conversation <id>`); `send-message` resumes a finished\nconversation, so a stalled role is nudged the same way the `SendToSession`\nretry nudges a ZCode chat.",
       "sources": [
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-on-the-antigravity-carrier",
           "fingerprints": [
-            "bfdf759778bc5f6ecf90769937a8b7d8519ac8837190b73ff49d35e66003f715"
+            "7c065ce779df8c5f0e849edb2262c3b272b7f3f2593fae3e217fe52b2e19b5d1"
           ]
         }
       ],
@@ -194,21 +194,21 @@
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-on-the-antigravity-carrier",
           "fingerprints": [
-            "bfdf759778bc5f6ecf90769937a8b7d8519ac8837190b73ff49d35e66003f715"
+            "7c065ce779df8c5f0e849edb2262c3b272b7f3f2593fae3e217fe52b2e19b5d1"
           ]
         },
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-on-the-antigravity-carrier",
           "fingerprints": [
-            "bfdf759778bc5f6ecf90769937a8b7d8519ac8837190b73ff49d35e66003f715"
+            "7c065ce779df8c5f0e849edb2262c3b272b7f3f2593fae3e217fe52b2e19b5d1"
           ]
         },
         {
           "path": "skills/relay-handoff/references/dispatcher-loop.md",
           "lines": "SEC-the-loop-on-the-antigravity-carrier",
           "fingerprints": [
-            "bfdf759778bc5f6ecf90769937a8b7d8519ac8837190b73ff49d35e66003f715"
+            "7c065ce779df8c5f0e849edb2262c3b272b7f3f2593fae3e217fe52b2e19b5d1"
           ]
         }
       ],
