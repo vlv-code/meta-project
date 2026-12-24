@@ -28,3 +28,13 @@ scratch/
 
 # Meta-Project handoff relay: local working state, never committed
 .agents/handoffs/
+
+# Meta-Project harness install targets (A67 Item B — owner-confirmed
+# 2026-12-24): runtime-generated hook configs, never committed; exact
+# paths, no globs (the tracked source manifests stay tracked).
+.claude/settings.json
+.cursor/hooks.json
+.gemini/settings.json
+.github/hooks/meta-project.json
+.codex/hooks.json
+.agents/hooks.json

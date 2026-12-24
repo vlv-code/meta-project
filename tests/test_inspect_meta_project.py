@@ -2137,8 +2137,49 @@ class TestCapabilitiesHooksOption2B(unittest.TestCase):
 
         caps = self._eval(common_hooks_dir=None)
         self.assertEqual(caps["hooks"]["status"], "available")
-        self.assertIn("Harness hooks active (claude-code)", caps["hooks"]["detail"])
+        self.assertIn("Harness hooks active (claude-code, zcode)", caps["hooks"]["detail"])
         self.assertIn("git pre-commit not installed", caps["hooks"]["detail"])
+
+    def test_zcode_reported_in_addition_to_claude_code(self):
+        """A67 Item B (Q2, the owner's in-addition ruling): a zcode install
+        shares .claude/settings.json with claude-code — the report lists
+        zcode IN ADDITION to claude-code (the deliberate over-report: the
+        file cannot distinguish which harness wrote it), exactly once."""
+        claude_dir = self.root / ".claude"
+        claude_dir.mkdir(parents=True, exist_ok=True)
+        (claude_dir / "settings.json").write_text(
+            json.dumps({"hooks": {"PreToolUse": [{"command": "python hooks/dispatch.py --harness zcode"}]}}),
+            encoding="utf-8",
+        )
+
+        caps = self._eval(common_hooks_dir=None)
+        self.assertEqual(caps["hooks"]["status"], "available")
+        self.assertIn(
+            "Harness hooks active (claude-code, zcode)",
+            caps["hooks"]["detail"],
+            "the in-addition naming: both harnesses listed, sorted",
+        )
+        self.assertEqual(
+            caps["hooks"]["detail"].count("zcode"), 1,
+            "no double-counting — one zcode entry per marker-bearing file",
+        )
+
+    def test_no_phantom_harness_without_the_dispatch_marker(self):
+        """A67 Item B adversarial (the injection-awareness guard): the
+        .claude/settings.json file's PRESENCE alone must not report
+        claude-code or zcode — the marker guard (DISPATCH_MARKER in the
+        file content) is what activates the pair; a foreign config or an
+        env injection cannot spoof the additive zcode entry."""
+        claude_dir = self.root / ".claude"
+        claude_dir.mkdir(parents=True, exist_ok=True)
+        (claude_dir / "settings.json").write_text(
+            json.dumps({"theme": "dark"}), encoding="utf-8"
+        )
+
+        caps = self._eval(common_hooks_dir=None)
+        self.assertEqual(caps["hooks"]["status"], "unavailable")
+        self.assertNotIn("zcode", caps["hooks"]["detail"])
+        self.assertNotIn("claude-code", caps["hooks"]["detail"])
 
     def test_hooks_available_with_both_git_and_multiple_harness_adapters(self):
         git_hooks = self.root / ".git" / "hooks"
@@ -2161,7 +2202,7 @@ class TestCapabilitiesHooksOption2B(unittest.TestCase):
 
         caps = self._eval(common_hooks_dir=git_hooks)
         self.assertEqual(caps["hooks"]["status"], "available")
-        self.assertEqual(caps["hooks"]["detail"], "Git pre-commit + harness hooks active (claude-code, cursor)")
+        self.assertEqual(caps["hooks"]["detail"], "Git pre-commit + harness hooks active (claude-code, cursor, zcode)")
 
     def test_hooks_available_with_antigravity_adapter_only(self):
         from scripts.inspect_meta_project import inspect_repository
@@ -2785,13 +2826,22 @@ class TestW13aCoreLeafContracts(unittest.TestCase):
             [
                 ("antigravity", ".agents/hooks.json"),
                 ("claude-code", ".claude/settings.json"),
+                ("zcode", ".claude/settings.json"),
                 ("cursor", ".cursor/hooks.json"),
                 ("gemini", ".gemini/settings.json"),
                 ("codex", ".codex/hooks.json"),
                 ("copilot", ".github/hooks/meta-project.json"),
             ],
-            "the six P5 pairs moved verbatim — repo-root-relative",
+            "the seven pairs — the six P5 verbatim + the zcode in-addition "
+            "(A67 Item B) — repo-root-relative",
         )
+
+    def test_readme_documents_the_zcode_over_report_caveat(self):
+        """A67 Item B (Q2): the over-report caveat is owner-visible — the
+        README note states that a zcode install shares .claude/settings.json
+        and is reported in addition to claude-code."""
+        readme = (REPO_ROOT / "hooks" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("over-report", readme)
 
     def test_the_classifier_no_longer_defines_the_p4_constant(self):
         from scripts import _inspect_classifier

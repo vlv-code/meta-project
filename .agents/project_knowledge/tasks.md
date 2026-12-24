@@ -150,7 +150,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] **Assignment 67:** Post-A66 owner-approved queue (word 'delай' 2026-12-23): the push wave (FF dev to the w16-backlog tip + push origin dev); the compaction apply (fingerprint faa80b7cf9b81741, expect-guarded); the in-order backlog (CRLF writers + hooks/install.py consolidation first, then the W15 phase 2 scoping, then the rest by size)
   - plan: n/a
   - mode: route
-  - status: open — 3 of 5 tasks closed
+  - status: open — 7 of 9 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] Step 735: Route the push wave to Steward (the A66 tail commit -> FF dev -> push origin dev; NO main/tag)
   - goal: The owner word 'delай' on the wave-close block: land the w16-backlog chain (88bd221 + 94edfba + 4ae2d08 + the A66 wave-close tail) on origin/dev via FF (fetch-ref, no-force) - the mechanism as the 8dadd83 push; the standing sync-dist/CI workflows will trigger (the main mirror advance is the declared automation, flagged to the owner); main/tags/releases stay unapproved
   - decided: n/a
@@ -169,18 +169,42 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On the dev-lead scoping report: adjudicate + route the implementation leg(s); the W15 phase 2 scoping packet follows
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:56] Step 738: Route the Leg-A implementation (the install.py CRLF one-liner + the byte pin) to dev-lead
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:56] Step 738: Route the Leg-A implementation (the install.py CRLF one-liner + the byte pin) to dev-lead
   - goal: The adjudicated Item A: hooks/install.py:70 newline idiom + the platform-independent byte pin (RED-first, deterministic on the current writer); branch w17-backlog cut from e58a32d; gates targeted -> pyflakes x2 -> --check LAST -> full battery (expect 2179/431 = +1); the compaction output stays dirty and rides (never staged by the leg); Item B stays HOLD pending the owner's Q1-Q4
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: On the dev-lead GREEN: firsthand verify -> Guardian acceptance -> Steward commit; the Item B legs route after the owner answers Q1-Q4
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:56] Step 739: Track the Item B owner escalation (Q1-Q4: the consolidation direction, the zcode report semantics, the leg binding, the gitignore policy)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:56] Step 739: Track the Item B owner escalation (Q1-Q4: the consolidation direction, the zcode report semantics, the leg binding, the gitignore policy)
   - goal: The dev-lead's FLAG (h-18f38b65c75b B.3): the target shape documented nowhere - Q1 direction (A: install.py consumes the leaf via _load_shared + fallback; B: the equality-lock test); Q2 the zcode report semantics (owner-visible: in addition / instead of / separate key - my lean: in addition WITH the over-report caveat stated, the injection-aware refinement as the design detail); Q3 one leg or two (bound iff Q2 changes the report); Q4 the .gitignore for the six install targets (my lean: ignore all six - machine-local install state, the tracked source manifests live elsewhere). The owner answers route the Item B leg(s)
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: On the owner's Q1-Q4 answers: adjudicate -> route the Item B leg(s) to dev-lead (the conditional sketch B.4 becomes the plan); meanwhile Leg-A proceeds independently
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 22:46] Step 740: Route the W15 phase 2 scoping (the separate packages) to dev-lead (the in-order queue)
+  - goal: The owner's in-order scheduling: Item A landed (c6be3e6); Item B stays HOLD pending the owner Q1-Q4 (step 739); the next non-blocked item = the W15 phase 2 scoping - the read-only Step-0 over the layering realization phase 2 (the separate packages - deferred from A65): reconstruct the scope from the records (layering.md, the A65 close carry-forward, weak_spots, the D1 history), propose the leg plan + the migration/boundary questions, FLAG the ambiguities; the implementation routes after the adjudication
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the dev-lead scoping report: adjudicate + route the phase-2 leg plan; the Item B legs route when the owner answers Q1-Q4 (the dev-lead serializes - FLAG if juggling)
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 22:51] Step 741: Route the phase-2 Leg P2-1 (the adapters/ promotion) after the owner's RED confirmation
+  - goal: The scoping adjudicated: Shape A first leg = the root adapters/ promotion (1-2 legs; the record-named target; both rejection grounds solvable). The adjudications on record: layout = root adapters/ (section 6 namespace); zone = Yellow; downstream = the D1 precedent direct rewire + the migration entry as the owner option. BLOCKED on the owner RED confirmation (boundaries.md mapping + ci.yml lint scope) + the Item B ordering call
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the owner confirmation: route P2-1 to dev-lead (the RED confirmation embedded + the Shape A leg plan); the Item B legs interleave per the owner ordering (the dev-lead serializes - one task in flight)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 09:01] Step 742: Route the push wave to Steward — FF w17-backlog->dev + push origin dev (c6be3e6; pre-push battery 2179/431 expected; NO main/tag/release; the dirty ledger tail untouched)
+  - goal: Owner «Да на всё» 2026-12-24 authorized the push wave (decision item 3). Steward: pre-push full battery on the dirty working tree (expect 2179/431 0F/0E rc 0; baseline +1 = the Leg-A byte pin; the dirty knowledge files never staged), then git fetch . w17-backlog:dev (FF-only, no checkout of the shared tree), git push origin dev, ls-remote verify (dev = c6be3e6 full hash; main untouched until sync-dist auto-advances it, ADR 23), report refs + battery line + CI/sync-dist run IDs.
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Steward PUSH DONE: verify the refs firsthand, then route the Item B leg to dev-lead (the Q1-Q4 answers mapped in the step-739 close; Shape A one leg; the .gitignore RED edit owner-confirmed) and open Step 743.
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 09:10] Step 743: Route the Item B leg to Dev Lead — the hooks/install.py consolidation Shape A (owner «Да на всё»: Q1=A, Q2=in addition, Q3=one leg, Q4=ignore six; the .gitignore RED edit owner-confirmed verbatim)
+  - goal: Owner's Q1-Q4 answers (step-739 close mapping) route the consolidation leg per the dev-lead's B.4 Shape A sketch: the _harness_configs.py leaf gains the zcode representation (IN ADDITION semantics + the over-report caveat stated, injection-aware refinement as the design detail); install.py _get_config_path consumes the leaf via the _load_shared dynamic form with the degrading fallback (the dispatch.py precedent — zero-dependency preserved); README §2 matrix row; .gitignore gains EXACTLY the six install-target paths (RED ZONE — owner confirmation «Да на всё» 2026-12-24 verbatim on the Q4 lean; scope discipline: exact paths, no globs, zero tracked files matched); the minimal architecture.md ride (the drift advisory EXPECT FIRED under Shape A behavior — the W14 option-A precedent: clear before commit); RED-first tests = the naming-semantics test per Q2 + the consumption-fallback test; gates targeted -> pyflakes x2 -> --check LAST (FRESH=44; zero leaf citations expected, verify) -> full battery vs the 2179/431 baseline; A48 (dev-lead writes no commits, no record_step rows); branch = CONTINUE w17-backlog @ c6be3e6 (= origin/dev, push-wave verified); tests hermetic (the six targets absent on this host — temp-path fixtures); the matcher contract untouched (test_hook_matchers stays green; the equality-lock pattern is NOT this leg).
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the dev-lead GREEN: firsthand verify -> Guardian acceptance -> Steward commit (the .gitignore RED edit rides META_PROJECT_ALLOW_RED_ZONE=1 stated in the report, the owner confirmation cited; the dirty ledger tail rides the unified set); then P2-1 routes (step 741, RED confirmed) per the owner ordering.
 
 
 

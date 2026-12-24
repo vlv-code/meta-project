@@ -276,6 +276,9 @@
         "hooks/dispatch.py",
         "scripts/check_boundaries.py"
       ],
+      "optional_requires": [
+        "scripts/_harness_configs.py"
+      ],
       "layer": "adapter",
       "area": "Adapters/Common"
     },

@@ -25,6 +25,8 @@ The `hooks/` layer provides a **zero-dependency** (Python 3.10+ standard library
 | `codex` | `.codex/hooks.json` | `SessionStart`, `PreToolUse` | `allow` / `block` (`rc=2`) | Fail-closed → `deny` | `additionalContext` |
 | `antigravity` | `.agents/hooks.json` (or plugin root `hooks.json`) | `SessionStart`, `PreToolUse` (`edit`/`write`/`run_command`), `PostToolUse`, `PreInvocation` | `allow` / `ask` / `force_ask` / `deny` (`rc=0`) | Supported (`ask`, default; `force_ask` native `rc=0`) | `injectSteps[].systemMessage.systemMessage` |
 
+> **Naming note (A67 Item B):** a zcode installation shares `.claude/settings.json` with claude-code — the capability report lists `zcode` in addition to `claude-code` when that file carries the dispatch marker (a deliberate over-report: the file cannot distinguish which harness wrote it).
+
 ---
 
 ## 3. Security Boundaries & Important Caveats

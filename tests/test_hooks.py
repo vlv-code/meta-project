@@ -785,6 +785,125 @@ class TestHooksInstallLifecycle(HooksTestBase):
         )
         self.assertTrue(raw.endswith(b"\n"), "the trailing newline stands")
 
+    def _load_install_module(self):
+        """Load hooks/install.py by path (the Leg-A pin's idiom)."""
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "hooks_install_under_test", REPO_ROOT / "hooks" / "install.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_get_config_path_degrades_to_the_builtin_table(self):
+        """A67 Item B (Q1=A): with the leaf loader degraded (None), the
+        config-path mapping falls back to install.py's built-in table —
+        the SAME mapping for all 7 harnesses, the loader consulted on
+        every call (the consumption edge the optional_requires bucket
+        declares)."""
+        module = self._load_install_module()
+        calls: list[str] = []
+
+        def _degraded_loader(name, repo_root=None):
+            calls.append(name)
+            return None
+
+        module._load_shared = _degraded_loader
+        expected = {
+            "claude-code": self.root / ".claude" / "settings.json",
+            "zcode": self.root / ".claude" / "settings.json",
+            "cursor": self.root / ".cursor" / "hooks.json",
+            "gemini": self.root / ".gemini" / "settings.json",
+            "copilot": self.root / ".github" / "hooks" / "meta-project.json",
+            "codex": self.root / ".codex" / "hooks.json",
+            "antigravity": self.root / ".agents" / "hooks.json",
+        }
+        for harness, want in expected.items():
+            self.assertEqual(
+                module._get_config_path(self.root, harness), want,
+                f"the degraded mapping drifted for {harness}")
+        self.assertIsNone(module._get_config_path(self.root, "no-such-harness"))
+        self.assertEqual(
+            calls, ["_harness_configs"] * (len(expected) + 1),
+            "the loader must be consulted on every _get_config_path call "
+            "(the consumption edge; degradation is its None return)")
+
+    def test_get_config_path_consumes_the_leaf_with_equivalent_mapping(self):
+        """A67 Item B (Q1=A): the REAL loader resolves
+        scripts/_harness_configs.py — the consumed mapping equals the
+        built-in fallback for all 7 harnesses (no drift between the two
+        sources: the leaf is the unified source, the fallback its mirror)."""
+        module = self._load_install_module()
+        loader = getattr(module, "_load_shared", None)
+        self.assertIsNotNone(
+            loader, "install.py must expose the _load_shared loader (Q1=A)")
+        leaf = loader("_harness_configs")
+        self.assertIsNotNone(leaf, "the framework leaf must resolve from hooks/")
+        self.assertTrue(hasattr(leaf, "HARNESS_CONFIG_PATHS"))
+
+        degraded = self._load_install_module()
+        degraded._load_shared = lambda name, repo_root=None: None
+        for harness in ["claude-code", "zcode", "cursor", "gemini",
+                        "copilot", "codex", "antigravity"]:
+            self.assertEqual(
+                module._get_config_path(self.root, harness),
+                degraded._get_config_path(self.root, harness),
+                f"the leaf-consumed and fallback mappings must agree "
+                f"for {harness}")
+
+    def test_leaf_mapping_builder_rejects_malformed_shapes(self):
+        """A67 Item B adversarial: the mapping builder degrades (None) on
+        every malformed leaf shape — absent module, missing attribute,
+        non-list table, malformed pair, non-str pair, empty table — so
+        _get_config_path falls back instead of crashing."""
+        module = self._load_install_module()
+        builder = getattr(module, "_mapping_from_leaf", None)
+        self.assertIsNotNone(
+            builder, "install.py must expose _mapping_from_leaf (Q1=A)")
+
+        class _NoAttr:
+            pass
+
+        class _BadTable:
+            HARNESS_CONFIG_PATHS = "not-a-list"
+
+        class _ShortPair:
+            HARNESS_CONFIG_PATHS = [("claude-code",)]
+
+        class _NonStrPair:
+            HARNESS_CONFIG_PATHS = [(1, 2)]
+
+        class _Empty:
+            HARNESS_CONFIG_PATHS = []
+
+        self.assertIsNone(builder(None), "an absent module degrades")
+        self.assertIsNone(builder(_NoAttr()), "a missing attribute degrades")
+        self.assertIsNone(builder(_BadTable()), "a non-list table degrades")
+        self.assertIsNone(builder(_ShortPair()), "a malformed pair degrades")
+        self.assertIsNone(builder(_NonStrPair()), "a non-str pair degrades")
+        self.assertIsNone(builder(_Empty()), "an empty table degrades")
+
+        real_leaf = module._load_shared("_harness_configs")
+        self.assertIsNotNone(real_leaf)
+        mapping = builder(real_leaf)
+        self.assertEqual(mapping.get("zcode"), ".claude/settings.json")
+        self.assertEqual(len(mapping), 7, "the real leaf maps all 7 names")
+
+    def test_manifest_declares_the_leaf_as_optional_companion(self):
+        """A67 Item B: the declaration lock's vocabulary — install.py's
+        dynamic _load_shared edge to scripts/_harness_configs.py is
+        declared in optional_requires (the degrading-companion bucket:
+        the built-in table is the graceful degradation)."""
+        manifest = json.loads(
+            (REPO_ROOT / "templates" / "release_manifest.json").read_text(
+                encoding="utf-8"))
+        entry = next(c for c in manifest["components"]
+                     if c["path"] == "hooks/install.py")
+        self.assertIn(
+            "scripts/_harness_configs.py",
+            entry.get("optional_requires") or [],
+            "the dynamic leaf edge must be declared in optional_requires")
+
     def test_install_verify_uninstall_across_harnesses(self):
         for harness in ["claude-code", "cursor", "gemini", "copilot", "codex"]:
             # 1. Install
