@@ -1,11 +1,13 @@
 {
   "schema_version": "1.0.0",
   "kind": "red_zone_sanction",
-  "base_sha": "7a9bda4cc4d1b2b3b8e7a51789eb421a50058dc4",
+  "base_sha": "c6be3e66ea33eca93efc65cde997092e2b45caab",
   "authorized_by": "vlv-code",
   "paths": [
-    ".github/workflows/pr-layer-check.yml",
+    ".gitignore",
+    ".agents/project_knowledge/boundaries.md",
+    ".github/workflows/ci.yml",
     ".github/red-zone-sanction.json"
   ],
-  "reason": "Assignment 58 - the W11 wave close, fix leg under ruling (a) (packet h-9f531403df67, replying to the red report h-426856b95e9d): the CI run 50951893683 on the dev push of 7a9bda4 failed at the trusted-base gate - the range carried .github/workflows/pr-layer-check.yml (the short PR-to-dev check for the layering lane, commit 7a9bda4, the 2026-12-22 auditor review line 69) and that push carried no CI-visible sanction. The owner's word «Делай» (2026-12-22), answering the pending-words list whose item (2) explicitly flagged the .github/workflows change, sanctioned the Red-Zone CI change plus the merge and the push; this file records that same confirmation for CI's eyes - it adds no new Red decision, and its push completes the sanctioned close. Bound to the fix leg's push base 7a9bda4 per the trusted-base rule (a sanction expires with its bound revision; precedent ac58548, 0b15a03). Packet lineage: h-20e039dded92 -> h-426856b95e9d -> h-9f531403df67."
+  "reason": "Assignment 67 - the W17 push wave, the OBS-0169 gate remedy riding the SAME push (packet h-2c7b3cc55c71, Step 745): the owner's release word «пушь и продолжай» (2026-12-24) authorized the wave WITH this disclosed mechanical sanction reissue. The wave set (d79a1d4..8d54af3, four commits on w17-backlog over the bound base) carries the owner-confirmed Red edits: .gitignore (d79a1d4, the Item B Q4 six exact gitignore paths, the owner's «Да на всё» 2026-12-24, steps 739/743) + .agents/project_knowledge/boundaries.md and .github/workflows/ci.yml (5fb9a06, the P2-1 RED pair - the adapters/** Yellow bullet + the lint-scope scripts/+tests/+adapters/ extension, the owner's «Да на всё» 2026-12-24, step 741); this reissue itself touches .github/red-zone-sanction.json, the covered fourth path. OBS-0169 binds the Red-Zone sanction to the push's own base revision (github.event.before): a dev push carrying Red content without a bound sanction fails ALL CI legs SANCTION-REJECTED; the gate's own remedy - executed as ac58548 (precedent 0b15a03) - is a fresh sanction reissue bound to the current base riding the SAME push. This file records that owner confirmation for CI's eyes - it adds no new Red decision. Bound to the push base c6be3e66ea33eca93efc65cde997092e2b45caab (origin/dev's tip at push time) per the trusted-base rule (a sanction expires with its bound revision; the next push requires a new sanction). Packet lineage: the wave-tail routing h-f2396361315d -> the part-1 routing h-2c7b3cc55c71."
 }
