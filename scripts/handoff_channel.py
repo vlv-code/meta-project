@@ -6,7 +6,7 @@ Zero-dependency utility (pure Python 3.10+ standard library).
 Provides a transport-independent local inbox of structured Handoff Packets
 under ``<repo>/.agents/handoffs/<role_id>/{inbox,delivered}/`` — the relay
 policy, gates, packet store, and doctor the carrier adapter
-(scripts/_adapters/relay.py) consumes.
+(adapters/relay.py) consumes.
 
 Commands:
     send    Queue a validated handoff packet into a target role's inbox.
@@ -19,7 +19,7 @@ Commands:
 
 W13c split (Assignment 62, adjudication h-5e3b45304b2d): the carrier
 surface — push, conv-create-idle, conv-status, conv-update, conv-list,
-serve — lives in scripts/_adapters/relay.py (adapter layer) and is never
+serve — lives in adapters/relay.py (adapter layer) and is never
 imported here; the doctor delegates the channel protocol self-test to the
 carrier's `self-test` subcommand BY PATH (a subprocess string).
 
@@ -1873,9 +1873,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         snippet_role = "<role_id>"
 
     # W13c: serve lives in the carrier adapter — the snippet names it BY
-    # PATH (a string; the engine never imports the adapter layer).
+    # PATH (a string; the engine never imports the adapter layer). W15
+    # P2-1: the carrier is the ROOT adapters/relay.py.
     script_abs = (
-        Path(__file__).resolve().parent / "_adapters" / "relay.py"
+        Path(__file__).resolve().parent.parent / "adapters" / "relay.py"
     ).as_posix()
     mcp_snippet = {
         "command": "python",
@@ -1919,7 +1920,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # W13c: the self-test moved with the carrier (it exercises
     # ChannelServer); the doctor delegates to it BY PATH — a subprocess
     # string, never an import (fail-closed: any failure is rc 1).
-    relay_path = Path(__file__).resolve().parent / "_adapters" / "relay.py"
+    relay_path = Path(__file__).resolve().parent.parent / "adapters" / "relay.py"
     proc = subprocess.run(
         [sys.executable, "-X", "utf8", str(relay_path), "self-test"],
         capture_output=True,
@@ -1944,7 +1945,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Meta-project handoff relay engine — inbox, policy, gates, and "
-            "doctor (the carrier surface lives in scripts/_adapters/relay.py)."
+            "doctor (the carrier surface lives in adapters/relay.py)."
         )
     )
     sub = parser.add_subparsers(dest="command", required=True)

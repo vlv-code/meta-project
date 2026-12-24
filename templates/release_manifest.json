@@ -14,7 +14,7 @@
       "layer": "core"
     },
     {
-      "path": "scripts/_adapters/harness.py",
+      "path": "adapters/harness.py",
       "kind": "script",
       "requires": [],
       "layer": "adapter",
@@ -223,7 +223,7 @@
       "area": "Handoff"
     },
     {
-      "path": "scripts/_adapters/relay.py",
+      "path": "adapters/relay.py",
       "kind": "script",
       "requires": [
         "scripts/_common.py",
@@ -261,7 +261,7 @@
         "scripts/handoff_channel.py",
         "scripts/_report_intake.py",
         "scripts/record_step.py",
-        "scripts/_adapters/harness.py"
+        "adapters/harness.py"
       ],
       "lazy_requires": [
         "scripts/_common.py"

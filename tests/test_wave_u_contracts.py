@@ -1550,8 +1550,9 @@ class TestLaneU7PlanRow(unittest.TestCase):
         # loader-resolved _common moved to lazy_requires when the detection
         # pair left _common and the phantom-edge lock rejected a hard
         # requires without a static import), and the dotted loader name
-        # (_adapters.harness) is captured and path-converted like the flat
-        # ones — the new resolution site is locked like the old ones.
+        # (_adapters.harness at W12, adapters.harness after the P2-1
+        # promotion) is captured and path-converted like the flat ones —
+        # the new resolution site is locked like the old ones.
         manifest = json.loads(_text(MANIFEST))
         by_path = {component["path"]: component for component in manifest["components"]}
         entry = by_path["hooks/dispatch.py"]
@@ -1567,7 +1568,12 @@ class TestLaneU7PlanRow(unittest.TestCase):
             f"the hook no longer loads the four helpers of T7b by name: {sorted(loaded)}",
         )
         for name in sorted(loaded):
-            component_path = "scripts/" + name.replace(".", "/") + ".py"
+            flat = name.replace(".", "/")
+            component_path = (
+                flat + ".py"
+                if name.startswith("adapters.")
+                else "scripts/" + flat + ".py"
+            )
             self.assertIn(
                 component_path,
                 declared,

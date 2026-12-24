@@ -142,10 +142,10 @@ jobs:
       # Declared opt-in CI dev-tool (Default Closed Tooling exception):
       # zero runtime dependencies unchanged — pyflakes is a dev-time linter,
       # pinned to the exact version, never @latest.
-      - name: "Static lint: pyflakes (scripts/ + tests/)"
+      - name: "Static lint: pyflakes (scripts/ + tests/ + adapters/)"
         run: |
           python -m pip install pyflakes==4.0.3
-          python -m pyflakes scripts/ tests/
+          python -m pyflakes scripts/ tests/ adapters/
 
       # External dev-tool validation (auditor v2 §2.4): the Agent Skills
       # reference validator (`skills-ref validate`, one call per skill

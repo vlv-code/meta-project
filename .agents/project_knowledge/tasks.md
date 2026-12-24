@@ -150,7 +150,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] **Assignment 67:** Post-A66 owner-approved queue (word 'delай' 2026-12-23): the push wave (FF dev to the w16-backlog tip + push origin dev); the compaction apply (fingerprint faa80b7cf9b81741, expect-guarded); the in-order backlog (CRLF writers + hooks/install.py consolidation first, then the W15 phase 2 scoping, then the rest by size)
   - plan: n/a
   - mode: route
-  - status: open — 7 of 9 tasks closed
+  - status: open — 8 of 9 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] Step 735: Route the push wave to Steward (the A66 tail commit -> FF dev -> push origin dev; NO main/tag)
   - goal: The owner word 'delай' on the wave-close block: land the w16-backlog chain (88bd221 + 94edfba + 4ae2d08 + the A66 wave-close tail) on origin/dev via FF (fetch-ref, no-force) - the mechanism as the 8dadd83 push; the standing sync-dist/CI workflows will trigger (the main mirror advance is the declared automation, flagged to the owner); main/tags/releases stay unapproved
   - decided: n/a
@@ -199,7 +199,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On the Steward PUSH DONE: verify the refs firsthand, then route the Item B leg to dev-lead (the Q1-Q4 answers mapped in the step-739 close; Shape A one leg; the .gitignore RED edit owner-confirmed) and open Step 743.
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 09:10] Step 743: Route the Item B leg to Dev Lead — the hooks/install.py consolidation Shape A (owner «Да на всё»: Q1=A, Q2=in addition, Q3=one leg, Q4=ignore six; the .gitignore RED edit owner-confirmed verbatim)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 09:10] Step 743: Route the Item B leg to Dev Lead — the hooks/install.py consolidation Shape A (owner «Да на всё»: Q1=A, Q2=in addition, Q3=one leg, Q4=ignore six; the .gitignore RED edit owner-confirmed verbatim)
   - goal: Owner's Q1-Q4 answers (step-739 close mapping) route the consolidation leg per the dev-lead's B.4 Shape A sketch: the _harness_configs.py leaf gains the zcode representation (IN ADDITION semantics + the over-report caveat stated, injection-aware refinement as the design detail); install.py _get_config_path consumes the leaf via the _load_shared dynamic form with the degrading fallback (the dispatch.py precedent — zero-dependency preserved); README §2 matrix row; .gitignore gains EXACTLY the six install-target paths (RED ZONE — owner confirmation «Да на всё» 2026-12-24 verbatim on the Q4 lean; scope discipline: exact paths, no globs, zero tracked files matched); the minimal architecture.md ride (the drift advisory EXPECT FIRED under Shape A behavior — the W14 option-A precedent: clear before commit); RED-first tests = the naming-semantics test per Q2 + the consumption-fallback test; gates targeted -> pyflakes x2 -> --check LAST (FRESH=44; zero leaf citations expected, verify) -> full battery vs the 2179/431 baseline; A48 (dev-lead writes no commits, no record_step rows); branch = CONTINUE w17-backlog @ c6be3e6 (= origin/dev, push-wave verified); tests hermetic (the six targets absent on this host — temp-path fixtures); the matcher contract untouched (test_hook_matchers stays green; the equality-lock pattern is NOT this leg).
   - decided: n/a
   - done: n/a

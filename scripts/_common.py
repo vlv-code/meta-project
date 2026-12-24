@@ -43,7 +43,7 @@ from typing import Any, Union
 # policies). They used to be defined twice — in scripts/verify_identity.py
 # AND scripts/_report_models.py — a latent drift exactly like the stale
 # second host-harness table Wave J had to remove — that table now lives in
-# scripts/_adapters/harness.py. IMPORT them;
+# adapters/harness.py (the W15 P2-1 promotion). IMPORT them;
 # never redefine a second copy:
 
 VALID_SCENARIO_PROFILES = {

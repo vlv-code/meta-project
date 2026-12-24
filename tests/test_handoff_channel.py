@@ -6,8 +6,9 @@ and drives CLI subcommands via ``python -X utf8 scripts/handoff_channel.py``.
 
 W13c (Assignment 62, adjudication h-5e3b45304b2d): the carrier surface
 (push / conv-* / serve + the protocol self-test) moved to
-scripts/_adapters/relay.py — its tests live in tests/test_relay_adapter.py
-and the shared fixtures in tests/_relay_fixtures.py. This module keeps the
+scripts/_adapters/relay.py (the W15 P2-1 promotion: adapters/relay.py) —
+its tests live in tests/test_relay_adapter.py and the shared fixtures in
+tests/_relay_fixtures.py. This module keeps the
 engine suite: send / list / watch / read / ack / delivered / doctor, the
 gates, the registry and the packet store.
 
@@ -724,7 +725,12 @@ class TestDoctor(HandoffFixtureTest):
         self.assertIn("enabled", res.stdout)
         self.assertIn("registry", res.stdout)
         self.assertIn("agent-alpha", res.stdout)
-        self.assertIn("scripts/_adapters/relay.py", res.stdout)
+        self.assertIn("adapters/relay.py", res.stdout)
+        self.assertNotIn(
+            "_adapters", res.stdout,
+            "the doctor snippet must name the ROOT carrier path — the bare "
+            "assertIn passes vacuously on the old scripts/_adapters form",
+        )
         self.assertIn("--channels", res.stdout)
         self.assertIn("--dangerously-load-development-channels", res.stdout)
         self.assertIn("research preview", res.stdout.lower())

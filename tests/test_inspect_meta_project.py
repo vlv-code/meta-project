@@ -31,7 +31,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts import inspect_meta_project
-from scripts._adapters.harness import detect_host_harness
+from adapters.harness import detect_host_harness
 from scripts.inspect_meta_project import (
     FACTS_DIGEST_VERSION,
     compute_facts_digest,
@@ -898,7 +898,7 @@ class TestDetectHostHarness(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # TestDetectionInjectionChain (W12, Assignment 60 — the Q4 resolution):
 # detection reaches the runtime layer by injection ONLY — the runtime never
-# imports the detection adapter (scripts/_adapters/harness.py), and the
+# imports the detection adapter (adapters/harness.py), and the
 # direction lock keeps that honest. The approved chain (Q-B option 2):
 # explicit parameter > module seam > environment META_PROJECT_HOST_HARNESS
 # > None with the loud note at the call site. TDD: written RED before the
@@ -2893,7 +2893,7 @@ class TestW13aCoreLeafContracts(unittest.TestCase):
                 if isinstance(node, ast.ImportFrom) and node.module:
                     self.assertFalse(
                         node.module.startswith(
-                            ("scripts._adapters", "_adapters")
+                            ("adapters", "_adapters")
                         ),
                         f"{path} imports the adapter layer: {node.module}",
                     )
@@ -2901,7 +2901,7 @@ class TestW13aCoreLeafContracts(unittest.TestCase):
                     for alias in node.names:
                         self.assertFalse(
                             alias.name.startswith(
-                                ("scripts._adapters", "_adapters")
+                                ("adapters", "_adapters")
                             ),
                             f"{path} imports the adapter layer: {alias.name}",
                         )

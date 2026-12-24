@@ -28,6 +28,7 @@ Areas requiring elevated caution and mandatory local test execution (the full ba
 - `skills/**` — procedural skills (`SKILL.md`) and their logic.
 - `templates/** (except boundaries.md)` — meta-project templates (`AGENTS.md`, `project_knowledge/**`, `team/**`).
 - `scripts/** (except scripts/check_boundaries.py)` — automation tools and auxiliary scripts.
+- `adapters/**` — the root adapter package (client-detail adapters: host-harness detection, the relay carrier — the W15 P2-1 promotion of scripts/_adapters); mandatory verification mirroring scripts/**.
 - `.agents/skills/**` — local repository agent skills.
 - `.agents/project_knowledge/** (except boundaries.md)` — meta-knowledge slices (updated via opportunistic refresh protocol).
 - `.agents/team/**` — active role passports, system prompts, and team archive.

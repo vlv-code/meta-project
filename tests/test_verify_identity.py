@@ -275,7 +275,7 @@ actor_id: "vlv-code/meta-project::zcode::zc-main::agent-dev-lead"
         """Verify host harness detection for supported environment variables.
         (W12: the detection function lives in the adapter module — the
         runtime module no longer exposes it.)"""
-        from scripts._adapters.harness import detect_host_harness
+        from adapters.harness import detect_host_harness
 
         cases = [
             ("ANTIGRAVITY_AGENT", "antigravity"),
@@ -511,13 +511,14 @@ class TestVerifyIdentityCLI(unittest.TestCase):
 class TestSingleHostDetectionSource(unittest.TestCase):
     """Part A: one host-harness detector, no stale duplicates. Since the
     W12 transfer the single source is the adapter module
-    scripts/_adapters/harness.py — the runtime consumers receive the
+    adapters/harness.py (the W15 P2-1 promotion moved it to the root) —
+    the runtime consumers receive the
     detection result by injection and import nothing from the adapter."""
 
     def test_the_single_source_is_the_adapter_module(self):
-        """scripts/_adapters/harness.py carries the definitions of both
+        """adapters/harness.py carries the definitions of both
         detection names (the moved P1+P2 block)."""
-        adapter = REPO_ROOT / "scripts" / "_adapters" / "harness.py"
+        adapter = REPO_ROOT / "adapters" / "harness.py"
         self.assertTrue(adapter.is_file(), "the detection adapter is missing")
         text = adapter.read_text(encoding="utf-8")
         self.assertIn("def detect_host_harness", text)
@@ -529,27 +530,32 @@ class TestSingleHostDetectionSource(unittest.TestCase):
         must stay deleted — Wave J history). The scan is recursive, so a
         nested copy cannot hide."""
         scripts_dir = REPO_ROOT / "scripts"
-        adapter_rel = "scripts/_adapters/harness.py"
+        adapter_rel = "adapters/harness.py"
         offenders: list = []
-        for py_file in sorted(scripts_dir.rglob("*.py")):
-            if "__pycache__" in py_file.parts:
+        # W15 P2-1: the scan covers the root adapters/ too — the single
+        # source moved there; a missing directory scans as empty.
+        for scan_dir in (scripts_dir, REPO_ROOT / "adapters"):
+            if not scan_dir.is_dir():
                 continue
-            if py_file.relative_to(REPO_ROOT).as_posix() == adapter_rel:
-                continue  # the single source itself
-            text = py_file.read_text(encoding="utf-8")
-            if "HARNESS_ENV_MAP" in text:
-                offenders.append(f"{py_file.name}: contains HARNESS_ENV_MAP")
-            for line in text.splitlines():
-                stripped = line.lstrip()
-                if stripped.startswith(("HOST_HARNESS_SIGNATURES", "def detect_host_harness")):
-                    offenders.append(
-                        f"{py_file.name}: redefines a detection symbol"
-                    )
+            for py_file in sorted(scan_dir.rglob("*.py")):
+                if "__pycache__" in py_file.parts:
+                    continue
+                if py_file.relative_to(REPO_ROOT).as_posix() == adapter_rel:
+                    continue  # the single source itself
+                text = py_file.read_text(encoding="utf-8")
+                if "HARNESS_ENV_MAP" in text:
+                    offenders.append(f"{py_file.name}: contains HARNESS_ENV_MAP")
+                for line in text.splitlines():
+                    stripped = line.lstrip()
+                    if stripped.startswith(("HOST_HARNESS_SIGNATURES", "def detect_host_harness")):
+                        offenders.append(
+                            f"{py_file.name}: redefines a detection symbol"
+                        )
         self.assertEqual(
             offenders,
             [],
             "host-harness detection duplicated outside "
-            "scripts/_adapters/harness.py",
+            "adapters/harness.py",
         )
 
     def test_detects_a_real_zcode_session(self):
@@ -558,7 +564,7 @@ class TestSingleHostDetectionSource(unittest.TestCase):
         ZCODE_AGENT. The corrected signatures must resolve 'zcode' (the
         stale HARNESS_ENV_MAP copy returned None here). The detection
         function itself lives in the adapter since the W12 transfer."""
-        from scripts._adapters.harness import detect_host_harness
+        from adapters.harness import detect_host_harness
 
         env = {
             "ZCODE_PROJECT_DIR": "p",

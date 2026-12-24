@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Carrier-adapter tests for scripts/_adapters/relay.py — the W13c CLI-surface
+"""Carrier-adapter tests for adapters/relay.py — the W13c CLI-surface
 split of the relay (adjudication h-5e3b45304b2d, option (a), owner word
 2026-12-22).
 
@@ -72,7 +72,7 @@ class TestW13cSplitContracts(unittest.TestCase):
         return set(action.choices)
 
     def test_the_relay_module_exists_and_owns_the_carrier_surface(self):
-        from scripts._adapters import relay
+        from adapters import relay
 
         for name in self.CARRIER_NAMES:
             self.assertTrue(
@@ -99,7 +99,7 @@ class TestW13cSplitContracts(unittest.TestCase):
         )
 
     def test_the_relay_cli_choices_are_exactly_the_carrier_seven(self):
-        from scripts._adapters import relay
+        from adapters import relay
 
         self.assertEqual(
             self._choices(relay.build_parser()),
@@ -142,7 +142,7 @@ class TestW13cSplitContracts(unittest.TestCase):
                 modules = [alias.name for alias in node.names]
             for module in modules:
                 self.assertNotIn(
-                    "_adapters", module,
+                    "adapters", module,
                     "the engine must not import the adapter layer",
                 )
                 self.assertNotIn(
@@ -601,7 +601,7 @@ class TestDeliveryOrderHardening(HandoffFixtureTest):
         return files[0]
 
     def _server(self, out_stream: Any) -> Any:
-        from scripts._adapters import relay
+        from adapters import relay
 
         registry = json.loads((self.root / REGISTRY_REL).read_text(encoding="utf-8"))
         return relay.ChannelServer(
@@ -971,7 +971,7 @@ class TestAntigravityPushContract(AntigravityFixture):
         self.assertIn("newConversation", json.dumps(payload["response"]))
 
     def test_doorbell_text_is_the_pointer_plus_subject_and_names_the_role(self) -> None:
-        from scripts._adapters import relay
+        from adapters import relay
 
         packet = {
             "packet_id": "h-abc123def456",

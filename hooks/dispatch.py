@@ -23,27 +23,28 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
-    from scripts._adapters.harness import detect_host_harness
+    # W15 P2-1: the adapter domain is the ROOT adapters/ — one canonical
+    # form (the repo root on sys.path); the W12 dual mirror collapsed with
+    # the placement (a root package has no second leg).
+    from adapters.harness import detect_host_harness
 except ImportError:
-    try:
-        from _adapters.harness import detect_host_harness
-    except ImportError:
-        detect_host_harness = None
+    detect_host_harness = None
 
 
 def _load_shared(name: str, repo_root: Optional[Path] = None):
-    """Import a ``scripts/<name>.py`` helper regardless of the launch mode.
+    """Import a framework helper (``scripts/<name>.py`` or the root
+    ``adapters/<name>.py``) regardless of the launch mode.
 
     When this file is executed as a script — how the plugin runs it — the
-    module-level ``from scripts._adapters.harness import ...`` fast path
-    above fails silently: sys.path[0] is hooks/, so neither the ``scripts``
-    package nor the bare ``_adapters.harness`` module is importable at that
-    moment and the imported name stays None. The loader inserts the framework
-    scripts directory (and the repository's own scripts directory when known)
-    into sys.path and imports ``scripts.<name>`` with a plain-module fallback
-    (the dotted name ``_adapters.harness`` resolves through the package path).
-    Returns the module, or None when both imports fail (callers must stay
-    fail-closed).
+    module-level ``from adapters.harness import ...`` fast path above fails
+    silently: sys.path[0] is hooks/, so neither the framework root (the
+    ``adapters`` namespace package) nor the ``scripts`` package is
+    importable at that moment and the imported name stays None. The loader
+    inserts the framework root and scripts directory (and the repository's
+    own directories when known) into sys.path and imports ``scripts.<name>``
+    with a plain-module fallback (the dotted name ``adapters.harness``
+    resolves through the root namespace package). Returns the module, or
+    None when both imports fail (callers must stay fail-closed).
 
     Framework paths go in at the FRONT of sys.path so a target repository
     that ships its own scripts/ directory (a registered meta-project) can
@@ -386,8 +387,9 @@ def _handle_session_start(
             # so host detection would be silently skipped. Resolve the helper
             # through the robust loader before giving up (Wave R, Part 2).
             # W12: the detection adapter is the loader target — the dotted
-            # name resolves through the package path.
-            harness_module = _load_shared("_adapters.harness", repo_root)
+            # name resolves through the package path (W15 P2-1: the root
+            # adapters/ namespace, covered by the framework-root insertion).
+            harness_module = _load_shared("adapters.harness", repo_root)
             if harness_module is not None:
                 detect_fn = getattr(harness_module, "detect_host_harness", None)
         detected = None
@@ -2525,7 +2527,7 @@ def _agentapi_guard_denies(repo_root: Path, payload: Any, cmd_str: str) -> Optio
             "no manage report launch section records this conversation id, so direct agentapi "
             "CLI calls (new-conversation, send-message) from unrecorded chats are denied fail closed "
             "as the intake dispatcher's monopoly. Initial bootstrap uses python "
-            "scripts/_adapters/relay.py push; role chats store packets with python "
+            "adapters/relay.py push; role chats store packets with python "
             "scripts/handoff_channel.py send for the dispatcher to push."
         )
 
