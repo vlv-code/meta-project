@@ -150,7 +150,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] **Assignment 67:** Post-A66 owner-approved queue (word 'delай' 2026-12-23): the push wave (FF dev to the w16-backlog tip + push origin dev); the compaction apply (fingerprint faa80b7cf9b81741, expect-guarded); the in-order backlog (CRLF writers + hooks/install.py consolidation first, then the W15 phase 2 scoping, then the rest by size)
   - plan: n/a
   - mode: route
-  - status: open — 8 of 9 tasks closed
+  - status: open — 9 of 10 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] Step 735: Route the push wave to Steward (the A66 tail commit -> FF dev -> push origin dev; NO main/tag)
   - goal: The owner word 'delай' on the wave-close block: land the w16-backlog chain (88bd221 + 94edfba + 4ae2d08 + the A66 wave-close tail) on origin/dev via FF (fetch-ref, no-force) - the mechanism as the 8dadd83 push; the standing sync-dist/CI workflows will trigger (the main mirror advance is the declared automation, flagged to the owner); main/tags/releases stay unapproved
   - decided: n/a
@@ -187,7 +187,7 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On the dev-lead scoping report: adjudicate + route the phase-2 leg plan; the Item B legs route when the owner answers Q1-Q4 (the dev-lead serializes - FLAG if juggling)
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 22:51] Step 741: Route the phase-2 Leg P2-1 (the adapters/ promotion) after the owner's RED confirmation
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 22:51] Step 741: Route the phase-2 Leg P2-1 (the adapters/ promotion) after the owner's RED confirmation
   - goal: The scoping adjudicated: Shape A first leg = the root adapters/ promotion (1-2 legs; the record-named target; both rejection grounds solvable). The adjudications on record: layout = root adapters/ (section 6 namespace); zone = Yellow; downstream = the D1 precedent direct rewire + the migration entry as the owner option. BLOCKED on the owner RED confirmation (boundaries.md mapping + ci.yml lint scope) + the Item B ordering call
   - decided: n/a
   - done: n/a
@@ -205,6 +205,12 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On the dev-lead GREEN: firsthand verify -> Guardian acceptance -> Steward commit (the .gitignore RED edit rides META_PROJECT_ALLOW_RED_ZONE=1 stated in the report, the owner confirmation cited; the dirty ledger tail rides the unified set); then P2-1 routes (step 741, RED confirmed) per the owner ordering.
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 13:34] Step 744: Route P2-2 (the Shape A tail — the prose sweep + the records refresh) to Dev Lead — zero behavior; the store DL-08 text stays MY serialized Q6 touch after the commit
+  - goal: The stale-token sweep after the promotion: every scripts/_adapters prose reference — AGENTS.md §2 IF the sweep finds it, the 5 skill files (decommission, relaunch-team, manage-meta-project/session-launch, relay-handoff SKILL + channel-protocol + dispatcher-loop), the relay prose (handoff_channel docstrings, hooks/README) — plus the layering §6/§8 records fuller, the architecture.md refresh, the weak_spots harness-entry check; the skill format spec must stay test_integrity green; ZERO behavior/code change; the matrix store DL-08 text = the dispatcher's Q6 touch, serialized AFTER the P2-2 commit (dev-lead touches NEITHER the store NOR the store-citation prose); docs-only TDD exemption (the battery 2193/432 holds; any stale-token scan pin the sweep proposes must stay hermetic vs the historical mentions — propose, do not invent); base w17-backlog @ 5fb9a06, CONTINUE (no cut), A48, NO push.
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On GREEN: firsthand verify → Guardian acceptance → Steward commit (unified set incl. my tail); then the push wave to the OWNER (d79a1d4 + 5fb9a06 + P2-2 ride it; the Red content → the OBS-0169 fresh sanction bound to the push base riding the same push, ac58548 precedent); my store DL-08 touch rides the wave tail.
 
 
 
