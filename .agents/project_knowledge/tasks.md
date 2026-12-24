@@ -147,10 +147,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: On the dev-lead GREEN: my firsthand verification -> the Guardian acceptance -> the Steward commit; then the A66 wave-close (the legs batch for the future push wave on the owner's word) + the compaction plan re-run
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] **Assignment 67:** Post-A66 owner-approved queue (word 'delай' 2026-12-23): the push wave (FF dev to the w16-backlog tip + push origin dev); the compaction apply (fingerprint faa80b7cf9b81741, expect-guarded); the in-order backlog (CRLF writers + hooks/install.py consolidation first, then the W15 phase 2 scoping, then the rest by size)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] **Assignment 67:** Post-A66 owner-approved queue (word 'delай' 2026-12-23): the push wave (FF dev to the w16-backlog tip + push origin dev); the compaction apply (fingerprint faa80b7cf9b81741, expect-guarded); the in-order backlog (CRLF writers + hooks/install.py consolidation first, then the W15 phase 2 scoping, then the rest by size)
   - plan: n/a
   - mode: route
-  - status: open — 10 of 10 tasks closed
+  - status: closed — 11 of 11 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-23 21:39] Step 735: Route the push wave to Steward (the A66 tail commit -> FF dev -> push origin dev; NO main/tag)
   - goal: The owner word 'delай' on the wave-close block: land the w16-backlog chain (88bd221 + 94edfba + 4ae2d08 + the A66 wave-close tail) on origin/dev via FF (fetch-ref, no-force) - the mechanism as the 8dadd83 push; the standing sync-dist/CI workflows will trigger (the main mirror advance is the declared automation, flagged to the owner); main/tags/releases stay unapproved
   - decided: n/a
@@ -211,6 +211,17 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On GREEN: firsthand verify → Guardian acceptance → Steward commit (unified set incl. my tail); then the push wave to the OWNER (d79a1d4 + 5fb9a06 + P2-2 ride it; the Red content → the OBS-0169 fresh sanction bound to the push base riding the same push, ac58548 precedent); my store DL-08 touch rides the wave tail.
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:16] Step 745: Route the W17 push wave to Steward — the sanction reissue + the wave-close tail + the FF + push (the owner «пушь и продолжай» 2026-12-24)
+  - goal: Owner word «пушь и продолжай» (2026-12-24) authorized the push wave WITH the disclosed mechanical sanction reissue + the continuation of the backlog remainder. The wave set = FOUR commits ahead of origin/dev (d79a1d4 Item B, 5fb9a06 P2-1, 287084c P2-2, 8d54af3 store Q6 tail). Part 1: the sanction reissue commit (.github/red-zone-sanction.json bound to the push base c6be3e6, the reason citing the owner word + the confirmed Red edits, ALLOW_RED_ZONE=1 commit-only — the OBS-0169 gate remedy, the ac58548 precedent). Part 2 (after my ledger rows): the A67 wave-close tail commit (close-before-push pattern per e58a32d) + the FF dev + push origin dev + the CI/sync-dist run IDs. The Red content riding: .gitignore (d79a1d4) + boundaries.md/ci.yml (5fb9a06).
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the sanction report: the ledger rows (A67 close + carry-forward + A68 open for the backlog remainder — Wave U tail, Wave S, W8.3) mirroring the e58a32d pattern; then Part 2 routing (tail + push); then the CI green verify; then the A68 scoping per «продолжай».
+
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:38] **Assignment 68:** Assignment 68: Post-A67 owner-approved queue (word «пушь и продолжай» 2026-12-24): Wave U tail; Wave S session deps; W8.3 roster vector; weak_spots:10 harness-knowledge split lane
+  - plan: n/a
+  - mode: route
+  - status: open — 0 of 0 tasks closed
 
 
 
