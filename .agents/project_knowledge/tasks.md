@@ -221,13 +221,19 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:38] **Assignment 68:** Assignment 68: Post-A67 owner-approved queue (word «пушь и продолжай» 2026-12-24): Wave U tail; Wave S session deps; W8.3 roster vector; weak_spots:10 harness-knowledge split lane
   - plan: n/a
   - mode: route
-  - status: open — 1 of 1 tasks closed
+  - status: open — 2 of 2 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 11:17] Step 746: A67 wave CI remediation — R-α workflow fix + mirror guards (Leg-1, owner word «делай» 2026-12-25)
   - goal: One push closes both reds: sync-dist.yml materializes the mirror tool from the dev ref (R-α, the Steward F1-F6 chain) so the mirror carries adapters again; mirror guards keep wave tests off dev-only paths; Class A heals on the next base; main unblocks from 9b09462
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: Leg-1 dev-lead GREEN -> Guardian acceptance -> Steward sanction reissue #2 + commits + push -> CI/sync-dist green + main advance -> OBS-0194/0195 -> A68 W8.3 roster vector
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 15:20] Step 747: A68 W8.3 roster vector — the Direction-A adjudication + the TDD leg (queue item, owner word «пушь и продолжай» 2026-12-24)
+  - goal: Close the W8.3 residual (weak_spots:93): the packet-sourced roster steering in hooks/dispatch.py _roster_peers — Direction A adjudicated (launch records the sole roster source; the packet branches retired; zero live roster usage probed; Direction B rejected — a forged packet carries the admitted to.actor_id) via TDD (forged-anchor RED tests first) + the test_hooks locks + the chain-protocol prose; hooks/** = Yellow, no RED
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Leg-1 dev-lead GREEN -> Guardian acceptance -> Steward commit (no sanction needed — no RED) -> the wave push rides the next owner word or the queue continuation; then Wave U tail / Wave S / harness lane
 
 
 
