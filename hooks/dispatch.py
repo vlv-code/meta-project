@@ -1060,41 +1060,20 @@ def _launch_session_ids(launch: Optional[Dict[str, Any]]) -> List[str]:
     return ids
 
 
-def _valid_roster_entries(roster: List[Any], launch: Optional[Dict[str, Any]]) -> List[str]:
-    """The session ids of the roster entries the launch record confirms: the
-    role is recorded there with that very session id — the rule the relay
-    engine applies. A stale or misattributed entry names no peer."""
-    roles = launch.get("roles") if isinstance(launch, dict) else None
-    if not isinstance(roles, dict):
-        return []
-    peers: List[str] = []
-    for entry in roster:
-        if not isinstance(entry, dict):
-            continue
-        record = roles.get(entry.get("role"))
-        session_id = record.get("session_id") if isinstance(record, dict) else None
-        if isinstance(session_id, str) and session_id and session_id == entry.get("session_id"):
-            if session_id not in peers:
-                peers.append(session_id)
-    return peers
-
-
 def _roster_peers(
     packets: List[Dict[str, Any]], anchor: Optional[Dict[str, Any]], launch: Optional[Dict[str, Any]]
 ) -> List[str]:
-    """The recorded peers of the current chain: the roster of the
-    dispatcher's first packet, fixed for the chain; without one, the roster
-    of the newest packet since that first one (a role routed peer to peer);
-    without any roster, every chat the launch record names — the fallback
-    the plan names."""
-    if anchor is not None and isinstance(anchor.get("roster"), list):
-        return _valid_roster_entries(anchor["roster"], launch)
-    since = _packet_created(anchor) if anchor is not None else ""
-    for doc in packets:  # newest first
-        if doc is anchor or not isinstance(doc.get("roster"), list):
-            continue
-        if _packet_created(doc) >= since:
-            return _valid_roster_entries(doc["roster"], launch)
+    """The recorded peers of the current chain: every chat the launch record
+    names — the plan-named fallback is the SOLE source since W8.3 Direction
+    A, which closed the weak_spots:93 roster vector: the packet-sourced
+    branches (the anchor roster, then the newest rostered packet since it)
+    are retired. A governed role chat can write a packet file into its own
+    store, and the anchor identity is forgeable from the public registry, so
+    a packet roster steered the peer set WITHIN the launch-recorded chats;
+    the launch record is not writable from a role chat, and the probe of
+    2026-12-25 found ZERO live packets carrying a roster — the packet path
+    was dormant. ``packets``/``anchor`` stay in the signature for the call
+    sites' shape; the roster never rides on a packet again."""
     return _launch_session_ids(launch)
 
 
@@ -1346,7 +1325,7 @@ def _session_guard_decision(
         (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, dispatcher_role, installation_id)),
         None,
     )
-    # W8.3: the anchor feeds the roster peers below; the mode never rides on it.
+    # W8.3 Direction A: the anchor is inert; the roster is launch-only, the mode never rides on it.
     mode = _resolve_task_mode(repo_root, context)
 
     if name not in SESSION_TARGET_TOOLS and name not in SESSION_RIDE_TOOLS:
@@ -1453,7 +1432,7 @@ def _send_message_guard_denies(
         (doc for doc in packets if _is_first_packet(doc, dispatcher_actor, dispatcher_role, context["installation_id"])),
         None,
     )
-    # W8.3: the anchor feeds the roster peers below; the mode never rides on it.
+    # W8.3 Direction A: the anchor is inert; the roster is launch-only, the mode never rides on it.
     mode = _resolve_task_mode(repo_root, context)
     if mode != "chain":
         return SEND_MESSAGE_GUARD_PREFIX + (

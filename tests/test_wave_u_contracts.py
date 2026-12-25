@@ -1132,7 +1132,7 @@ class TestLaneU7GuardDocs(unittest.TestCase):
             "first packet is recorded metadata that repeats the Assignment's line"
         )
         for phrase in (line, installation, no_packet,
-                       "the anchor feeds `_roster_peers` only"):
+                       "since W8.3 Direction A `_roster_peers` resolves the peers from the launch record alone"):
             self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
         sources = [item.index(line), item.index(installation)]
         self.assertEqual(
