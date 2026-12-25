@@ -76,7 +76,7 @@ except ImportError:  # direct script execution: python scripts/inspect_meta_proj
 
 # W12 transfer (the Q4 resolution, owner word 2026-12-22): the detection
 # symbols left this module — the implementation lives in the adapter layer
-# (scripts/_adapters/harness.py) and the runtime layer never imports it
+# (adapters/harness.py) and the runtime layer never imports it
 # (the direction lock keeps that honest). The detection RESULT arrives by
 # injection, the approved chain: explicit parameter > module seam >
 # environment META_PROJECT_HOST_HARNESS > None with the loud note at the

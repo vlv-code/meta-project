@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -512,6 +513,105 @@ class TestLaneFDocumentsTellTheTruth(unittest.TestCase):
             text,
             "the plan reference must be the absolute dev-branch URL",
         )
+
+
+# The dead-token invariant (W15 P2-2, the ruling h-d94b467921bc): the
+# operational surfaces must never name the pre-promotion adapter path —
+# the W15-P2-1 promotion (5fb9a06) moved the domain to the root adapters/.
+DEAD_ADAPTER_PATH = "scripts/_adapters"
+# The store citation family — Q6-excluded (the ruling's unchanged
+# constraint): the dispatcher's serialized touch owns that text
+# (blocks.json + dispatcher-loop.md + the mirror); the matrix/ directory
+# is outside the glob by construction.
+_STORE_CITATION_SUFFIX = "references/dispatcher-loop.md"
+
+
+def _dead_token_hits(root: Path = REPO_ROOT) -> list:
+    """Every operational-surface file carrying the dead token, repo-relative.
+
+    The surfaces: AGENTS.md, hooks/README.md, the canonical skills tree
+    (SKILL.md + references/*.md — the matrix/ directory is outside the
+    glob) and the .agents/skills mirrors. The store citation family is
+    skipped BY NAME (the Q6 exclusion — the ruling's literal surface list
+    would otherwise scan the dispatcher's serialized text). Zero external
+    dependencies; a missing directory globs as empty (the hermetic
+    companion relies on it).
+    """
+    paths = [root / "AGENTS.md", root / "hooks" / "README.md"]
+    for pattern in (
+        "skills/**/SKILL.md",
+        "skills/**/references/*.md",
+        ".agents/skills/**/SKILL.md",
+        ".agents/skills/**/references/*.md",
+    ):
+        paths.extend(sorted(root.glob(pattern)))
+    hits = []
+    for p in paths:
+        if not p.is_file():
+            continue
+        rel = p.relative_to(root).as_posix()
+        if rel.endswith(_STORE_CITATION_SUFFIX):
+            continue
+        if DEAD_ADAPTER_PATH in p.read_text(encoding="utf-8"):
+            hits.append(rel)
+    return hits
+
+
+class TestDeadTokenScan(unittest.TestCase):
+    """W15 P2-2 (A67): the dead-token invariant — the operational surfaces
+    must name the LIVE carrier path.
+
+    HISTORY (the record): the W15-P2-1 promotion (5fb9a06) moved the adapter
+    domain to the root adapters/; the P2-2 sweep (2026-12-24, the ruling
+    h-d94b467921bc adopting the proposal) swept the 13 stale
+    ``scripts/_adapters`` tokens from the 11 operational files + the
+    weak_spots pointer — the per-site inventory is the GREEN report
+    h-3bf822ce653f §1. The contract watched executing manually becomes the
+    permanent invariant: the next stale-path introduction fails the battery
+    instead of waiting for the next sweep.
+    """
+
+    def test_no_operational_surface_names_the_dead_adapter_path(self):
+        self.assertEqual(
+            _dead_token_hits(), [],
+            "the operational surfaces (AGENTS.md, the skills trees, "
+            "hooks/README.md) must name the LIVE carrier path "
+            "(adapters/relay.py) — the dead ``scripts/_adapters`` token is "
+            "the swept-away path (see the class docstring); the store "
+            "citation family stays Q6-excluded (the dispatcher's "
+            "serialized touch owns that text)",
+        )
+
+    def test_the_dead_token_scanner_sees_synthetic_stale_surfaces(self):
+        """The hermetic adversarial companion — the RED proof that cannot
+        replay against the live tree (the sweep already cleaned it): a
+        stale fixture fires, the clean surfaces pass, and the Q6-excluded
+        store-citation family is skipped BY CONSTRUCTION (the empty
+        exclusion list that cannot rot)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "skills" / "demo").mkdir(parents=True)
+            (root / "skills" / "demo" / "SKILL.md").write_text(
+                "push via `python scripts/_adapters/relay.py push`\n",
+                encoding="utf-8",
+            )
+            (root / "skills" / "demo" / "references").mkdir()
+            (root / "skills" / "demo" / "references" / "dispatcher-loop.md").write_text(
+                "the store text mentions scripts/_adapters — Q6-excluded\n",
+                encoding="utf-8",
+            )
+            (root / "hooks").mkdir()
+            (root / "hooks" / "README.md").write_text(
+                "the carrier: `python adapters/relay.py serve`\n",
+                encoding="utf-8",
+            )
+            (root / "AGENTS.md").write_text("# passport\n", encoding="utf-8")
+            self.assertEqual(
+                _dead_token_hits(root),
+                ["skills/demo/SKILL.md"],
+                "the stale SKILL.md fires; the clean surfaces pass; the "
+                "store-citation family is excluded by construction",
+            )
 
 
 if __name__ == "__main__":

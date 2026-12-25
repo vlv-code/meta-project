@@ -43,7 +43,7 @@ Show one table — role, recorded chat id, model — and wait for the user's con
 
 ### Phase 2: Archive
 
-For every recorded chat: on ZCode call `SetSessionArchived` with `archived = true`, then `ListSessions(archived: "only")` and confirm each id is archived; on Antigravity call `python scripts/_adapters/relay.py conv-update --from-actor <dispatcher actor_id> --conversation <uuid> --archive`, then `python scripts/_adapters/relay.py conv-list --from-actor <dispatcher actor_id> --include-archived --json` to confirm each UUID is archived. Archiving does not interrupt a running chat: a busy chat is reported to the user, not relaunched twice.
+For every recorded chat: on ZCode call `SetSessionArchived` with `archived = true`, then `ListSessions(archived: "only")` and confirm each id is archived; on Antigravity call `python adapters/relay.py conv-update --from-actor <dispatcher actor_id> --conversation <uuid> --archive`, then `python adapters/relay.py conv-list --from-actor <dispatcher actor_id> --include-archived --json` to confirm each UUID is archived. Archiving does not interrupt a running chat: a busy chat is reported to the user, not relaunched twice.
 
 ### Phase 3: Relaunch
 

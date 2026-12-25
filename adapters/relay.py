@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scripts/_adapters/relay.py
+adapters/relay.py
 
 Handoff relay CARRIER adapter (W13c split, Assignment 62 — adjudication
 h-5e3b45304b2d, the owner's (a) CLI-surface choice, 2026-12-22).
@@ -39,12 +39,13 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, TextIO, Tuple
 
-# The nested-package bootstrap (register §6: the dual idiom survives one
-# level deeper) — the repo root AND scripts/ both go on sys.path so the
-# engine imports resolve whether relay runs as a module or as a direct
-# script (python scripts/_adapters/relay.py ...).
-_SCRIPTS_DIR = Path(__file__).resolve().parent.parent
-for _p in (str(_SCRIPTS_DIR.parent), str(_SCRIPTS_DIR)):
+# The root-package bootstrap (the register §6 mechanism at the root: the
+# W15 P2-1 promotion moved the adapter domain out of scripts/_adapters) —
+# the repo root AND scripts/ both go on sys.path so the engine imports
+# resolve whether relay runs as a module or as a direct script
+# (python adapters/relay.py ...).
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+for _p in (str(_REPO_ROOT), str(_REPO_ROOT / "scripts")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 

@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ENGINE_SCRIPT_PATH = REPO_ROOT / "scripts" / "handoff_channel.py"
-RELAY_SCRIPT_PATH = REPO_ROOT / "scripts" / "_adapters" / "relay.py"
+RELAY_SCRIPT_PATH = REPO_ROOT / "adapters" / "relay.py"
 REGISTRY_REL = ".agents/meta-project.json"
 BOUNDARIES_REL = ".agents/project_knowledge/boundaries.md"
 

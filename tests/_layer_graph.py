@@ -19,8 +19,13 @@ The resolution contract (audit §1 of the W11.1 review, 2026-12-22):
   is to the imported MODULE; the alias name is irrelevant.
 - Dotted names PRESERVE the nested-package path: ``_adapters.harness``,
   ``scripts._adapters.harness`` and ``scripts._adapters`` + name
-  ``harness`` all reach ``scripts/_adapters/harness.py`` — the future
-  adapters layout (docs/layering.md §6); no files move in this wave.
+  ``harness`` all reach ``scripts/_adapters/harness.py``. The W15 P2-1
+  promotion LANDED the root adapters layout (docs/layering.md §6):
+  ``adapters.harness`` reaches ``adapters/harness.py`` through the
+  repo-relative candidate (ZERO resolver code change — the first
+  candidate is the name as a path); the bare single-token leg stays
+  scripts-only (no bare-side rule for the root domain — locked by
+  TestRootAdaptersPromotion in test_layer_boundaries).
 - A dotted FOREIGN name (``other_package.manage_reports``) resolves to
   None: the last-word match that minted phantom edges is removed. A bare
   single-token name resolves through the ``scripts/`` prefix only (the

@@ -84,31 +84,43 @@ def _component_paths(components):
 
 
 def recursive_tree_scripts(repo_root: Path) -> "list[str]":
-    """Every .py file under ``scripts/`` at ANY depth, posix-relative to
-    the repo root (A57 audit §3: the non-recursive ``glob("*.py")``
-    missed a nested ``scripts/_adapters/harness.py`` — skipped while
-    undeclared, misreported as MISSING once declared). ``__pycache__``
-    is never source. The fate of a future ``__init__.py``: treated like
-    any other .py — a manifest component (kind script) or an explicit
-    DIST_ONLY_SCRIPTS entry; the lock admits no silent third state."""
-    return sorted(
-        path.relative_to(repo_root).as_posix()
-        for path in (repo_root / "scripts").rglob("*.py")
-        if "__pycache__" not in path.parts
-    )
+    """Every .py file under ``scripts/`` AND the root ``adapters/`` at ANY
+    depth, posix-relative to the repo root (A57 audit §3: the
+    non-recursive ``glob("*.py")`` missed a nested ``scripts/_adapters/
+    harness.py`` — skipped while undeclared, misreported as MISSING once
+    declared; the W15 P2-1 promotion moved the adapter domain to the root
+    ``adapters/`` — the walk covers it there, a missing directory scans
+    as empty). ``__pycache__`` is never source. The fate of a future
+    ``__init__.py``: treated like any other .py — a manifest component
+    (kind script) or an explicit DIST_ONLY_SCRIPTS entry; the lock admits
+    no silent third state."""
+    found: "list[str]" = []
+    for directory in (repo_root / "scripts", repo_root / "adapters"):
+        if not directory.is_dir():
+            continue
+        found.extend(
+            path.relative_to(repo_root).as_posix()
+            for path in directory.rglob("*.py")
+            if "__pycache__" not in path.parts
+        )
+    return sorted(found)
 
 
 def _script_inventory_delta(components, tree_scripts, dist_only=frozenset()):
-    """Compare the manifest's script components under ``scripts/`` with the tree.
+    """Compare the manifest's script components under the LOCKED ROOTS
+    (``scripts/`` and the root ``adapters/`` — the W15 P2-1 promotion) with
+    the tree.
 
     Returns ``(undeclared, declared_missing, wrong_kind)``: tree scripts that
     are neither declared nor listed in ``dist_only``; declared scripts absent
-    from the tree; ``.py`` paths under ``scripts/`` declared with a kind other
-    than ``script``. Paths outside ``scripts/`` and non-Python resources under
-    it are none of this lock's business.
+    from the tree; ``.py`` paths under the locked roots declared with a kind
+    other than ``script``. Paths outside the locked roots and non-Python
+    resources under them are none of this lock's business.
     """
     by_path = {str(c.get("path", "")): c for c in components}
-    under_scripts = {p for p in by_path if p.startswith("scripts/")}
+    under_scripts = {
+        p for p in by_path if p.startswith(("scripts/", "adapters/"))
+    }
     declared = {
         p for p in under_scripts if by_path[p].get("kind") == "script"
     }
@@ -187,7 +199,8 @@ class TestScriptInventoryLock(unittest.TestCase):
         return {
             path
             for path in by_path
-            if path.startswith("scripts/") and by_path[path].get("kind") == "script"
+            if path.startswith(("scripts/", "adapters/"))
+            and by_path[path].get("kind") == "script"
         }
 
     # -- live contract --------------------------------------------------------
@@ -259,7 +272,8 @@ class TestScriptInventoryLock(unittest.TestCase):
         """Audit §3 (line 50): the inventory used the non-recursive
         glob("*.py") — a nested scripts/_adapters/harness.py was skipped
         while undeclared, and misreported as MISSING once declared. The
-        builder walks recursively; __pycache__ is never source."""
+        builder walks recursively; __pycache__ is never source; the W15
+        P2-1 promotion added the root ``adapters/`` to the walk."""
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -269,8 +283,14 @@ class TestScriptInventoryLock(unittest.TestCase):
             (root / "scripts" / "a.py").write_text("")
             (root / "scripts" / "_adapters" / "harness.py").write_text("")
             (root / "scripts" / "__pycache__" / "stray.py").write_text("")
+            (root / "adapters").mkdir()
+            (root / "adapters" / "relay.py").write_text("")
             self.assertEqual(
-                ["scripts/_adapters/harness.py", "scripts/a.py"],
+                [
+                    "adapters/relay.py",
+                    "scripts/_adapters/harness.py",
+                    "scripts/a.py",
+                ],
                 recursive_tree_scripts(root),
             )
 
@@ -710,6 +730,12 @@ class TestSyncDistBranchFiltering(unittest.TestCase):
         self.assertIn(".cursor-plugin", DIST_PATHS)
         self.assertIn("gemini-extension.json", DIST_PATHS)
 
+    def test_dist_paths_include_the_root_adapters_package(self):
+        """W15 P2-1: the promotion's DIST prerequisite (the W12 rejection
+        ground #2, resolved) — the dist mirror ships the root package."""
+        from scripts.sync_dist_branch import DIST_PATHS
+        self.assertIn("adapters", DIST_PATHS)
+
     def test_security_policy_and_github_templates_reach_dist(self):
         """Review LINK-2 (2026-12-16): GitHub reads SECURITY.md from the
         default branch (main), so the dist mirror must carry it; leaving it
@@ -788,7 +814,7 @@ class TestWaveZ3HooksManifestAndPackaging(unittest.TestCase):
                 "scripts/handoff_channel.py",
                 "scripts/_report_intake.py",
                 "scripts/record_step.py",
-                "scripts/_adapters/harness.py",
+                "adapters/harness.py",
             ],
         )
         # W12: _common left the hard list with the detection import — the
@@ -1074,7 +1100,7 @@ class TestW13cManifestEntries(unittest.TestCase):
         }
 
     def test_the_relay_component_exists(self):
-        entry = self.components.get("scripts/_adapters/relay.py")
+        entry = self.components.get("adapters/relay.py")
         self.assertIsNotNone(
             entry, "the W13c carrier adapter is missing from the manifest"
         )

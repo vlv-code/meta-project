@@ -792,7 +792,7 @@ DETECTION_NAMES = ("detect_host_harness", "HOST_HARNESS_SIGNATURES")
 # the def line is a definition, not a usage).
 DETECTION_CONSUMERS = {
     "hooks/dispatch.py": ("detect_host_harness",),
-    "scripts/_adapters/harness.py": ("HOST_HARNESS_SIGNATURES",),
+    "adapters/harness.py": ("HOST_HARNESS_SIGNATURES",),
     "tests/test_inspect_meta_project.py": ("detect_host_harness",),
     "tests/test_verify_identity.py": ("detect_host_harness",),
 }
@@ -822,15 +822,20 @@ def _detection_usage(source, production):
 
 
 def _detection_consumer_table():
-    """The surveyed file -> names table over scripts/, hooks/ and tests/."""
+    """The surveyed file -> names table over scripts/, hooks/, adapters/
+    and tests/ (the W15 P2-1 promotion moved the adapter domain to the
+    root; a missing directory scans as empty)."""
     table = {}
-    for directory in ("scripts", "hooks", "tests"):
-        for path in sorted((REPO_ROOT / directory).rglob("*.py")):
+    for directory in ("scripts", "hooks", "adapters", "tests"):
+        directory_root = REPO_ROOT / directory
+        if not directory_root.is_dir():
+            continue
+        for path in sorted(directory_root.rglob("*.py")):
             if "__pycache__" in path.parts:
                 continue
             used = _detection_usage(
                 path.read_text(encoding="utf-8"),
-                production=directory in ("scripts", "hooks"),
+                production=directory in ("scripts", "hooks", "adapters"),
             )
             if used:
                 table[
@@ -871,7 +876,7 @@ class TestDetectionConsumerPin(unittest.TestCase):
         """The pin's floor, re-pointed at the W12 post-transfer surface:
         the adapter consumer (hooks/dispatch.py — the direct import, the
         Name use and the loader getattr) and the single source itself
-        (scripts/_adapters/harness.py) must be in the survey — if the scan
+        (adapters/harness.py) must be in the survey — if the scan
         ever stopped seeing them, the pin above could pass on an empty
         table. The former register participants (verify_identity,
         inspect_meta_project, install) left the consumer set BY DESIGN:
@@ -879,7 +884,7 @@ class TestDetectionConsumerPin(unittest.TestCase):
         install's dead import is gone."""
         expected = {
             "hooks/dispatch.py": {"detect_host_harness"},
-            "scripts/_adapters/harness.py": {"HOST_HARNESS_SIGNATURES"},
+            "adapters/harness.py": {"HOST_HARNESS_SIGNATURES"},
         }
         for path, names in expected.items():
             with self.subTest(path=path):
@@ -888,6 +893,122 @@ class TestDetectionConsumerPin(unittest.TestCase):
                     names <= set(self.surveyed[path]),
                     f"{path}: expected {sorted(names)} in the survey",
                 )
+
+
+class TestRootAdaptersPromotion(unittest.TestCase):
+    """W15 phase 2 P2-1 (A67): the root adapters/ promotion — the §6
+    namespace mechanism executed at the root (the W12 rejection grounds
+    resolved: the boundaries mapping + the DIST_PATHS entry). The RED
+    contract: the layout, the manifest, the resolver coverage, the
+    declaration parity and the boundary mapping — the locks must SEE the
+    moved edges (the blind-spot failure mode is worse than a red), and
+    the OLD scripts/_adapters paths are REFUSED."""
+
+    @classmethod
+    def setUpClass(cls):
+        _, cls.layers, cls.by_path = _load_manifest()
+
+    def test_the_root_layout_holds_the_two_modules(self):
+        self.assertTrue(
+            (REPO_ROOT / "adapters" / "harness.py").is_file(),
+            "adapters/harness.py must exist at the root",
+        )
+        self.assertTrue(
+            (REPO_ROOT / "adapters" / "relay.py").is_file(),
+            "adapters/relay.py must exist at the root",
+        )
+        self.assertFalse(
+            (REPO_ROOT / "scripts" / "_adapters").exists(),
+            "scripts/_adapters/ must be GONE entirely (the promotion)",
+        )
+
+    def test_the_manifest_declares_the_root_paths(self):
+        self.assertIn("adapters/harness.py", self.by_path)
+        self.assertIn("adapters/relay.py", self.by_path)
+        self.assertEqual(
+            [p for p in self.by_path if p.startswith("scripts/_adapters/")],
+            [],
+            "no manifest component may keep an old scripts/_adapters path",
+        )
+        for path in ("adapters/harness.py", "adapters/relay.py"):
+            self.assertEqual(self.by_path[path].get("kind"), "script", path)
+            self.assertEqual(self.by_path[path].get("layer"), "adapter", path)
+
+    def test_the_resolver_covers_the_root_domain(self):
+        self.assertEqual(
+            _module_to_component("adapters.harness", self.by_path),
+            "adapters/harness.py",
+        )
+        self.assertEqual(
+            _module_to_component("adapters.relay", self.by_path),
+            "adapters/relay.py",
+        )
+
+    def test_the_old_paths_are_refused(self):
+        """Adversarial: the old dotted forms resolve to NOTHING once the
+        components moved, and the bare leg stays scripts-only — no
+        bare-side rule for the root domain (measured at the promotion:
+        no consumer writes a bare adapter import; the semantics are
+        locked, not accidental)."""
+        self.assertIsNone(
+            _module_to_component("_adapters.harness", self.by_path),
+            "the old bare-dotted form must be refused",
+        )
+        self.assertIsNone(
+            _module_to_component("scripts._adapters.harness", self.by_path),
+            "the old prefixed-dotted form must be refused",
+        )
+        self.assertIsNone(
+            _module_to_component("harness", self.by_path),
+            "no bare-side rule: a bare name resolves through scripts/ only",
+        )
+        self.assertIsNone(
+            _module_to_component("relay", self.by_path),
+            "no bare-side rule for the carrier either",
+        )
+
+    def test_the_locks_see_the_moved_dispatch_edge(self):
+        source = (REPO_ROOT / "hooks" / "dispatch.py").read_text(encoding="utf-8")
+        edges = _import_edges("hooks/dispatch.py", source, self.by_path)
+        self.assertIn(
+            ("hooks/dispatch.py", "adapters/harness.py"), edges,
+            "the static form + the dynamic _load_shared edge must resolve "
+            "to the root component (the declaration-lock coverage)",
+        )
+        entry = self.by_path["hooks/dispatch.py"]
+        declared = (
+            set(entry.get("requires") or [])
+            | set(entry.get("lazy_requires") or [])
+            | set(entry.get("optional_requires") or [])
+        )
+        self.assertIn(
+            "adapters/harness.py", declared,
+            "the moved edge must stay declared (declaration parity)",
+        )
+
+    def test_the_boundary_gate_maps_the_root_package(self):
+        """Q4: adapters/** maps YELLOW — the promotion's boundary
+        prerequisite (the W12 rejection ground #1, resolved)."""
+        boundaries_path = (
+            REPO_ROOT / ".agents" / "project_knowledge" / "boundaries.md"
+        )
+        if not boundaries_path.is_file():
+            # ADR #23 mirror guard (A68): the dist mirror carries
+            # .agents/plugins only - the live boundary policy is dev-only,
+            # so the read below would ERROR on the mirror. The idiom is the
+            # suite's: the sibling skipTest guards in test_docs_invariants
+            # (the audit-tree and weak_spots pins read the same slices).
+            self.skipTest(
+                "dogfood-branch contract (ADR #23): requires live "
+                ".agents/project_knowledge/boundaries.md"
+            )
+        text = boundaries_path.read_text(encoding="utf-8")
+        yellow = text.split("## Yellow Zone")[1].split("## Red Zone")[0]
+        self.assertIn(
+            "`adapters/**`", yellow,
+            "the Yellow zone must map adapters/** (the Default Deny "
+            "prerequisite of the promotion)",
+        )
 
 
 if __name__ == "__main__":

@@ -68,14 +68,16 @@ def _scan_importers():
     ``_common.py`` itself is the definition site, not an importer (its
     docstring merely SHOWS the import convention)."""
     importers = set()
-    # W13c scope fix: the nested adapter scripts join the scan — the lock's
-    # two directions are unchanged (a script importing _common must declare
+    # W13c scope fix: the adapter scripts join the scan — the lock's two
+    # directions are unchanged (a script importing _common must declare
     # the edge; a declared edge without the import is a phantom). relay.py
     # imports _common (both mirror legs) and declares it; harness.py (W12)
-    # requires nothing and stays out of both sets.
+    # requires nothing and stays out of both sets. W15 P2-1: the adapter
+    # domain is the ROOT adapters/ — the scan follows it there (a missing
+    # directory globs as empty).
     script_candidates = sorted([
         *SCRIPTS_DIR.glob("*.py"),
-        *(SCRIPTS_DIR / "_adapters").glob("*.py"),
+        *(REPO_ROOT / "adapters").glob("*.py"),
         *(REPO_ROOT / "hooks").glob("*.py"),
     ])
     for py in script_candidates:

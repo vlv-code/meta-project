@@ -31,21 +31,84 @@ ALL_HARNESSES = ["claude-code", "zcode", "cursor", "gemini", "copilot", "codex",
 SESSION_TOOL_MATCHER = ".*Session.*|.*Cron.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
 
 
+# A67 Item B (Q1=A): the config-path mapping consumes the core leaf
+# scripts/_harness_configs.py via the _load_shared dynamic form (the
+# hooks/dispatch.py loader idiom) with a DEGRADING fallback to the
+# built-in table below — the optional_requires companion edge.
+_BUILTIN_CONFIG_PATHS: Dict[str, str] = {
+    "antigravity": ".agents/hooks.json",
+    "claude-code": ".claude/settings.json",
+    "zcode": ".claude/settings.json",
+    "cursor": ".cursor/hooks.json",
+    "gemini": ".gemini/settings.json",
+    "codex": ".codex/hooks.json",
+    "copilot": ".github/hooks/meta-project.json",
+}
+
+
+def _load_shared(name: str, repo_root: Optional[Path] = None):
+    """Import a ``scripts/<name>.py`` helper regardless of the launch mode.
+
+    Mirrors the hooks/dispatch.py loader (the dynamic ``_load_shared``
+    form): inserts the framework scripts directory (and the repository's
+    own scripts directory when known) into sys.path and imports
+    ``scripts.<name>`` with a plain-module fallback. Returns the module,
+    or None when the import fails — install.py's caller DEGRADES to the
+    built-in table (the zero-dependency loop: the leaf ships with the
+    framework, the fallback keeps the CLI working standalone).
+    """
+    framework_root = Path(__file__).resolve().parent.parent
+    for p_dir in [framework_root / "scripts", framework_root]:
+        if str(p_dir) not in sys.path:
+            sys.path.insert(0, str(p_dir))
+    if repo_root is not None:
+        for p_dir in [Path(repo_root) / "scripts", Path(repo_root)]:
+            if str(p_dir) not in sys.path:
+                sys.path.append(str(p_dir))
+    try:
+        from importlib import import_module
+
+        try:
+            return import_module(f"scripts.{name}")
+        except ImportError:
+            return import_module(name)
+    except Exception:
+        return None
+
+
+def _mapping_from_leaf(leaf_module: Any) -> Optional[Dict[str, str]]:
+    """Build the harness -> relative-config-path mapping from the leaf.
+
+    Returns None (the degradation signal) for an absent module, a
+    missing or non-list HARNESS_CONFIG_PATHS, a malformed pair, or an
+    empty table — _get_config_path then falls back to the built-in.
+    """
+    if leaf_module is None:
+        return None
+    pairs = getattr(leaf_module, "HARNESS_CONFIG_PATHS", None)
+    if not isinstance(pairs, (list, tuple)):
+        return None
+    mapping: Dict[str, str] = {}
+    for pair in pairs:
+        try:
+            name, rel = pair
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(name, str) or not isinstance(rel, str):
+            return None
+        mapping[name.strip().lower()] = rel
+    return mapping or None
+
+
 def _get_config_path(repo_root: Path, harness: str) -> Optional[Path]:
     h = harness.strip().lower()
-    if h in ("claude-code", "zcode"):
-        return repo_root / ".claude" / "settings.json"
-    elif h == "cursor":
-        return repo_root / ".cursor" / "hooks.json"
-    elif h == "gemini":
-        return repo_root / ".gemini" / "settings.json"
-    elif h == "copilot":
-        return repo_root / ".github" / "hooks" / "meta-project.json"
-    elif h == "codex":
-        return repo_root / ".codex" / "hooks.json"
-    elif h == "antigravity":
-        return repo_root / ".agents" / "hooks.json"
-    return None
+    mapping = _mapping_from_leaf(_load_shared("_harness_configs"))
+    if mapping is None:
+        mapping = _BUILTIN_CONFIG_PATHS
+    rel = mapping.get(h)
+    if rel is None:
+        return None
+    return repo_root / rel
 
 
 def _load_json_safe(path: Path) -> Dict[str, Any]:

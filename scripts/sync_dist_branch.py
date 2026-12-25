@@ -36,6 +36,7 @@ DIST_PATHS = [
     ".github",
     ".gitattributes",
     ".gitignore",
+    "adapters",
     "AGENTS.md",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
