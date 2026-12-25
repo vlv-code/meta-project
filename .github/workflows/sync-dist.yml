@@ -48,7 +48,14 @@ jobs:
           # (bare runners have none - 'empty ident name' fatal).
           git config user.name "meta-project-sync-bot"
           git config user.email "sync-bot@meta-project.invalid"
-          python scripts/sync_dist_branch.py \
+          # R-alpha (A68): materialize the sync tool from the SOURCE ref -
+          # the checkout carries main's (possibly stale) copy, and a stale
+          # DIST_PATHS builds the mirror without the paths dev added (the F6
+          # deadlock: every push re-checks out the stale main, the identical
+          # failure). The ci.yml trusted-gate precedent: git show <ref>:<path>.
+          # origin/dev, not FETCH_HEAD: the same ref --source consumes below.
+          git show origin/dev:scripts/sync_dist_branch.py > /tmp/sync_dist_branch.py
+          python /tmp/sync_dist_branch.py \
             --source origin/dev \
             --target main \
             --execute \

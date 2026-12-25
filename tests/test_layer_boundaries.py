@@ -989,9 +989,20 @@ class TestRootAdaptersPromotion(unittest.TestCase):
     def test_the_boundary_gate_maps_the_root_package(self):
         """Q4: adapters/** maps YELLOW — the promotion's boundary
         prerequisite (the W12 rejection ground #1, resolved)."""
-        text = (
+        boundaries_path = (
             REPO_ROOT / ".agents" / "project_knowledge" / "boundaries.md"
-        ).read_text(encoding="utf-8")
+        )
+        if not boundaries_path.is_file():
+            # ADR #23 mirror guard (A68): the dist mirror carries
+            # .agents/plugins only - the live boundary policy is dev-only,
+            # so the read below would ERROR on the mirror. The idiom is the
+            # suite's: the sibling skipTest guards in test_docs_invariants
+            # (the audit-tree and weak_spots pins read the same slices).
+            self.skipTest(
+                "dogfood-branch contract (ADR #23): requires live "
+                ".agents/project_knowledge/boundaries.md"
+            )
+        text = boundaries_path.read_text(encoding="utf-8")
         yellow = text.split("## Yellow Zone")[1].split("## Red Zone")[0]
         self.assertIn(
             "`adapters/**`", yellow,
