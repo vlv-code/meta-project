@@ -82,6 +82,9 @@ class HooksTestBase(unittest.TestCase):
             input=input_data,
             capture_output=True,
             text=True,
+            # The utf-8 contract's consumer end (hooks/dispatch.py reconfigures
+            # both streams — CI windows-3.12 red run 52110318542).
+            encoding="utf-8",
             cwd=str(cwd or self.root),
             env=run_env,
         )
@@ -2562,6 +2565,11 @@ class _Tier2GuardCase(HooksTestBase):
             input=json.dumps(payload),
             capture_output=True,
             text=True,
+            # The producer end of the utf-8 contract (hooks/dispatch.py
+            # reconfigures both streams; CI windows-3.12 red run 52110318542):
+            # decode utf-8, never the locale, so the deny reason on stderr
+            # equals the decoded JSON reason on every host.
+            encoding="utf-8",
             cwd=str(self.root),
             env=run_env,
         )
@@ -3841,6 +3849,21 @@ class TestWaveUTier2GuardWorkflowFamily(_Tier2GuardCase):
                 with self.subTest(launch=launch, tool=tool):
                     self.assertEqual(self._verdict(self._call(tool, {}, self.alpha)), "deny")
                     self.assertIn("in every mode", self._reason(self._call(tool, {}, self.alpha)))
+
+    # The CI windows-3.12 red (run 52110318542), pinned: under a forced
+    # non-utf8 host locale (PYTHONIOENCODING cp1252+backslashreplace) the
+    # owner word used to arrive on the deny path as \u0434... escapes — and
+    # the em dash as a raw cp1252 byte a utf-8 consumer could not even
+    # decode. The dispatch.py reconfigure is the producer end of the utf-8
+    # contract; this lock is its tested edge: the reason must arrive
+    # verbatim, «делаем тоже» and all, whatever the host locale.
+    def test_the_owner_word_reason_survives_a_non_utf8_host_locale(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        reason = self._reason(
+            self._call("CreateWorkflow", {}, self.alpha),
+            env={"PYTHONIOENCODING": "cp1252:backslashreplace"},
+        )
+        self.assertIn("делаем тоже", reason)
 
 
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):

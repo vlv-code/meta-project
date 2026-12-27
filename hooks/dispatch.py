@@ -22,6 +22,23 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+# The utf-8 output contract (CI windows-3.12 red, run 52110318542): the deny
+# reasons carry the owner word «делаем тоже» (Wave U (d)) — on a cp1252 host
+# locale the stderr echo backslashreplace-escaped the Cyrillic (and sent the
+# em dash out as a raw cp1252 byte), so the stderr copy of the reason never
+# matched the decoded JSON reason. Both streams are utf-8 regardless of the
+# host locale, set EARLY — before any write; the test consumer decodes utf-8
+# to match (tests/test_hooks.py). Neither side alone works: the producer
+# must emit utf-8 and the consumer must decode utf-8. A captured or absent
+# stream has nothing to reconfigure — the battery runner swaps sys.stdout
+# for a StringIO and the in-process importer tests must not break on the
+# import side effect (the battery caught the plain-call form, 3 errors).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")
+    except AttributeError:
+        pass  # a StringIO / replaced / absent stream: it carries str, no encoding
+
 try:
     # W15 P2-1: the adapter domain is the ROOT adapters/ — one canonical
     # form (the repo root on sys.path); the W12 dual mirror collapsed with
