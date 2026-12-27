@@ -221,7 +221,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:38] **Assignment 68:** Assignment 68: Post-A67 owner-approved queue (word «пушь и продолжай» 2026-12-24): Wave U tail; Wave S session deps; W8.3 roster vector; weak_spots:10 harness-knowledge split lane
   - plan: n/a
   - mode: route
-  - status: open — 2 of 2 tasks closed
+  - status: open — 5 of 6 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 11:17] Step 746: A67 wave CI remediation — R-α workflow fix + mirror guards (Leg-1, owner word «делай» 2026-12-25)
   - goal: One push closes both reds: sync-dist.yml materializes the mirror tool from the dev ref (R-α, the Steward F1-F6 chain) so the mirror carries adapters again; mirror guards keep wave tests off dev-only paths; Class A heals on the next base; main unblocks from 9b09462
   - decided: n/a
@@ -234,6 +234,30 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Leg-1 dev-lead GREEN -> Guardian acceptance -> Steward commit (no sanction needed — no RED) -> the wave push rides the next owner word or the queue continuation; then Wave U tail / Wave S / harness lane
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 16:49] Step 748: A68 scoping leg — the Wave U tail proposals + the Wave S session-deps reconstruction (read-only, the batch plan per «добиваем сначала, потом пушь»)
+  - goal: The owner batch word «добиваем сначала, потом пушь» (2026-12-25): finish the queue items, then the batch push. W8.3 committed (f7fcb52 + 0eb78a3, TWO ahead, HOLD). Scoping: (I) the Wave U tail weak_spots:21 b-f — the guard-entry mechanism map + the (d) OffPeak/SendMessage/Workflow classification proposals + the (f) triage-recount options + the b/c/e re-verification; (II) the Wave S session-deps reconstruction — the definition lives nowhere in the records (my dig: queue lines only) — candidate meanings from the records, FLAGged; the owner question rides in parallel
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the scoping report: adjudicate + route the implementation legs; then the Guardian acceptance + the Steward commits; then the batch push (the owner word covers it); the harness lane stays a separate wave
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 16:54] Step 749: A68 Wave U (f) leg — the triage post-write HINT (adjudication (ii)) + the TDD leg
+  - goal: The (f) adjudication: option (ii) the post-write HINT — after a triage write under an open Assignment with a stale status line, print the hint naming it + the remedy (record_step.py --assignment-recount); zero write-behavior change (rc/writes identical); the staleness detection reuses the _ledger_file shared parser (no duplicated regex, no new coupling); TDD RED-first in test_triage_incident.py (the hint named+remedy / fresh silent / no-Assignment silent / the contract lock); scripts/** = Yellow (no RED, no sanction)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the GREEN: firsthand verify -> Guardian acceptance -> the Steward commit rides the batch; then the (d) leg after the owner answers the three policy names; then the Wave S re-verification leg after the owner confirms Candidate 1; then the batch push (the owner word «добиваем сначала, потом пушь» covers it)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-27 11:12] Step 750: A68 Wave U (d) leg — the Workflow-family classification (owner «делаем тоже» 2026-12-27: the D/D/B adjudications) + the TDD leg
+  - goal: The owner word «делаем тоже» (2026-12-27) adopts the scoping leans: SendMessage -> (D) accepted residual (honest wording — my lane); OffPeak* -> (D) honest residual until harness docs (my lane); Workflow family -> (B) mode-gate (route-deny for governed role chats, chain-admit RIDE-like, the whole contains-Workflow family — F-S3 naming resolved; the concern = backgrounded runs outliving the turn). The dev-lead leg: TDD RED-first locks + the dispatch.py classification + the README/chain-protocol prose + the pins; the (f) delta stays uncommitted and file-disjoint (the combined Wave U acceptance follows)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the (d) GREEN: the COMBINED Wave U acceptance ((f)+(d), file-disjoint) -> Guardian -> Steward commits (f + d + my knowledge tail with the weak_spots:21 resolutions) -> the Wave S re-verification rows (owner «давай доделывать» 2026-12-27 — deps (1)(2)(4)(5), my read-only lane) -> the BATCH PUSH (the owner word «добиваем сначала, потом пушь» covers it)
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-27 16:46] Step 751: A68 batch close — the Steward's Wave U commits ((f) + (d)) + my knowledge tail, then the BATCH PUSH (the owner word «добиваем сначала, потом пушь» 2026-12-25)
+  - goal: The combined Wave U acceptance PASSed (h-b13ea49d79fb — all seven items GREEN, the matcher-wiring confirmed on all four copies, F1 prose-only confirmed); the knowledge rows are written (weak_spots:21 RESOLVED + the rule-5 follow-up recorded; weak_spots:24 the Wave S re-verification stamp; architecture.md the four surgical refreshes); the batch = complete per the owner word: W8.3 (two commits in) + Wave U (two commits) + tail — FIVE commits over origin/dev at push time, NO Red anywhere (no sanction mechanics; fences PLAIN)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: On the Steward push report: verify firsthand (hashes, refs, batteries, ls-remote) + CI/sync-dist green + the main advance -> the batch-close report to the owner -> the next sequencing word: the rule-5 prose cluster follow-up or the harness lane as its own wave
 
 
 
