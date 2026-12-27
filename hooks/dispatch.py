@@ -749,6 +749,15 @@ READ_TOOLS = {
 # never one of them.
 SESSION_TOOL_RE = re.compile(r"^[A-Z][A-Za-z0-9]*(?:Session|Sessions)(?:[A-Z0-9][A-Za-z0-9]*)?$")
 CRON_TOOL_RE = re.compile(r"^Cron[A-Za-z0-9]*$")
+# Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow family —
+# every PascalCase tool name CONTAINING "Workflow" (the legacy `Workflow` +
+# the dynamic-workflows surface: Create/Amend/Fill/Save/Eval + the run
+# facades). A backgrounded run outlives the turn — one-task-in-flight is
+# rule-only — so the family is mode-gated with the session tools
+# (weak_spots:21(d) closure). The optional PascalCase prefix keeps the bare
+# legacy name and every compound spelling; `mcp__*` names never match
+# (lowercase + underscores) — the third-party exclusion.
+WORKFLOW_FAMILY_RE = re.compile(r"^(?:[A-Z][A-Za-z0-9]*)?Workflow[A-Za-z0-9]*$")
 # A deferred tool arrives wrapped; the inner name governs the call
 SESSION_WRAPPER_NAMES = frozenset({"deferredtoolcall", "deferred_tool_call"})
 # The two tools that address a chat (chain mode: roster peers and the
@@ -866,7 +875,21 @@ _TOKEN_ACCESS_RES = tuple(
 
 
 def _is_session_tool_name(raw_name: str) -> bool:
-    return bool(SESSION_TOOL_RE.match(raw_name) or CRON_TOOL_RE.match(raw_name))
+    return bool(
+        SESSION_TOOL_RE.match(raw_name)
+        or CRON_TOOL_RE.match(raw_name)
+        or WORKFLOW_FAMILY_RE.match(raw_name)
+    )
+
+
+def _is_workflow_family(lower_name: str) -> bool:
+    """Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow-family
+    containment predicate of a LOWERCASED guard name — every name containing
+    `workflow`, the lowercased form of WORKFLOW_FAMILY_RE's PascalCase family.
+    The guard branches use it to ride the family on the RIDE-like semantics:
+    chain-admitted without a target check, route-denied with the owner-word
+    reason (weak_spots:21(d) closure)."""
+    return "workflow" in lower_name
 
 
 def _is_session_key(key: Any) -> bool:
@@ -1328,13 +1351,30 @@ def _session_guard_decision(
     # W8.3 Direction A: the anchor is inert; the roster is launch-only, the mode never rides on it.
     mode = _resolve_task_mode(repo_root, context)
 
-    if name not in SESSION_TARGET_TOOLS and name not in SESSION_RIDE_TOOLS:
+    # Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow family
+    # joins the exclusion so the deny-every-mode branch does not catch it —
+    # the family rides the RIDE-like semantics below (weak_spots:21(d)).
+    if (
+        name not in SESSION_TARGET_TOOLS
+        and name not in SESSION_RIDE_TOOLS
+        and not _is_workflow_family(name)
+    ):
         return SESSION_GUARD_PREFIX + (
             f"{label} stays with the intake dispatcher and the deployment flows in every mode; "
             "a role chat is denied it (chain-protocol.md)."
         )
     dispatcher_chat = _recorded_dispatcher_chat(launch, dispatcher_role)
     if mode != "chain":
+        if _is_workflow_family(name):
+            # Wave U (d): the family's route-deny names the family, the mode
+            # and the owner word (owner decision «делаем тоже», 2026-12-27;
+            # weak_spots:21(d)) — the rationale is the backgrounded run, not
+            # the packet path, so the branch carries its own reason.
+            return SESSION_GUARD_PREFIX + (
+                f"{label} is denied to a role chat in route mode: the Workflow family is "
+                "mode-gated — a backgrounded run outlives the turn and one-task-in-flight "
+                "is rule-only (owner decision «делаем тоже», 2026-12-27; weak_spots:21(d))."
+            )
         if name in SESSION_TARGET_TOOLS:
             targets = _target_session_ids(tool_input)
             if (
@@ -1347,8 +1387,12 @@ def _session_guard_decision(
             f"{label} is denied to a role chat in route mode: packets reach other roles through "
             "the intake dispatcher. Store the packet with python scripts/handoff_channel.py send."
         )
-    if name in SESSION_RIDE_TOOLS:
-        return None  # rides on the chat's own sends: no target to check
+    if name in SESSION_RIDE_TOOLS or _is_workflow_family(name):
+        # Rides on the chat's own sends: no target to check. Wave U (d)
+        # (owner word «делаем тоже», 2026-12-27): the Workflow family rides
+        # RIDE-like — a backgrounded run carries no session target
+        # (weak_spots:21(d)).
+        return None
 
     targets = _target_session_ids(tool_input)
     if not targets:

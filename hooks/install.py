@@ -28,7 +28,7 @@ ALL_HARNESSES = ["claude-code", "zcode", "cursor", "gemini", "copilot", "codex",
 # claude-code/zcode family carries session tools, so only its config gets
 # the entry; copilot routes every tool (no matcher) and the other harnesses
 # have no session tools to route.
-SESSION_TOOL_MATCHER = ".*Session.*|.*Cron.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
+SESSION_TOOL_MATCHER = ".*Session.*|.*Cron.*|.*Workflow.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
 
 
 # A67 Item B (Q1=A): the config-path mapping consumes the core leaf

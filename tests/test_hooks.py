@@ -2394,6 +2394,25 @@ _TIER2_SESSION_ENV = ("ZCODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESS
 _TIER2_ABSENT = object()
 _TIER2_OWNER = "sess_00000000-0000-4000-8000-0000000000ff"
 _TIER2_GAMMA = "sess_00000000-0000-4000-8000-000000000009"
+# Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow family —
+# every PascalCase tool name CONTAINING "Workflow": the legacy `Workflow` +
+# the dynamic-workflows surface (the skill docs' enumeration: Create, Amend,
+# Fill, Save, Eval + the run facades Get/Resume/List/Resolve +
+# ListSavedWorkflows). Mode-gated RIDE-like: route-deny, chain-admit without
+# a target check (weak_spots:21(d) closure).
+WORKFLOW_FAMILY_NAMES = (
+    "Workflow",
+    "CreateWorkflow",
+    "AmendWorkflow",
+    "FillWorkflowHole",
+    "SaveWorkflow",
+    "EvalWorkflowSnippet",
+    "GetWorkflowRun",
+    "ResumeWorkflowRun",
+    "ListWorkflowRuns",
+    "ResolveWorkflowQuestion",
+    "ListSavedWorkflows",
+)
 
 
 class _Tier2GuardCase(HooksTestBase):
@@ -3722,6 +3741,108 @@ class TestWaveUTier2GuardDeferredParity(_Tier2GuardCase):
         self.assertEqual(wrapped, direct)
 
 
+class TestWaveUTier2GuardWorkflowFamily(_Tier2GuardCase):
+    """Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow family —
+    every PascalCase name containing `Workflow` — joins the session-guard
+    vocabulary and is mode-gated RIDE-like: route-deny with the owner-word
+    reason, chain-admit without a target check. The D-residuals (SendMessage,
+    OffPeak*) stay unclassified — decisions pinned as negative locks."""
+
+    # (a) the enumeration: every name of the family is classified — under a
+    # route installation each is denied to a governed role chat (an
+    # unclassified name would stay free).
+    def test_route_classifies_every_name_of_the_workflow_family(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        for tool in WORKFLOW_FAMILY_NAMES:
+            with self.subTest(tool=tool):
+                self.assertEqual(self._verdict(self._call(tool, {}, self.alpha)), "deny")
+
+    # (b) the route-deny reason names the family, the mode and the owner word.
+    def test_route_denies_the_family_with_the_owner_word_reason(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        for tool in ("CreateWorkflow", "Workflow"):
+            with self.subTest(tool=tool):
+                reason = self._reason(self._call(tool, {}, self.alpha))
+                self.assertIn("Workflow family", reason)
+                self.assertIn("route mode", reason)
+                self.assertIn("делаем тоже", reason)
+
+    # (c) chain-admission is RIDE-like: no target check — an empty input and
+    # a stranger target are both admitted (a TARGET-like tool would fail
+    # closed on the empty one).
+    def test_chain_admits_the_family_without_a_target_check(self):
+        self._repo()  # the chain installation
+        for tool in WORKFLOW_FAMILY_NAMES:
+            with self.subTest(tool=tool):
+                self.assertEqual(self._verdict(self._call(tool, {}, self.alpha)), "allow")
+                self.assertEqual(
+                    self._verdict(self._call(tool, {"sessionId": _TIER2_OWNER}, self.alpha)), "allow"
+                )
+
+    # (d) the guard binds governed role chats only: the dispatcher's own chat
+    # and an unrecorded chat keep the family free; the governed chat does not.
+    def test_the_dispatcher_and_unrecorded_chats_keep_the_family_free(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        for caller, expected in (
+            (self.dispatcher_chat, "allow"),
+            (_TIER2_OWNER, "allow"),
+            (self.alpha, "deny"),
+        ):
+            with self.subTest(caller=caller):
+                self.assertEqual(
+                    self._verdict(self._call("CreateWorkflow", {"script": "x"}, caller)), expected
+                )
+
+    # (e) the deferred-wrapper parity: the guard judges a wrapped family call
+    # by its inner name, both spellings, exactly like the direct form.
+    def test_the_deferred_wrapper_parity_judges_a_family_call_by_its_inner_name(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        wrapped = self._call(
+            "DeferredToolCall", {"name": "CreateWorkflow", "input": {"script": "x"}}, self.alpha
+        )
+        self.assertEqual(self._verdict(wrapped), "deny")
+        self.assertIn("Workflow family", self._reason(wrapped))
+        snake = self._call("deferred_tool_call", {"name": "AmendWorkflow", "input": {}}, self.alpha)
+        self.assertEqual(self._verdict(snake), "deny")
+        self._repo()  # the chain installation: the wrapped form rides too
+        wrapped_chain = self._call(
+            "DeferredToolCall", {"name": "CreateWorkflow", "input": {}}, self.alpha
+        )
+        self.assertEqual(self._verdict(wrapped_chain), "allow")
+
+    # (f) the D-residuals pinned: SendMessage (agent-id addressing sits
+    # outside the chat-peer model by construction) and the OffPeak* family
+    # (zero in-repo documentation — classifying a guessed surface = guessing)
+    # stay UNCLASSIFIED — free in every mode, the guard's behavior unchanged.
+    # The MCP exclusion rides the same lock: a third-party name is no family
+    # member however it is spelled.
+    def test_send_message_and_offpeak_names_stay_unclassified(self):
+        residuals = (
+            "SendMessage",
+            "OffPeakCreate",
+            "OffPeakList",
+            "OffPeakStop",
+            "mcp__workflows__CreateWorkflow",
+        )
+        for launch, block in (("route", self.relay.ROUTE), ("chain", self.relay.CHAIN)):
+            self._repo(block=block, launch=launch)
+            for tool in residuals:
+                with self.subTest(launch=launch, tool=tool):
+                    self.assertEqual(self._verdict(self._call(tool, {"query": "x"}, self.alpha)), "allow")
+
+    # (g) the Cron precedent untouched: CRON_TOOL_RE's class stays the
+    # deny-every-mode class — the new predicate must not move a Cron name
+    # into the RIDE-like admission.
+    def test_the_cron_precedent_is_untouched(self):
+        for launch, block in (("route", self.relay.ROUTE), ("chain", self.relay.CHAIN)):
+            self._repo(block=block, launch=launch)
+            for tool in ("CronCreate", "CronDelete", "CronList"):
+                with self.subTest(launch=launch, tool=tool):
+                    self.assertEqual(self._verdict(self._call(tool, {}, self.alpha)), "deny")
+                    self.assertIn("in every mode", self._reason(self._call(tool, {}, self.alpha)))
+
+
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
     """The plugin manifest routes the session tools to the dispatcher."""
 
@@ -3729,7 +3850,7 @@ class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
     # every case arrangement of both wrapper spellings the guard accepts
     # (SESSION_WRAPPER_NAMES in hooks/dispatch.py), not the bare literal —
     # locked spelling-by-spelling in tests/test_hook_matchers.py.
-    MATCHER = ".*Session.*|.*Cron.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
+    MATCHER = ".*Session.*|.*Cron.*|.*Workflow.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
 
     def test_the_plugin_manifest_routes_session_tools_to_the_guard(self):
         data = json.loads((REPO_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
@@ -3757,6 +3878,9 @@ class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
             "SetSessionPinned",
             "CronCreate",
             "CronDelete",
+            # Wave U (d): the Workflow family joins the guard vocabulary
+            # (mode-gated: route-deny, chain-admit without a target check).
+            *WORKFLOW_FAMILY_NAMES,
             "DeferredToolCall",
             # The guard governs the deferred wrapper by its lowercased name
             # (SESSION_WRAPPER_NAMES); the wiring must route every spelling

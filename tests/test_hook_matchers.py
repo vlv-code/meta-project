@@ -66,6 +66,20 @@ SESSION_TOOL_NAMES = (
     "CronList",
     "CronUpdate",
     "CronDelete",
+    # Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow family —
+    # the mode-gated session-guard vocabulary (route-deny, chain-admit
+    # without a target check); the matcher must route every name of it.
+    "Workflow",
+    "CreateWorkflow",
+    "AmendWorkflow",
+    "FillWorkflowHole",
+    "SaveWorkflow",
+    "EvalWorkflowSnippet",
+    "GetWorkflowRun",
+    "ResumeWorkflowRun",
+    "ListWorkflowRuns",
+    "ResolveWorkflowQuestion",
+    "ListSavedWorkflows",
     "DeferredToolCall",
     "deferred_tool_call",
 )

@@ -1172,6 +1172,21 @@ class TestLaneU7GuardDocs(unittest.TestCase):
         ):
             self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
 
+    def test_hooks_readme_states_the_workflow_family_mode_gate(self):
+        # Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow
+        # family is mode-gated — route-deny with the owner-word reason,
+        # chain-admit on the RIDE-like no-target admission; the D-residuals
+        # (SendMessage, OffPeak*) stay unclassified (negative locks in
+        # TestWaveUTier2GuardWorkflowFamily).
+        item = self._readme_item(
+            "8. **Session-Tool Guard (Wave U, Tier 2):**", "## 4. Red-Zone Policy"
+        )
+        for phrase in (
+            "the Workflow family rides the same no-target admission in `chain`",
+            "owner decision «делаем тоже», 2026-12-27",
+        ):
+            self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
+
     def test_hooks_readme_states_the_precompact_check_by_form(self):
         # Step 230, part b: the advisory reads the form of a row through the
         # tool, never a `DIAG-*` mention.
