@@ -46,10 +46,21 @@ except ImportError:  # direct script execution: python scripts/triage_incident.p
     from _privacy import PrivacyRefusal, sanitize_group_or_refuse
 try:  # D1 (A65 W15-α.1): the task-row / author-stamp regexes moved to the core
     # ledger-file module; triage imports them back (runtime->core legal) so the
-    # regex has a single source of truth.
-    from scripts._ledger_file import _STEP_STAMP_RE, _TOP_TASK_RE
+    # regex has a single source of truth. Wave U (f) adds the recount pair —
+    # the shared parser stays the single source of truth for staleness too.
+    from scripts._ledger_file import (
+        _STEP_STAMP_RE,
+        _TOP_TASK_RE,
+        _recount_change_line,
+        recount_assignment_status,
+    )
 except ImportError:  # direct script execution: python scripts/triage_incident.py
-    from _ledger_file import _STEP_STAMP_RE, _TOP_TASK_RE
+    from _ledger_file import (
+        _STEP_STAMP_RE,
+        _TOP_TASK_RE,
+        _recount_change_line,
+        recount_assignment_status,
+    )
 
 DEFAULT_TASKS_HEADER = (
     "# Current and Active Project Tasks\n\n"
@@ -598,6 +609,39 @@ def _find_insertion_index(lines: List[str]) -> int:
     return len(lines)
 
 
+def _hint_stale_assignment_status(tasks_path: Path) -> None:
+    """Wave U (f) post-write HINT (weak_spots:21(f)): a triage write under
+    an open Assignment can leave its `  - status:` line stale until the next
+    record_step write or --assignment-recount — the triage tool does not
+    recount. The hint NAMES the stale line and the remedy; the write
+    behavior itself is untouched (record_step heals, triage advises — the
+    discipline stands; the self-healing recount was the adjudicated-out
+    option (i)). Detection reuses the shared ledger parser (single source
+    of truth, no duplicated regex). Advisory only: any internal failure is
+    swallowed so the hint can never fail the command."""
+    try:
+        lines = _read_tasks_text(tasks_path).splitlines()
+        _, changes = recount_assignment_status(lines)
+        stale_open = [
+            change for change in changes
+            if str(change.get("status", "")).startswith("open")
+        ]
+        if not stale_open:
+            return
+        print(
+            "HINT: stale Assignment status under an open Assignment "
+            "(the triage write does not recount):"
+        )
+        for change in stale_open:
+            print(f"  {_recount_change_line(change)}")
+        print(
+            "  remedy: python scripts/record_step.py "
+            "--actor-id <ACTOR_ID> --assignment-recount"
+        )
+    except Exception:  # the hint is advisory: never fail the command on it
+        return
+
+
 def cmd_probe(args: argparse.Namespace) -> int:
     repo_root = Path(args.repo_root).resolve() if args.repo_root else None
     tasks_path = _resolve_safe_path(
@@ -690,6 +734,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
         _atomic_write_text(tasks_path, "\n".join(new_lines).rstrip() + "\n")
 
     print(f"[OK] Recorded probe {entry_id} (revision {new_rev}) in {tasks_path}")
+    _hint_stale_assignment_status(tasks_path)
     return 0
 
 
@@ -750,6 +795,7 @@ def cmd_record_evidence(args: argparse.Namespace) -> int:
         _atomic_write_text(tasks_path, "\n".join(new_lines).rstrip() + "\n")
 
     print(f"[OK] Recorded evidence for {entry_id} in {tasks_path}{artifact_clause}")
+    _hint_stale_assignment_status(tasks_path)
     return 0
 
 
@@ -852,6 +898,7 @@ def cmd_promote(args: argparse.Namespace) -> int:
         f"- Recommended prompt for {target_role}: Fix verified defect {entry_id} ({root_cause}) within '{fix_scope}' and verify against recorded evidence in {tasks_path.name}.\n"
     )
     sys.stdout.write(handoff)
+    _hint_stale_assignment_status(tasks_path)
     return 0
 
 
@@ -1022,6 +1069,7 @@ def cmd_close_probe(args: argparse.Namespace) -> int:
         _atomic_write_text(tasks_path, "\n".join(new_lines).rstrip() + "\n")
 
     print(f"[OK] Closed probe {entry_id} in {tasks_path} on sha256={digest}")
+    _hint_stale_assignment_status(tasks_path)
     return 0
 
 

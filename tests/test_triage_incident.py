@@ -1687,5 +1687,124 @@ class TestTelemetrySilence(TempWorkspaceTestCase):
         self.assertIn(self.ROLE_A, text.stdout)
 
 
+class TestPostWriteAssignmentStatusHint(TempWorkspaceTestCase):
+    """Wave U (f): the triage post-write HINT for a stale open-Assignment
+    status line (weak_spots:21(f)) — triage advises, record_step heals:
+    zero write-behavior change (rc, writes and payloads identical)."""
+
+    LEDGER_HEAD = (
+        "# Current and Active Project Tasks\n\n"
+        "## Execution Plan and Checklist\n"
+    )
+    DELEGATED_TAIL = (
+        "\n"
+        "---\n\n"
+        "## Delegated Subtasks and Blockers\n"
+        "- `[agent-other -> agent-qa @ 2026-12-25 09:15]`: Existing blocker.\n"
+    )
+
+    def _stale_ledger(self, status_text: str) -> None:
+        """An open Assignment whose written `status:` line is `status_text`
+        with one open step row inside its unit — the recount divergence
+        weak_spots:21(f) names (the triage tool does not recount)."""
+        self._seed_tasks(
+            self.LEDGER_HEAD
+            + f"- [>] [{ACTOR} @ 2026-12-25 09:00] **Assignment 1:** wave-u hint fixture\n"
+            + "  - plan: n/a\n"
+            + "  - mode: route\n"
+            + f"  - status: {status_text}\n"
+            + f"- [ ] [{ACTOR} @ 2026-12-25 09:10] Step 750: open work row\n"
+            + self.DELEGATED_TAIL
+        )
+
+    def _probe(self, entry_id: str) -> subprocess.CompletedProcess:
+        return _run_triage([
+            "probe",
+            "--tasks", str(self.tasks_path),
+            "--actor", ACTOR,
+            "--id", entry_id,
+            "--symptom", "Ledger status line drifts after a triage write",
+            "--hypothesis", "The triage writer does not recount Assignment status",
+            "--discriminator", "Compare the written status against the recount",
+        ])
+
+    def test_a_stale_status_under_an_open_assignment_prints_the_hint(self):
+        # Stale from the start (the rows give 1 open task, the line says
+        # 0 of 0) — the triage write leaves it stale and names it.
+        self._stale_ledger("open — 0 of 0 tasks closed")
+        res = self._probe("INC-501")
+        self.assertEqual(res.returncode, 0, f"probe failed: {res.stderr}\n{res.stdout}")
+        self.assertIn("[OK] Recorded probe INC-501", res.stdout)
+        self.assertIn("HINT", res.stdout)
+        self.assertIn("Assignment 1:", res.stdout)
+        self.assertIn("open — 0 of 0 tasks closed", res.stdout)
+        self.assertIn("-> 'open — ", res.stdout)
+        self.assertIn("--assignment-recount", res.stdout)
+
+    def test_b_a_fresh_status_stays_silent(self):
+        # The line matches the rows (0 of 1) — a count-neutral triage
+        # write (an evidence sub-line) changes nothing: silence.
+        self._seed_tasks(
+            self.LEDGER_HEAD
+            + f"- [>] [{ACTOR} @ 2026-12-25 09:00] **Assignment 1:** wave-u hint fixture\n"
+            + "  - plan: n/a\n"
+            + "  - mode: route\n"
+            + "  - status: open — 0 of 1 tasks closed\n"
+            + f"- [?] PROBE [{ACTOR} @ 2026-12-25 09:10] INC-600: Stale installer emitted\n"
+            + "  - revisions: 1\n"
+            + "  - hypothesis [1]: Absolute path rejected by packager\n"
+            + "  - discriminator [1]: Run packager CLI directly in container\n"
+            + self.DELEGATED_TAIL
+        )
+        res = _run_triage([
+            "record-evidence",
+            "--tasks", str(self.tasks_path),
+            "--actor", ACTOR,
+            "--id", "INC-600",
+            "--command", "container-exec packager --manifest m.json",
+            "--observed", "exit=2 stderr='ERROR: absolute path forbidden in manifest'",
+        ])
+        self.assertEqual(res.returncode, 0, f"record-evidence failed: {res.stderr}\n{res.stdout}")
+        self.assertIn("[OK] Recorded evidence for INC-600", res.stdout)
+        self.assertNotIn("HINT", res.stdout)
+
+    def test_c_no_open_assignment_stays_silent(self):
+        # A CLOSED Assignment whose line goes stale by the write: the
+        # open-filter must keep the hint silent (weak_spots:21(f) scope).
+        self._seed_tasks(
+            self.LEDGER_HEAD
+            + f"- [x] [{ACTOR} @ 2026-12-25 09:00] **Assignment 2:** done fixture\n"
+            + "  - plan: n/a\n"
+            + "  - status: closed — 1 of 1 tasks closed\n"
+            + f"- [x] [{ACTOR} @ 2026-12-25 09:10] Step 749: closed work row\n"
+            + self.DELEGATED_TAIL
+        )
+        res = self._probe("INC-601")
+        self.assertEqual(res.returncode, 0, f"probe failed: {res.stderr}\n{res.stdout}")
+        self.assertIn("[OK] Recorded probe INC-601", res.stdout)
+        self.assertNotIn("HINT", res.stdout)
+        # The trivial shape too: no Assignment row at all.
+        self._seed_tasks(
+            self.LEDGER_HEAD
+            + "- [ ] [acme/app::antigravity::ag-main::agent-other @ 2026-11-24 09:10] Foreign pending task\n"
+        )
+        res2 = self._probe("INC-602")
+        self.assertEqual(res2.returncode, 0, f"probe failed: {res2.stderr}\n{res2.stdout}")
+        self.assertNotIn("HINT", res2.stdout)
+
+    def test_d_the_hint_never_changes_rc_or_the_written_payload(self):
+        # Contract lock: under a stale ledger the write path is untouched —
+        # rc 0, the [OK] line, the PROBE payload, and the stale status line
+        # itself all byte-identical (the hint advises; record_step heals).
+        self._stale_ledger("open — 0 of 0 tasks closed")
+        res = self._probe("INC-502")
+        self.assertEqual(res.returncode, 0, f"probe failed: {res.stderr}\n{res.stdout}")
+        self.assertIn("[OK] Recorded probe INC-502", res.stdout)
+        text = self.tasks_path.read_text(encoding="utf-8")
+        self.assertIn("  - status: open — 0 of 0 tasks closed\n", text)
+        self.assertIn(f"- [?] PROBE [{ACTOR} @ ", text)
+        self.assertIn("INC-502", text)
+
+
 if __name__ == "__main__":
     unittest.main()

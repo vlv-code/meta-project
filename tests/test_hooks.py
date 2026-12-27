@@ -2394,6 +2394,25 @@ _TIER2_SESSION_ENV = ("ZCODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESS
 _TIER2_ABSENT = object()
 _TIER2_OWNER = "sess_00000000-0000-4000-8000-0000000000ff"
 _TIER2_GAMMA = "sess_00000000-0000-4000-8000-000000000009"
+# Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow family —
+# every PascalCase tool name CONTAINING "Workflow": the legacy `Workflow` +
+# the dynamic-workflows surface (the skill docs' enumeration: Create, Amend,
+# Fill, Save, Eval + the run facades Get/Resume/List/Resolve +
+# ListSavedWorkflows). Mode-gated RIDE-like: route-deny, chain-admit without
+# a target check (weak_spots:21(d) closure).
+WORKFLOW_FAMILY_NAMES = (
+    "Workflow",
+    "CreateWorkflow",
+    "AmendWorkflow",
+    "FillWorkflowHole",
+    "SaveWorkflow",
+    "EvalWorkflowSnippet",
+    "GetWorkflowRun",
+    "ResumeWorkflowRun",
+    "ListWorkflowRuns",
+    "ResolveWorkflowQuestion",
+    "ListSavedWorkflows",
+)
 
 
 class _Tier2GuardCase(HooksTestBase):
@@ -2761,12 +2780,12 @@ class TestWaveUTier2GuardMode(_Tier2GuardCase):
         self._packet("agent-alpha", roster=self.peers, mode="chain", created="2026-12-13T02:00:00Z")
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
 
-    def test_a_delivered_first_packet_gives_the_roster_but_never_the_mode(self):
-        # W8.3: the roster half survives — the anchor still feeds the peers
-        # under a true chain basis; the mode half dies — the installation
-        # governs: a delivered chain packet under a route installation
-        # elevates nothing, and a delivered route packet under a chain
-        # installation demotes nothing.
+    def test_a_delivered_first_packet_gives_neither_the_roster_nor_the_mode(self):
+        # W8.3 + Direction A: BOTH halves are dead — the mode half since W8.3
+        # (the installation governs: a delivered chain packet under a route
+        # installation elevates nothing, and a delivered route packet under a
+        # chain installation demotes nothing); the roster half since Direction
+        # A (the peers are the launch record's — the anchor feeds nothing).
         self._repo(block=self.relay.ROUTE, launch="route")
         self._packet("agent-alpha", roster=self.peers, mode="chain", folder="delivered")
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "deny")
@@ -2894,66 +2913,168 @@ class TestWaveUTier2GuardTargets(_Tier2GuardCase):
         self.assertEqual(self._verdict(self._call("WaitSessions", wait, self.alpha)), "deny")
         self.assertEqual(self._verdict(self._call("ReadSession", {"sessionId": self.alpha, "view": "summary"}, self.alpha)), "deny")
 
-    def test_the_roster_restricts_the_peers_to_its_entries(self):
+    def test_a_packet_roster_neither_restricts_nor_widens_the_launch_peers(self):
+        # Direction A (the weak_spots:93 roster vector closed): the roster
+        # field is inert metadata — the launch record names the peers. The
+        # pre-fix lock asserted the anchor roster RESTRICTED the peers to its
+        # entries; the steering that enabled is the retired vector.
         self._repo()
         self._add_gamma()
         self._packet("agent-alpha", roster=self.peers, mode="chain")  # alpha and beta only
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
-        # recorded on the installation, outside the roster
-        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "deny")
+        # recorded on the installation: admitted beside the (inert) roster
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "allow")
 
-        # without a roster on the first packet the launch record names the peers
+        # the no-roster shape is unchanged: the launch record names the peers
         self._repo()
         self._add_gamma()
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "allow")
 
-    def test_a_stale_roster_entry_names_no_peer(self):
-        # a stale id is a stop-and-escalate: never re-pointed, never replaced
+    def test_a_stale_roster_entry_is_inert(self):
+        # Direction A: the roster field names nothing — the stale id is not a
+        # launch peer (still denied, never re-pointed); the recorded peer beta
+        # is admitted regardless of the stale entry beside it.
         self._repo()
         stale = [{"role": "agent-beta", "session_id": "sess_stale_beta"}]
         self._packet("agent-alpha", roster=stale, mode="chain")
-        for target in ("sess_stale_beta", self.beta):
-            with self.subTest(target=target):
-                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": target}, self.alpha)), "deny")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": "sess_stale_beta"}, self.alpha)), "deny")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.dispatcher_chat}, self.alpha)), "allow")
 
-    def test_a_misattributed_roster_entry_names_no_peer(self):
-        # the role and the session id must be the pair the launch record holds
+    def test_a_misattributed_roster_entry_is_inert(self):
+        # Direction A: the role/session pairing of a roster entry never binds
+        # the guard again — the launch set is admitted as-is.
         self._repo()
         swapped = [{"role": "agent-beta", "session_id": self.alpha}]
         self._packet("agent-alpha", roster=swapped, mode="chain")
-        for target in (self.alpha, self.beta):
-            with self.subTest(target=target):
-                self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": target}, self.alpha)), "deny")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
 
-        # a valid entry keeps its peer beside a misattributed one
+        # a mixed roster (valid + misattributed) steers nothing either
         self._repo()
         self._add_gamma()
         mixed = self.peers + [{"role": "agent-gamma", "session_id": self.alpha}]
         self._packet("agent-alpha", roster=mixed, mode="chain")
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)), "allow")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "allow")
 
-    def test_a_peer_packet_supplies_the_roster_to_a_role_that_got_no_first_packet(self):
+    def test_a_peer_packet_roster_steers_nothing(self):
+        # Direction A: the step-2 vector is closed — a peer packet's roster is
+        # inert; the role's peers are the launch record's (gamma admitted).
         self._repo()
         self._add_gamma()
         narrow = [{"role": "agent-alpha", "session_id": self.alpha}]
         self._packet("agent-beta", sender="alpha", roster=narrow)
         self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": self.alpha}, self.beta)), "allow")
-        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.beta)), "deny")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.beta)), "allow")
 
-    def test_a_peer_roster_never_widens_the_dispatcher_s_roster(self):
+    def test_no_packet_roster_widens_or_narrows_the_launch_peers(self):
+        # Direction A: the anchor roster and the peer roster are both inert —
+        # alpha's peers are the launch record's (gamma included).
         self._repo()
         self._add_gamma()
         wide = self.peers + [{"role": "agent-gamma", "session_id": _TIER2_GAMMA}]
         self._packet("agent-alpha", roster=self.peers, mode="chain", created="2026-12-13T01:00:00Z")
         self._packet("agent-alpha", sender="beta", roster=wide, created="2026-12-13T02:00:00Z")
-        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "deny")
+        self.assertEqual(self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)), "allow")
 
     def test_every_session_id_of_an_input_must_be_admitted(self):
         self._repo()
         self._packet("agent-alpha", roster=self.peers, mode="chain")
         call = self._call("OpenSession", {"sessionId": self.beta, "cc_session_id": _TIER2_OWNER}, self.alpha)
         self.assertEqual(self._verdict(call), "deny")
+
+
+class TestWaveUTier2GuardRosterSteering(_Tier2GuardCase):
+    """W8.3 Direction A (the weak_spots:93 residual — the roster vector): the
+    launch record is the SOLE roster source. A governed role chat can write a
+    packet file into its own store (Bash level — invisible to the hooks), and
+    the anchor check matches the registry, which is public in-repo — so a
+    packet from the recorded dispatcher identity is forgeable. Pre-Direction-A
+    a forged packet's roster steered WHICH launch-recorded chats the role may
+    message (steering WITHIN the recorded set — no privileges, the monopoly
+    unconditional, no unrecorded targets). Direction A retires the
+    packet-sourced branches: the anchor roster and the newest-since-anchor
+    roster become inert metadata. Probe 2026-12-25: ZERO live packets in
+    .agents/handoffs/ carry a roster — the effective peer set was already the
+    launch fallback."""
+
+    def test_a_forged_anchor_roster_steers_nothing(self):
+        # (a) the anchor vector: a dispatcher-identity packet written into the
+        # role's OWN store, carrying a launch-matching roster SUBSET — the
+        # entries pass the launch validation, so pre-fix they narrow the peers
+        # below the launch record (gamma steer-denied pre-fix).
+        self._repo()
+        self._add_gamma()
+        forged = [
+            {"role": "agent-alpha", "session_id": self.alpha},
+            {"role": "agent-beta", "session_id": self.beta},
+        ]
+        self._packet("agent-alpha", roster=forged, mode="chain")
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)),
+            "allow",
+        )
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)),
+            "allow",
+        )
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": "sess_unknown"}, self.alpha)),
+            "deny",
+        )
+
+    def test_a_forged_non_anchor_packet_with_a_roster_steers_nothing(self):
+        # (b) the step-2 vector: no dispatcher anchor at all — the role's own
+        # packet (its own identity, forgeable by the chat that owns the store)
+        # carries a launch-matching roster; pre-fix the newest-rostered-packet
+        # branch takes it.
+        self._repo()
+        self._add_gamma()
+        self._packet("agent-alpha", sender="alpha", roster=self.peers, mode="chain")
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)),
+            "allow",
+        )
+
+    def test_a_foreign_installation_packet_with_a_roster_steers_nothing(self):
+        # (c) the B-domain vector: a packet bearing the dispatcher identity of
+        # ANOTHER installation — the to.actor_id admission filter of the
+        # rejected Direction B would pass it; Direction A ignores it the same
+        # way (the roster field is inert from every packet).
+        self._repo()
+        self._add_gamma()
+        self._packet(
+            "agent-alpha",
+            sender="dispatcher",
+            installation="ag-main",
+            roster=self.peers,
+            mode="chain",
+        )
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)),
+            "allow",
+        )
+
+    def test_a_legitimate_no_roster_packet_keeps_the_launch_fallback(self):
+        # (d) the regression: the legitimate shape — a dispatcher packet with
+        # NO roster field — keeps the launch fallback exactly as before
+        # (Direction A changed nothing on this path; the probe: it was the
+        # effective path for every live packet).
+        self._repo()
+        self._add_gamma()
+        self._packet("agent-alpha", mode="chain")
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": _TIER2_GAMMA}, self.alpha)),
+            "allow",
+        )
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": self.beta}, self.alpha)),
+            "allow",
+        )
+        self.assertEqual(
+            self._verdict(self._call("SendToSession", {"sessionId": "sess_unknown"}, self.alpha)),
+            "deny",
+        )
 
     # -- unknown shapes and tools the guard does not govern ------------------
 
@@ -3288,7 +3409,7 @@ class TestWaveUTier2GuardModeLine(_Tier2GuardCase):
         self._packet("agent-alpha", roster=self.peers, mode="route")
         self._ledger((3, True, "chain"))  # the line says chain: the packet's route does not count
         self.assertEqual(self._verdict(self._send()), "allow")
-        self.assertEqual(self._verdict(self._send(target=_TIER2_OWNER)), "deny")  # the roster still binds
+        self.assertEqual(self._verdict(self._send(target=_TIER2_OWNER)), "deny")  # the launch record still binds
         self.assertEqual(self._verdict(self._call("CreateSession", {"prompt": "x"}, self.alpha)), "deny")
 
     def test_the_line_is_read_on_every_call(self):
@@ -3620,6 +3741,108 @@ class TestWaveUTier2GuardDeferredParity(_Tier2GuardCase):
         self.assertEqual(wrapped, direct)
 
 
+class TestWaveUTier2GuardWorkflowFamily(_Tier2GuardCase):
+    """Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow family —
+    every PascalCase name containing `Workflow` — joins the session-guard
+    vocabulary and is mode-gated RIDE-like: route-deny with the owner-word
+    reason, chain-admit without a target check. The D-residuals (SendMessage,
+    OffPeak*) stay unclassified — decisions pinned as negative locks."""
+
+    # (a) the enumeration: every name of the family is classified — under a
+    # route installation each is denied to a governed role chat (an
+    # unclassified name would stay free).
+    def test_route_classifies_every_name_of_the_workflow_family(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        for tool in WORKFLOW_FAMILY_NAMES:
+            with self.subTest(tool=tool):
+                self.assertEqual(self._verdict(self._call(tool, {}, self.alpha)), "deny")
+
+    # (b) the route-deny reason names the family, the mode and the owner word.
+    def test_route_denies_the_family_with_the_owner_word_reason(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        for tool in ("CreateWorkflow", "Workflow"):
+            with self.subTest(tool=tool):
+                reason = self._reason(self._call(tool, {}, self.alpha))
+                self.assertIn("Workflow family", reason)
+                self.assertIn("route mode", reason)
+                self.assertIn("делаем тоже", reason)
+
+    # (c) chain-admission is RIDE-like: no target check — an empty input and
+    # a stranger target are both admitted (a TARGET-like tool would fail
+    # closed on the empty one).
+    def test_chain_admits_the_family_without_a_target_check(self):
+        self._repo()  # the chain installation
+        for tool in WORKFLOW_FAMILY_NAMES:
+            with self.subTest(tool=tool):
+                self.assertEqual(self._verdict(self._call(tool, {}, self.alpha)), "allow")
+                self.assertEqual(
+                    self._verdict(self._call(tool, {"sessionId": _TIER2_OWNER}, self.alpha)), "allow"
+                )
+
+    # (d) the guard binds governed role chats only: the dispatcher's own chat
+    # and an unrecorded chat keep the family free; the governed chat does not.
+    def test_the_dispatcher_and_unrecorded_chats_keep_the_family_free(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        self._packet("agent-alpha", roster=self.peers, mode="route")
+        for caller, expected in (
+            (self.dispatcher_chat, "allow"),
+            (_TIER2_OWNER, "allow"),
+            (self.alpha, "deny"),
+        ):
+            with self.subTest(caller=caller):
+                self.assertEqual(
+                    self._verdict(self._call("CreateWorkflow", {"script": "x"}, caller)), expected
+                )
+
+    # (e) the deferred-wrapper parity: the guard judges a wrapped family call
+    # by its inner name, both spellings, exactly like the direct form.
+    def test_the_deferred_wrapper_parity_judges_a_family_call_by_its_inner_name(self):
+        self._repo(block=self.relay.ROUTE, launch="route")
+        wrapped = self._call(
+            "DeferredToolCall", {"name": "CreateWorkflow", "input": {"script": "x"}}, self.alpha
+        )
+        self.assertEqual(self._verdict(wrapped), "deny")
+        self.assertIn("Workflow family", self._reason(wrapped))
+        snake = self._call("deferred_tool_call", {"name": "AmendWorkflow", "input": {}}, self.alpha)
+        self.assertEqual(self._verdict(snake), "deny")
+        self._repo()  # the chain installation: the wrapped form rides too
+        wrapped_chain = self._call(
+            "DeferredToolCall", {"name": "CreateWorkflow", "input": {}}, self.alpha
+        )
+        self.assertEqual(self._verdict(wrapped_chain), "allow")
+
+    # (f) the D-residuals pinned: SendMessage (agent-id addressing sits
+    # outside the chat-peer model by construction) and the OffPeak* family
+    # (zero in-repo documentation — classifying a guessed surface = guessing)
+    # stay UNCLASSIFIED — free in every mode, the guard's behavior unchanged.
+    # The MCP exclusion rides the same lock: a third-party name is no family
+    # member however it is spelled.
+    def test_send_message_and_offpeak_names_stay_unclassified(self):
+        residuals = (
+            "SendMessage",
+            "OffPeakCreate",
+            "OffPeakList",
+            "OffPeakStop",
+            "mcp__workflows__CreateWorkflow",
+        )
+        for launch, block in (("route", self.relay.ROUTE), ("chain", self.relay.CHAIN)):
+            self._repo(block=block, launch=launch)
+            for tool in residuals:
+                with self.subTest(launch=launch, tool=tool):
+                    self.assertEqual(self._verdict(self._call(tool, {"query": "x"}, self.alpha)), "allow")
+
+    # (g) the Cron precedent untouched: CRON_TOOL_RE's class stays the
+    # deny-every-mode class — the new predicate must not move a Cron name
+    # into the RIDE-like admission.
+    def test_the_cron_precedent_is_untouched(self):
+        for launch, block in (("route", self.relay.ROUTE), ("chain", self.relay.CHAIN)):
+            self._repo(block=block, launch=launch)
+            for tool in ("CronCreate", "CronDelete", "CronList"):
+                with self.subTest(launch=launch, tool=tool):
+                    self.assertEqual(self._verdict(self._call(tool, {}, self.alpha)), "deny")
+                    self.assertIn("in every mode", self._reason(self._call(tool, {}, self.alpha)))
+
+
 class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
     """The plugin manifest routes the session tools to the dispatcher."""
 
@@ -3627,7 +3850,7 @@ class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
     # every case arrangement of both wrapper spellings the guard accepts
     # (SESSION_WRAPPER_NAMES in hooks/dispatch.py), not the bare literal —
     # locked spelling-by-spelling in tests/test_hook_matchers.py.
-    MATCHER = ".*Session.*|.*Cron.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
+    MATCHER = ".*Session.*|.*Cron.*|.*Workflow.*|[Dd]eferred[Tt]ool[Cc]all|[Dd]eferred_[Tt]ool_[Cc]all"
 
     def test_the_plugin_manifest_routes_session_tools_to_the_guard(self):
         data = json.loads((REPO_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
@@ -3655,6 +3878,9 @@ class TestWaveUTier2SessionGuardManifest(unittest.TestCase):
             "SetSessionPinned",
             "CronCreate",
             "CronDelete",
+            # Wave U (d): the Workflow family joins the guard vocabulary
+            # (mode-gated: route-deny, chain-admit without a target check).
+            *WORKFLOW_FAMILY_NAMES,
             "DeferredToolCall",
             # The guard governs the deferred wrapper by its lowercased name
             # (SESSION_WRAPPER_NAMES); the wiring must route every spelling
@@ -5299,14 +5525,22 @@ class TestAntigravitySendMessageGuard(_Tier2GuardCase):
         self.assertEqual(dec, "deny", reason)
         self.assertIn("route", reason)
 
-    def test_chain_mode_admits_roster_peer_and_denies_non_roster_role(self):
+    def test_chain_mode_admits_launch_peers_and_the_packet_roster_is_inert(self):
+        # Direction A: the peers are the launch record's — gamma (added to the
+        # launch record) is admitted though the anchor packet's roster names
+        # only alpha and beta; the pre-fix lock asserted the roster RESTRICTED
+        # the admitted set (the steering this retires). The "not in the active
+        # chain roster" deny branch survives only for a chat another
+        # installation's launch record names (recorded_role_ids is the
+        # cross-installation union; peers are this installation's) — the
+        # single-installation fixture cannot reach it; a follow-up lock for
+        # that branch is a candidate (the A68 report FLAGS it).
         self._ag_repo(mode="chain", roster=self.peers, launch_mode="chain")
         self._add_gamma()
         dec_ok, reason_ok = self._ag_verdict(self._ag_call(self.beta, self.alpha))
         self.assertEqual(dec_ok, "allow", reason_ok)
-        dec_bad, reason_bad = self._ag_verdict(self._ag_call(_TIER2_GAMMA, self.alpha))
-        self.assertEqual(dec_bad, "deny", reason_bad)
-        self.assertIn("roster", reason_bad)
+        dec_gamma, reason_gamma = self._ag_verdict(self._ag_call(_TIER2_GAMMA, self.alpha))
+        self.assertEqual(dec_gamma, "allow", reason_gamma)
 
     def test_assignment_mode_override_to_route_denies_peer_send_message(self):
         self._ag_repo(mode="chain", roster=self.peers, launch_mode="chain")

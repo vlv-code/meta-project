@@ -1132,7 +1132,7 @@ class TestLaneU7GuardDocs(unittest.TestCase):
             "first packet is recorded metadata that repeats the Assignment's line"
         )
         for phrase in (line, installation, no_packet,
-                       "the anchor feeds `_roster_peers` only"):
+                       "since W8.3 Direction A `_roster_peers` resolves the peers from the launch record alone"):
             self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
         sources = [item.index(line), item.index(installation)]
         self.assertEqual(
@@ -1169,6 +1169,21 @@ class TestLaneU7GuardDocs(unittest.TestCase):
             "a correction of the file itself goes to the intake dispatcher",
             "`conversationId` is tested and was never seen on a live call",
             "from the release that carries them, after the plugin is updated",
+        ):
+            self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
+
+    def test_hooks_readme_states_the_workflow_family_mode_gate(self):
+        # Wave U (d) (owner word «делаем тоже», 2026-12-27): the Workflow
+        # family is mode-gated — route-deny with the owner-word reason,
+        # chain-admit on the RIDE-like no-target admission; the D-residuals
+        # (SendMessage, OffPeak*) stay unclassified (negative locks in
+        # TestWaveUTier2GuardWorkflowFamily).
+        item = self._readme_item(
+            "8. **Session-Tool Guard (Wave U, Tier 2):**", "## 4. Red-Zone Policy"
+        )
+        for phrase in (
+            "the Workflow family rides the same no-target admission in `chain`",
+            "owner decision «делаем тоже», 2026-12-27",
         ):
             self.assertIn(phrase, item, f"hooks/README.md item 8 must state {phrase!r}")
 
