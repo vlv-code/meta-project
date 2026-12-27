@@ -221,7 +221,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:38] **Assignment 68:** Assignment 68: Post-A67 owner-approved queue (word «пушь и продолжай» 2026-12-24): Wave U tail; Wave S session deps; W8.3 roster vector; weak_spots:10 harness-knowledge split lane
   - plan: n/a
   - mode: route
-  - status: open — 5 of 6 tasks closed
+  - status: open — 6 of 7 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 11:17] Step 746: A67 wave CI remediation — R-α workflow fix + mirror guards (Leg-1, owner word «делай» 2026-12-25)
   - goal: One push closes both reds: sync-dist.yml materializes the mirror tool from the dev ref (R-α, the Steward F1-F6 chain) so the mirror carries adapters again; mirror guards keep wave tests off dev-only paths; Class A heals on the next base; main unblocks from 9b09462
   - decided: n/a
@@ -252,12 +252,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On the (d) GREEN: the COMBINED Wave U acceptance ((f)+(d), file-disjoint) -> Guardian -> Steward commits (f + d + my knowledge tail with the weak_spots:21 resolutions) -> the Wave S re-verification rows (owner «давай доделывать» 2026-12-27 — deps (1)(2)(4)(5), my read-only lane) -> the BATCH PUSH (the owner word «добиваем сначала, потом пушь» covers it)
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-27 16:46] Step 751: A68 batch close — the Steward's Wave U commits ((f) + (d)) + my knowledge tail, then the BATCH PUSH (the owner word «добиваем сначала, потом пушь» 2026-12-25)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-27 16:46] Step 751: A68 batch close — the Steward's Wave U commits ((f) + (d)) + my knowledge tail, then the BATCH PUSH (the owner word «добиваем сначала, потом пушь» 2026-12-25)
   - goal: The combined Wave U acceptance PASSed (h-b13ea49d79fb — all seven items GREEN, the matcher-wiring confirmed on all four copies, F1 prose-only confirmed); the knowledge rows are written (weak_spots:21 RESOLVED + the rule-5 follow-up recorded; weak_spots:24 the Wave S re-verification stamp; architecture.md the four surgical refreshes); the batch = complete per the owner word: W8.3 (two commits in) + Wave U (two commits) + tail — FIVE commits over origin/dev at push time, NO Red anywhere (no sanction mechanics; fences PLAIN)
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: On the Steward push report: verify firsthand (hashes, refs, batteries, ls-remote) + CI/sync-dist green + the main advance -> the batch-close report to the owner -> the next sequencing word: the rule-5 prose cluster follow-up or the harness lane as its own wave
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-27 23:54] Step 752: A68 CI-fix - the windows-3.12 integrity red (dispatch.py stderr cp1252 backslashreplace escapes the (d) Cyrillic deny reason)
+  - goal: land the utf-8 encoding fix: dispatch.py reconfigure stdout/stderr to utf-8 + test_hooks subprocess decode utf-8
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian accept, Steward commit/push, CI windows green
 
 
 
