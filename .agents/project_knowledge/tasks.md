@@ -305,6 +305,17 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: The GREEN report to me: the new locks RED-first evidence, the rework, the invariants green, the battery with the new expected count; then Guardian acceptance (spec compliance + parity + invariants), then the Steward landing
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 18:34] **Assignment 71:** Assignment 71: the v1.0.5 release wave — the nine-surface bump (4 plugin manifests + 2 README badges + 3 hero tokens + release_manifest + the CHANGELOG [1.0.5] section) per the e63f38e precedent; the delta = the 45 commits since v1.0.4; the tag/release trigger stays with the owner per discipline
+  - plan: n/a
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 18:34] Step 758: A71 release wave — the dev leg: the CHANGELOG [1.0.5] draft + the nine-surface bump + the battery (the locks enforce the hero==manifest sync)
+  - goal: Draft the CHANGELOG [1.0.5] - 2026-12-28 section (the [1.0.4] format, the 45-commit delta grouped by wave) + bump the nine surfaces 1.0.4 to 1.0.5 per the e63f38e precedent + the battery (expect 2222/438 unchanged - no new tests; the landing-invariants lock enforces the hero==manifest simultaneity)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: The GREEN report: the CHANGELOG draft, the nine-surface diff, the battery line; then Guardian acceptance (version sync + CHANGELOG accuracy + the stale-surface audit), then the Steward landing (commit + push + sync-dist), then the tag handoff to the owner
+
 
 
 ---
