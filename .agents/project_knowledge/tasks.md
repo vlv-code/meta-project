@@ -221,7 +221,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:38] **Assignment 68:** Assignment 68: Post-A67 owner-approved queue (word «пушь и продолжай» 2026-12-24): Wave U tail; Wave S session deps; W8.3 roster vector; weak_spots:10 harness-knowledge split lane
   - plan: n/a
   - mode: route
-  - status: open — 6 of 7 tasks closed
+  - status: open — 7 of 8 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 11:17] Step 746: A67 wave CI remediation — R-α workflow fix + mirror guards (Leg-1, owner word «делай» 2026-12-25)
   - goal: One push closes both reds: sync-dist.yml materializes the mirror tool from the dev ref (R-α, the Steward F1-F6 chain) so the mirror carries adapters again; mirror guards keep wave tests off dev-only paths; Class A heals on the next base; main unblocks from 9b09462
   - decided: n/a
@@ -258,12 +258,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: On the Steward push report: verify firsthand (hashes, refs, batteries, ls-remote) + CI/sync-dist green + the main advance -> the batch-close report to the owner -> the next sequencing word: the rule-5 prose cluster follow-up or the harness lane as its own wave
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-27 23:54] Step 752: A68 CI-fix - the windows-3.12 integrity red (dispatch.py stderr cp1252 backslashreplace escapes the (d) Cyrillic deny reason)
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-27 23:54] Step 752: A68 CI-fix - the windows-3.12 integrity red (dispatch.py stderr cp1252 backslashreplace escapes the (d) Cyrillic deny reason)
   - goal: land the utf-8 encoding fix: dispatch.py reconfigure stdout/stderr to utf-8 + test_hooks subprocess decode utf-8
   - decided: n/a
   - done: n/a
   - open: n/a
   - next: Guardian accept, Steward commit/push, CI windows green
+- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 09:43] Step 753: A68 follow-up wave — the F4 latent encoding audit + the rule-5 prose cluster sync (the owner go-ahead 2026-12-28)
+  - goal: harden the latent subprocess text=True decode (encoding=utf-8) + sync the rule-5 chain-admission red line to the Wave U (d) Workflow-family gating
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian accept, Steward commit/push, CI green
 
 
 
