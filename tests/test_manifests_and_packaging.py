@@ -827,6 +827,33 @@ class TestSyncDistBranchFiltering(unittest.TestCase):
         self.assertIn(".cursor-plugin", DIST_PATHS)
         self.assertIn("gemini-extension.json", DIST_PATHS)
 
+    def test_dist_paths_cover_every_dist_surface(self):
+        """A72 wave-1 FIX (dist run 52311699108): the dist mirror carries
+        ONLY the DIST_PATHS content — wave 1 added `.zcode-plugin` +
+        `README_CN.md` to the source branch but not to the list, so the
+        mirrored battery failed all 8 new wave-1 tests on the two stripped
+        surfaces. This lock fails loudly if ANY dist surface (harness
+        manifests + READMEs) is dropped — adversarial, not skip-guarded."""
+        from scripts.sync_dist_branch import DIST_PATHS
+        expected = {
+            # harness manifests
+            "plugin.json",
+            ".claude-plugin",
+            ".cursor-plugin",
+            ".zcode-plugin",
+            "gemini-extension.json",
+            # READMEs
+            "README.md",
+            "README.ru.md",
+            "README_CN.md",
+        }
+        missing = expected - set(DIST_PATHS)
+        self.assertEqual(
+            missing, set(),
+            f"DIST_PATHS misses dist surface(s) {sorted(missing)} — the dist "
+            "mirror would strip them and the mirrored battery fails there",
+        )
+
     def test_dist_paths_include_the_root_adapters_package(self):
         """W15 P2-1: the promotion's DIST prerequisite (the W12 rejection
         ground #2, resolved) — the dist mirror ships the root package."""
