@@ -1,6 +1,6 @@
 # Agent Environment Framework for Repositories (Meta-Project)
 
-[English](README.md) | [Русский](README.ru.md)
+[English](README.md) | [Русский](README.ru.md) | [中文](README_CN.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://www.python.org/)
@@ -33,6 +33,7 @@ Context organization framework and separation of concerns between permanent rule
 ## Table of Contents
 
 - [Installation](#installation)
+- [Dependencies & Permissions](#dependencies--permissions)
 - [Architectural Principles](#architectural-principles)
 - [Target Repository Structure](#target-repository-structure)
 - [Repository Inspection & Canonical States](#repository-inspection--canonical-states)
@@ -93,6 +94,18 @@ npx skills add vlv-code/meta-project
 
 > [!IMPORTANT]
 > Per-skill installers copy the skill folders only. `sync-architecture` is the single standalone skill; the other eleven require the repository's `scripts/` and `templates/` to run — install the full plugin or package instead of cherry-picking individual skills.
+
+---
+
+## Dependencies & Permissions
+
+Meta-Project is a **zero-dependency** framework: Python 3.10+ standard library only — no external runtime packages, no services, no accounts.
+
+- **Runtime:** every script, hook, and test imports nothing outside the Python 3.10+ standard library.
+- **Local execution:** hooks run locally on harness events (`PreToolUse`, `SessionStart`, …) and record telemetry in files under `.agents/`; nothing leaves your machine.
+- **Network:** optional and opt-in only — the update engine (`update-meta-project`) and the distribution sync fetch from GitHub; there are no automatic connections.
+- **Telemetry:** none by default — the observation journal, the ledger, and the role telemetry are local files inside your repository.
+- **File access:** skills and scripts read and write repository files strictly within the Green/Yellow/Red zones and the Default Deny rule declared in `boundaries.md`.
 
 ---
 

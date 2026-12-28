@@ -112,6 +112,70 @@ class TestReadmeParityAndIntegrity(unittest.TestCase):
             )
 
 
+class TestReadmeCnAndDependenciesSection(unittest.TestCase):
+    """A72 wave-1: the Simplified-Chinese mirror + the Dependencies & Permissions section.
+
+    README_CN.md renders the README structure (the level-2 section count mirrors
+    README.md), is UTF-8 (the encoding adversarial case), and mirrors the Status
+    badge — a bump surface locked to framework_version. The Dependencies &
+    Permissions section (the honest zero-dependency inventory: Python 3.10+
+    stdlib only, local hooks, optional opt-in network, no telemetry by default)
+    carries its heading in all three READMEs; the section body is honest
+    drafting flagged for owner review, so the contract locks the structure,
+    not the prose. Not skip-guarded: RED until the files/sections exist.
+    """
+
+    DEPS_HEADING = ("Dependencies & Permissions", "Зависимости и разрешения", "依赖与权限")
+
+    def setUp(self):
+        self.en = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.ru = (REPO_ROOT / "README.ru.md").read_text(encoding="utf-8")
+
+    def _framework_version(self) -> str:
+        import json
+        return json.loads(
+            (REPO_ROOT / "templates" / "release_manifest.json").read_text(encoding="utf-8")
+        )["framework_version"]
+
+    def test_readme_cn_exists_and_is_utf8(self):
+        path = REPO_ROOT / "README_CN.md"
+        self.assertTrue(path.is_file(), "README_CN.md must exist (the Simplified-Chinese mirror)")
+        raw = path.read_bytes()
+        text = raw.decode("utf-8")  # adversarial: a non-UTF-8 (e.g. GBK) file raises here
+        self.assertTrue(text.strip(), "README_CN.md must not be empty")
+
+    def test_readme_cn_mirrors_the_readme_section_structure(self):
+        path = REPO_ROOT / "README_CN.md"
+        self.assertTrue(path.is_file(), "README_CN.md must exist")
+        cn = path.read_text(encoding="utf-8")
+        self.assertEqual(
+            len(re.findall(r"^##\s+", cn, re.MULTILINE)),
+            len(re.findall(r"^##\s+", self.en, re.MULTILINE)),
+            "README_CN.md must render the README structure (the level-2 section count mirrors README.md)",
+        )
+
+    def test_readme_cn_badge_is_locked_to_framework_version(self):
+        path = REPO_ROOT / "README_CN.md"
+        self.assertTrue(path.is_file(), "README_CN.md must exist")
+        cn = path.read_text(encoding="utf-8")
+        badges = re.findall(r"Status-([0-9.]+)-orange", cn)
+        self.assertTrue(badges, "README_CN.md must mirror the Status badge (a bump surface)")
+        for version in badges:
+            self.assertEqual(
+                version, self._framework_version(),
+                f"README_CN.md Status badge {version!r} must equal framework_version {self._framework_version()!r}",
+            )
+
+    def test_dependencies_section_heading_in_all_three_readmes(self):
+        en_heading, ru_heading, cn_heading = self.DEPS_HEADING
+        self.assertIn(en_heading, self.en, "README.md is missing the Dependencies & Permissions heading")
+        self.assertIn(ru_heading, self.ru, "README.ru.md is missing the Зависимости и разрешения heading")
+        path = REPO_ROOT / "README_CN.md"
+        self.assertTrue(path.is_file(), "README_CN.md must exist")
+        cn = path.read_text(encoding="utf-8")
+        self.assertIn(cn_heading, cn, "README_CN.md is missing the 依赖与权限 heading")
+
+
 class TestContributingParityAndPolicy(unittest.TestCase):
     """Verify CONTRIBUTING.md and CONTRIBUTING.ru.md parity and SemVer policy."""
 
