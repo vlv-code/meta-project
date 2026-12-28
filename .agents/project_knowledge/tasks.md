@@ -221,7 +221,7 @@ Before starting work, every agent MUST review the active task list and, if neces
 - [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:38] **Assignment 68:** Assignment 68: Post-A67 owner-approved queue (word «пушь и продолжай» 2026-12-24): Wave U tail; Wave S session deps; W8.3 roster vector; weak_spots:10 harness-knowledge split lane
   - plan: n/a
   - mode: route
-  - status: open — 8 of 8 tasks closed
+  - status: open — 10 of 10 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 11:17] Step 746: A67 wave CI remediation — R-α workflow fix + mirror guards (Leg-1, owner word «делай» 2026-12-25)
   - goal: One push closes both reds: sync-dist.yml materializes the mirror tool from the dev ref (R-α, the Steward F1-F6 chain) so the mirror carries adapters again; mirror guards keep wave tests off dev-only paths; Class A heals on the next base; main unblocks from 9b09462
   - decided: n/a
@@ -270,6 +270,18 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: Guardian accept, Steward commit/push, CI green
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 11:09] Step 754: A68 item-1 — sanctioned sweep of the four tests/test_integrity.py text=True sites + lift the F4 lock whitelist (owner go-ahead 2026-12-28)
+  - goal: the F1 residual: sweep the 4 RED-zone sites + lift the lock whitelist; TDD RED-first; the owner word is the sanction
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: Guardian accept, Steward commit with the prefix-scoped override, CI green
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 11:09] Step 755: A68 item-2 — harness lane scoping leg (the weak_spots:10 remainder measurement + the residual lane plan; owner go-ahead 2026-12-28)
+  - goal: READ-ONLY scoping: measure the current tree against the weak_spots:10 remainder, propose the residual legs, FLAG ambiguities
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: adjudicate the scoping report, then route the implementation legs
 
 
 
