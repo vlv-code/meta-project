@@ -294,6 +294,17 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: The GREEN report to me: firsthand verify, then Guardian acceptance, then the Steward commit+push (the owner word covers the wave; sync-dist WILL fire - README+docs are dist-relevant)
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 14:39] **Assignment 70:** Assignment 70: the landing rework wave — the owner's review spec finished in one pass: the issues block (the owner's 6-row table), the before/after example, the memory + control sections, the hero copy, the 9-section order, the feature disclosure; the Alpha/Pre-release duo KEPT (owner decision); TDD locks first; the existing invariants stay green
+  - plan: n/a
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 14:39] Step 757: A70 landing rework — the dev leg: TDD locks for the new sections FIRST (RED against the current landing), then the rework per the owner spec (GREEN), the existing invariants stay green, the full battery
+  - goal: Deliver the owner's landing-review spec in one wave: the issues block (the owner's 6-row table verbatim RU + EN mirror), the concrete before/after example, the memory-mechanics section, the control/error-protection section (drift, circuit breaker, triage evidence, hooks), the hero copy (the owner's RU verbatim + EN mirror), the 9-section order, the feature disclosure; the zones interactive check + quickstart prompts + compatibility stay intact; the Alpha/Pre-release duo KEPT
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: The GREEN report to me: the new locks RED-first evidence, the rework, the invariants green, the battery with the new expected count; then Guardian acceptance (spec compliance + parity + invariants), then the Steward landing
+
 
 
 ---
