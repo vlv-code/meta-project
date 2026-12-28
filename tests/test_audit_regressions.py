@@ -137,7 +137,7 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
         ["git", *args],
         cwd=str(cwd),
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8",
     )
 
 
@@ -164,7 +164,7 @@ def _run_gate(cwd: Path, *args: str) -> subprocess.CompletedProcess:
         [sys.executable, str(CHECK_BOUNDARIES_SCRIPT), *args],
         cwd=str(cwd),
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8",
     )
 
 
@@ -462,7 +462,7 @@ class TestIdentityRegistryRegressions(TempRootTestCase):
                 planned_actor,
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         combined = res.stdout + res.stderr
         self.assertNotEqual(
@@ -786,7 +786,7 @@ class TestReportIntakeRegressions(TempRootTestCase):
                     "completed",
                 ],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
             )
 
         # 1. Referenced init run does not exist -> fail closed.
@@ -850,7 +850,7 @@ class TestReportStorageRegressions(TempRootTestCase):
                 "acme/app::antigravity::ag-main::agent-dev-lead",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         if res.returncode == 0:
             pointer = (
@@ -1037,7 +1037,7 @@ class TestHookInstallerRegressions(TempRootTestCase):
             [POSIX_SHELL, str(self._hook_path())],
             cwd=str(self.repo),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         self.assertNotEqual(
             res.returncode,
@@ -1057,7 +1057,7 @@ class TestHookInstallerRegressions(TempRootTestCase):
             [POSIX_SHELL, str(self._hook_path())],
             cwd=str(self.repo),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         self.assertNotEqual(res.returncode, 0, "existing hook failure was swallowed")
 
@@ -1393,7 +1393,7 @@ class TestCanonicalDocsMatchCLI(unittest.TestCase):
         res = subprocess.run(
             [sys.executable, str(RECORD_OBS_SCRIPT), "--help"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         self.assertEqual(res.returncode, 0, res.stderr)
         supported = set(re.findall(r"--[a-zA-Z][\w-]*", res.stdout))

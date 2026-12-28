@@ -107,7 +107,7 @@ def _run_cli(argv: list) -> tuple:
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "update_meta_project.py"), *argv],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8",
         cwd=str(REPO_ROOT),
         timeout=180,
     )

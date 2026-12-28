@@ -113,7 +113,7 @@ DEFAULT_ROLES = {
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     res = subprocess.run(
-        ["git", *args], cwd=str(cwd), capture_output=True, text=True
+        ["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8"
     )
     assert res.returncode == 0, f"git {' '.join(args)} failed: {res.stderr}"
     return res
@@ -142,7 +142,7 @@ def _run_cli(repo_root: Path, *args: str) -> subprocess.CompletedProcess:
         [sys.executable, str(MANAGE_REPORTS_SCRIPT), *args],
         cwd=str(repo_root),
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8",
     )
 
 
@@ -356,7 +356,7 @@ class TestManageReports(unittest.TestCase):
             str(scenario_file),
             "--json",
         ]
-        proc = subprocess.run(cmd_create, capture_output=True, text=True)
+        proc = subprocess.run(cmd_create, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(proc.returncode, 0, f"CLI create failed: {proc.stderr}\n{proc.stdout}")
 
         created_info = json.loads(proc.stdout)
@@ -390,7 +390,7 @@ class TestManageReports(unittest.TestCase):
             str(report_path),
             "--json",
         ]
-        proc_verify = subprocess.run(cmd_verify, capture_output=True, text=True)
+        proc_verify = subprocess.run(cmd_verify, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(proc_verify.returncode, 0, f"CLI verify failed: {proc_verify.stderr}\n{proc_verify.stdout}")
         verify_info = json.loads(proc_verify.stdout)
         self.assertTrue(verify_info.get("valid"))
@@ -496,7 +496,7 @@ class TestManageReports(unittest.TestCase):
             str(data_file),
             "--json",
         ]
-        proc = subprocess.run(cmd_create, capture_output=True, text=True)
+        proc = subprocess.run(cmd_create, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(proc.returncode, 0, f"CLI manage create failed: {proc.stderr}\n{proc.stdout}")
 
         created_info = json.loads(proc.stdout)
@@ -528,7 +528,7 @@ class TestManageReports(unittest.TestCase):
             str(report_path),
             "--json",
         ]
-        proc_verify = subprocess.run(cmd_verify, capture_output=True, text=True)
+        proc_verify = subprocess.run(cmd_verify, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(proc_verify.returncode, 0, f"CLI manage verify failed: {proc_verify.stderr}\n{proc_verify.stdout}")
         verify_info = json.loads(proc_verify.stdout)
         self.assertTrue(verify_info.get("valid"))
@@ -1166,7 +1166,7 @@ class TestTR1UnsafeIdentifiersRefused(TempDirTestCase):
             "--scenario-file", str(scenario_file),
             "--json",
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
 
         # 1. Refused (post-fix: save_report raises via validated
         #    get_report_dir -> rc 1 with a refusal message).
@@ -1211,7 +1211,7 @@ class TestTR1UnsafeIdentifiersRefused(TempDirTestCase):
             "--status", "completed",
             "--json",
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         self.assertNotEqual(proc.returncode, 0, "unsafe init_run_id must be refused")
         self.assertIn("Unsafe", proc.stderr, "refusal must name the unsafe identifier")
         self.assertNotIn("Traceback", proc.stderr, "refusal must be a clean error")
@@ -1236,7 +1236,7 @@ class TestTR1UnsafeIdentifiersRefused(TempDirTestCase):
             "--status", "completed",
             "--json",
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         self.assertNotEqual(proc.returncode, 0, "unsafe installation must be refused")
         self.assertIn("Unsafe", proc.stderr, "refusal must name the unsafe identifier")
         self.assertNotIn("Traceback", proc.stderr, "refusal must be a clean error")
@@ -1260,7 +1260,7 @@ class TestTR1UnsafeIdentifiersRefused(TempDirTestCase):
             "--type", "init",
             "--json",
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(
             proc.returncode, 2, f"unsafe installation must refuse with rc 2: {proc.stderr}"
         )
@@ -2544,7 +2544,7 @@ class TestRoleDutyDeconfliction(unittest.TestCase):
             "decompose request",
             "--json",
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(proc.returncode, 0, f"CLI error: {proc.stderr}")
         data = json.loads(proc.stdout)
         self.assertTrue(data["conflicts_detected"])
@@ -2553,7 +2553,7 @@ class TestRoleDutyDeconfliction(unittest.TestCase):
 
         # Test CLI with --apply
         cmd_apply = cmd + ["--apply"]
-        proc_apply = subprocess.run(cmd_apply, capture_output=True, text=True)
+        proc_apply = subprocess.run(cmd_apply, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(proc_apply.returncode, 0, f"CLI --apply error: {proc_apply.stderr}")
 
         updated_text = self.worker_profile.read_text(encoding="utf-8")

@@ -629,7 +629,7 @@ class TestReportAndManageCycle(unittest.TestCase):
         res = subprocess.run(
             [sys.executable, str(VERIFY_SCRIPT), "--check", "--repo-root", str(self.root)],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             env=clean_env,
         )
         self.assertEqual(res.returncode, 0, f"CLI verification failed: {res.stderr}\n{res.stdout}")
@@ -781,7 +781,7 @@ class TestReportAndManageCycle(unittest.TestCase):
              "--read-only", "--json", "--harness", "antigravity",
              "--installation", "ag-main"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         self.assertEqual(proc.returncode, 0, f"Inspection failed: {proc.stderr}")
         data = json.loads(proc.stdout)
@@ -852,7 +852,7 @@ class TestReportAndManageCycle(unittest.TestCase):
         proc = subprocess.run(
             [sys.executable, str(REPORTS_SCRIPT), "verify", "--report", str(bad_file)],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         self.assertEqual(proc.returncode, 1)
         self.assertIn("[FAIL]", proc.stdout)

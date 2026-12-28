@@ -238,7 +238,7 @@ class TestCodeownersAndAuditTree(unittest.TestCase):
             str(boundaries_path),
             "--audit-tree",
         ]
-        res = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True)
+        res = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(res.returncode, 0, f"Boundary audit failed: {res.stderr or res.stdout}")
         self.assertIn("100% boundary coverage", res.stdout)
 

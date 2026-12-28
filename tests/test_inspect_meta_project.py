@@ -886,7 +886,7 @@ class TestDetectHostHarness(unittest.TestCase):
                 str(REPO_ROOT / "scripts" / "inspect_meta_project.py"),
                 "--json", "--harness", "auto", "--repo-root", str(self.root),
             ],
-            capture_output=True, text=True, cwd=str(self.root), env=env,
+            capture_output=True, text=True, encoding="utf-8", cwd=str(self.root), env=env,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         report = json.loads(proc.stdout)

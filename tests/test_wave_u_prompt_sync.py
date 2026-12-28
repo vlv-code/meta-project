@@ -882,7 +882,7 @@ class TestStoredPromptSync(unittest.TestCase):
         command = [sys.executable, str(SYNC_SCRIPT), "--repo-root", str(self.root)]
 
         def run(*args):
-            return subprocess.run(command + list(args), capture_output=True, text=True)
+            return subprocess.run(command + list(args), capture_output=True, text=True, encoding="utf-8")
 
         self.assertEqual(run("--check", "--prompts").returncode, 0)
         self.assertEqual(run("--write", "--prompts").returncode, 0)
@@ -970,6 +970,12 @@ class TestTier1AmendmentOnTheRealText(unittest.TestCase):
         # A stale stored file: the render of the template with both rules as
         # they stood before the lane.
         self.assertIn("exactly four session tools and no others", _rule_line(self.template, 5))
+        # Wave U (d) follow-up (owner «делаем» 2026-12-28): the red line
+        # carries the mode-gated Workflow family clause — a regression to the
+        # pre-(d) wording fails this pin. The family sentence opens with
+        # "Under `chain`": the mode-branch framing the rule-5 line pins.
+        self.assertIn("Under `chain` the mode-gated Workflow family", _rule_line(self.template, 5))
+        self.assertIn("Nothing beyond the four tools and the family rides the chain", _rule_line(self.template, 5))
         render = _render(self.template)
         stale = self._pre_lane(render)
         self.assertNotEqual(stale, render)
