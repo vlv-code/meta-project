@@ -316,6 +316,23 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: The GREEN report: the CHANGELOG draft, the nine-surface diff, the battery line; then Guardian acceptance (version sync + CHANGELOG accuracy + the stale-surface audit), then the Steward landing (commit + push + sync-dist), then the tag handoff to the owner
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 20:25] **Assignment 72:** Assignment 72: the ZCode-marketplace wave 1 - the marketplace core in-repo (.zcode-plugin/plugin.json + README_CN.md + Dependencies & Permissions EN/RU/ZH + the PreCompact compatibility check + the bump-surface coupling); the owner word «делаем 1 2 3 5 4» 2026-12-28 sequences the China-market waves 1-2-3-5-4
+  - plan: n/a
+  - mode: route
+  - status: closed — 2 of 2 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 20:25] Step 759: A72 wave-1 dev leg - the marketplace core in-repo, TDD RED-first
+  - goal: Create .zcode-plugin/plugin.json (adapted from .claude-plugin/plugin.json + description_i18n en/zh-CN per the marketplace validator); README_CN.md (full ZH translation of the README main content); a Dependencies & Permissions section in README EN/RU/CN (honest inventory: Python 3.10+ stdlib, zero runtime deps, local telemetry writes, opt-in network for update/dist); the PreCompact compatibility check (hooks.json:53 vs the ZCode event list) with a report; the release-bump coupling (.zcode-plugin manifest + README_CN badge join the bump surfaces + the sync test) - all TDD RED-first
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: The GREEN report to me: the RED evidence, the new files/sections, the bump-surface diff, the PreCompact verdict, the battery with the new expected count; then Guardian acceptance, then the Steward landing
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 21:15] Step 760: A72 wave-1 fix leg - the DIST_PATHS gap (.zcode-plugin + README_CN.md absent from the dist mirror) + a DIST_PATHS completeness lock, TDD RED-first
+  - goal: The sync-dist battery on the mirrored tree failed 8 of 2234 (TestReadmeCnAndDependenciesSection x4 + TestZCodePluginManifest x4, all 'file must exist') because scripts/sync_dist_branch.py DIST_PATHS (lines 32-57) carries .claude-plugin .cursor-plugin gemini-extension.json plugin.json README.md README.ru.md but NOT the two new wave-1 surfaces .zcode-plugin and README_CN.md, so the dev-to-main mirror strips them and main stays preserved at 332b48e. Fix TDD RED-first: (1) a test locking DIST_PATHS completeness (every harness manifest + every README present), RED because the two paths are absent; (2) add .zcode-plugin and README_CN.md to DIST_PATHS then GREEN. Verify sync_dist_branch.py boundary zone first (scripts/ but not check_boundaries.py, expected Yellow, FLAG if Red).
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: The GREEN report to me (the RED evidence, the DIST_PATHS diff, the completeness test, the battery line); then Guardian acceptance; then the Steward landing - the fix push re-triggers sync-dist, the mirror carries the new surfaces, the battery passes on the mirrored tree, main syncs.
+
 
 
 ---
