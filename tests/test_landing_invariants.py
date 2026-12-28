@@ -62,6 +62,8 @@ _RU_NUMBER_WORDS = {
     "шесть": 6, "шести": 6, "Шесть": 6, "Шести": 6,
     "семь": 7, "семи": 7, "Семь": 7, "Семи": 7,
 }
+_ZH_HARNESS_CLAIM_RE = re.compile(r"([0-9]+|[六七])\s*个运行环境")
+_ZH_NUMBER_WORDS = {"六": 6, "七": 7}
 
 
 def _landing_html() -> str:
@@ -123,8 +125,8 @@ class TestLandingHeroNumbers(unittest.TestCase):
     def test_hero_version_matches_release_manifest(self):
         self.assertEqual(
             len(self.eyebrows),
-            2,
-            "hero.eyebrow must exist exactly twice in the I18N dictionary (en and ru)",
+            3,
+            "hero.eyebrow must exist exactly three times in the I18N dictionary (en, ru and zh)",
         )
         for eyebrow in self.eyebrows:
             tokens = _VERSION_TOKEN_RE.findall(eyebrow)
@@ -149,8 +151,8 @@ class TestLandingHeroNumbers(unittest.TestCase):
         self.assertIsNotNone(match, "static hero eyebrow paragraph not found")
         self.assertEqual(
             len(self.eyebrows),
-            2,
-            "hero.eyebrow must exist exactly twice in the I18N dictionary (en and ru)",
+            3,
+            "hero.eyebrow must exist exactly three times in the I18N dictionary (en, ru and zh)",
         )
         self.assertIn(
             unescape(match.group(1)).strip(),
@@ -160,10 +162,10 @@ class TestLandingHeroNumbers(unittest.TestCase):
 
     def test_hero_skill_count_matches_skills_directory(self):
         self.assertEqual(
-            len(self.eyebrows), 2, "hero.eyebrow must exist exactly twice (en and ru)"
+            len(self.eyebrows), 3, "hero.eyebrow must exist exactly three times (en, ru and zh)"
         )
         for eyebrow in self.eyebrows:
-            claims = re.findall(r"(\d+)\s+(?:skills|скиллов)", eyebrow)
+            claims = re.findall(r"(\d+)\s+(?:skills|скиллов|项技能)", eyebrow)
             self.assertEqual(
                 claims,
                 [str(self.skill_count)],
@@ -183,9 +185,9 @@ class TestLandingHeroNumbers(unittest.TestCase):
         )
         filter_all = _dq_i18n_values(self.html, "filterAll")
         self.assertEqual(
-            {filter_all[0], filter_all[1]},
-            {f"All ({self.skill_count})", f"Все ({self.skill_count})"},
-            f"skills filter tabs must read All ({self.skill_count}) / Все ({self.skill_count})",
+            set(filter_all),
+            {f"All ({self.skill_count})", f"Все ({self.skill_count})", f"全部 ({self.skill_count})"},
+            f"skills filter tabs must read All ({self.skill_count}) / Все ({self.skill_count}) / 全部 ({self.skill_count})",
         )
 
     def test_linked_installation_guides_describe_full_package(self):
@@ -217,17 +219,22 @@ class TestLandingHeroNumbers(unittest.TestCase):
         self.assertNotRegex(quickstart, r"git clone|npx skills add|hooks/install\.py|/SKILL\.md")
         for key, required in zip(ids, ("https://github.com/vlv-code/meta-project",
                                        "init-meta-project", "manage-meta-project")):
-            match = re.search(rf'<p id="{key}" data-ru="([^"]+)">([^<]+)</p>', quickstart)
+            match = re.search(
+                rf'<p id="{key}" data-ru="([^"]+)" data-zh="([^"]+)">([^<]+)</p>',
+                quickstart,
+            )
             self.assertIsNotNone(match, key)
-            ru, en = match.groups()
-            for prompt in (ru, en):
+            ru, zh, en = match.groups()
+            for prompt in (ru, zh, en):
                 self.assertIn(required, prompt)
             if key == "install-prompt":
                 self.assertIn("плагин", ru)
                 self.assertIn("целиком", ru)
+                self.assertIn("完整插件", zh)
                 self.assertIn("full plugin", en)
             if key == "manage-prompt":
                 self.assertIn("промпт", ru)
+                self.assertIn("提示词", zh)
                 self.assertIn("prompt", en)
 
     def test_team_setup_is_optional_in_both_languages(self):
@@ -237,9 +244,9 @@ class TestLandingHeroNumbers(unittest.TestCase):
 
     def test_second_environment_registers_before_binding_roles(self):
         guide = self.html.split('id="connect"', 1)[1].split('</details>', 1)[0]
-        instructions = re.search(r'<p data-ru="([^"]+)">([^<]+)</p>', guide)
+        instructions = re.search(r'<p data-ru="([^"]+)" data-zh="([^"]+)">([^<]+)</p>', guide)
         self.assertIsNotNone(instructions)
-        for language, text in zip(("ru", "en"), instructions.groups()):
+        for language, text in zip(("ru", "zh", "en"), instructions.groups()):
             with self.subTest(language=language):
                 self.assertRegex(text, r"init-meta-project.*manage-meta-project")
 
@@ -254,19 +261,25 @@ class TestLandingHeroNumbers(unittest.TestCase):
             self.assertIn(client, dispatcher)
         for section, prompt_id in ((manual, "resume-prompt"), (dispatcher, "dispatcher-prompt")):
             self.assertIn(f'data-copy="{prompt_id}"', section)
-            match = re.search(rf'<p id="{prompt_id}" data-ru="([^"]+)">([^<]+)</p>', section)
+            match = re.search(
+                rf'<p id="{prompt_id}" data-ru="([^"]+)" data-zh="([^"]+)">([^<]+)</p>',
+                section,
+            )
             self.assertIsNotNone(match)
-            ru, en = match.groups()
-            for prompt in (ru, en):
+            ru, zh, en = match.groups()
+            for prompt in (ru, zh, en):
                 self.assertIn("ground-meta-project", prompt)
                 self.assertNotIn("relaunch-team", prompt)  # Do not replace every role chat.
             if section == manual:
                 self.assertRegex(ru, r"рол\w*.*уточни.*ground-meta-project")
+                self.assertRegex(zh, r"角色.*ground-meta-project")
                 self.assertRegex(en, r"role.*ask.*ground-meta-project")
             else:
                 self.assertIn("[название роли]", ru)
+                self.assertIn("[角色名称]", zh)
                 self.assertIn("[role name]", en)
                 self.assertRegex(ru, r"промпт.*ground-meta-project")
+                self.assertRegex(zh, r"提示词.*ground-meta-project")
                 self.assertRegex(en, r"prompt.*ground-meta-project")
 
     def test_maintenance_distinguishes_plugin_update_from_project_update(self):
@@ -276,7 +289,10 @@ class TestLandingHeroNumbers(unittest.TestCase):
             ("update-prompt", "update-meta-project"),
         ):
             self.assertIn(f'data-copy="{prompt_id}"', self.html)
-            match = re.search(rf'<p id="{prompt_id}" data-ru="([^"]+)">([^<]+)</p>', self.html)
+            match = re.search(
+                rf'<p id="{prompt_id}" data-ru="([^"]+)" data-zh="([^"]+)">([^<]+)</p>',
+                self.html,
+            )
             self.assertIsNotNone(match)
             for prompt in match.groups():
                 self.assertIn(keyword, prompt)
@@ -320,6 +336,21 @@ class TestLandingHarnessClaims(unittest.TestCase):
                 value,
                 len(self.harnesses),
                 f"page claims {value} харнесов; hooks/install.py --harness "
+                f"accepts {len(self.harnesses)}: {self.harnesses}",
+            )
+        zh_claims = _ZH_HARNESS_CLAIM_RE.findall(self.html)
+        self.assertTrue(
+            zh_claims,
+            "no '<n> 个运行环境' claim found in docs/index.html",
+        )
+        for claim in zh_claims:
+            value = _ZH_NUMBER_WORDS.get(claim)
+            if value is None:
+                value = int(claim)
+            self.assertEqual(
+                value,
+                len(self.harnesses),
+                f"page claims {value} 个运行环境; hooks/install.py --harness "
                 f"accepts {len(self.harnesses)}: {self.harnesses}",
             )
 
@@ -708,17 +739,18 @@ class TestLandingResourcesAndLinks(unittest.TestCase):
 
 
 class TestLandingNewInList(unittest.TestCase):
-    """Rework round 1, item 3 (Lane F5, packet h-e8ab85950f96): the
-    "New in 1.0.0" list carries the same number of items in both
-    dictionaries — every ``hero.newN`` list item of the HTML resolves in
-    the en and the ru dictionary exactly once, and the three counts are
-    equal (the landing lock: every data-i18n key resolves, en equals ru).
+    """Rework round 1, item 3 (Lane F5, packet h-e8ab85950f96); A73 wave-2
+    widened it three ways: the "New in 1.0.0" list carries the same number
+    of items in all three dictionaries — every ``hero.newN`` list item of
+    the HTML resolves in the en, ru and zh dictionaries exactly once, and
+    the counts are equal (the landing lock: every data-i18n key resolves,
+    en equals ru equals zh).
     """
 
     LI_RE = re.compile(r'<li data-i18n-html="hero\.new(\d+)">')
     KEY_RE = re.compile(r'(?<![\w.])new(\d+):')
 
-    def test_the_new_in_list_is_equal_in_both_dictionaries(self):
+    def test_the_new_in_list_is_equal_in_all_three_dictionaries(self):
         html = LANDING.read_text(encoding="utf-8")
         li_keys = set(self.LI_RE.findall(html))
         dict_keys = self.KEY_RE.findall(html)
@@ -728,9 +760,9 @@ class TestLandingNewInList(unittest.TestCase):
         for key in sorted(set(dict_keys)):
             with self.subTest(key="hero.new" + key):
                 self.assertEqual(
-                    dict_keys.count(key), 2,
-                    "every hero.newN key must exist exactly twice in the "
-                    "inline dictionaries — once in en, once in ru",
+                    dict_keys.count(key), 3,
+                    "every hero.newN key must exist exactly three times in "
+                    "the inline dictionaries — once in en, once in ru, once in zh",
                 )
         self.assertEqual(
             li_keys, set(dict_keys),
@@ -879,6 +911,156 @@ class TestLandingSections(unittest.TestCase):
         self.assertEqual(
             positions, sorted(positions),
             "the 9-section order is broken (the why-layer must precede the install)",
+        )
+
+
+class TestLandingZhI18n(unittest.TestCase):
+    """A73 wave-2: the ZH (zh-CN) i18n dimension of the landing page.
+
+    The zh layer mirrors the existing EN/RU mechanism: every data-ru
+    element carries a data-zh sibling (the switcher JS renders
+    ``el.dataset[lang]``), the languages dictionary carries a zh block
+    with the en/ru key set, the switcher offers 中文, the lang resolution
+    accepts "zh", and the install prompt has a zh branch. The locks are
+    adversarial: a missing or empty data-zh, a dropped zh dictionary key,
+    a non-Chinese data-zh value, or a structurally broken attribute (a
+    stray quote) fails loudly.
+    """
+
+    _RU_ATTR_RE = re.compile(r'data-ru="[^"]*"')
+    _ZH_ATTR_RE = re.compile(r'data-zh="[^"]*"')
+    _PAIR_RE = re.compile(r'data-ru="[^"]*" data-zh="[^"]*"')
+
+    DICT_KEYS = (
+        "title", "eyebrow", "filterAll", "new1", "new2", "new3",
+        "copied", "copyManually", "verdict", "empty",
+        "green", "yellow", "red", "deny",
+    )
+
+    def setUp(self):
+        self.html = _landing_html()
+
+    def _dict_block(self, lang: str) -> str:
+        """The brace-matched `languages.<lang> {...}` block of the dictionary."""
+        base = self.html.find("const languages = {")
+        self.assertGreaterEqual(base, 0, "the languages dictionary was not found")
+        m = re.search(rf"\b{lang}: \{{", self.html[base:])
+        self.assertIsNotNone(m, f"the languages dictionary has no {lang} block")
+        start = base + m.end() - 1
+        depth = 0
+        for i in range(start, len(self.html)):
+            ch = self.html[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return self.html[start:i + 1]
+        self.fail(f"unbalanced braces in the languages.{lang} block")
+
+    def test_every_data_ru_element_also_carries_data_zh(self):
+        ru_count = len(self._RU_ATTR_RE.findall(self.html))
+        zh_count = len(self._ZH_ATTR_RE.findall(self.html))
+        pair_count = len(self._PAIR_RE.findall(self.html))
+        self.assertGreater(ru_count, 0, "the data-ru surface is vacuous")
+        self.assertEqual(
+            ru_count, zh_count,
+            f"every data-ru element must carry a data-zh sibling: "
+            f"{ru_count} data-ru vs {zh_count} data-zh",
+        )
+        self.assertEqual(
+            pair_count, ru_count,
+            f"every data-ru must be immediately followed by its data-zh "
+            f"(the authoring convention): {pair_count} adjacent pairs vs "
+            f"{ru_count} data-ru",
+        )
+
+    def test_the_zh_attributes_survive_html_parsing(self):
+        """Adversarial (stray quote / missing / empty / non-Chinese): an
+        HTMLParser walk catches structural divergence — the parsed element
+        count must equal the raw regex count, and every parsed data-zh must
+        be non-empty and carry at least one CJK character."""
+        class Walker(HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=True)
+                self.pairs = []
+
+            def handle_starttag(self, tag, attrs):
+                d = dict(attrs)
+                if "data-ru" in d or "data-zh" in d:
+                    self.pairs.append((d.get("data-ru"), d.get("data-zh")))
+
+        walker = Walker()
+        walker.feed(self.html)
+        walker.close()
+        ru_count = len(self._RU_ATTR_RE.findall(self.html))
+        self.assertEqual(
+            len(walker.pairs), ru_count,
+            "the parsed data-ru/data-zh element count diverges from the raw "
+            "count — an attribute is structurally broken (a stray quote?)",
+        )
+        for ru, zh in walker.pairs:
+            self.assertIsNotNone(ru)
+            self.assertIsNotNone(zh, f"element with data-ru={ru!r} has no parsed data-zh")
+            self.assertTrue(
+                zh.strip(), f"empty data-zh on the element with data-ru={ru!r}"
+            )
+            self.assertRegex(
+                zh, r"[\u4e00-\u9fff]",
+                f"data-zh={zh!r} carries no CJK character — it is not Chinese",
+            )
+
+    def test_languages_dictionary_carries_a_zh_block_with_key_parity(self):
+        for lang in ("en", "ru", "zh"):
+            with self.subTest(lang=lang):
+                block = self._dict_block(lang)
+                for key in self.DICT_KEYS:
+                    self.assertEqual(
+                        len(re.findall(rf"\b{key}:", block)), 1,
+                        f"languages.{lang} must carry the key {key!r} exactly "
+                        "once (recursive key parity with the other languages)",
+                    )
+
+    def test_zh_switcher_button_and_lang_resolution_accept_zh(self):
+        self.assertIn(
+            '<button data-lang="zh" aria-pressed="false" lang="zh-CN">中文</button>',
+            self.html,
+            "the language switcher must offer the 中文 button",
+        )
+        self.assertIn('stored === "zh"', self.html, "localStorage must accept zh")
+        self.assertIn('requested === "zh"', self.html, "?lang= must accept zh")
+        self.assertIn(
+            'startsWith("zh")', self.html,
+            "navigator.language must resolve a zh* locale to zh",
+        )
+
+    def test_install_prompt_has_a_zh_branch(self):
+        slot = "我当前的运行环境"
+        self.assertIn(
+            f'text.replace("{slot}", name)',
+            self.html,
+            "the install prompt must have a zh branch injecting the env name",
+        )
+        self.assertRegex(
+            self.html,
+            rf'data-zh="[^"]*{re.escape(slot)}[^"]*"',
+            f"the zh install prompt must carry the env slot {slot!r}",
+        )
+
+    def test_data_zh_href_points_at_readme_cn_where_a_cn_guide_exists(self):
+        """The two doc links whose CN guide exists (README_CN.md) carry a
+        data-zh-href; the links without a CN guide keep the EN fallback."""
+        zh_hrefs = re.findall(r'data-zh-href="([^"]+)"', self.html)
+        self.assertEqual(
+            len(zh_hrefs), 2,
+            "exactly two links have a CN guide to point at (README_CN.md)",
+        )
+        for href in zh_hrefs:
+            self.assertIn("README_CN.md", href)
+        self.assertIn(
+            'lang === "zh" && el.dataset.zhHref',
+            self.html,
+            "the href switcher must render data-zh-href only for zh and only when present",
         )
 
 
