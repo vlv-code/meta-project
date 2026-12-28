@@ -87,6 +87,7 @@
     .secondary { color: #94a3b8 }
     .link { color: var(--white) }
     .lead { max-width: 510px; font-size: clamp(17px,1.42vw,20px); line-height: 1.58; color: var(--body); text-wrap: pretty; letter-spacing: -.12px }
+    .lead-sub { max-width: 510px; margin-top: 13px; font-size: 15px; line-height: 1.55; color: var(--dim); text-wrap: pretty }
     .actions { margin-top: 31px; gap: 13px; flex-wrap: wrap }
     .btn { padding: 13px 22px; gap: 12px; font-size: 16px; background: var(--surface); line-height: 1.4; min-height: 51px; justify-content: center }
     .btn:hover,.github:hover { background: var(--raised); border-color: #66788c }
@@ -136,6 +137,11 @@
     .problems div { padding-block: 18px; border-top: 1px solid var(--border) }
     .problems dt { font-weight: 600; font-size: 18px; letter-spacing: -.02em }
     .workflow-grid dd { color: var(--body); margin: 6px 0 0 }
+    .issues { width: 100%; border-collapse: collapse; margin-top: 36px; font-size: 16px }
+    .issues th, .issues td { text-align: left; padding: 15px 18px; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere }
+    .issues thead th { font: 600 13px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--dim); border-top: 0; padding-bottom: 12px }
+    .issues td:first-child { color: var(--body); width: 50% }
+    .issues td:last-child { color: var(--white) }
     .workflow-grid .example { background: var(--base) }
     .example .caption { padding-inline: 24px }
     .example blockquote { margin: 24px; font-size: 20px; font-weight: 600; line-height: 1.4; letter-spacing: -.02em }
@@ -367,7 +373,7 @@
       <a class="brand" href="#top"><svg class="icon" aria-hidden="true"><use href="#i-logo"/></svg><span>meta<span class="brand-dot-sep">&middot;</span>project</span></a>
       <nav id="nav" aria-label="Main" data-label="Навигация">
         <a href="#capabilities" data-ru="Память">Memory</a>
-        <a href="#zones" data-ru="Границы">Boundaries</a>
+        <a href="#zones" data-ru="Контроль">Control</a>
         <a href="#team" data-ru="Команда">Teams</a>
         <a href="#quickstart" data-ru="Быстрый старт">Quick start</a>
         <a href="#maintenance" data-ru="Обновление">Updates</a>
@@ -391,10 +397,11 @@
         <div class="intro">
           <p class="hero-eyebrow" data-key="eyebrow">v1.0.4 · Pre-release · 12 skills</p>
           <h1><span data-ru="Память проекта">Project memory</span><br><span class="secondary" data-ru="для ИИ-агентов">for AI agents</span></h1>
-          <p class="lead" data-ru="Продолжайте работу в новом чате или с другой моделью. Плагин Meta-Project хранит задачи, решения и результаты проверок в репозитории. Вы задаёте границы правок и проверяете изменения в Git.">Pick up work in a new chat or with a different model. The Meta-Project plugin keeps tasks, decisions and test results in your repository. You set editing rules and review changes in Git.</p>
+          <p class="lead" data-ru="Агент помнит принятые решения, учитывает прошлые ошибки и соблюдает правила проекта. Продолжайте работу в новом чате, меняйте модели и объединяйте агентов в команду.">The agent remembers accepted decisions, learns from past mistakes and follows the project rules. Continue your work in a new chat, switch models and combine agents into a team.</p>
+          <p class="lead-sub" data-ru="Знания хранятся в вашем репозитории и доступны для проверки через Git.">The knowledge is stored in your repository and can be verified through Git.</p>
           <div class="actions">
             <a class="btn primary" href="#quickstart"><span data-ru="Начать работу">Get started</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-            <a class="btn" href="#workflow"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-ru="Как работает">How it works</span></a>
+            <a class="btn" href="#problems"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-ru="Как работает">How it works</span></a>
           </div>
           <p class="spec" data-ru="Python 3.10+  ·  Без внешних зависимостей  ·  MIT">Python 3.10+  ·  Zero dependencies  ·  MIT</p>
         </div>
@@ -500,44 +507,39 @@
     </section>
 
     <div class="band">
-      <section class="wrap block" id="workflow">
-        <p class="kicker" data-ru="Как это работает">How it works</p>
-        <h2 data-ru="Что даёт память проекта">What project memory changes</h2>
-        <p class="desc" data-ru="В AGENTS.md хранятся постоянные правила и ссылки на файлы проекта. Агент отмечает ход работы в tasks.md и записывает проверенные решения в observations.md. Эти записи доступны и в новом чате.">AGENTS.md holds standing rules and links to project files. The agent tracks progress in tasks.md and records verified solutions in observations.md. A new chat can read both files.</p>
-        <div class="workflow-grid">
-          <dl class="problems">
-            <div>
-              <dt data-ru="Весь проект не помещается в контекст">The project outgrows the context window</dt>
-              <dd data-ru="Для проверки правки агент может прочитать только правила и описание затронутого модуля.">To review a change, the agent can load just the relevant rules and the affected module’s design.</dd>
-            </div>
-            <div>
-              <dt data-ru="Знакомая ошибка возвращается">A familiar bug returns</dt>
-              <dd data-ru="По журналу агент находит прошлое решение и проверяет, подходит ли оно в этот раз.">The agent looks up the previous fix and checks whether it still applies.</dd>
-            </div>
-            <div>
-              <dt data-ru="Исправления не помогают">Repeated fixes keep failing</dt>
-              <dd data-ru="Агент останавливается и сверяется с задачей. С помощью triage-incident он проверяет свою гипотезу и сохраняет результаты до следующей правки.">The agent pauses and checks the original task. It uses triage-incident to test its hypothesis and record evidence before the next edit.</dd>
-            </div>
-            <div>
-              <dt data-ru="Нужна правка в критичном файле">A sensitive file needs an edit</dt>
-              <dd data-ru="Для отдельных файлов можно потребовать проверку или ваше согласие. Перед правкой агент сверяется с этими правилами.">You can require tests or approval for specific files. The agent checks those rules before editing.</dd>
-            </div>
+      <section class="wrap block" id="problems">
+        <p class="kicker" data-ru="Проблемы и решения">Problems and solutions</p>
+        <h2 data-ru="Какие проблемы решает Meta-Project">What problems Meta-Project solves</h2>
+        <table class="issues">
+          <thead>
+            <tr><th data-ru="Обычная работа с ИИ">Working with AI the usual way</th><th data-ru="С Meta-Project">With Meta-Project</th></tr>
+          </thead>
+          <tbody>
+            <tr><td data-ru="Новый чат — заново объясняешь проект">A new chat — explain the project from scratch</td><td data-ru="Агент восстанавливает состояние из репозитория">The agent restores the state from the repository</td></tr>
+            <tr><td data-ru="Агент повторяет прошлые ошибки">The agent repeats past mistakes</td><td data-ru="Проверенные решения сохраняются в журнале">Verified solutions are kept in the journal</td></tr>
+            <tr><td data-ru="Контекст забивается документацией">Context fills up with documentation</td><td data-ru="Знания подгружаются по необходимости">Knowledge loads on demand</td></tr>
+            <tr><td data-ru="Агент начинает чинить предполагаемую причину">The agent starts fixing an assumed cause</td><td data-ru="Сначала проверяет гипотезу">It verifies the hypothesis first</td></tr>
+            <tr><td data-ru="Агент случайно меняет критичный файл">The agent accidentally edits a critical file</td><td data-ru="Хуки проверяют полномочия">Hooks check the permissions</td></tr>
+            <tr><td data-ru="При смене модели теряется история работы">Switching models loses the work history</td><td data-ru="Знания остаются в проекте">The knowledge stays in the project</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <div>
+      <section class="wrap block" id="example">
+        <p class="kicker" data-ru="Наглядный пример">A concrete example</p>
+        <h2 data-ru="До и после внедрения">Before and after adoption</h2>
+        <p class="desc" data-ru="Один и тот же запрос в новом чате: без записей проекта и с записями Meta-Project. Агент восстанавливает состояние из журнала, а не переспрашивает вас.">The same request in a new chat: without the project records and with the Meta-Project records. The agent restores the state from the journal instead of asking you again.</p>
+<div class="panel example" style="margin-top:36px">
+          <p class="caption" data-ru="Пример · Новый чат">Example · New chat</p>
+          <blockquote data-ru="«Продолжи разбор дублей в заказах»">“Pick up the investigation into duplicate orders.”</blockquote>
+          <dl>
+            <dt data-ru="Без записей о задаче">Without a task record</dt>
+            <dd data-ru="Как воспроизвести ошибку? Что вы уже проверили в прошлом чате?">How can I reproduce the bug? What did you already check in the last chat?</dd>
+            <dt data-ru="С Meta-Project">With Meta-Project</dt>
+            <dd data-ru="По записи в tasks.md первый импорт CSV создал 20 заказов, повторный — ещё 20. Пока неизвестно, проверяет ли импортёр номер заказа. Прослежу, как этот номер попадает из файла в базу.">The test in tasks.md shows 20 orders after the first CSV import and 40 after importing the same file again. We still don’t know whether the importer checks the order number. I’ll trace it from the file to the database.</dd>
           </dl>
-          <div class="panel example">
-            <p class="caption" data-ru="Пример · Новый чат">Example · New chat</p>
-            <blockquote data-ru="«Продолжи разбор дублей в заказах»">“Pick up the investigation into duplicate orders.”</blockquote>
-            <dl>
-              <dt data-ru="Без записей о задаче">Without a task record</dt>
-              <dd data-ru="Как воспроизвести ошибку? Что вы уже проверили в прошлом чате?">How can I reproduce the bug? What did you already check in the last chat?</dd>
-              <dt data-ru="С Meta-Project">With Meta-Project</dt>
-              <dd data-ru="По записи в tasks.md первый импорт CSV создал 20 заказов, повторный — ещё 20. Пока неизвестно, проверяет ли импортёр номер заказа. Прослежу, как этот номер попадает из файла в базу.">The test in tasks.md shows 20 orders after the first CSV import and 40 after importing the same file again. We still don’t know whether the importer checks the order number. I’ll trace it from the file to the database.</dd>
-            </dl>
-          </div>
-        </div>
-        <div class="delegation">
-          <h3 data-ru="Возьмите Meta-Project за основу">Use Meta-Project as a starting point</h3>
-          <p data-ru="Meta-Project отражает личный опыт автора и продолжает развиваться. Автор не считает свой подход единственно верным. С помощью tune-meta-project вы можете настроить проверки, согласования и передачу задач под особенности своего репозитория.">Meta-Project reflects the author’s experience and continues to evolve. It’s one of many ways to work with agents. Use tune-meta-project to adapt checks, approvals and handoffs to the way you work in each repository.</p>
-          <a class="link" href="#tune"><span data-ru="Как настроить правила под себя">How to tailor the rules</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
         </div>
       </section>
     </div>
@@ -546,7 +548,7 @@
       <section class="wrap block" id="capabilities">
         <p class="kicker" data-ru="Память проекта">Project memory</p>
         <h2 data-ru="Что остаётся после чата">What stays after the chat ends</h2>
-        <p class="desc" data-ru="В новом чате или после сжатия контекста запустите ground-meta-project. Агент сверит ваш запрос с записями, отделит факты от гипотез и предложит следующий шаг. Если данных не хватит, он укажет, что нужно уточнить.">Run ground-meta-project in a new chat or after context compaction. The agent checks your request against the records, separates facts from hypotheses and suggests the next step. It flags any gaps you need to resolve.</p>
+        <p class="desc" data-ru="Память проекта — это пять срезов в .agents/project_knowledge/: задачи, границы, архитектура, наблюдения и слабые места. Агент читает только нужный срез и дополняет его по ходу работы, а отпечатки файлов показывают, что изменилось с прошлого чтения. В новом чате или после сжатия контекста запустите ground-meta-project — агент восстановит состояние из записей и назовёт следующий шаг. Проверенные решения остаются в журнале observations.md.">Project memory is five slices in .agents/project_knowledge/: tasks, boundaries, architecture, observations and weak spots. The agent reads only the relevant slice and refreshes it as it works, and the file fingerprints show what changed since the last read. In a new chat or after context compaction, run ground-meta-project — the agent restores the state from the records and names the next step. Verified solutions stay in the observations.md journal.</p>
         <div class="setup" id="resume-manual">
           <div>
             <h3 data-ru="Открыть чат вручную">Open a chat yourself</h3>
@@ -588,8 +590,8 @@
 
     <div class="band">
       <section id="zones" class="wrap block">
-        <p class="kicker" data-ru="Границы и приватность">Boundaries and privacy</p>
-        <h2 data-ru="Что агент может изменить">What an agent can edit</h2>
+        <p class="kicker" data-ru="Контроль действий">Action control</p>
+        <h2 data-ru="Контроль действий и защита от ошибок">Action control and error protection</h2>
         <p class="desc" data-ru="В boundaries.md вы задаёте правила для путей. Подключённые хуки могут запросить разрешение или заблокировать правку. Проверку всего набора изменений можно добавить в Git перед коммитом и в CI.">Set path rules in boundaries.md. When enabled, hooks can request approval or block an edit. You can also check the full diff against those rules before a commit and in CI.</p>
         <p class="help" data-ru="Попробуйте на правилах самого Meta-Project. Пример работает в браузере и не читает ваши файлы.">Try Meta-Project’s own rules below. The demo runs in your browser and never reads your files.</p>
         <div class="boundary-grid">
@@ -608,6 +610,12 @@
             <p><b class="deny">Default deny</b><span data-ru="Путь без правила попадает в красную зону. Уточните границы.">Unmapped paths follow Red Zone policy. Clarify the rule first.</span></p>
           </div>
         </div>
+        <div class="delegation">
+          <h3 data-ru="Дисциплина проверки">The checking discipline</h3>
+          <p data-ru="Агент не чинит наугад: triage-incident отделяет факты от гипотез, проводит пробу и записывает доказательства до следующей правки. Если одна и та же правка снова и снова не работает, Circuit Breaker останавливает агента и заново прослеживает путь данных. Когда работа отклоняется от задачи, ground-meta-project диагностирует отклонение.">The agent does not fix at random: triage-incident separates facts from hypotheses, runs a probe and records the evidence before the next edit. If the same edit keeps failing, the Circuit Breaker stops the agent and re-traces the data path. When the work drifts off the task, ground-meta-project diagnoses the deviation.</p>
+          <p data-ru="Машинный контроль замыкает контур: хуки проверяют полномочия до правки, а границы правок проверяются перед коммитом и в CI.">Machine control closes the loop: hooks check the permissions before an edit, and the boundaries are checked before a commit and in CI.</p>
+          <a class="link" href="https://github.com/vlv-code/meta-project/blob/main/skills/triage-incident/SKILL.md"><span data-ru="Как устроен triage-incident">How triage-incident works</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
         <details id="hooks">
           <summary><span data-ru="Как подключить хуки для своей среды?">How do I enable hooks for my environment?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
           <p data-ru="Попросите агента проверить, какие события поддерживает ваша среда и какие хуки уже подключены. Согласуйте с ним проверки перед правками или коммитом. При необходимости подтвердите разрешения в клиенте.">Ask your agent which events your environment supports and which hooks are active. Agree on the checks you want before edits or commits. Approve permissions in the client if needed.</p>
@@ -622,8 +630,8 @@
 
     <section class="wrap block" id="team">
       <p class="kicker" data-ru="Роли и автоматизация">Roles and automation</p>
-      <h2 data-ru="Сколько работы делегировать">Choose how much to delegate</h2>
-      <p class="desc" data-ru="Можно работать с одним агентом или собрать команду под свой проект. Роли, обязанности и порядок передачи задач вы выбираете вместе с агентом. Их можно менять по ходу работы.">Work with one agent or build a team around your project. You and your agent decide who does what and how tasks move between roles. You can revise those choices as the project evolves.</p>
+      <h2 data-ru="Один агент или команда">One agent or a team</h2>
+      <p class="desc" data-ru="Один агент — полноценный сценарий: он ведёт журнал, соблюдает границы и проверяет гипотезы. Команда не обязательна — соберите роли, только если задача этого стоит. Если оркестрация кажется избыточной, начните с одного агента: память и контроль работают одинаково.">One agent is a full scenario: it keeps the journal, respects the boundaries and checks hypotheses. A team is optional — set up roles only if the task warrants it. If the orchestration feels like overkill, start with a single agent: memory and control work the same way.</p>
       <div class="roles">
         <article><svg class="icon" aria-hidden="true"><use href="#i-solo"/></svg><h3 data-ru="Один агент">Solo</h3>
           <p data-ru="Вы ставите задачи напрямую. Агент сверяется с паспортом, ведёт журнал и фиксирует проверенные решения.">Give tasks directly to one agent. It checks project rules, tracks progress and records verified solutions.</p></article>
@@ -766,6 +774,11 @@
             <p id="update-prompt" data-ru="Запусти update-meta-project для этого репозитория. Покажи план обновления и возможные конфликты с локальными настройками. После согласования примени изменения и проверь результат.">Run update-meta-project for this repository. Show the upgrade plan and any conflicts with local settings. Once I approve, apply the changes and verify the result.</p>
           </div>
         </div>
+      </div>
+<div class="delegation">
+        <h3 data-ru="Возьмите Meta-Project за основу">Use Meta-Project as a starting point</h3>
+        <p data-ru="Meta-Project отражает личный опыт автора и продолжает развиваться. Автор не считает свой подход единственно верным. С помощью tune-meta-project вы можете настроить проверки, согласования и передачу задач под особенности своего репозитория.">Meta-Project reflects the author’s experience and continues to evolve. It’s one of many ways to work with agents. Use tune-meta-project to adapt checks, approvals and handoffs to the way you work in each repository.</p>
+        <a class="link" href="#tune"><span data-ru="Как настроить правила под себя">How to tailor the rules</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
       </div>
     </section>
 
