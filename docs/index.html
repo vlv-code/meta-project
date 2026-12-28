@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meta-Project — Project memory for AI coding agents</title>
-  <meta name="description" content="A plugin that keeps decisions, tasks and project rules in Git. Pick up work in a new chat, switch tools or coordinate a team of AI agents.">
+  <meta name="description" content="Resume a task in a new chat. Meta-Project records decisions, test results and next steps in your repository and defines which files agents can edit.">
   <meta name="theme-color" content="#0b0e14">
   <link rel="canonical" href="https://vlv-code.github.io/meta-project/">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://vlv-code.github.io/meta-project/">
   <meta property="og:title" content="Meta-Project — Project memory for AI coding agents">
-  <meta property="og:description" content="Ask your agent to install the plugin, set up project memory and launch a team that fits your workflow.">
+  <meta property="og:description" content="Pick up work in a new chat with the decisions, checks and next steps saved in your repository. Start with one coding agent or set up a team.">
   <meta property="og:site_name" content="Meta-Project">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ru_RU">
@@ -64,7 +64,7 @@
     .brand { gap: 10px; white-space: nowrap; font: 600 17px/1.3 var(--mono); letter-spacing: -.025em }
     .brand .icon { width: 26px; height: 26px }
     .brand-dot-sep { color: var(--dim); padding-inline: 1px }
-    nav { gap: clamp(20px,2.4vw,36px); font-size: 15px; font-weight: 500; color: #bfcbda }
+    nav { gap: clamp(16px,1.6vw,24px); font-size: 15px; font-weight: 500; color: #bfcbda }
     nav a:hover,footer a:hover,.clients a:hover,.copy:hover,.languages button:hover,.chips button:hover,.filters button:hover { color: var(--white) }
     .bar-actions { gap: 23px }
     .languages { gap: 3px; font-size: 12px; color: var(--dim); font-weight: 600 }
@@ -131,6 +131,20 @@
     h2 { font-size: clamp(34px,3.55vw,50px); letter-spacing: -.046em; line-height: 1.13; margin-top: 13px; text-wrap: balance }
     h3 { font-size: 23px; letter-spacing: -.03em; line-height: 1.25 }
     .desc { max-width: 760px; margin-top: 18px; font-size: 18px; color: var(--body); text-wrap: pretty }
+    .workflow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6%; align-items: center; margin-top: 36px }
+    .problems,.example dl { margin: 0 }
+    .problems div { padding-block: 18px; border-top: 1px solid var(--border) }
+    .problems dt { font-weight: 600; font-size: 18px; letter-spacing: -.02em }
+    .workflow-grid dd { color: var(--body); margin: 6px 0 0 }
+    .workflow-grid .example { background: var(--base) }
+    .example .caption { padding-inline: 24px }
+    .example blockquote { margin: 24px; font-size: 20px; font-weight: 600; line-height: 1.4; letter-spacing: -.02em }
+    .example dl { padding: 0 24px 24px }
+    .example dt { font: 14px/1.5 var(--mono); color: var(--dim) }
+    .example dt:last-of-type { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; color: var(--white) }
+    .example dd:last-of-type { color: var(--white) }
+    #maintenance { border-top: 1px solid var(--border) }
+    .release + .link { margin-inline-end: 22px }
     .boundary-grid { margin-block: 42px 44px; display: grid; grid-template-columns: 53% 42%; align-items: center; justify-content: space-between }
     .panel { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; overflow: hidden; min-width: 0 }
     .caption { justify-content: space-between; min-height: 46px; gap: 12px; padding: 6px 18px; font-size: 14px; font-weight: 500; background: var(--surface); color: var(--body); border-bottom: 1px solid var(--border) }
@@ -202,11 +216,13 @@
     footer .brand + a { margin-right: auto }
     footer .brand .icon { width: 26px; height: 26px }
 
+    @media (max-width: 1260px) {
+      .bar { gap: 14px }
+      nav { gap: 14px; font-size: 14px }
+      .bar-actions { gap: 12px }
+    }
     @media (max-width: 1130px) {
       .wrap { width: 91% }
-      .bar { gap: 14px }
-      nav { gap: 17px; font-size: 14px }
-      .bar-actions { gap: 12px }
       .clients { gap: 16px }
       .tested { padding-right: 194px }
       .clients a { gap: 7px }
@@ -215,12 +231,14 @@
       .spec { font-size: 12px }
       .btn { padding-inline: 16px; gap: 9px; font-size: 15px }
     }
-    @media (max-width: 960px) {
+    @media (max-width: 1080px) {
       :root { --top: 66px }
       #menu { display: grid; place-items: center; width: 37px; height: 40px; font-size: 20px }
       nav { display: none; position: absolute; top: 100%; left: 0; width: 100%; background: var(--tint); border-bottom: 1px solid var(--border); padding: 12px 5% 21px }
       nav.open { display: grid; gap: 0 }
       nav a { padding: 12px 0; font-size: 17px }
+    }
+    @media (max-width: 960px) {
       .tested { flex-direction: column; gap: 13px; padding-right: 0; text-align: center }
       .clients { justify-content: center; gap: 18px 32px }
       #other-environments summary { position: static; width: fit-content; margin: 18px auto 0 }
@@ -248,7 +266,11 @@
       .art { max-width: 464px; margin: 2px auto 0 }
       .stack { width: 100%; margin: 0 }
       .layer-label { font-size: 17px }
-      .boundary-grid,.setup,.launch { grid-template-columns: minmax(0,1fr); gap: 16px }
+      .workflow-grid,.boundary-grid,.setup,.launch { grid-template-columns: minmax(0,1fr); gap: 16px }
+      .workflow-grid { margin-top: 24px }
+      .example .caption { padding-inline: 17px }
+      .example blockquote { margin: 17px }
+      .example dl { padding: 0 17px 17px }
       .setup,.launch { padding-block: 25px }
       .desc + .setup,h2 + .setup { margin-top: 24px }
       .block { padding-block: 52px }
@@ -344,9 +366,10 @@
     <div class="wrap bar">
       <a class="brand" href="#top"><svg class="icon" aria-hidden="true"><use href="#i-logo"/></svg><span>meta<span class="brand-dot-sep">&middot;</span>project</span></a>
       <nav id="nav" aria-label="Main" data-label="Навигация">
-        <a href="#quickstart" data-ru="Быстрый старт">Quick start</a>
-        <a href="#team" data-ru="Команда">Teams</a>
+        <a href="#capabilities" data-ru="Память">Memory</a>
         <a href="#zones" data-ru="Границы">Boundaries</a>
+        <a href="#team" data-ru="Команда">Teams</a>
+        <a href="#quickstart" data-ru="Быстрый старт">Quick start</a>
         <a href="#maintenance" data-ru="Обновление">Updates</a>
         <a href="#skills" data-ru="Скиллы">Skills</a>
         <a href="#docs" data-ru="Документация">Docs</a>
@@ -366,12 +389,12 @@
     <section class="hero">
       <div class="wrap hero-inner">
         <div class="intro">
-          <p class="hero-eyebrow" data-key="eyebrow">v1.0.4 · 12 skills</p>
+          <p class="hero-eyebrow" data-key="eyebrow">v1.0.4 · Pre-release · 12 skills</p>
           <h1><span data-ru="Память проекта">Project memory</span><br><span class="secondary" data-ru="для ИИ-агентов">for AI agents</span></h1>
-          <p class="lead" data-ru="Meta-Project — плагин для работы с кодом. Агенты сохраняют задачи, решения и правила в Git. Можно сменить чат или среду и продолжить с того же места.">Meta-Project is a plugin for coding agents. It keeps tasks, decisions and project rules in Git so you can switch tools or start a new chat without losing your place.</p>
+          <p class="lead" data-ru="Продолжайте работу в новом чате или с другой моделью. Плагин Meta-Project хранит задачи, решения и результаты проверок в репозитории. Вы задаёте границы правок и проверяете изменения в Git.">Pick up work in a new chat or with a different model. The Meta-Project plugin keeps tasks, decisions and test results in your repository. You set editing rules and review changes in Git.</p>
           <div class="actions">
             <a class="btn primary" href="#quickstart"><span data-ru="Начать работу">Get started</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-            <a class="btn" href="#capabilities"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-ru="Как работает">How it works</span></a>
+            <a class="btn" href="#workflow"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-ru="Как работает">How it works</span></a>
           </div>
           <p class="spec" data-ru="Python 3.10+  ·  Без внешних зависимостей  ·  MIT">Python 3.10+  ·  Zero dependencies  ·  MIT</p>
         </div>
@@ -475,6 +498,150 @@
         </div>
       </div>
     </section>
+
+    <div class="band">
+      <section class="wrap block" id="workflow">
+        <p class="kicker" data-ru="Как это работает">How it works</p>
+        <h2 data-ru="Что даёт память проекта">What project memory changes</h2>
+        <p class="desc" data-ru="В AGENTS.md хранятся постоянные правила и ссылки на файлы проекта. Агент отмечает ход работы в tasks.md и записывает проверенные решения в observations.md. Эти записи доступны и в новом чате.">AGENTS.md holds standing rules and links to project files. The agent tracks progress in tasks.md and records verified solutions in observations.md. A new chat can read both files.</p>
+        <div class="workflow-grid">
+          <dl class="problems">
+            <div>
+              <dt data-ru="Весь проект не помещается в контекст">The project outgrows the context window</dt>
+              <dd data-ru="Для проверки правки агент может прочитать только правила и описание затронутого модуля.">To review a change, the agent can load just the relevant rules and the affected module’s design.</dd>
+            </div>
+            <div>
+              <dt data-ru="Знакомая ошибка возвращается">A familiar bug returns</dt>
+              <dd data-ru="По журналу агент находит прошлое решение и проверяет, подходит ли оно в этот раз.">The agent looks up the previous fix and checks whether it still applies.</dd>
+            </div>
+            <div>
+              <dt data-ru="Исправления не помогают">Repeated fixes keep failing</dt>
+              <dd data-ru="Агент останавливается и сверяется с задачей. С помощью triage-incident он проверяет свою гипотезу и сохраняет результаты до следующей правки.">The agent pauses and checks the original task. It uses triage-incident to test its hypothesis and record evidence before the next edit.</dd>
+            </div>
+            <div>
+              <dt data-ru="Нужна правка в критичном файле">A sensitive file needs an edit</dt>
+              <dd data-ru="Для отдельных файлов можно потребовать проверку или ваше согласие. Перед правкой агент сверяется с этими правилами.">You can require tests or approval for specific files. The agent checks those rules before editing.</dd>
+            </div>
+          </dl>
+          <div class="panel example">
+            <p class="caption" data-ru="Пример · Новый чат">Example · New chat</p>
+            <blockquote data-ru="«Продолжи разбор дублей в заказах»">“Pick up the investigation into duplicate orders.”</blockquote>
+            <dl>
+              <dt data-ru="Без записей о задаче">Without a task record</dt>
+              <dd data-ru="Как воспроизвести ошибку? Что вы уже проверили в прошлом чате?">How can I reproduce the bug? What did you already check in the last chat?</dd>
+              <dt data-ru="С Meta-Project">With Meta-Project</dt>
+              <dd data-ru="По записи в tasks.md первый импорт CSV создал 20 заказов, повторный — ещё 20. Пока неизвестно, проверяет ли импортёр номер заказа. Прослежу, как этот номер попадает из файла в базу.">The test in tasks.md shows 20 orders after the first CSV import and 40 after importing the same file again. We still don’t know whether the importer checks the order number. I’ll trace it from the file to the database.</dd>
+            </dl>
+          </div>
+        </div>
+        <div class="delegation">
+          <h3 data-ru="Возьмите Meta-Project за основу">Use Meta-Project as a starting point</h3>
+          <p data-ru="Meta-Project отражает личный опыт автора и продолжает развиваться. Автор не считает свой подход единственно верным. С помощью tune-meta-project вы можете настроить проверки, согласования и передачу задач под особенности своего репозитория.">Meta-Project reflects the author’s experience and continues to evolve. It’s one of many ways to work with agents. Use tune-meta-project to adapt checks, approvals and handoffs to the way you work in each repository.</p>
+          <a class="link" href="#tune"><span data-ru="Как настроить правила под себя">How to tailor the rules</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="wrap block" id="capabilities">
+        <p class="kicker" data-ru="Память проекта">Project memory</p>
+        <h2 data-ru="Что остаётся после чата">What stays after the chat ends</h2>
+        <p class="desc" data-ru="В новом чате или после сжатия контекста запустите ground-meta-project. Агент сверит ваш запрос с записями, отделит факты от гипотез и предложит следующий шаг. Если данных не хватит, он укажет, что нужно уточнить.">Run ground-meta-project in a new chat or after context compaction. The agent checks your request against the records, separates facts from hypotheses and suggests the next step. It flags any gaps you need to resolve.</p>
+        <div class="setup" id="resume-manual">
+          <div>
+            <h3 data-ru="Открыть чат вручную">Open a chat yourself</h3>
+            <p class="help" data-ru="Если работаете с одним агентом без ролей, сразу отправьте этот запрос. Если вы настроили роли через manage-meta-project, сначала отправьте стартовый промпт роли.">If you work without roles, send this request directly. If you set up roles with manage-meta-project, send the role prompt first.</p>
+          </div>
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="В новый чат агента">In the new agent chat</span><button class="copy" data-copy="resume-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="resume-prompt" data-ru="Если в проекте есть роли, а твоя роль не указана, сначала уточни её у меня. Восстанови контекст через ground-meta-project. Где мы остановились, что уже проверили и что нужно сделать дальше?">If this project uses roles and yours is unclear, ask me to confirm your role before proceeding. Use ground-meta-project to recover context. Where did we leave off, what have we verified and what should we do next?</p>
+          </div>
+        </div>
+        <div class="setup" id="resume-dispatcher">
+          <div>
+            <h3 data-ru="Попросить диспетчера">Ask the dispatcher</h3>
+            <p class="help" data-ru="Если вы включили автоматизацию чатов в Antigravity или ZCode, укажите, какой роли нужен новый чат. Существующие чаты других ролей можно оставить открытыми.">If you enabled chat automation in Antigravity or ZCode, name the role that needs a fresh chat. The other roles can keep their existing chats.</p>
+          </div>
+          <div class="snippet panel">
+            <div class="caption"><span data-ru="В чат диспетчера">In the dispatcher’s chat</span><button class="copy" data-copy="dispatcher-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
+            <p id="dispatcher-prompt" data-ru="Пересоздай чат только для роли [название роли]. Отправь агенту сохранённый промпт роли и попроси восстановить контекст через ground-meta-project. Сообщи, когда агент будет готов.">Recreate the chat for [role name] only. Send the agent its saved role prompt and ask it to restore context with ground-meta-project. Let me know when the agent is ready.</p>
+          </div>
+        </div>
+        <details>
+          <summary><span data-ru="Какие файлы читает агент?">Which files does the agent read?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="Агент начинает с AGENTS.md в корне проекта. Из .agents/project_knowledge/ он выбирает нужные разделы. По сохранённым отпечаткам файлов можно пропустить повторное чтение тех, что не менялись.">The agent starts with AGENTS.md at the repository root and selects relevant sections from .agents/project_knowledge/. Saved file fingerprints let it skip unchanged files on subsequent reads.</p>
+          <ul class="files">
+            <li><code>tasks.md</code><span data-ru="Что уже сделано, кто ведёт задачу и какой шаг следующий.">Work in progress, owners and next steps.</span></li>
+            <li><code>architecture.md</code><span data-ru="Где искать нужный компонент и от чего он зависит.">Where to find a component and what it depends on.</span></li>
+            <li><code>boundaries.md</code><span data-ru="Какие изменения агент может сделать сам и где нужно согласование.">Which paths the agent can edit and which require approval.</span></li>
+            <li><code>observations.md</code><span data-ru="Какие решения уже проверили и как повторить проверку.">Verified solutions and how to reproduce the checks.</span></li>
+            <li><code>weak_spots.md</code><span data-ru="Известные ограничения, риски и технический долг.">Known limitations, risks and technical debt.</span></li>
+          </ul>
+        </details>
+        <details>
+          <summary><span data-ru="Что попадёт в Git?">What goes into Git?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="В общем режиме команда хранит паспорт и выбранные файлы знаний в Git. В гибридном режиме паспорт попадает в Git, а заметки агентов и отчёты остаются локальными. Перед коммитом проверьте diff на личные данные, секреты и локальные файлы передачи задач.">In shared mode the team versions the project passport and selected knowledge files in Git. Hybrid mode keeps the passport in Git and agent notes and reports local. Check the diff for private data, credentials and local handoff files before committing.</p>
+          <p data-ru="Экспериментальный Invisible Overlay добавляет AGENTS.md и .agents/ в .git/info/exclude. Уже отслеживаемые файлы останутся в Git. Изменения .gitignore и каталога scripts/ будут видны.">Experimental Invisible Overlay adds AGENTS.md and .agents/ to .git/info/exclude. Already tracked files remain tracked. Changes to .gitignore and scripts/ stay visible.</p>
+        </details>
+      </section>
+    </div>
+
+    <div class="band">
+      <section id="zones" class="wrap block">
+        <p class="kicker" data-ru="Границы и приватность">Boundaries and privacy</p>
+        <h2 data-ru="Что агент может изменить">What an agent can edit</h2>
+        <p class="desc" data-ru="В boundaries.md вы задаёте правила для путей. Подключённые хуки могут запросить разрешение или заблокировать правку. Проверку всего набора изменений можно добавить в Git перед коммитом и в CI.">Set path rules in boundaries.md. When enabled, hooks can request approval or block an edit. You can also check the full diff against those rules before a commit and in CI.</p>
+        <p class="help" data-ru="Попробуйте на правилах самого Meta-Project. Пример работает в браузере и не читает ваши файлы.">Try Meta-Project’s own rules below. The demo runs in your browser and never reads your files.</p>
+        <div class="boundary-grid">
+          <div class="panel checker">
+            <label for="pathInput" data-ru="Путь от корня репозитория">Repository-relative path</label>
+            <input id="pathInput" type="text" autocapitalize="off" value="AGENTS.md" maxlength="400" autocomplete="off" spellcheck="false">
+            <div class="chips" id="presets"></div>
+            <div class="result" aria-live="polite">
+              <strong id="zone-result"></strong><span id="explanation"></span>
+            </div>
+          </div>
+          <div class="legend">
+            <p><b class="green">Green</b><span data-ru="Можно менять самостоятельно">Autonomous edits allowed</span></p>
+            <p><b class="yellow">Yellow</b><span data-ru="Нужна проверка результата">Verification required</span></p>
+            <p><b class="red">Red</b><span data-ru="Требуется разрешение по правилам проекта">Project approval policy applies</span></p>
+            <p><b class="deny">Default deny</b><span data-ru="Путь без правила попадает в красную зону. Уточните границы.">Unmapped paths follow Red Zone policy. Clarify the rule first.</span></p>
+          </div>
+        </div>
+        <details id="hooks">
+          <summary><span data-ru="Как подключить хуки для своей среды?">How do I enable hooks for my environment?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="Попросите агента проверить, какие события поддерживает ваша среда и какие хуки уже подключены. Согласуйте с ним проверки перед правками или коммитом. При необходимости подтвердите разрешения в клиенте.">Ask your agent which events your environment supports and which hooks are active. Agree on the checks you want before edits or commits. Approve permissions in the client if needed.</p>
+          <a class="link" href="https://github.com/vlv-code/meta-project/blob/main/hooks/README.md"><span data-ru="Совместимость и ограничения">Compatibility and limitations</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </details>
+        <details>
+          <summary><span data-ru="Как проверить данные перед коммитом?">How do I review data before committing?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p data-ru="Попросите агента проверить подготовленные изменения на секреты и личные данные. Вместе просмотрите предупреждения и сам diff. Такая проверка охватывает подготовленные файлы. Историю Git проверяют отдельно.">Ask your agent to check staged changes for secrets and personal information. Review the warnings and the diff together. This check covers the staged files. Git history requires a separate review.</p>
+        </details>
+      </section>
+    </div>
+
+    <section class="wrap block" id="team">
+      <p class="kicker" data-ru="Роли и автоматизация">Roles and automation</p>
+      <h2 data-ru="Сколько работы делегировать">Choose how much to delegate</h2>
+      <p class="desc" data-ru="Можно работать с одним агентом или собрать команду под свой проект. Роли, обязанности и порядок передачи задач вы выбираете вместе с агентом. Их можно менять по ходу работы.">Work with one agent or build a team around your project. You and your agent decide who does what and how tasks move between roles. You can revise those choices as the project evolves.</p>
+      <div class="roles">
+        <article><svg class="icon" aria-hidden="true"><use href="#i-solo"/></svg><h3 data-ru="Один агент">Solo</h3>
+          <p data-ru="Вы ставите задачи напрямую. Агент сверяется с паспортом, ведёт журнал и фиксирует проверенные решения.">Give tasks directly to one agent. It checks project rules, tracks progress and records verified solutions.</p></article>
+        <article><svg class="icon" aria-hidden="true"><use href="#i-duo"/></svg><h3 data-ru="Два агента">Duo</h3>
+          <p data-ru="Разработчик вносит изменения. Второй агент сверяет результат с задачей, проверяет границы и запускает тесты.">One agent implements the change. A second checks the result against the request, reviews boundaries and runs tests.</p></article>
+        <article><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg><h3 data-ru="Команда">Team</h3>
+          <p data-ru="Диспетчер распределяет работу между разработчиком, проверяющим и ответственным за релиз. У каждой роли свой чат и набор полномочий.">A dispatcher routes work to a developer, a reviewer and a release steward. Each role has its own chat and responsibilities.</p></article>
+      </div>
+      <div class="delegation">
+        <h3 data-ru="Как работает диспетчер">How the dispatcher works</h3>
+        <p data-ru="В Antigravity и ZCode диспетчер может принять задачу, поручить её разработчику и передать результат на проверку. Если проверяющий нашёл ошибку, разработчик получает замечания и дорабатывает решение.">In Antigravity and ZCode, the dispatcher can take your request, assign it to a developer and send the result for review. If the reviewer finds an issue, the developer gets the feedback and revises the change.</p>
+        <p data-ru="В режиме route каждая передача задачи идёт через диспетчера. В режиме chain участники передают работу друг другу напрямую, а диспетчер принимает задачу и проверяет итог.">In route mode, each handoff goes through the dispatcher. In chain mode, teammates hand work directly to one another and the dispatcher handles intake and final review.</p>
+        <p data-ru="В полуавтоматическом режиме вы утверждаете план на группу задач. В автономном диспетчер распределяет работу сам. Правила согласования правок действуют в обоих режимах.">In controlled mode, you approve a plan for each batch of tasks. In autonomous mode, the dispatcher assigns work on its own. Both modes respect the project’s approval rules.</p>
+        <a class="link" id="team-start" href="#manage"><span data-ru="Настроить команду">Set up your team</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="link" href="https://github.com/vlv-code/meta-project/tree/main/skills/relay-handoff"><span data-ru="Как устроен relay-handoff">Explore relay-handoff</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+      </div>
+    </section>
+
     <section class="partners" id="compatibility" aria-labelledby="compat-title">
       <div class="wrap">
         <div class="tested">
@@ -489,7 +656,7 @@
         </div>
         <details id="other-environments">
           <summary><span data-ru="Другие среды">Other environments</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-          <p data-ru="В репозитории есть настройки хуков для 7 харнесов. Полный цикл работы команды через диспетчера проверен только в Antigravity и ZCode.">The repository includes hook configurations for 7 harnesses. The author has verified the full dispatcher workflow only in Antigravity and ZCode.</p>
+          <p data-ru="В репозитории есть настройки хуков для 7 харнесов. Полный цикл работы команды через диспетчера автор проверил только в Antigravity и ZCode.">The repository includes hook configurations for 7 harnesses. The author has verified the full dispatcher workflow only in Antigravity and ZCode.</p>
           <div data-status="untested">
             <span class="clients">
               <a data-env="claude-code" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-claude"/></svg>Claude Code</a>
@@ -512,8 +679,8 @@
 
     <section class="wrap block" id="quickstart">
       <p class="kicker" data-ru="Быстрый старт">Quick start</p>
-      <h2 data-ru="От плагина до команды за три шага">From plugin to team in three steps</h2>
-      <p class="desc" data-ru="Всё можно сделать в чате. Вы согласуете настройки, агент установит плагин и подготовит репозиторий к работе.">You can do this in chat. You choose the settings and your agent installs the plugin and sets up the repository.</p>
+      <h2 data-ru="Два шага для старта">Get started in two steps</h2>
+      <p class="desc" data-ru="Установите плагин и настройте репозиторий. После второго шага уже можно ставить задачи одному агенту. Если вам нужна отдельная проверка или несколько ролей, переходите к третьему шагу.">Install the plugin and set up your repository. After step two you can start working with one agent. Continue to step three if you want a separate reviewer or more roles.</p>
       <div class="setup" id="install">
         <div>
           <div class="step-title"><span>01</span><h3 data-ru="Установите плагин">Install the plugin</h3></div>
@@ -530,18 +697,18 @@
       <div class="setup" id="first-task">
         <div>
           <div class="step-title"><span>02</span><h3 data-ru="Настройте репозиторий">Set up the repository</h3></div>
-          <p class="help" data-ru="Откройте новый или существующий проект. Если вы уже в нём, продолжайте в том же чате. Агент изучит код, задаст вопросы и настроит память проекта.">Open a new or existing project. If you’re already there, stay in the same chat. Your agent inspects the code, asks a few questions and sets up project memory.</p>
+          <p class="help" data-ru="Откройте проект. Агент сначала изучит код и действующие инструкции, ничего не меняя. Обсудите, какие файлы можно править и что хранить в Git.">Open your project. The agent starts with a read-only review of the code and existing instructions. Decide which files it can edit and which records to keep in Git.</p>
         </div>
         <div class="setup-detail">
           <div class="snippet panel">
             <div class="caption"><span data-ru="В чате проекта">In the project chat</span><button class="copy" data-copy="init-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
-            <p id="init-prompt" data-ru="Запусти init-meta-project. Изучи репозиторий. Согласуй со мной структуру проекта и правила правок. Настрой Meta-Project и проверь, что всё готово.">Run init-meta-project. Inspect this repository and agree on the project structure and editing rules with me. Set up Meta-Project and verify the result.</p>
+            <p id="init-prompt" data-ru="Запусти init-meta-project. Изучи репозиторий и сохрани действующие инструкции. До записи покажи, какие файлы изменятся. Согласуй со мной правила правок и хранения данных. Затем настрой проект и проверь результат.">Run init-meta-project. Inspect this repository and preserve existing instructions. Before writing, list the files that will change and agree on editing and storage rules with me. Then set up the project and verify the result.</p>
           </div>
         </div>
       </div>
       <div class="setup" id="manage">
         <div>
-          <div class="step-title"><span>03</span><h3 data-ru="Разверните команду">Set up your team</h3></div>
+          <div class="step-title"><span>03</span><h3 data-ru="Настройте команду (по желанию)">Set up a team (optional)</h3></div>
           <p class="help" data-ru="После успешной инициализации обратитесь к тому же агенту. Вместе выберите роли, распределите обязанности и решите, какие действия требуют вашего согласия.">After setup succeeds, ask the same agent to help you choose roles, assign responsibilities and decide what needs your approval.</p>
         </div>
         <div class="setup-detail">
@@ -560,7 +727,7 @@
       </div>
       <details id="connect">
         <summary><span data-ru="Как подключить вторую среду?">How do I connect another environment?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-        <p data-ru="Установите плагин во второй среде и откройте тот же репозиторий. Попросите агента через manage-meta-project подключить существующие роли к этой среде, сохранив их профили и настройки первой среды.">Install the plugin in the second environment and open the same repository. Ask the agent to use manage-meta-project to connect the existing roles while preserving their profiles and your first environment’s settings.</p>
+        <p data-ru="Установите плагин во второй среде и откройте тот же репозиторий. Запустите init-meta-project, чтобы зарегистрировать новую среду и сохранить настройки первой. После успешной проверки подключите существующие роли через manage-meta-project, если они нужны.">Install the plugin in the second environment and open the same repository. Run init-meta-project to register this environment and preserve the original setup. Once that check succeeds, use manage-meta-project if you want to connect existing roles.</p>
       </details>
       <details id="adapt">
         <summary><span data-ru="Если установка пошла не по плану">If setup doesn’t go as planned</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
@@ -569,116 +736,18 @@
       </details>
     </section>
 
-    <div class="band">
-      <section class="wrap block" id="capabilities">
-        <p class="kicker" data-ru="Память проекта">Project memory</p>
-        <h2 data-ru="Что остаётся после чата">What stays after the chat ends</h2>
-        <p class="desc" data-ru="В репозитории остаются правила работы, принятые решения, задачи и результаты проверок. По этим записям агент восстанавливает контекст в новом чате.">Project rules, decisions, tasks and test results stay in the repository. The agent uses these records to pick up where you left off in a new chat.</p>
-        <div class="setup" id="resume-manual">
-          <div>
-            <h3 data-ru="Открыть чат вручную">Open a chat yourself</h3>
-            <p class="help" data-ru="Если вы настроили команду через manage-meta-project, укажите в новом чате роль агента. Лучше первым сообщением отправить стартовый промпт роли, а затем запрос на восстановление контекста. Если ролей нет, начните сразу с запроса.">If you set up a team with manage-meta-project, specify the agent’s role in the new chat. Ideally, send the role prompt first, then ask the agent to recover context. If you work without roles, go straight to the request.</p>
-          </div>
-          <div class="snippet panel">
-            <div class="caption"><span data-ru="В новый чат агента">In the new agent chat</span><button class="copy" data-copy="resume-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
-            <p id="resume-prompt" data-ru="Если в проекте есть роли, а твоя роль не указана, сначала уточни её у меня. Восстанови контекст через ground-meta-project. Где мы остановились, что уже проверили и что нужно сделать дальше?">If this project uses roles and yours is unclear, ask me to confirm your role before proceeding. Use ground-meta-project to recover context. Where did we leave off, what have we verified and what should we do next?</p>
-          </div>
-        </div>
-        <div class="setup" id="resume-dispatcher">
-          <div>
-            <h3 data-ru="Попросить диспетчера">Ask the dispatcher</h3>
-            <p class="help" data-ru="Если в Antigravity или ZCode включён автоматический режим, подставьте в запрос название роли. Диспетчер пересоздаст чат для этой роли и сам отправит агенту сохранённый промпт.">If chat automation is enabled in Antigravity or ZCode, fill in the role name in the request. It will recreate that role’s chat and send the saved role prompt to the agent.</p>
-          </div>
-          <div class="snippet panel">
-            <div class="caption"><span data-ru="В чат диспетчера">In the dispatcher’s chat</span><button class="copy" data-copy="dispatcher-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
-            <p id="dispatcher-prompt" data-ru="Пересоздай чат только для роли [название роли]. Отправь агенту сохранённый промпт роли и попроси восстановить контекст через ground-meta-project. Сообщи, когда агент будет готов.">Recreate the chat for [role name] only. Send the agent its saved role prompt and ask it to restore context with ground-meta-project. Let me know when the agent is ready.</p>
-          </div>
-        </div>
-        <details>
-          <summary><span data-ru="Где агент хранит память проекта?">Where does the agent keep project memory?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-          <p data-ru="AGENTS.md в корне репозитория служит паспортом проекта. Из .agents/project_knowledge/ агент читает только нужные для задачи файлы. Их можно открыть в редакторе и проверить через git diff.">AGENTS.md at the repository root is the entry point. The agent reads the files it needs from .agents/project_knowledge/. You can open them in your editor and review changes with git diff.</p>
-          <ul class="files">
-            <li><code>tasks.md</code><span data-ru="Что уже сделано, кто ведёт задачу и какой шаг следующий.">Work in progress, owners and next steps.</span></li>
-            <li><code>architecture.md</code><span data-ru="Где искать нужный компонент и от чего он зависит.">Where to find a component and what it depends on.</span></li>
-            <li><code>boundaries.md</code><span data-ru="Какие изменения агент может сделать сам и где нужно согласование.">Which paths the agent can edit and which require approval.</span></li>
-            <li><code>observations.md</code><span data-ru="Какие решения уже проверили и как повторить проверку.">Verified solutions and how to reproduce the checks.</span></li>
-            <li><code>weak_spots.md</code><span data-ru="Известные ограничения, риски и технический долг.">Known limitations, risks and technical debt.</span></li>
-          </ul>
-        </details>
-        <details>
-          <summary><span data-ru="Что попадёт в Git?">What goes into Git?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-          <p data-ru="В общем режиме команда хранит паспорт и выбранные файлы знаний в Git. Проверяйте изменения перед коммитом. Личные данные, секреты и локальные файлы передачи задач должны оставаться вне истории.">In shared mode the team versions the project passport and selected knowledge files in Git. Review the diff before committing. Keep private data, credentials and local handoff files out of history.</p>
-          <p data-ru="Экспериментальный Invisible Overlay добавляет AGENTS.md и .agents/ в .git/info/exclude. Уже отслеживаемые файлы останутся в Git. Изменения .gitignore и каталога scripts/ будут видны.">Experimental Invisible Overlay adds AGENTS.md and .agents/ to .git/info/exclude. Already tracked files remain tracked. Changes to .gitignore and scripts/ stay visible.</p>
-        </details>
-      </section>
-    </div>
-
-    <section class="wrap block" id="team">
-      <p class="kicker" data-ru="Роли и автоматизация">Roles and automation</p>
-      <h2 data-ru="Сколько работы делегировать">Choose how much to delegate</h2>
-      <p class="desc" data-ru="Можно работать с одним агентом или собрать команду под свой проект. Роли, обязанности и порядок передачи задач вы выбираете вместе с агентом. Их можно менять по ходу работы.">Work with one agent or build a team around your project. You and your agent decide who does what and how tasks move between roles. You can revise those choices as the project evolves.</p>
-      <div class="roles">
-        <article><svg class="icon" aria-hidden="true"><use href="#i-solo"/></svg><h3 data-ru="Один агент">Solo</h3>
-          <p data-ru="Вы ставите задачи напрямую. Агент сверяется с паспортом, ведёт журнал и фиксирует проверенные решения.">Give tasks directly to one agent. It checks project rules, tracks progress and records verified solutions.</p></article>
-        <article><svg class="icon" aria-hidden="true"><use href="#i-duo"/></svg><h3 data-ru="Два агента">Duo</h3>
-          <p data-ru="Разработчик вносит изменения. Второй агент сверяет результат с задачей, проверяет границы и запускает тесты.">One agent implements the change. A second checks the result against the request, reviews boundaries and runs tests.</p></article>
-        <article><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg><h3 data-ru="Команда">Team</h3>
-          <p data-ru="Диспетчер распределяет работу между разработчиком, проверяющим и ответственным за релиз. У каждой роли свой чат и набор полномочий.">A dispatcher routes work to a developer, a reviewer and a release steward. Each role has its own chat and responsibilities.</p></article>
-      </div>
-      <div class="delegation">
-        <h3 data-ru="Как работает диспетчер">How the dispatcher works</h3>
-        <p data-ru="В Antigravity и ZCode вы можете поставить задачу один раз. Диспетчер передаёт её разработчику, отправляет результат на проверку и возвращает замечания на доработку. Цикл продолжается, пока команда не выполнит критерии приёмки или не понадобится ваше решение.">In Antigravity and ZCode, you can give the dispatcher a task once. It sends the work to a developer, routes the result to a reviewer and returns any issues to the developer. The cycle continues until the team meets the acceptance criteria or needs your input.</p>
-        <p data-ru="В полуавтоматическом режиме вы утверждаете план на группу задач. В автономном диспетчер распределяет работу сам. Правила согласования правок действуют в обоих режимах.">In controlled mode, you approve a plan for each batch of tasks. In autonomous mode, the dispatcher assigns work on its own. Both modes respect the project’s approval rules.</p>
-        <a class="link" id="team-start" href="#manage"><span data-ru="Настроить команду">Set up your team</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-        <a class="link" href="https://github.com/vlv-code/meta-project/tree/main/skills/relay-handoff"><span data-ru="Как устроен relay-handoff">Explore relay-handoff</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
-      </div>
-    </section>
-
-    <div class="band">
-      <section id="zones" class="wrap block">
-        <p class="kicker" data-ru="Границы и приватность">Boundaries and privacy</p>
-        <h2 data-ru="Что агент может изменить">What an agent can edit</h2>
-        <p class="desc" data-ru="Правила задаёт ваш boundaries.md. Проверьте путь на примере репозитория Meta-Project. Эта демонстрация работает в браузере и не читает ваши файлы.">Your boundaries.md defines the rules. Try a path against Meta-Project’s own repository policy. This demo runs in the browser and never reads your files.</p>
-        <div class="boundary-grid">
-          <div class="panel checker">
-            <label for="pathInput" data-ru="Путь от корня репозитория">Repository-relative path</label>
-            <input id="pathInput" type="text" autocapitalize="off" value="AGENTS.md" maxlength="400" autocomplete="off" spellcheck="false">
-            <div class="chips" id="presets"></div>
-            <div class="result" aria-live="polite">
-              <strong id="zone-result"></strong><span id="explanation"></span>
-            </div>
-          </div>
-          <div class="legend">
-            <p><b class="green">Green</b><span data-ru="Можно менять самостоятельно">Autonomous edits allowed</span></p>
-            <p><b class="yellow">Yellow</b><span data-ru="Нужна проверка результата">Verification required</span></p>
-            <p><b class="red">Red</b><span data-ru="Требуется разрешение по правилам проекта">Project approval policy applies</span></p>
-            <p><b class="deny">Default deny</b><span data-ru="Для пути нет правила. Изменения остановятся до уточнения границ.">No rule matches. Resolve the policy before editing.</span></p>
-          </div>
-        </div>
-        <details id="hooks">
-          <summary><span data-ru="Как подключить хуки для своей среды?">How do I enable hooks for my environment?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-          <p data-ru="Попросите агента проверить, какие события поддерживает ваша среда и какие хуки уже подключены. Согласуйте с ним проверки перед правками или коммитом. При необходимости подтвердите разрешения в клиенте.">Ask your agent which events your environment supports and which hooks are active. Agree on the checks you want before edits or commits. Approve permissions in the client if needed.</p>
-          <a class="link" href="https://github.com/vlv-code/meta-project/blob/main/hooks/README.md"><span data-ru="Совместимость и ограничения">Compatibility and limitations</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
-        </details>
-        <details>
-          <summary><span data-ru="Как проверить данные перед коммитом?">How do I review data before committing?</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-          <p data-ru="Попросите агента проверить подготовленные изменения на секреты и личные данные. Вместе просмотрите предупреждения и сам diff. Такая проверка охватывает подготовленные файлы. Историю Git проверяют отдельно.">Ask your agent to check staged changes for secrets and personal information. Review the warnings and the diff together. This check covers the staged files. Git history requires a separate review.</p>
-        </details>
-      </section>
-    </div>
-
     <section class="wrap block" id="maintenance">
       <p class="kicker" data-ru="Сопровождение">Maintenance</p>
       <h2 data-ru="Как менять настройки и обновляться">Adjust your setup and stay current</h2>
       <div class="setup" id="tune">
         <div>
           <div class="step-title"><h3 data-ru="Подстройте правила под себя">Fine-tune the rules</h3></div>
-          <p class="help" data-ru="Если агент часто переспрашивает или пропускает важную проверку, расскажите ему об этом. Через tune-meta-project он предложит точечные правки. Состав команды можно пересмотреть через manage-meta-project.">If an agent asks the same questions or misses an important check, describe the problem. Use tune-meta-project to adjust the rules and manage-meta-project to revise roles.</p>
+          <p class="help" data-ru="Например, после правок импортёра агент регулярно забывает проверить повторную загрузку CSV. С помощью tune-meta-project он изучит историю задач, предложит, когда запускать этот тест, и объяснит, как проверить результат. Вы решаете, какие изменения принять.">Suppose the agent often forgets to test a second CSV import after editing the importer. With tune-meta-project, it can review past tasks, suggest when to run that test and explain how to verify the change. You decide which changes to accept.</p>
         </div>
         <div class="setup-detail">
           <div class="snippet panel">
             <div class="caption"><span data-ru="В чате проекта">In the project chat</span><button class="copy" data-copy="tune-prompt"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-ru="Копировать">Copy</span></button></div>
-            <p id="tune-prompt" data-ru="Запусти tune-meta-project. Выясни, что мешает нам в работе, и предложи изменения правил под этот проект. Согласуй их со мной перед применением.">Run tune-meta-project. Identify recurring friction in this project and suggest changes to the rules. Check with me before applying them.</p>
+            <p id="tune-prompt" data-ru="Запусти tune-meta-project. Изучи недавние задачи и наблюдения в этом репозитории. Предложи, какие правила стоит изменить и почему. Для каждого предложения приведи пример и способ проверить результат. Согласуй изменения со мной перед применением.">Run tune-meta-project. Review recent tasks and observations in this repository. Suggest which rules to change and explain why. Give an example and a way to verify each proposed change. Ask for my approval before applying changes.</p>
           </div>
         </div>
       </div>
@@ -720,7 +789,7 @@
           <code>scan-meta-project</code><span data-ru="Проверить комплектность файлов и найти пробелы в правилах.">Check the setup for missing files and incomplete rules.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
         </a>
         <a class="skill-row" data-kind="memory" href="https://github.com/vlv-code/meta-project/blob/main/skills/ground-meta-project/SKILL.md">
-          <code>ground-meta-project</code><span data-ru="Восстановить цель, роль и следующий шаг после перерыва.">Recover the goal, role and next step after a break.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+          <code>ground-meta-project</code><span data-ru="Восстановить контекст или выяснить, где агент отклонился от задачи.">Recover context or diagnose where the agent went off track.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
         </a>
         <a class="skill-row" data-kind="memory" href="https://github.com/vlv-code/meta-project/blob/main/skills/record-observation/SKILL.md">
           <code>record-observation</code><span data-ru="Сохранить проблему и проверенное решение.">Record a problem and the solution that worked.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
@@ -729,7 +798,7 @@
           <code>sync-architecture</code><span data-ru="Сверить карту архитектуры с текущим кодом.">Bring the project map up to date with the code.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
         </a>
         <a class="skill-row" data-kind="memory" href="https://github.com/vlv-code/meta-project/blob/main/skills/triage-incident/SKILL.md">
-          <code>triage-incident</code><span data-ru="Проверить гипотезу и зафиксировать причину сбоя.">Test a hypothesis before recording a root cause.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+          <code>triage-incident</code><span data-ru="Проверить гипотезу и собрать доказательства до исправления.">Test a hypothesis and record evidence before starting a fix.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
         </a>
         <a class="skill-row" data-kind="team" href="https://github.com/vlv-code/meta-project/blob/main/skills/manage-meta-project/SKILL.md">
           <code>manage-meta-project</code><span data-ru="Подобрать роли и согласовать уровень делегирования.">Choose roles and set the level of delegation.</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
@@ -761,7 +830,7 @@
         <div class="links">
           <a href="https://github.com/vlv-code/meta-project/blob/main/README.md" data-href="https://github.com/vlv-code/meta-project/blob/main/README.ru.md"><span data-ru="Руководство">Read the guide</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
           <a href="https://github.com/vlv-code/meta-project/blob/main/AGENTS.md"><span data-ru="Паспорт проекта">Project passport</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
-          <a href="https://github.com/vlv-code/meta-project/blob/main/docs/release_notes_v1.0.0.md"><span data-ru="Обзор релиза">Release notes</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a href="https://github.com/vlv-code/meta-project/releases"><span data-ru="Все выпуски на GitHub">All GitHub releases</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
           <a href="https://github.com/vlv-code/meta-project/blob/main/hooks/README.md"><span data-ru="Настройка хуков">Hook setup</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
           <a href="https://github.com/vlv-code/meta-project/blob/main/docs/primitives.md"><span data-ru="Базовые понятия">Core concepts</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
           <a href="https://github.com/vlv-code/meta-project/blob/main/docs/framework_philosophy_and_vision.md"><span data-ru="Философия проекта">Design philosophy</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
@@ -770,13 +839,14 @@
           <a href="https://github.com/vlv-code/meta-project/blob/main/CONTRIBUTING.md" data-href="https://github.com/vlv-code/meta-project/blob/main/CONTRIBUTING.ru.md"><span data-ru="Как помочь проекту">Contributing</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
         </div>
         <details>
-          <summary><span data-ru="Что вошло в стабильный релиз 1.0.0">What shipped in the 1.0.0 release</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <summary><span data-ru="Архив выпуска 1.0.0">Version 1.0.0 archive</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
           <ul class="release">
             <li data-i18n-html="hero.new1">Choose a solo agent, a pair or a team with role handoffs.</li>
             <li data-i18n-html="hero.new2">Review personal data before committing changes to shared memory.</li>
             <li data-i18n-html="hero.new3">Update the framework from a pinned Git revision, keep local settings and use the journal to roll back.</li>
           </ul>
-          <a class="link" href="https://github.com/vlv-code/meta-project/releases/tag/v1.0.0"><span data-ru="Релиз на GitHub">Release on GitHub</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a class="link" href="https://github.com/vlv-code/meta-project/blob/main/docs/release_notes_v1.0.0.md"><span data-ru="Обзор выпуска 1.0.0">Version 1.0.0 notes</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <a class="link" href="https://github.com/vlv-code/meta-project/releases/tag/v1.0.0"><span data-ru="Выпуск 1.0.0 на GitHub">Version 1.0.0 on GitHub</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
         </details>
       </section>
     </div>
@@ -839,7 +909,7 @@
       const languages = {
         en: {
           title: "Meta-Project — Project memory for AI coding agents",
-          eyebrow: "v1.0.4 · 12 skills",
+          eyebrow: "v1.0.4 · Pre-release · 12 skills",
           filterAll: "All (12)",
           new1: "Choose a solo agent, a pair or a team with role handoffs.",
           new2: "Review personal data before committing changes to shared memory.",
@@ -850,7 +920,7 @@
         },
         ru: {
           title: "Meta-Project — Память проекта для ИИ-агентов",
-          eyebrow: "v1.0.4 · 12 скиллов",
+          eyebrow: "v1.0.4 · Предварительная версия · 12 скиллов",
           filterAll: "Все (12)",
           new1: "Работа с одним агентом, парой или командой с передачей задач между ролями.",
           new2: "Проверка приватных данных перед коммитом в общую память проекта.",

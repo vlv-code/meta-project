@@ -230,6 +230,19 @@ class TestLandingHeroNumbers(unittest.TestCase):
                 self.assertIn("промпт", ru)
                 self.assertIn("prompt", en)
 
+    def test_team_setup_is_optional_in_both_languages(self):
+        step = self.html.split('id="manage"', 1)[1].split('</h3>', 1)[0]
+        self.assertIn("по желанию", step.lower())
+        self.assertIn("optional", step.lower())
+
+    def test_second_environment_registers_before_binding_roles(self):
+        guide = self.html.split('id="connect"', 1)[1].split('</details>', 1)[0]
+        instructions = re.search(r'<p data-ru="([^"]+)">([^<]+)</p>', guide)
+        self.assertIsNotNone(instructions)
+        for language, text in zip(("ru", "en"), instructions.groups()):
+            with self.subTest(language=language):
+                self.assertRegex(text, r"init-meta-project.*manage-meta-project")
+
     def test_resuming_work_identifies_the_role_before_grounding(self):
         start = self.html.index('id="capabilities"')
         memory = self.html[start:self.html.index("</section>", start)]

@@ -18,10 +18,12 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 
 Context organization framework and separation of concerns between permanent rules (`AGENTS.md`), focused meta-knowledge slices (`project_knowledge/`), and procedural skills (`skills/`) in Google Antigravity and compatible agent environments.
 
-**Project memory for AI agents.** The repository keeps the rules, decisions, tasks and test results, so any agent — in a new chat, on a new machine or across a team — picks up where the previous one left off. The live page (https://vlv-code.github.io/meta-project/) walks a first-time user through three steps: install the plugin, configure the repository, extend the team.
+**Project memory for AI agents.** A new chat can pick up a task from the decisions, checks and next steps recorded in your repository. Follow the [quick start](https://vlv-code.github.io/meta-project/#quickstart) to install the plugin and set up your repository. A single agent can start working after step two. Setting up a team is optional.
+
+**A starting point for your own rules.** Meta-Project reflects the author’s experience and continues to evolve. It’s one of many ways to work with agents. Use [`tune-meta-project`](skills/tune-meta-project/SKILL.md) to adapt checks, approvals and handoffs to the way you work in each repository.
 
 > [!WARNING]
-> **Active Development & Work in Progress (Alpha)**
+> **Active development (Alpha) · [Pre-release on GitHub](https://github.com/vlv-code/meta-project/releases)**
 > Meta-Project is currently under rapid iterative development and empirical testing. Specifications, boundary rules, CLI utilities, and skill formats may evolve based on real-world findings.
 > 
 > 💡 **Help & Feedback Wanted:** We actively welcome your help! Whether it is stress-testing skills on your tech stack, proposing new agent invariants, reporting edge cases, or opening Pull Requests — see [Contributing](#contributing) and [CONTRIBUTING.md](CONTRIBUTING.md).
