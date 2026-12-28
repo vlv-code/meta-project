@@ -229,7 +229,7 @@ class TestSyncTemplatesCLI(unittest.TestCase):
         res = subprocess.run(
             [sys.executable, str(self.script_path), "--help"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         self.assertEqual(res.returncode, 0)
         self.assertIn("usage:", res.stdout.lower())
@@ -320,7 +320,7 @@ class TestSyncTemplatesCLI(unittest.TestCase):
                 "--repo-root",
                 str(tmppath),
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True)
+            res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 1)
             self.assertIn("drift", res.stderr.lower() + res.stdout.lower())
 
@@ -332,7 +332,7 @@ class TestSyncTemplatesCLI(unittest.TestCase):
                 "--repo-root",
                 str(tmppath),
             ]
-            res_write = subprocess.run(cmd_write, capture_output=True, text=True)
+            res_write = subprocess.run(cmd_write, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res_write.returncode, 0)
 
             # Check that the resource copies (canonical + mirrored) received the canonical templates
@@ -346,7 +346,7 @@ class TestSyncTemplatesCLI(unittest.TestCase):
             self.assertIn("CANONICAL PROFILE", mirrored_manage_resource)
 
             # Now --check must pass with 0 exit code
-            res_check2 = subprocess.run(cmd, capture_output=True, text=True)
+            res_check2 = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res_check2.returncode, 0)
 
     def test_sync_global_skills_option(self):
@@ -685,7 +685,7 @@ class TestSyncResourcesZeroDrift(unittest.TestCase):
             write_res = subprocess.run(
                 [sys.executable, str(SYNC_SCRIPT), "--write", "--repo-root", str(clone_root)],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
             )
             self.assertEqual(
                 write_res.returncode,
@@ -696,7 +696,7 @@ class TestSyncResourcesZeroDrift(unittest.TestCase):
             check_res = subprocess.run(
                 [sys.executable, str(SYNC_SCRIPT), "--check", "--repo-root", str(clone_root)],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
             )
             self.assertEqual(
                 check_res.returncode,

@@ -754,7 +754,7 @@ class TestHooksInstallLifecycle(HooksTestBase):
 
     def _run_install(self, args: list[str]) -> tuple[int, str, str]:
         cmd = [sys.executable, str(REPO_ROOT / "hooks" / "install.py"), *args, "--repo-root", str(self.root)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         return proc.returncode, proc.stdout, proc.stderr
 
     def test_save_json_atomic_emits_lf_bytes(self):
@@ -1501,7 +1501,7 @@ class TestWaveZ32ManifestAndInstaller(HooksTestBase):
 
     def _run_install(self, args: list[str]) -> tuple[int, str, str]:
         cmd = [sys.executable, str(REPO_ROOT / "hooks" / "install.py"), *args, "--repo-root", str(self.root)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         return proc.returncode, proc.stdout, proc.stderr
 
     def test_hooks_json_has_quotes_and_all_4_events(self):
@@ -1858,7 +1858,7 @@ class TestSessionStartScriptModeHostDetection(HooksTestBase):
             cmd,
             input="{}",
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             cwd=str(self.root),
             env=env,
         )
@@ -1928,7 +1928,7 @@ class TestAntigravityHooksDispatch(HooksTestBase):
             cmd,
             input=json.dumps({"conversationId": "conv-ag-1", "cwd": str(self.root)}),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             cwd=str(self.root),
             env=clean_env,
         )
@@ -1955,7 +1955,7 @@ class TestAntigravityHooksDispatch(HooksTestBase):
             cmd_bridge,
             input=json.dumps({"conversationId": "conv-ag-2", "cwd": str(self.root)}),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             cwd=str(self.root),
             env=clean_env,
         )
@@ -2200,7 +2200,7 @@ class TestAntigravityInstallLifecycle(HooksTestBase):
 
     def _run_install(self, args: list[str]) -> tuple[int, str, str]:
         cmd = [sys.executable, str(REPO_ROOT / "hooks" / "install.py"), *args, "--repo-root", str(self.root)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         return proc.returncode, proc.stdout, proc.stderr
 
     def test_install_verify_uninstall_antigravity(self):
@@ -2349,7 +2349,7 @@ class TestInstallRedPolicyDefaultAndVerifyOverride(HooksTestBase):
 
     def _run_install(self, args: list[str]) -> tuple[int, str, str]:
         cmd = [sys.executable, str(REPO_ROOT / "hooks" / "install.py"), *args, "--repo-root", str(self.root)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         return proc.returncode, proc.stdout, proc.stderr
 
     def test_install_default_writes_explicit_red_policy_ask(self):

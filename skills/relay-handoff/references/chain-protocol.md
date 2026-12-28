@@ -49,7 +49,10 @@ recovery ladder and the human gates live there and apply here unchanged.
    (`launch.roles.<role>.session_id`); the first packet carries them as the
    `roster`. A recorded id is host-local: verify the chat exists before use.
 4. The role chat may call exactly four session tools — the red line in its
-   prompt: `SendToSession`, `OpenSession`, `WaitSessions`, `ReadSession`.
+   prompt: `SendToSession`, `OpenSession`, `WaitSessions`, `ReadSession` — and
+   the mode-gated Workflow family (every tool name containing `Workflow`) rides
+   the same no-target `chain` admission (denied in `route`; owner decision
+   «делаем тоже», 2026-12-27). Nothing beyond that rides the chain.
 
 ## The chain — one task in flight
 

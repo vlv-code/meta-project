@@ -287,7 +287,7 @@ class TestTasksAndGroundContracts(unittest.TestCase):
             ],
             cwd=REPO_ROOT,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             check=False,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
@@ -350,7 +350,7 @@ class TestManifestAndInspectorInvariance(unittest.TestCase):
             ],
             cwd=REPO_ROOT,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             check=False,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
@@ -689,7 +689,7 @@ class TestScriptRootCanonicalResolution(unittest.TestCase):
                 "--read-only",
                 "--json",
             ]
-            res = subprocess.run(cmd, cwd=str(temp_empty), capture_output=True, text=True)
+            res = subprocess.run(cmd, cwd=str(temp_empty), capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 0, f"Expected rc=0, got {res.returncode}: stderr={res.stderr}")
             data = json.loads(res.stdout)
             self.assertEqual(data.get("state"), "NONE", f"Expected state NONE, got {data.get('state')}")

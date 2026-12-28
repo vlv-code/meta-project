@@ -445,7 +445,7 @@ class TestChainProtocolReference(unittest.TestCase):
             self,
             self.text,
             ["exactly four", "`SendToSession`", "`OpenSession`", "`WaitSessions`",
-             "`ReadSession`", "`proto.sessionNotFound`"],
+             "`ReadSession`", "`proto.sessionNotFound`", "mode-gated Workflow family"],
             "chain-protocol.md",
         )
 
@@ -800,6 +800,16 @@ class TestTier1RedLine(unittest.TestCase):
         # Teeth of the reading: a fifth tool in the clause is seen.
         fifth = self.rule.replace("`ReadSession` read-only", "`ReadSession` and `ListSessions` read-only")
         self.assertEqual(_chain_tools(fifth), set(CHAIN_TOOLS) | {"ListSessions"})
+        # Wave U (d) follow-up (owner «делаем» 2026-12-28): the red line
+        # carries the mode-gated Workflow family beside the four tools. The
+        # family sentence sits AFTER the clause's full stop — the extraction
+        # above still names exactly four — and opens with "Under `chain`":
+        # the mode-branch framing test_the_line_names_no_mode_as_the_one_in_force
+        # pins for every `chain` mention. A regression to the pre-(d) wording
+        # fails these assertions.
+        self.assertIn("Under `chain` the mode-gated Workflow family", self.rule)
+        self.assertIn("rides the same no-target admission", self.rule)
+        self.assertIn("Nothing beyond the four tools and the family rides the chain", self.rule)
 
     def test_every_chain_tool_carries_its_qualifier(self):
         _assert_phrases(

@@ -561,7 +561,7 @@ class TreeSnapshotTest(unittest.TestCase):
             ["git", *args],
             cwd=str(repo),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             env=env,
             timeout=120,
         )

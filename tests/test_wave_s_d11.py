@@ -93,7 +93,7 @@ class TestRelayFolderIsIgnored(unittest.TestCase):
                     ["git", "check-ignore", "-v", packet],
                     cwd=str(REPO_ROOT),
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8",
                 )
                 self.assertEqual(res.returncode, 0, f"{packet} is not ignored")
                 source, _line, rule = res.stdout.split("\t", 1)[0].split(":", 2)
@@ -104,7 +104,7 @@ class TestRelayFolderIsIgnored(unittest.TestCase):
             ["git", "check-ignore", "-q", neighbour],
             cwd=str(REPO_ROOT),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         self.assertEqual(res.returncode, 1, f"{neighbour} must stay visible to VCS")
 

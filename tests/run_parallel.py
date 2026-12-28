@@ -53,7 +53,7 @@ def _inside_git_worktree(repo_root: Path) -> bool:
             ["git", "rev-parse", "--is-inside-work-tree"],
             cwd=str(repo_root),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             timeout=60,
         )
     except (OSError, subprocess.TimeoutExpired):

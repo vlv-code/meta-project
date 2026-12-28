@@ -308,7 +308,7 @@ class TestVerifyIdentityCLI(unittest.TestCase):
         res = subprocess.run(
             [sys.executable, str(self.script_path), "--help"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
         )
         self.assertEqual(res.returncode, 0)
         self.assertIn("usage:", res.stdout.lower())
@@ -318,7 +318,7 @@ class TestVerifyIdentityCLI(unittest.TestCase):
             res = subprocess.run(
                 [sys.executable, str(self.script_path), "--check", "--repo-root", tmpdir],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
             )
             self.assertEqual(res.returncode, 1)
             self.assertIn("missing", res.stderr.lower() + res.stdout.lower())
@@ -363,7 +363,7 @@ class TestVerifyIdentityCLI(unittest.TestCase):
             res = subprocess.run(
                 [sys.executable, str(scripts_dir / "verify_identity.py"),
                  "--check", "--repo-root", str(root), "--json"],
-                capture_output=True, text=True, env=env, timeout=120,
+                capture_output=True, text=True, encoding="utf-8", env=env, timeout=120,
             )
             self.assertEqual(res.returncode, 1, f"stderr: {res.stderr}")
             self.assertTrue(
@@ -431,7 +431,7 @@ class TestVerifyIdentityCLI(unittest.TestCase):
                         actor_id,
                     ],
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8",
                     env=os.environ,
                 )
                 self.assertEqual(res.returncode, 0)
@@ -498,7 +498,7 @@ class TestVerifyIdentityCLI(unittest.TestCase):
                         actor_id,
                     ],
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8",
                     env=os.environ,
                 )
                 self.assertEqual(res.returncode, 0)
@@ -665,7 +665,7 @@ class TestSingleHostDetectionSource(unittest.TestCase):
                         zcode_actor,
                     ],
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8",
                     env=os.environ,
                 )
                 res_ag = subprocess.run(
@@ -678,7 +678,7 @@ class TestSingleHostDetectionSource(unittest.TestCase):
                         antigravity_actor,
                     ],
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8",
                     env=os.environ,
                 )
 
@@ -1067,7 +1067,7 @@ class TestAntigravityConversationCheck(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(SCRIPT_PATH), "--check", "--repo-root", str(root)],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             env=env,
         )
 
@@ -1233,7 +1233,7 @@ class TestCheckActorAndJsonOutput(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(SCRIPT_PATH), *args, "--repo-root", str(root)],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             env=env,
         )
 

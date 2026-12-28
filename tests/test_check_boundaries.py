@@ -187,7 +187,7 @@ Any path not explicitly listed in Green, Yellow, or Red zones above is strictly 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["git", *args], cwd=str(cwd), capture_output=True, text=True
+        ["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8"
     )
 
 
@@ -220,7 +220,7 @@ def _run_gate(
         [sys.executable, str(CHECK_BOUNDARIES_SCRIPT), *args],
         cwd=str(cwd),
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8",
         env=env,
     )
 
@@ -446,7 +446,7 @@ class TestBoundaryGateCLI(unittest.TestCase):
             self.skipTest("scripts/check_boundaries.py does not exist yet")
 
     def test_cli_help(self):
-        res = subprocess.run([sys.executable, str(self.script_path), "--help"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, str(self.script_path), "--help"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(res.returncode, 0)
         self.assertIn("usage:", res.stdout.lower())
 
@@ -465,7 +465,7 @@ class TestBoundaryGateCLI(unittest.TestCase):
                 "docs/test.md",
                 "src/utils/test.py",
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True)
+            res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 0)
         finally:
             Path(boundaries_file).unlink(missing_ok=True)
@@ -484,7 +484,7 @@ class TestBoundaryGateCLI(unittest.TestCase):
                 "--files",
                 ".github/workflows/ci.yml",
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True)
+            res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 1)
             self.assertIn("RED ZONE VIOLATION", res.stderr)
         finally:
@@ -509,13 +509,13 @@ class TestBoundaryGateCLI(unittest.TestCase):
                 "--repo-root",
                 str(tmppath),
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True)
+            res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 0)
             self.assertIn("100%", res.stdout)
 
             # Unmapped file -> exit 1
             (tmppath / "unmapped.xyz").write_text("mystery", encoding="utf-8")
-            res2 = subprocess.run(cmd, capture_output=True, text=True)
+            res2 = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res2.returncode, 1)
             self.assertIn("UNMAPPED", res2.stderr + res2.stdout)
 
@@ -540,7 +540,7 @@ class TestBoundaryGateCLI(unittest.TestCase):
                 "--repo-root",
                 str(tmppath),
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True)
+            res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 0)
             self.assertIn("installed successfully", res.stdout.lower())
 
@@ -770,7 +770,7 @@ class TestSanctionFlagPairing(unittest.TestCase):
         return subprocess.run(
             [sys.executable, "-B", str(REPO_ROOT / "scripts" / "check_boundaries.py"), *flags],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             cwd=str(REPO_ROOT),
         )
 
@@ -1158,7 +1158,7 @@ class TestHookEndToEndEnvOverride(TempRootTestCase):
             [POSIX_SHELL, str(self.repo / ".git" / "hooks" / "pre-commit")],
             cwd=str(self.repo),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             env=env,
         )
 
@@ -1248,7 +1248,7 @@ class TestHookPrivacyWiring(TempRootTestCase):
             [POSIX_SHELL, str(self.repo / ".git" / "hooks" / "pre-commit")],
             cwd=str(self.repo),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8",
             env=env,
         )
 
@@ -2029,7 +2029,7 @@ class TestSanctionAuthorizedActors(unittest.TestCase):
                             "--sanction-base-sha", base_sha,
                             "--sanction-actor", actor,
                         ],
-                        capture_output=True, text=True,
+                        capture_output=True, text=True, encoding="utf-8",
                     )
                     self.assertEqual(proc.returncode, expected_rc, proc.stderr)
 

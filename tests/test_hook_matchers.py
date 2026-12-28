@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -263,7 +264,7 @@ class _InstallSurfaceCase(unittest.TestCase):
 
     def _run_install(self, args: list[str]) -> tuple[int, str, str]:
         cmd = [sys.executable, str(INSTALL_PY), *args, "--repo-root", str(self.root)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         return proc.returncode, proc.stdout, proc.stderr
 
     def _install(self, harness: str) -> None:
@@ -350,6 +351,85 @@ class TestInstallWrittenSessionMatcher(_InstallSurfaceCase):
             ),
             "uninstall must remove the session-tool matcher entry with every "
             f"other Meta-Project entry, left: {entries}",
+        )
+
+
+class TestSubprocessEncodingContract(unittest.TestCase):
+    """F4 (the CI-fix leg's recorded follow-up; owner «делаем» 2026-12-28):
+    the consumer end of the utf-8 contract across the whole suite.
+
+    The efb25a4 fix hardened the (d)-exposed pair; F4 hardens the rest:
+    every `subprocess.run(..., text=True)` under tests/ (run_parallel.py
+    included) pins `encoding="utf-8"`, so a target that emits real utf-8
+    decodes identically on every host locale. A site without the pin is one
+    non-ASCII output away from the windows-3.12 break (run 52110318542):
+    the host locale decodes the target's utf-8 bytes as cp1252 — or, on a
+    utf8-mode host, a raw cp1252 byte from the target kills the reader
+    thread and the capture comes back None.
+    """
+
+    def test_the_utf8_consumer_contract_holds_under_a_forced_host_locale(self):
+        # The dynamic half — the mechanism the sweep installs: a producer
+        # emitting real utf-8 through its own discipline even when the host
+        # locale forces cp1252 on its default streams (the efb25a4 pattern),
+        # read back verbatim by a consumer that pins utf-8.
+        producer = "import sys; sys.stdout.buffer.write('делаем тоже — ок'.encode('utf-8'))"
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "cp1252:backslashreplace"
+        proc = subprocess.run(
+            [sys.executable, "-c", producer],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout, "делаем тоже — ок")
+
+        # The static half — the audit invariant itself (the RED before the
+        # F4 sweep: the sites it lists): no text=True subprocess call under
+        # tests/ may decode with the host locale. tests/test_integrity.py is
+        # RED zone (boundaries.md:51 — modifying its checks is equivalent to
+        # altering platform specs): its four latent sites ride a sanctioned
+        # follow-up, not this sweep — the boundary gate denied them mid-leg
+        # and the leg report FLAGs them; the exclusion lifts with that sweep.
+        red_zone_exclusions = {"tests/test_integrity.py"}
+        lacking = []
+        for path in sorted((REPO_ROOT / "tests").rglob("*.py")):
+            if path.relative_to(REPO_ROOT).as_posix() in red_zone_exclusions:
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                func = getattr(node, "func", None)
+                if not isinstance(node, ast.Call) or not isinstance(func, ast.Attribute):
+                    continue
+                if not (
+                    isinstance(func.value, ast.Name)
+                    and func.value.id == "subprocess"
+                    and func.attr in ("run", "Popen", "check_output", "check_call")
+                ):
+                    continue
+                keywords = {item.arg: item for item in node.keywords if item.arg}
+                text_kw = keywords.get("text")
+                if not (
+                    text_kw is not None
+                    and isinstance(text_kw.value, ast.Constant)
+                    and text_kw.value.value is True
+                ):
+                    continue
+                enc = keywords.get("encoding")
+                if not (
+                    enc is not None
+                    and isinstance(enc.value, ast.Constant)
+                    and enc.value.value == "utf-8"
+                ):
+                    lacking.append(f"{path.relative_to(REPO_ROOT).as_posix()}:{node.lineno}")
+        self.assertEqual(
+            lacking,
+            [],
+            'text=True subprocess calls without encoding="utf-8" — one '
+            "non-ASCII output away from the run-52110318542 break: "
+            + ", ".join(lacking),
         )
 
 
