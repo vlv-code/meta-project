@@ -8,6 +8,33 @@
 
 ---
 
+## [1.0.5] - 2026-12-28
+
+### Added / Добавлено
+- **Слои без физического разделения — lane завершён (W12–W17, A60–A67)**: детекция харнесов → `adapters/harness.py` (runtime потребляет через инъекцию, W12/A60); P4/P5 vendor+harness данные → core-листья, classifier растворён в runtime (W13a/A62); mixed-ярлыки растворены, `_common` целиком → core (W13b/A62); carrier relay → `adapters/relay.py`, mixed-набор = 0 (W13c/A62); P2-1 promoted `scripts/_adapters/` в корневой пакет `adapters/` (A67); ledger-FILE механика → `scripts/_ledger_file.py` (core), движки ×3 (record_step/triage_incident/compact_memory) → runtime, shim'ы сняты — D1 complete (W15 α.1–α.3/A65); направление adapter ➔ runtime ➔ core locked, grandfather-список опустошён 1→0.
+- **Объявления слоёв (Q10, A64)**: поле `area` в `templates/release_manifest.json` + declaration-lock (паритет деклараций ↔ реальность).
+- **W17 Item-B (A67)**: zcode-лист `scripts/_harness_configs.py` унифицировал источник harness-конфигов; `hooks/install.py` потребляет лист через `_load_shared` (деградация к встроенной таблице); шесть gitignore-путей установщика.
+- **Matrix (A64)**: re-fingerprint writer + post-apply citations hook.
+- **Wave U (f) — post-write HINT (A68)**: triage-инструмент называет устаревший статус Assignment; record_step исцеляет его.
+- **W8.3 (A68)**: launch-запись manage-отчёта — единственный источник roster (weak_spots:93 закрыт).
+- **F4 utf-8 encoding contract (A68)**: лок `TestSubprocessEncodingContract` (динамический producer/consumer + статический AST-аудит); consumer-sweep 70 сайтов; test_integrity sweep — четыре RED-zone smoke-вызова с `encoding="utf-8"`, whitelist снят (item-1).
+- **Лендинг A69+A70**: ru-en патч (локи connect init-before-manage + team-optional) + why-layer (problems-таблица владельца, hero-копия, before/after-пример, memory-механика, control-дисциплина, solo-first команда) + 7 локов `TestLandingSections` (набор лендинг-invariants → 35).
+
+### Fixed / Исправлено
+- **Hooks utf-8 output contract (A68 CI-fix)**: guarded stream reconfigure + test utf-8 decode — закрыт windows-3.12 CI red (cp1252 escapes кириллицы).
+- **Wave U (d) (A68)**: семейство Workflow mode-gated вместе с session-инструментами (route-deny, chain-admit; weak_spots:21(d) закрыт).
+- **R-α mirror bootstrap (A68)**: sync-dist материализует инструмент из origin/dev + ADR#23 TLB mirror guard.
+- **Update-engine W15 phase-1 hardening (A64)**: TOCTOU pin, privacy echoes, closure default (Legs 2-4).
+- **W16 (A66)**: manage-reports five-site echo sweep → repo-relative portable form; report_path sanitize; GONE_REMEDY pin alignment (+ --bind leg).
+- **W17 Leg-A (A67)**: OBS-0185 LF writer + platform-independent byte pin.
+
+### Changed / Изменено
+- **Rule-5 family clause (A68)**: формулировка «exactly four session tools» + семейство Workflow — пины едут с прозой (mechanism sync_templates).
+- **P2-2 prose sweep (A67)**: 13 мёртвых adapter-токенов across operational surfaces + dead-token invariant pin.
+- **SHA-bound sanction discipline (A67/A68)**: OBS-0169 remedy — реиссусы, bound to the commit SHA (7252b90 + 2b91839).
+
+---
+
 ## [1.0.4] - 2026-12-22
 
 ### Added / Добавлено
