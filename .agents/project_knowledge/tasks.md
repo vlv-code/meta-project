@@ -218,10 +218,10 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: On the sanction report: the ledger rows (A67 close + carry-forward + A68 open for the backlog remainder — Wave U tail, Wave S, W8.3) mirroring the e58a32d pattern; then Part 2 routing (tail + push); then the CI green verify; then the A68 scoping per «продолжай».
 
-- [>] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:38] **Assignment 68:** Assignment 68: Post-A67 owner-approved queue (word «пушь и продолжай» 2026-12-24): Wave U tail; Wave S session deps; W8.3 roster vector; weak_spots:10 harness-knowledge split lane
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-24 17:38] **Assignment 68:** Assignment 68: Post-A67 owner-approved queue (word «пушь и продолжай» 2026-12-24): Wave U tail; Wave S session deps; W8.3 roster vector; weak_spots:10 harness-knowledge split lane
   - plan: n/a
   - mode: route
-  - status: open — 10 of 10 tasks closed
+  - status: closed — 10 of 10 tasks closed
 - [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-25 11:17] Step 746: A67 wave CI remediation — R-α workflow fix + mirror guards (Leg-1, owner word «делай» 2026-12-25)
   - goal: One push closes both reds: sync-dist.yml materializes the mirror tool from the dev ref (R-α, the Steward F1-F6 chain) so the mirror carries adapters again; mirror guards keep wave tests off dev-only paths; Class A heals on the next base; main unblocks from 9b09462
   - decided: n/a
@@ -282,6 +282,17 @@ Before starting work, every agent MUST review the active task list and, if neces
   - done: n/a
   - open: n/a
   - next: adjudicate the scoping report, then route the implementation legs
+
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 13:15] **Assignment 69:** Assignment 69: the landing wave — the owner's ru-en patch (README EN/RU + docs/index.html + the landing-invariants companion) applied via TDD and landed through the chain (the owner word «делаем» 2026-12-28)
+  - plan: n/a
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 13:15] Step 756: A69 landing wave — the ru-en patch applied via TDD (the tests RED first, then the landing GREEN), verified, and landed through the chain
+  - goal: Apply the owner's ru-en patch in the staged TDD order (the test file first: the two new methods RED against the old landing; then the landing files: GREEN); verify the final hashes = the patch post-images; the full battery 2215/437 under env -u; the PLAIN boundary gate over the four files
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: The GREEN report to me: firsthand verify, then Guardian acceptance, then the Steward commit+push (the owner word covers the wave; sync-dist WILL fire - README+docs are dist-relevant)
 
 
 
