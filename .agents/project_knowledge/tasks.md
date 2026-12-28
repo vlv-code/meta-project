@@ -333,6 +333,17 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: The GREEN report to me (the RED evidence, the DIST_PATHS diff, the completeness test, the battery line); then Guardian acceptance; then the Steward landing - the fix push re-triggers sync-dist, the mirror carries the new surfaces, the battery passes on the mirrored tree, main syncs.
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 22:16] **Assignment 73:** Assignment 73: the ZCode-marketplace wave 2 - landing zh-CN, the i18n third dimension on docs/index.html (data-zh attributes + the I18N dictionary zh entries + ?lang=zh + a ZH switcher button) with TDD ZH-parity locks; the owner sequence 1-2-3-5-4 (2026-12-28)
+  - plan: n/a
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-28 22:20] Step 761: A73 dev leg — landing zh-CN: the ZH i18n dimension on docs/index.html (data-zh attributes + languages.zh dictionary + the ZH switcher button + lang=zh URL param), TDD ZH-parity locks
+  - goal: the landing renders fully in Simplified Chinese (zh-CN) as the third language, mirroring EN/RU
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead (executor) implements the ZH i18n dimension per packet h-aa4bbe9d50ab; TDD RED-first, A48 (no commits, no ledger rows)
+
 
 
 ---
