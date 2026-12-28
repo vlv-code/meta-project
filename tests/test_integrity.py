@@ -350,7 +350,7 @@ class TestRepositoryCanons(unittest.TestCase):
         self.assertTrue(script_path.is_file(), "scripts/check_boundaries.py is missing")
         import subprocess
         import sys
-        res = subprocess.run([sys.executable, str(script_path), "--help"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, str(script_path), "--help"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(res.returncode, 0, f"check_boundaries.py --help failed: {res.stderr}")
         self.assertIn("Boundary Gate", res.stdout)
 
@@ -360,7 +360,7 @@ class TestRepositoryCanons(unittest.TestCase):
         self.assertTrue(script_path.is_file(), "scripts/compact_memory.py is missing")
         import subprocess
         import sys
-        res = subprocess.run([sys.executable, str(script_path), "--help"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, str(script_path), "--help"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(res.returncode, 0, f"compact_memory.py --help failed: {res.stderr}")
         self.assertIn("Context Rot Shield", res.stdout)
 
@@ -370,7 +370,7 @@ class TestRepositoryCanons(unittest.TestCase):
         self.assertTrue(script_path.is_file(), "scripts/sync_templates.py is missing")
         import subprocess
         import sys
-        res = subprocess.run([sys.executable, str(script_path), "--check"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, str(script_path), "--check"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(res.returncode, 0, f"sync_templates.py --check failed: {res.stderr}\n{res.stdout}")
         self.assertIn("0 drift", res.stdout)
 
@@ -380,7 +380,7 @@ class TestRepositoryCanons(unittest.TestCase):
         self.assertTrue(script_path.is_file(), "scripts/verify_identity.py is missing")
         import subprocess
         import sys
-        res = subprocess.run([sys.executable, str(script_path), "--help"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, str(script_path), "--help"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(res.returncode, 0, f"verify_identity.py --help failed: {res.stderr}")
         self.assertIn("Multi-Harness Identity Engine", res.stdout)
 

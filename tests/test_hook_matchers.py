@@ -365,7 +365,9 @@ class TestSubprocessEncodingContract(unittest.TestCase):
     non-ASCII output away from the windows-3.12 break (run 52110318542):
     the host locale decodes the target's utf-8 bytes as cp1252 — or, on a
     utf8-mode host, a raw cp1252 byte from the target kills the reader
-    thread and the capture comes back None.
+    thread and the capture comes back None. The four tests/test_integrity.py
+    sites (RED zone, boundaries.md:51) landed under the owner's «делай»
+    (2026-12-28) sanctioned sweep — the scan excludes nothing.
     """
 
     def test_the_utf8_consumer_contract_holds_under_a_forced_host_locale(self):
@@ -388,16 +390,13 @@ class TestSubprocessEncodingContract(unittest.TestCase):
 
         # The static half — the audit invariant itself (the RED before the
         # F4 sweep: the sites it lists): no text=True subprocess call under
-        # tests/ may decode with the host locale. tests/test_integrity.py is
-        # RED zone (boundaries.md:51 — modifying its checks is equivalent to
-        # altering platform specs): its four latent sites ride a sanctioned
-        # follow-up, not this sweep — the boundary gate denied them mid-leg
-        # and the leg report FLAGs them; the exclusion lifts with that sweep.
-        red_zone_exclusions = {"tests/test_integrity.py"}
+        # tests/ may decode with the host locale. The RED-zone exclusion for
+        # tests/test_integrity.py (boundaries.md:51) is LIFTED: the owner
+        # word «делай» (2026-12-28) sanctioned the follow-up sweep of its
+        # four sites, and that sweep has landed — the scan covers the whole
+        # suite again, nothing excluded.
         lacking = []
         for path in sorted((REPO_ROOT / "tests").rglob("*.py")):
-            if path.relative_to(REPO_ROOT).as_posix() in red_zone_exclusions:
-                continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 func = getattr(node, "func", None)
