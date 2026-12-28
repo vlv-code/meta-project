@@ -738,5 +738,149 @@ class TestLandingNewInList(unittest.TestCase):
         )
 
 
+class TestLandingSections(unittest.TestCase):
+    """A70 landing rework — the owner's review IS the spec.
+
+    Locks the why-layer the owner asked for, in the 9-section order: the
+    issues block (the owner's 6-row table, RU canonical verbatim + a faithful
+    EN mirror), the hero copy (the owner's verbatim lead + subline), the
+    concrete before/after example, the memory mechanics (the five slices,
+    selective reading, opportunistic refresh, fingerprints, compaction
+    restoration, the journal), the control discipline (triage/evidence,
+    Circuit Breaker, hooks, drift), the solo-first team framing (the team
+    optional + the route/chain disclosure) and the section ORDER (the
+    why-layer sits between the hero and the quickstart). The owner's RU copy
+    is canonical verbatim; the EN mirrors are faithful, not machine-literal.
+    """
+
+    def setUp(self):
+        self.html = _landing_html()
+
+    def _section(self, anchor: str) -> str:
+        """The chunk from an anchor id to the section end — a clean RED
+        (assertIn, not IndexError) when the section does not exist yet."""
+        self.assertIn(
+            f'id="{anchor}"', self.html,
+            f'the landing must carry a section with id="{anchor}" '
+            "(the owner's 9-section plan)",
+        )
+        start = self.html.index(f'id="{anchor}"')
+        return self.html[start:self.html.index("</section>", start)]
+
+    def _both(self, section: str, ru: str, en: str, where: str) -> None:
+        with self.subTest(where=where):
+            self.assertIn(ru, section, f"RU copy missing: {ru!r}")
+            self.assertIn(en, section, f"EN mirror missing: {en!r}")
+
+    def test_the_issues_block_is_the_owner_table_in_both_languages(self):
+        section = self._section("problems")
+        self._both(section, "Обычная работа с ИИ",
+                   "Working with AI the usual way", "header-left")
+        self._both(section, "С Meta-Project", "With Meta-Project", "header-right")
+        rows = (
+            ("Новый чат — заново объясняешь проект",
+             "A new chat — explain the project from scratch"),
+            ("Агент восстанавливает состояние из репозитория",
+             "The agent restores the state from the repository"),
+            ("Агент повторяет прошлые ошибки",
+             "The agent repeats past mistakes"),
+            ("Проверенные решения сохраняются в журнале",
+             "Verified solutions are kept in the journal"),
+            ("Контекст забивается документацией",
+             "Context fills up with documentation"),
+            ("Знания подгружаются по необходимости",
+             "Knowledge loads on demand"),
+            ("Агент начинает чинить предполагаемую причину",
+             "The agent starts fixing an assumed cause"),
+            ("Сначала проверяет гипотезу",
+             "It verifies the hypothesis first"),
+            ("Агент случайно меняет критичный файл",
+             "The agent accidentally edits a critical file"),
+            ("Хуки проверяют полномочия",
+             "Hooks check the permissions"),
+            ("При смене модели теряется история работы",
+             "Switching models loses the work history"),
+            ("Знания остаются в проекте",
+             "The knowledge stays in the project"),
+        )
+        for ru, en in rows:
+            self._both(section, ru, en, ru[:24])
+
+    def test_the_hero_lead_carries_the_owner_copy(self):
+        lead = re.search(
+            r'<p class="lead"[^>]*data-ru="([^"]+)"[^>]*>([^<]+)</p>', self.html
+        )
+        self.assertIsNotNone(lead, "the hero lead paragraph was not found")
+        ru, en = lead.groups()
+        for phrase in ("помнит принятые решения", "учитывает прошлые ошибки"):
+            self.assertIn(phrase, ru, f"the owner's RU lead phrase is missing: {phrase!r}")
+        for phrase in ("remembers accepted decisions", "learns from past mistakes"):
+            self.assertIn(phrase, en, f"the EN lead mirror is missing: {phrase!r}")
+        sub = re.search(
+            r'<p class="lead-sub"[^>]*data-ru="([^"]+)"[^>]*>([^<]+)</p>', self.html
+        )
+        self.assertIsNotNone(sub, "the hero subline paragraph was not found")
+        sru, sen = sub.groups()
+        self.assertIn("Знания хранятся в вашем репозитории", sru)
+        self.assertIn("stored in your repository", sen)
+        self.assertIn("verified through Git", sen)
+
+    def test_the_before_after_section_is_a_grounded_scenario(self):
+        section = self._section("example")
+        self.assertIn("«Продолжи разбор дублей в заказах»", section)
+        self.assertIn("duplicate orders", section)
+        self.assertIn("tasks.md", section)
+        self._both(section, "Без записей о задаче", "Without a task record", "without")
+        self._both(section, "С Meta-Project", "With Meta-Project", "with")
+
+    def test_the_memory_section_discloses_the_mechanics(self):
+        section = self._section("capabilities")
+        for ru, en, where in (
+            ("пять срезов", "five slices", "slices"),
+            ("читает только нужный срез", "reads only the relevant slice", "selective"),
+            ("по ходу работы", "as it works", "opportunistic-refresh"),
+            ("отпечатки", "fingerprints", "fingerprints"),
+            ("ground-meta-project", "ground-meta-project", "compaction-restoration"),
+            ("observations.md", "observations.md", "journal"),
+        ):
+            with self.subTest(where=where):
+                self.assertIn(ru, section, f"RU memory term missing: {ru!r}")
+                self.assertIn(en, section, f"EN memory term missing: {en!r}")
+
+    def test_the_control_section_discloses_the_discipline(self):
+        section = self._section("zones")
+        for ru, en, where in (
+            ("triage-incident", "triage-incident", "triage"),
+            ("Circuit Breaker", "Circuit Breaker", "circuit-breaker"),
+            ("доказательства", "evidence", "evidence"),
+            ("хуки", "hooks", "hooks"),
+            ("ground-meta-project", "ground-meta-project", "drift"),
+        ):
+            with self.subTest(where=where):
+                self.assertIn(ru, section, f"RU control term missing: {ru!r}")
+                self.assertIn(en, section, f"EN control term missing: {en!r}")
+
+    def test_the_team_section_is_solo_first(self):
+        section = self._section("team")
+        self._both(section, "не обязательна", "optional", "team-optional")
+        for term in ("route", "chain"):
+            self.assertIn(term, section, f"the {term} mode disclosure is missing")
+
+    def test_the_why_layer_sits_between_the_hero_and_the_quickstart(self):
+        anchors = (
+            'class="hero"', 'id="problems"', 'id="example"', 'id="capabilities"',
+            'id="zones"', 'id="team"', 'id="compatibility"', 'id="quickstart"',
+            'id="maintenance"',
+        )
+        positions = []
+        for anchor in anchors:
+            self.assertIn(anchor, self.html, f"the landing must carry {anchor}")
+            positions.append(self.html.index(anchor))
+        self.assertEqual(
+            positions, sorted(positions),
+            "the 9-section order is broken (the why-layer must precede the install)",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
