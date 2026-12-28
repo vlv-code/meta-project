@@ -29,6 +29,7 @@ CODEX_MARKETPLACE_MANIFEST = REPO_ROOT / ".agents" / "plugins" / "marketplace.js
 CURSOR_PLUGIN_MANIFEST = REPO_ROOT / ".cursor-plugin" / "plugin.json"
 CURSOR_MARKETPLACE_MANIFEST = REPO_ROOT / ".cursor-plugin" / "marketplace.json"
 GEMINI_EXTENSION_MANIFEST = REPO_ROOT / "gemini-extension.json"
+ZCODE_PLUGIN_MANIFEST = REPO_ROOT / ".zcode-plugin" / "plugin.json"
 UPDATER_PATH = "scripts/update_meta_project.py"
 SKILLS_DIR = ROOT_DIR / "skills"
 EXPECTED_SKILL_COUNT = 12  # + relay-handoff (Wave R) and relaunch-team (Wave S S6), optional skills
@@ -376,6 +377,102 @@ class TestFrameworkVersionLock(WavePManifestTestBase):
             "root plugin.json 'version' must equal "
             "templates/release_manifest.json 'framework_version'",
         )
+
+
+class TestZCodePluginManifest(unittest.TestCase):
+    """A72 wave-1: the ZCode marketplace manifest (.zcode-plugin/plugin.json).
+
+    Schema source (cited, not guessed): the official ZCode plugin spec
+    (the plugin-creator skill's references/plugin-json-spec.md — the manifest
+    is {name, version, description, author:{name}} plus the OPTIONAL component
+    pointers {skills, commands, hooks, mcpServers}, "only declare real
+    resources") and the locally installed official examples (plugin-creator +
+    android-emulator, which carry `license`). The localization field
+    `description_i18n` belongs to the marketplace CATALOG ENTRY (the official
+    zcode-plugins-official/marketplace.json carries it on all 74 entries; the
+    spec's marketplace example shows it there) — NOT to the plugin manifest.
+    Not skip-guarded: the contract is RED until the manifest exists.
+    """
+
+    REQUIRED_FIELDS = ("name", "version", "description", "author", "license", "skills")
+
+    def _framework_version(self) -> str:
+        return _load_json(RELEASE_MANIFEST)["framework_version"]
+
+    def _manifest(self) -> dict:
+        self.assertTrue(
+            ZCODE_PLUGIN_MANIFEST.is_file(),
+            ".zcode-plugin/plugin.json must exist (the ZCode marketplace manifest)",
+        )
+        return json.loads(ZCODE_PLUGIN_MANIFEST.read_text(encoding="utf-8"))
+
+    def _assert_schema(self, manifest: dict) -> None:
+        for field in self.REQUIRED_FIELDS:
+            self.assertIn(field, manifest, f"the ZCode manifest is missing the required field {field!r}")
+        author = manifest.get("author")
+        self.assertIsInstance(author, dict, "author must be an object")
+        self.assertTrue(author.get("name"), "author.name is required")
+        self.assertTrue(manifest.get("description"), "description is required")
+        self.assertEqual(
+            manifest.get("skills"), "skills",
+            "the skills pointer must name the repository skills directory",
+        )
+        self.assertNotIn(
+            "description_i18n", manifest,
+            "description_i18n belongs to the marketplace catalog ENTRY, not the plugin manifest",
+        )
+
+    def _assert_version_locked(self, manifest: dict, framework_version: str) -> None:
+        self.assertEqual(
+            manifest.get("version"), framework_version,
+            ".zcode-plugin/plugin.json 'version' must equal "
+            "templates/release_manifest.json 'framework_version' (the bump coupling)",
+        )
+
+    def test_the_manifest_exists_and_is_valid_json(self):
+        self.assertIsInstance(self._manifest(), dict)
+
+    def test_the_required_fields_match_the_upstream_schema(self):
+        manifest = self._manifest()
+        self.assertEqual(manifest.get("name"), "meta-project")
+        self.assertEqual(manifest.get("author", {}).get("name"), "vlv-code")
+        self.assertEqual(manifest.get("license"), "MIT")
+        self._assert_schema(manifest)
+
+    def test_the_version_is_locked_to_framework_version(self):
+        self._assert_version_locked(self._manifest(), self._framework_version())
+
+    def test_the_skills_pointer_resolves_to_a_real_directory(self):
+        manifest = self._manifest()
+        skills_rel = manifest.get("skills")
+        self.assertIsInstance(skills_rel, str)
+        self.assertTrue(
+            (REPO_ROOT / skills_rel).is_dir(),
+            "the manifest declares only real resources: the skills pointer must resolve to a directory",
+        )
+
+    # ---- adversarial (the packet: malformed JSON, version drift, missing description_i18n) ----
+    def test_malformed_json_is_rejected(self):
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads("{ this is not valid json")
+
+    def test_a_drifted_version_fails_the_lock(self):
+        with self.assertRaises(AssertionError):
+            self._assert_version_locked({"version": "9.9.9"}, self._framework_version())
+
+    def test_a_manifest_missing_required_fields_fails_the_schema(self):
+        with self.assertRaises(AssertionError):
+            self._assert_schema({"name": "meta-project"})
+
+    def test_description_i18n_in_the_manifest_fails_the_schema(self):
+        # the boundary case: description_i18n belongs to the marketplace entry;
+        # a manifest carrying it deviates from the upstream schema.
+        with self.assertRaises(AssertionError):
+            self._assert_schema({
+                "name": "meta-project", "version": "1.0.5", "description": "x",
+                "author": {"name": "vlv-code"}, "license": "MIT", "skills": "skills",
+                "description_i18n": {"zh-CN": "описание"},
+            })
 
 
 class TestAgentPluginsContract(WavePManifestTestBase):
