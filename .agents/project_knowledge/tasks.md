@@ -344,6 +344,17 @@ Before starting work, every agent MUST review the active task list and, if neces
   - open: n/a
   - next: dev-lead (executor) implements the ZH i18n dimension per packet h-aa4bbe9d50ab; TDD RED-first, A48 (no commits, no ledger rows)
 
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-29 10:02] **Assignment 74:** Assignment 74: the China-market wave 3 - the ZH naturalness polish on the quickstart + prompt examples (2026-12-29)
+  - plan: n/a
+  - mode: route
+  - status: closed — 1 of 1 tasks closed
+- [x] [vlv-code/meta-project::zcode::zc-main::agent-intake-dispatcher @ 2026-12-29 10:02] Step 762: A74 dev leg — the ZH naturalness polish: the README_CN command blocks EN->ZH, the ZH recovery prompt, the landing counter harmonization, a naturalness sweep
+  - goal: the ZH quickstart + prompt examples read native-fluent and consistent (the commands ZH, the counter harmonized, the recovery prompt ZH-primary)
+  - decided: n/a
+  - done: n/a
+  - open: n/a
+  - next: dev-lead implements the polish per packet; TDD RED-first on the lockable rough edges; A48 no commits
+
 
 
 ---
