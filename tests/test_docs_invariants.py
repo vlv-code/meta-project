@@ -175,6 +175,65 @@ class TestReadmeCnAndDependenciesSection(unittest.TestCase):
         cn = path.read_text(encoding="utf-8")
         self.assertIn(cn_heading, cn, "README_CN.md is missing the 依赖与权限 heading")
 
+    def test_the_quickstart_command_blocks_are_zh(self):
+        """A74 wave-3: the README_CN quickstart command blocks carry the ZH
+        imperative (the RU README translates them too — own-language-primary);
+        the four skill names stay verbatim inside each block."""
+        cn = (REPO_ROOT / "README_CN.md").read_text(encoding="utf-8")
+        quickstart = cn[cn.index("## 快速启动"):]
+        blocks = re.findall(r"```text\n(.*?)```", quickstart, re.DOTALL)
+        skill_blocks = [
+            b for b in blocks
+            if re.search(r"(init|manage|decommission|ground)-meta-project", b)
+        ]
+        self.assertEqual(
+            len(skill_blocks), 4,
+            "the quickstart must carry the four skill command blocks "
+            "(init / manage / decommission / ground)",
+        )
+        for block in skill_blocks:
+            with self.subTest(block=block.strip()[:40]):
+                self.assertRegex(
+                    block, r"[\u4e00-\u9fff]",
+                    "the command block must be ZH — the ZH audience reads ZH "
+                    "(the RU README translates these blocks too)",
+                )
+        joined = "\n".join(skill_blocks)
+        for skill in (
+            "init-meta-project", "manage-meta-project",
+            "decommission-meta-project", "ground-meta-project",
+        ):
+            self.assertIn(skill, joined, f"the skill name {skill} stays verbatim")
+
+    def test_the_recovery_prompt_is_zh_primary_with_an_en_gloss(self):
+        """A74 wave-3: the own-language-primary pattern — the ZH README gives
+        the ZH recovery prompt + the EN gloss and drops the RU gloss (an
+        irrelevant gloss for a ZH audience). The ZH phrasing reuses the
+        landing's resume prompt."""
+        cn = (REPO_ROOT / "README_CN.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "使用 ground-meta-project 恢复上下文。我们上次停在哪里，已经验证了什么，接下来做什么？",
+            cn,
+            "the recovery prompt must be ZH-primary, reusing the landing phrasing",
+        )
+        self.assertIn(
+            "Recover the context via ground-meta-project",
+            cn,
+            "the EN gloss stays (the EN README gives EN + RU gloss; the ZH README gives ZH + EN)",
+        )
+        self.assertNotIn(
+            "Восстанови контекст через ground-meta-project",
+            cn,
+            "the RU gloss must be dropped — irrelevant to a ZH audience",
+        )
+
+    def test_readme_cn_uses_the_natural_skill_counter(self):
+        """A74 wave-3: 个 is the natural counter for 技能 — README_CN uses it
+        and never the old 项 counter (harmonized across the ZH surfaces)."""
+        cn = (REPO_ROOT / "README_CN.md").read_text(encoding="utf-8")
+        self.assertNotIn("项技能", cn, "README_CN must use the natural 个技能 counter")
+        self.assertIn("个技能", cn, "the natural counter 个技能 must be present")
+
 
 class TestContributingParityAndPolicy(unittest.TestCase):
     """Verify CONTRIBUTING.md and CONTRIBUTING.ru.md parity and SemVer policy."""

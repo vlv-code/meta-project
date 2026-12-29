@@ -70,7 +70,7 @@ python hooks/install.py install --harness zcode
 
 ### Google Antigravity（原生插件清单）
 
-仓库根部的 `hooks.json` 是原生 Antigravity 插件清单（`meta-project-guard`：`SessionStart`、带 `--red-policy ask` 的 `PreToolUse`、`PostToolUse`、`PreInvocation`）。钩子也可以本地接入：
+仓库根目录的 `hooks.json` 是原生 Antigravity 插件清单（`meta-project-guard`：`SessionStart`、带 `--red-policy ask` 的 `PreToolUse`、`PostToolUse`、`PreInvocation`）。钩子也可以本地接入：
 
 ```bash
 python hooks/install.py install --harness antigravity
@@ -204,7 +204,7 @@ python scripts/inspect_meta_project.py --harness zcode --installation zc-main --
 | Harness | 智能体环境（Claude Code、Cursor、Windsurf、ZCode、Google Antigravity 等），从环境签名检测。 | [scripts/inspect_meta_project.py](scripts/inspect_meta_project.py) |
 | Installation | `.agents/meta-project.json` 中登记本仓库某个运行环境的条目。 | [Architecture Decision Records and Roadmap (RU)](docs/decisions_and_roadmap.md) |
 | Deployment modes | 共享（提交到 Git）/ 不可见覆盖层（仅本地）。 | [部署模式（快速启动 #6）](#6-部署模式共享仓库级-vs-不可见覆盖层) |
-| Interaction modes | `orchestrator-hosted` 安装的交接拓扑：`route`（每次跳转都经接入调度器中介）或 `chain`（已登记的 roster 同伴直接交换 Handoff Packet）；在注册表中声明（`orchestration.interaction_mode`），角色从其任务 Assignment 的 mode 行读取，失败即关闭为 `route`。 | [Canonical Architecture Decisions & Lessons Learned (EN) — ADR #27](docs/decisions_and_roadmap.en.md) |
+| Interaction modes | `orchestrator-hosted` 安装的交接拓扑：`route`（每次跳转都由接入调度器中转）或 `chain`（已登记的 roster 同伴直接交换 Handoff Packet）；在注册表中声明（`orchestration.interaction_mode`），角色从其任务 Assignment 的 mode 行读取，失败即关闭为 `route`。 | [Canonical Architecture Decisions & Lessons Learned (EN) — ADR #27](docs/decisions_and_roadmap.en.md) |
 
 分区迷你示例（路径仅为示意）：
 
@@ -283,12 +283,12 @@ Anything unmapped is Red (Default Deny).
 
 ### 2. 将技能连接到智能体环境
 为您的运行环境安装完整插件或软件包（见[安装](#安装)）——它附带全部十二个技能（`init-meta-project`、`manage-meta-project`、`decommission-meta-project`、`ground-meta-project` 以及另外八个）。
-单技能副本不是部署路径：`sync-architecture` 是唯一独立技能；其余十一个需要仓库的 `scripts/` 和 `templates/` 才能运行（见[安装](#安装)中的说明）。
+单技能副本不是部署路径：`sync-architecture` 是唯一独立技能；其余十一个技能需要仓库的 `scripts/` 和 `templates/` 才能运行（见[安装](#安装)中的说明）。
 
 ### 3. 项目初始化
-进入任何目标仓库的根部，并向智能体发出命令：
+进入任何目标仓库的根目录，并向智能体发出命令：
 ```text
-Prepare the repository for agent workflows using the init-meta-project skill
+使用 init-meta-project 技能为智能体工作流准备仓库
 ```
 
 智能体将：
@@ -300,24 +300,24 @@ Prepare the repository for agent workflows using the init-meta-project skill
 ### 4. 智能体团队编排与退役（可选）
 要部署和编排专用智能体角色：
 ```text
-Assemble agent team using manage-meta-project skill
+使用 manage-meta-project 技能组建智能体团队
 ```
 要安全归档或调整智能体角色规模而不丢失数据：
 ```text
-Decommission agent team using decommission-meta-project skill
+使用 decommission-meta-project 技能退役智能体团队
 ```
 
-在 `orchestrator-hosted` 安装上，规范团队是四人组：`agent-intake-dispatcher`（接入、分解与路由）、`agent-dev-lead`（实现）、`agent-quality-guardian`（独立完整性审计）和 `agent-github-steward`（git 卫生与发布治理）。在默认 `route` 交互模式下，角色聊天之间的每次跳转都由接入调度器中介，且只有它被允许使用会话工具；在 `chain` 模式下，已登记的 roster 同伴直接交换 Handoff Packet（[docs/decisions_and_roadmap.en.md](docs/decisions_and_roadmap.en.md) 中的 ADR #27）。可选的 `relay-handoff` 技能（场景 `handoff_relay: enabled`）递送这些包，`relaunch-team` 重建启动时记录的角色聊天。
+在 `orchestrator-hosted` 安装上，规范团队是四人组：`agent-intake-dispatcher`（接入、分解与路由）、`agent-dev-lead`（实现）、`agent-quality-guardian`（独立完整性审计）和 `agent-github-steward`（git 卫生与发布治理）。在默认 `route` 交互模式下，角色聊天之间的每次跳转都由接入调度器中转，且只有它被允许使用会话工具；在 `chain` 模式下，已登记的 roster 同伴直接交换 Handoff Packet（[docs/decisions_and_roadmap.en.md](docs/decisions_and_roadmap.en.md) 中的 ADR #27）。可选的 `relay-handoff` 技能（场景 `handoff_relay: enabled`）递送这些包，`relaunch-team` 重建启动时记录的角色聊天。
 
 #### Tier 0（Micro）模式（<3–5k 行代码）
 对于紧凑仓库，通过 `manage-meta-project` 使用两个轻量选项避免多角色开销：
-- **Solo（无团队）：** 在机器强制的边界门禁下直接与您的主智能体合作。
+- **Solo（无团队）：** 在机器强制执行的边界门禁下直接与您的主智能体合作。
 - **Tier 0 Duo：** `Developer`（实现）➔ `Inspector/Guardian`（完整性审计与 git 提交）的最小配对。
 
 ### 5. 上下文恢复与漂移诊断
 如果智能体在会话变更、仓库迁移、更新或记忆压缩后丢失了目标、状态、身份或权限——或者发生漂移、在推测性修复中循环、或突破角色边界：
 ```text
-Recover agent context using ground-meta-project skill
+使用 ground-meta-project 技能恢复智能体上下文
 ```
 
 ### 6. 部署模式：共享仓库级 vs 不可见覆盖层
@@ -337,7 +337,7 @@ Meta-Project 支持两种使用场景：
 ### 7. 在新聊天中恢复工作
 
 聊天是一次性的；仓库保留记忆。在目标仓库中打开新聊天，并向智能体给出两个入口点之一：
-- **手动：** 如果配置了团队，先发送角色的存储系统提示词，然后询问 `Recover the context via ground-meta-project. Where did we stop, what have we verified and what is next?`（RU：`Восстанови контекст через ground-meta-project. Где мы остановились, что уже проверили и что нужно сделать дальше?`）；没有团队时，直接提出恢复问题。
+- **手动：** 如果配置了团队，先发送角色的存储系统提示词，然后询问 `使用 ground-meta-project 恢复上下文。我们上次停在哪里，已经验证了什么，接下来做什么？`（EN：`Recover the context via ground-meta-project. Where did we stop, what have we verified and what is next?`）；没有团队时，直接提出恢复问题。
 - **请求调度器：** 在启用自动模式的 `orchestrator-hosted` 安装上，接入调度器会直接将角色提示词和恢复请求中继到已登记的角色聊天。
 
 ---

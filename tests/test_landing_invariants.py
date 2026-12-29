@@ -165,7 +165,7 @@ class TestLandingHeroNumbers(unittest.TestCase):
             len(self.eyebrows), 3, "hero.eyebrow must exist exactly three times (en, ru and zh)"
         )
         for eyebrow in self.eyebrows:
-            claims = re.findall(r"(\d+)\s+(?:skills|скиллов|项技能)", eyebrow)
+            claims = re.findall(r"(\d+)\s+(?:skills|скиллов|个技能)", eyebrow)
             self.assertEqual(
                 claims,
                 [str(self.skill_count)],
@@ -1045,6 +1045,19 @@ class TestLandingZhI18n(unittest.TestCase):
             self.html,
             rf'data-zh="[^"]*{re.escape(slot)}[^"]*"',
             f"the zh install prompt must carry the env slot {slot!r}",
+        )
+
+    def test_the_landing_uses_the_natural_skill_counter(self):
+        """A74 wave-3: 个 is the natural counter for 技能 — harmonized with
+        README_CN (the old 项 counter is gone from every ZH surface)."""
+        self.assertNotIn(
+            "项技能", self.html,
+            "the landing must use the natural 个技能 counter "
+            "(the README_CN harmonization)",
+        )
+        self.assertIn(
+            "12 个技能", self.html,
+            "the zh eyebrow and the skills heading use 12 个技能",
         )
 
     def test_data_zh_href_points_at_readme_cn_where_a_cn_guide_exists(self):
